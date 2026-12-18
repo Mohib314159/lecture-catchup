@@ -1,0 +1,58 @@
+import { Search } from 'lucide-react';
+import type { Plan } from '@core';
+import { today as todayFn } from '@core';
+import { formatDate } from '../../lib/format';
+import type { OverallProgress } from '../../lib/progress';
+import { ui } from '../../lib/ui';
+import type { Route } from '../../router';
+import { Mark } from './Mark';
+import { TITLES } from './nav';
+import { HeaderProgress } from './OverallProgress';
+import { TimerChip } from './TimerChip';
+
+export function Header({ route, progress, plan }: { route: Route; progress: OverallProgress; plan: Plan }) {
+  const today = todayFn();
+  return (
+    <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-3 border-b border-line bg-canvas px-4 md:px-6">
+      <div className="flex min-w-0 flex-1 items-center gap-2.5">
+        <span className="md:hidden">
+          <Mark size={16} />
+        </span>
+        <h1 className="truncate text-lg font-semibold text-ink">{TITLES[route]}</h1>
+        <span className="hidden truncate text-sm text-ink-3 sm:inline">{formatDate(today, 'long')}</span>
+        <span className="truncate text-sm text-ink-3 sm:hidden">{formatDate(today, 'short')}</span>
+      </div>
+      <div className="flex shrink-0 items-center gap-2 md:gap-3">
+        <TimerChip />
+        <HeaderProgress progress={progress} plan={plan} />
+        <button
+          type="button"
+          onClick={ui.openPalette}
+          className="btn-ghost h-8 w-8 justify-center px-0 md:hidden"
+          aria-label="Search and commands"
+        >
+          <Search size={16} strokeWidth={1.75} />
+        </button>
+      </div>
+      {/* < md: thin full-width bar along the header's bottom edge */}
+      <div className="absolute inset-x-0 -bottom-px md:hidden" aria-hidden>
+        <MobileBar progress={progress} />
+      </div>
+    </header>
+  );
+}
+
+function MobileBar({ progress }: { progress: OverallProgress }) {
+  if (progress.empty) return null;
+  return (
+    <div className="flex h-[2px] w-full gap-px">
+      {progress.modules
+        .filter((m) => m.totalMin > 0)
+        .map((m) => (
+          <div key={m.id} className="h-full" style={{ flexGrow: m.totalMin, flexBasis: 0, backgroundColor: `${m.color}2E` }}>
+            <div className="h-full" style={{ width: `${Math.min(100, m.doneFraction * 100)}%`, backgroundColor: m.color }} />
+          </div>
+        ))}
+    </div>
+  );
+}

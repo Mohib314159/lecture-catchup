@@ -24,13 +24,12 @@ export function Modal({ open, onClose, title, children, width = 520, top = false
     if (!open) return;
     const prev = document.activeElement as HTMLElement | null;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && !e.defaultPrevented) {
         e.preventDefault();
-        e.stopPropagation();
         closeRef.current();
       }
     };
-    window.addEventListener('keydown', onKey, true);
+    window.addEventListener('keydown', onKey);
     // focus the first focusable element, or the panel itself
     requestAnimationFrame(() => {
       const el = panel.current;
@@ -39,7 +38,7 @@ export function Modal({ open, onClose, title, children, width = 520, top = false
       (f ?? el).focus();
     });
     return () => {
-      window.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('keydown', onKey);
       prev?.focus?.();
     };
   }, [open]);

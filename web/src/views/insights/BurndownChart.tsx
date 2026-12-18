@@ -144,7 +144,7 @@ export function BurndownChart({ data, today }: { data: Burndown; today: string }
           <path
             d={`${path(actual, sx, sy)}L${sx(actEnd.x)},${sy(0)}L${sx(actual[0].x)},${sy(0)}Z`}
             fill={ACCENT}
-            opacity={0.08}
+            opacity={0.06}
           />
           <path d={path(actual, sx, sy)} fill="none" stroke={ACCENT} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
 

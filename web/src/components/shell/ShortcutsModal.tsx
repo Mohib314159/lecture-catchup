@@ -30,9 +30,7 @@ export function ShortcutsModal() {
     },
     {
       title: 'Go to',
-      rows: NAV.map((n) => [n.label, [n.key]] as [string, string[]]).concat(
-        NAV.map((n) => [`${n.label} (alternative)`, ['G', 'then', n.g]] as [string, string[]]).slice(0, 0),
-      ),
+      rows: NAV.map((n) => [n.label, [n.key]] as [string, string[]]),
     },
     {
       title: 'Go to with G',

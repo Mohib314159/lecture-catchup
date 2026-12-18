@@ -1,8 +1,12 @@
 @import '@fontsource-variable/inter';
 @import '@fontsource-variable/jetbrains-mono';
+@import '@fontsource-variable/plus-jakarta-sans';
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+/* Theme: html[data-theme="sky"] (default) shows an original procedurally generated night-sky
+   backdrop with translucent cards; html[data-theme="plain"] uses solid surfaces. */
 
 @layer base {
   html, body, #root { height: 100%; }
@@ -10,19 +14,47 @@
     @apply bg-canvas text-ink font-sans text-base antialiased;
     font-feature-settings: 'cv11', 'ss01', 'tnum';
   }
-  ::selection { background: rgba(139, 156, 247, 0.3); }
-  *:focus-visible { outline: 2px solid #8B9CF7; outline-offset: 2px; border-radius: 6px; }
+  html[data-theme='sky'] body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    background: url('../assets/sky.svg') center top / cover no-repeat, #0A1328;
+  }
+  /* Dim the sky under content so text always reads cleanly. */
+  html[data-theme='sky'] body::after {
+    content: '';
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    background: linear-gradient(180deg, rgba(7, 11, 20, 0.35) 0%, rgba(7, 11, 20, 0.55) 60%, rgba(7, 11, 20, 0.7) 100%);
+  }
+  h1, h2, h3 { @apply font-display; letter-spacing: -0.02em; }
+  ::selection { background: rgba(139, 124, 246, 0.35); }
+  *:focus-visible { outline: 2px solid #8B7CF6; outline-offset: 2px; border-radius: 6px; }
   ::-webkit-scrollbar { width: 10px; height: 10px; }
-  ::-webkit-scrollbar-thumb { background: #22262F; border-radius: 10px; border: 3px solid #0B0C10; }
+  ::-webkit-scrollbar-thumb { background: #222A3B; border-radius: 10px; border: 3px solid transparent; background-clip: padding-box; }
 }
 
 @layer components {
-  .card { @apply bg-surface border border-line rounded-lg; }
-  .label { @apply text-2xs uppercase text-ink-3 font-medium tracking-wider; }
+  /* Cards: frosted over the sky, solid on the plain theme. */
+  .card { @apply rounded-lg border shadow-card; background: rgba(12, 16, 27, 0.78); border-color: rgba(255, 255, 255, 0.07); backdrop-filter: blur(16px) saturate(120%); -webkit-backdrop-filter: blur(16px) saturate(120%); }
+  html[data-theme='plain'] .card { @apply bg-surface border-line; backdrop-filter: none; }
+  /* Nested tile inside a card (stat tiles, selected-day boxes). */
+  .tile { @apply rounded-md border border-line bg-raised/60; }
+  /* Tinted icon square for stat tiles: set --tint to a colour (module colour or token). */
+  .tile-icon { @apply inline-flex items-center justify-center w-9 h-9 rounded-md; background: color-mix(in srgb, var(--tint, #8B7CF6) 16%, transparent); color: var(--tint, #8B7CF6); }
+  /* Tinted pill for module/course tags: set --tint. */
+  .pill { @apply inline-flex items-center gap-1 h-6 px-2 rounded-sm text-xs font-semibold; background: color-mix(in srgb, var(--tint, #8B7CF6) 18%, transparent); color: color-mix(in srgb, var(--tint, #8B7CF6) 85%, white); }
+  .heading { @apply font-display text-xl font-bold text-ink; letter-spacing: -0.02em; }
+  .display { @apply font-display text-3xl font-bold text-ink; letter-spacing: -0.03em; }
+  .label { @apply text-2xs uppercase text-ink-3 font-semibold tracking-wider; }
   .num { font-variant-numeric: tabular-nums; }
-  .btn { @apply inline-flex items-center gap-1.5 h-8 px-3 rounded text-sm font-medium border border-line bg-raised text-ink hover:bg-overlay hover:border-line-strong transition-colors duration-150; }
-  .btn-primary { @apply inline-flex items-center gap-1.5 h-8 px-3 rounded text-sm font-semibold bg-accent text-accent-ink hover:brightness-110 transition; }
-  .btn-ghost { @apply inline-flex items-center gap-1.5 h-8 px-2 rounded text-sm text-ink-2 hover:text-ink hover:bg-raised transition-colors; }
-  .input { @apply h-8 px-2.5 rounded bg-raised border border-line text-sm text-ink placeholder:text-ink-4 focus:border-accent focus:outline-none; }
+  .btn { @apply inline-flex items-center gap-1.5 h-8 px-3 rounded-md text-sm font-medium border border-line bg-raised text-ink hover:bg-overlay hover:border-line-strong transition-colors duration-150; }
+  .btn-primary { @apply inline-flex items-center gap-1.5 h-8 px-3 rounded-md text-sm font-semibold bg-accent text-white hover:brightness-110 transition; }
+  .btn-ghost { @apply inline-flex items-center gap-1.5 h-8 px-2 rounded-md text-sm text-ink-2 hover:text-ink hover:bg-raised transition-colors; }
+  .input { @apply h-8 px-2.5 rounded-md bg-raised border border-line text-sm text-ink placeholder:text-ink-4 focus:border-accent focus:outline-none; }
   .kbd { @apply inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-sm border border-line-strong bg-raised text-2xs text-ink-3 font-mono; }
+  .chip { @apply inline-flex items-center h-7 px-2.5 rounded-md text-xs font-semibold border border-line text-ink-2 hover:text-ink; }
+  .chip-on { @apply bg-accent text-white border-accent; }
 }

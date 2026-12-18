@@ -15,8 +15,8 @@ export function StatusStrip({ plan }: { plan: Plan }) {
     const finish = formatDate(plan.finishDate, 'short');
     text =
       early > 0
-        ? `On track to finish ${finish}, ${plural(early, 'day')} before your target`
-        : `On track to finish ${finish}, on your target day`;
+        ? `On track to finish ${finish} — ${plural(early, 'day')} before your target`
+        : `On track to finish ${finish} — on your target day`;
   } else if (plan.feasible) {
     text = `Nothing left before your target of ${target}`;
   } else {

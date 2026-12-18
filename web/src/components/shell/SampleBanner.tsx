@@ -19,7 +19,8 @@ export function SampleBanner() {
     <div className="flex h-9 items-center gap-3 border-b border-line bg-surface px-4 text-sm md:px-6">
       <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-warn" aria-hidden />
       <span className="min-w-0 flex-1 truncate text-ink-2">
-        You're looking at sample data.{' '}
+        <span className="hidden sm:inline">You're looking at sample data.</span>
+        <span className="sm:hidden">Sample data.</span>{' '}
         <button type="button" onClick={() => navigate('backlog')} className="inline-flex items-center gap-1 font-medium text-ink hover:underline">
           Set up your modules <ArrowRight size={13} strokeWidth={1.75} />
         </button>

@@ -80,3 +80,10 @@ export function formatClock(sec: number): string {
   const mm = h > 0 ? String(m).padStart(2, '0') : String(m);
   return `${h > 0 ? `${h}:` : ''}${mm}:${String(r).padStart(2, '0')}`;
 }
+
+/** Time left, sized for headlines: '45m', '4h 20m' under 10h, then whole hours ('41h'). */
+export function formatLeft(min: number): string {
+  if (!Number.isFinite(min) || min <= 0) return '0m';
+  if (min < 600) return formatMin(min);
+  return `${Math.round(min / 60)}h`;
+}

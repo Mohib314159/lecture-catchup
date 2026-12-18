@@ -1,4 +1,458 @@
-// Placeholder: owned by the plan view agent.
+/**
+ * Plan view: forecast, a Sunsama-style multi-day board, and a what-if simulator.
+ * Keyboard: ←/→ scroll the board by a day, W toggles the what-if panel.
+ */
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { CalendarPlus, CalendarX2, ChevronLeft, ChevronRight, Moon, SlidersHorizontal } from 'lucide-react';
+import { diffDays, targetDateOf, today as todayFn, type ISODate, type PlanTask } from '@core';
+import { actions, useAppState, usePlan } from '../../state/store';
+import { EmptyState, Modal } from '../../components/ui';
+import { formatDate, formatMin } from '../../lib/format';
+import { toast } from '../../lib/toast';
+import { Board } from './Board';
+import { FixCallout } from './FixCallout';
+import { ForecastSummary, ModuleForecastTable } from './Forecast';
+import { TaskModal } from './TaskModal';
+import { WhatIfPanel } from './WhatIfPanel';
+import {
+  computeFixes,
+  diffDraft,
+  draftOptions,
+  effectiveDraft,
+  formatWeeks,
+  partNumbers,
+  plural,
+  type DraftEdits,
+} from './simulate';
+
+function useMediaQuery(q: string): boolean {
+  return useSyncExternalStore(
+    (cb) => {
+      const m = window.matchMedia(q);
+      m.addEventListener('change', cb);
+      return () => m.removeEventListener('change', cb);
+    },
+    () => window.matchMedia(q).matches,
+    () => false,
+  );
+}
+
+function isTypingTarget(t: EventTarget | null): boolean {
+  if (!(t instanceof HTMLElement)) return false;
+  if (t.isContentEditable) return true;
+  const tag = t.tagName;
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || t.getAttribute('role') === 'slider';
+}
+
 export default function PlanView() {
-  return <div className="p-8 text-ink-3">PlanView</div>;
+  const state = useAppState((s) => s);
+  const today = todayFn();
+  const current = usePlan();
+
+  const [panelOpen, setPanelOpen] = useState(false);
+  const [edits, setEdits] = useState<DraftEdits>({});
+  const draft = useMemo(() => effectiveDraft(state, edits), [state, edits]);
+  const diff = useMemo(() => diffDraft(state, draft), [state, draft]);
+  const simOpts = panelOpen ? draftOptions(draft, diff) : undefined;
+  const sim = usePlan(simOpts);
+  const preview = !!simOpts;
+  const shown = preview ? sim : current;
+
+  const fixes = useMemo(() => computeFixes(state, today, current), [state, today, current]);
+  const parts = useMemo(() => partNumbers(shown), [shown]);
+
+  const [openTask, setOpenTask] = useState<PlanTask | null>(null);
+  const [dayOffOpen, setDayOffOpen] = useState(false);
+  const boardRef = useRef<HTMLDivElement>(null);
+  const wide = useMediaQuery('(min-width: 1024px)');
+
+  const notify = useCallback((text: string, undo?: () => void) => toast(text, undo ? { label: 'Undo', run: undo } : undefined, 6000), []);
+
+  const closePanel = useCallback(() => {
+    setPanelOpen(false);
+    setEdits({});
+  }, []);
+  const togglePanel = useCallback(() => {
+    setPanelOpen((o) => {
+      if (o) setEdits({});
+      return !o;
+    });
+  }, []);
+
+  /* ---------------- board scrolling ---------------- */
+  const scrollByDay = useCallback((dir: 1 | -1) => {
+    const el = boardRef.current;
+    if (!el) return;
+    const pad = parseFloat(getComputedStyle(el).paddingLeft) || 0;
+    const cols = Array.from(el.querySelectorAll<HTMLElement>('[data-day]')).map((c) => c.offsetLeft - pad);
+    const x = el.scrollLeft;
+    const next = dir > 0 ? cols.find((c) => c > x + 2) : [...cols].reverse().find((c) => c < x - 2);
+    el.scrollTo({ left: next ?? (dir > 0 ? el.scrollWidth : 0), behavior: 'smooth' });
+  }, []);
+  const scrollToToday = useCallback(() => boardRef.current?.scrollTo({ left: 0, behavior: 'smooth' }), []);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || isTypingTarget(e.target)) return;
+      if (document.querySelector('[role="dialog"]')) return;
+      if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        scrollByDay(1);
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        scrollByDay(-1);
+      } else if (e.key === 'w' || e.key === 'W') {
+        e.preventDefault();
+        togglePanel();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [scrollByDay, togglePanel]);
+
+  /* ---------------- actions ---------------- */
+  const applyDraft = () => {
+    const prev = {
+      weekly: state.availability.weekly,
+      settings: { targetWeeks: state.settings.targetWeeks, lectureBand: state.settings.lectureBand, sheetBand: state.settings.sheetBand },
+      speeds: Object.fromEntries(state.modules.map((m) => [m.id, m.playbackSpeed])),
+    };
+    if (diff.weekly) actions.setWeekly(draft.weekly);
+    if (diff.targetWeeks || diff.lectureBand || diff.sheetBand) {
+      actions.setSettings({
+        ...(diff.targetWeeks ? { targetWeeks: draft.targetWeeks } : {}),
+        ...(diff.lectureBand ? { lectureBand: draft.lectureBand } : {}),
+        ...(diff.sheetBand ? { sheetBand: draft.sheetBand } : {}),
+      });
+    }
+    for (const id of diff.speeds) actions.updateModule(id, { playbackSpeed: draft.speeds[id] });
+    const speeds = diff.speeds;
+    setEdits({});
+    notify('Plan updated', () => {
+      actions.setWeekly(prev.weekly);
+      actions.setSettings(prev.settings);
+      for (const id of speeds) actions.updateModule(id, { playbackSpeed: prev.speeds[id] });
+    });
+  };
+
+  const todayDay = current.days.find((d) => d.date === today);
+  const todayOff = todayDay ? todayDay.capacityMin <= 0 : state.availability.overrides[today] === 0;
+  const missedToday = () => {
+    const prev = state.availability.overrides[today];
+    actions.setOverride(today, 0);
+    notify("Today cleared. Its work moved to the coming days.", () => actions.setOverride(today, prev ?? null));
+  };
+
+  const extendTarget = () => {
+    const prev = state.settings.targetWeeks;
+    actions.setSettings({ targetWeeks: prev + 1 });
+    notify(`Target moved to ${formatDate(targetDateOf(state.settings.startDate, prev + 1), 'short')}`, () =>
+      actions.setSettings({ targetWeeks: prev }),
+    );
+  };
+
+  const toggleDayOff = (date: ISODate, off: boolean) => {
+    const prev = state.availability.overrides[date];
+    actions.setOverride(date, off ? 0 : null);
+    notify(off ? `${formatDate(date, 'short')} is now a day off` : `${formatDate(date, 'short')} restored`, () =>
+      actions.setOverride(date, prev ?? null),
+    );
+  };
+
+  const markDone = (t: PlanTask, whole: boolean) => {
+    setOpenTask(null);
+    if (t.kind === 'lecture') {
+      const l = state.lectures.find((x) => x.id === t.refId);
+      if (!l) return;
+      const prev = { done: l.done, watchedFraction: l.watchedFraction, doneAt: l.doneAt };
+      const next = whole ? 1 : Math.min(1, l.watchedFraction + t.fraction);
+      if (next >= 0.995) actions.setLectureDone(l.id, true);
+      else actions.updateLecture(l.id, { watchedFraction: next });
+      notify(next >= 0.995 ? `${t.title} done` : `${t.title}: part done`, () => actions.updateLecture(l.id, prev));
+    } else {
+      const s = state.sheets.find((x) => x.id === t.refId);
+      if (!s) return;
+      const prev = { done: s.done, progress: s.progress, doneAt: s.doneAt };
+      const next = whole ? 1 : Math.min(1, s.progress + t.fraction);
+      if (next >= 0.995) actions.setSheetDone(s.id, true);
+      else actions.updateSheet(s.id, { progress: next });
+      notify(next >= 0.995 ? `${t.title} done` : `${t.title}: part done`, () => actions.updateSheet(s.id, prev));
+    }
+  };
+  const quickDone = (t: PlanTask) => markDone(t, !t.isPartial);
+
+  const applyMoreTime = () => {
+    const f = fixes.moreTime;
+    if (!f) return;
+    const prev = { weekly: state.availability.weekly, lectureBand: state.settings.lectureBand, sheetBand: state.settings.sheetBand };
+    actions.setWeekly(f.weekly);
+    if (f.lectureBand && f.sheetBand) actions.setSettings({ lectureBand: f.lectureBand, sheetBand: f.sheetBand });
+    notify(`Added ${formatMin(f.extraMin)} a day`, () => {
+      actions.setWeekly(prev.weekly);
+      actions.setSettings({ lectureBand: prev.lectureBand, sheetBand: prev.sheetBand });
+    });
+  };
+  const applyTargetFix = () => {
+    const f = fixes.moveTarget;
+    if (!f) return;
+    const prev = state.settings.targetWeeks;
+    actions.setSettings({ targetWeeks: f.targetWeeks });
+    notify(`Target moved to ${formatDate(f.targetDate, 'short')}`, () => actions.setSettings({ targetWeeks: prev }));
+  };
+
+  /* ---------------- layout ---------------- */
+  const totalDays = Math.max(1, Math.round(state.settings.targetWeeks * 7));
+  const dayN = diffDays(state.settings.startDate, today) + 1;
+  const hasModules = state.modules.some((m) => !m.archived);
+  const undone = state.lectures.some((l) => !l.done) || state.sheets.some((x) => !x.done);
+
+  const panel = panelOpen ? (
+    <WhatIfPanel
+      state={state}
+      edits={edits}
+      draft={draft}
+      diff={diff}
+      current={current}
+      sim={sim}
+      onEdit={(p) => setEdits((e) => ({ ...e, ...p }))}
+      onApply={applyDraft}
+      onReset={() => setEdits({})}
+      onClose={closePanel}
+    />
+  ) : null;
+
+  return (
+    <div className="flex min-h-full">
+      <div className={`min-w-0 flex-1 px-4 py-5 md:px-8 md:py-6 ${panelOpen && !wide ? 'pb-[72vh]' : ''}`}>
+        {/* Title + quick actions */}
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+          <div className="min-w-0">
+            <div className="num text-sm text-ink-3">
+              {dayN >= 1 && dayN <= totalDays
+                ? `Day ${dayN} of ${totalDays} · target ${formatDate(current.targetDate, 'short')}`
+                : `Target ${formatDate(current.targetDate, 'short')} · ${formatWeeks(state.settings.targetWeeks)}`}
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" className="btn" onClick={missedToday} disabled={todayOff} style={todayOff ? { opacity: 0.5, cursor: 'not-allowed' } : undefined} title={todayOff ? 'Today is already a day off' : 'Clear today and move its work forward'}>
+              <CalendarX2 size={14} strokeWidth={1.75} className="text-ink-3" />
+              I missed today
+            </button>
+            <button type="button" className="btn" onClick={() => setDayOffOpen(true)}>
+              <Moon size={14} strokeWidth={1.75} className="text-ink-3" />
+              Day off
+            </button>
+            <button type="button" className="btn" onClick={extendTarget} title="Push the target back one week">
+              <CalendarPlus size={14} strokeWidth={1.75} className="text-ink-3" />
+              +1 week
+            </button>
+            <button
+              type="button"
+              className={`btn ${panelOpen ? 'border-line-strong bg-overlay' : ''}`}
+              onClick={togglePanel}
+              aria-pressed={panelOpen}
+            >
+              <SlidersHorizontal size={14} strokeWidth={1.75} className={panelOpen ? 'text-accent' : 'text-ink-3'} />
+              What if
+              <span className="kbd ml-0.5 hidden sm:inline-flex">W</span>
+            </button>
+          </div>
+        </div>
+
+        {!hasModules ? (
+          <div className="card mt-6">
+            <EmptyState
+              title="Nothing to plan yet"
+              body="Add your modules and lectures in Backlog and the plan shows up here."
+              action={
+                <a className="btn-primary" href="#/backlog">
+                  Go to Backlog
+                </a>
+              }
+            />
+          </div>
+        ) : (
+          <>
+            {!current.feasible && (
+              <div className="mt-5">
+                <FixCallout
+                  plan={current}
+                  fixes={fixes}
+                  onApplyMoreTime={applyMoreTime}
+                  onApplyTarget={applyTargetFix}
+                  onOpenWhatIf={() => setPanelOpen(true)}
+                />
+              </div>
+            )}
+
+            <div className={`mt-5 grid gap-4 ${panelOpen && wide ? 'xl:grid-cols-[minmax(300px,380px)_minmax(0,1fr)]' : 'lg:grid-cols-[minmax(300px,380px)_minmax(0,1fr)]'}`}>
+              <ForecastSummary plan={shown} state={state} preview={preview} />
+              <ModuleForecastTable plan={shown} state={state} />
+            </div>
+
+            {/* Board */}
+            <div className="mt-7 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <h2 className="text-base font-medium text-ink">Board</h2>
+                {preview && (
+                  <span className="inline-flex h-5 items-center rounded-sm border border-accent/30 bg-accent/10 px-1.5 text-2xs font-medium text-accent">
+                    Preview · not saved
+                  </span>
+                )}
+                <div className="hidden items-center gap-3 text-xs text-ink-3 sm:flex">
+                  <span className="flex items-center gap-1.5">
+                    <span className="h-1 w-3 rounded-full bg-ink-2" /> Lectures
+                  </span>
+                  <span className="flex items-center gap-1.5">
+                    <span className="h-1 w-3 rounded-full bg-ink-4" /> Sheets
+                  </span>
+                </div>
+              </div>
+              <div className="flex items-center gap-1">
+                <span className="mr-1 hidden text-xs text-ink-3 md:inline">{plural(shown.days.length, 'day')}</span>
+                <button type="button" className="btn-ghost h-7 text-xs" onClick={scrollToToday}>
+                  Today
+                </button>
+                <button type="button" className="btn-ghost h-7 w-7 justify-center px-0" onClick={() => scrollByDay(-1)} aria-label="Previous day">
+                  <ChevronLeft size={15} strokeWidth={1.75} />
+                </button>
+                <button type="button" className="btn-ghost h-7 w-7 justify-center px-0" onClick={() => scrollByDay(1)} aria-label="Next day">
+                  <ChevronRight size={15} strokeWidth={1.75} />
+                </button>
+              </div>
+            </div>
+
+            <div className="mt-3">
+              {shown.days.length === 0 ? (
+                <div className="card">
+                  {undone ? (
+                    <EmptyState
+                      title="No days to plan into"
+                      body="There is work left but no study time scheduled. Check your weekly hours in the what-if panel or Settings."
+                      action={
+                        <button type="button" className="btn" onClick={() => setPanelOpen(true)}>
+                          Open what-if
+                        </button>
+                      }
+                    />
+                  ) : (
+                    <EmptyState title="All caught up" body="Every lecture and sheet is done." />
+                  )}
+                </div>
+              ) : (
+                <Board
+                  ref={boardRef}
+                  plan={shown}
+                  state={state}
+                  today={today}
+                  preview={preview}
+                  onOpenTask={setOpenTask}
+                  onQuickDone={quickDone}
+                  onToggleDayOff={toggleDayOff}
+                />
+              )}
+            </div>
+          </>
+        )}
+      </div>
+
+      {panelOpen && wide && (
+        <aside
+          aria-label="What if"
+          className="sticky top-14 flex h-[calc(100vh-3.5rem)] w-[340px] shrink-0 flex-col self-start border-l border-line bg-surface"
+        >
+          {panel}
+        </aside>
+      )}
+      {panelOpen && !wide && (
+        <aside
+          aria-label="What if"
+          className="fixed inset-x-0 bottom-14 z-40 flex max-h-[62vh] md:bottom-0 md:max-h-[70vh] flex-col rounded-t-lg border-t border-line-strong bg-surface shadow-pop"
+          style={{ animation: 'lc-sheet 150ms cubic-bezier(0.2, 0.8, 0.2, 1)' }}
+        >
+          <style>{`@keyframes lc-sheet{from{transform:translateY(16px);opacity:0}to{transform:none;opacity:1}}`}</style>
+          {panel}
+        </aside>
+      )}
+
+      <TaskModal
+        task={openTask}
+        part={openTask ? parts.get(openTask.id) : undefined}
+        state={state}
+        today={today}
+        onClose={() => setOpenTask(null)}
+        onDone={markDone}
+      />
+
+      <DayOffModal open={dayOffOpen} onClose={() => setDayOffOpen(false)} today={today} overrides={state.availability.overrides} onAdd={(d) => toggleDayOff(d, true)} />
+
+    </div>
+  );
+}
+
+function DayOffModal({
+  open,
+  onClose,
+  today,
+  overrides,
+  onAdd,
+}: {
+  open: boolean;
+  onClose: () => void;
+  today: ISODate;
+  overrides: Record<ISODate, number>;
+  onAdd: (d: ISODate) => void;
+}) {
+  const [date, setDate] = useState('');
+  const upcoming = Object.entries(overrides)
+    .filter(([d, m]) => m === 0 && d >= today)
+    .map(([d]) => d)
+    .sort();
+  const valid = /^\d{4}-\d{2}-\d{2}$/.test(date) && date >= today && overrides[date] !== 0;
+  return (
+    <Modal open={open} onClose={onClose} title="Take a day off" width={380}>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!valid) return;
+          onAdd(date);
+          setDate('');
+          onClose();
+        }}
+      >
+        <label className="text-sm text-ink-2" htmlFor="plan-dayoff">
+          Date
+        </label>
+        <div className="mt-1.5 flex gap-2">
+          <input
+            id="plan-dayoff"
+            type="date"
+            className="input flex-1 [color-scheme:dark]"
+            min={today}
+            value={date}
+            onChange={(e) => setDate(e.target.value)}
+          />
+          <button type="submit" className="btn-primary" disabled={!valid} style={valid ? undefined : { opacity: 0.5, cursor: 'not-allowed' }}>
+            Add
+          </button>
+        </div>
+        <p className="mt-2 text-xs text-ink-3">That day's work moves to the days after it.</p>
+      </form>
+      {upcoming.length > 0 && (
+        <div className="mt-5">
+          <div className="label">Upcoming days off</div>
+          <ul className="mt-2 divide-y divide-line rounded-md border border-line">
+            {upcoming.map((d) => (
+              <li key={d} className="flex items-center justify-between px-3 py-1.5">
+                <span className="num text-sm text-ink">{formatDate(d, 'long')}</span>
+                <button type="button" className="btn-ghost h-7 text-xs" onClick={() => actions.setOverride(d, null)}>
+                  Remove
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </Modal>
+  );
 }

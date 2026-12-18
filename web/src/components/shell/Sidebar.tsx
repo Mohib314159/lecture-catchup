@@ -23,8 +23,8 @@ export function Sidebar({ route, progress }: { route: Route; progress: OverallPr
           className="flex h-8 w-full items-center gap-2 rounded border border-line bg-raised px-2.5 text-sm text-ink-3 transition-colors duration-150 hover:border-line-strong hover:text-ink-2"
         >
           <Search size={14} strokeWidth={1.75} />
-          <span className="flex-1 text-left">Search or jump to</span>
-          <span className="kbd">{modKey === '⌘' ? '⌘K' : 'Ctrl K'}</span>
+          <span className="min-w-0 flex-1 truncate whitespace-nowrap text-left">Search</span>
+          <span className="kbd whitespace-nowrap">{modKey === '⌘' ? '⌘K' : 'Ctrl K'}</span>
         </button>
       </div>
 

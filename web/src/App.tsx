@@ -1,5 +1,103 @@
-// Placeholder. The shell agent replaces this with the real layout (sidebar, header, router, command palette).
+import { Suspense, useEffect, useRef, type ComponentType } from 'react';
+import { useRoute, navigate, type Route } from './router';
+import { dialogOpen, isTypingTarget } from './lib/keys';
+import { useOverallProgress } from './lib/progress';
+import { ui } from './lib/ui';
+import { NAV } from './components/shell/nav';
+import { Sidebar } from './components/shell/Sidebar';
+import { MobileTabBar } from './components/shell/MobileTabBar';
+import { Header } from './components/shell/Header';
+import { SampleBanner } from './components/shell/SampleBanner';
+import { ProgressBreakdown } from './components/shell/OverallProgress';
+import { ShortcutsModal } from './components/shell/ShortcutsModal';
+import { ToastHost } from './components/shell/ToastHost';
+import { CommandPalette } from './components/palette/CommandPalette';
 import TodayView from './views/today/TodayView';
+import PlanView from './views/plan/PlanView';
+import BacklogView from './views/backlog/BacklogView';
+import InsightsView from './views/insights/InsightsView';
+import SettingsView from './views/settings/SettingsView';
+
+const VIEWS: Record<Route, ComponentType> = {
+  today: TodayView,
+  plan: PlanView,
+  backlog: BacklogView,
+  insights: InsightsView,
+  settings: SettingsView,
+};
+
+function useGlobalKeys() {
+  const gPending = useRef<number | null>(null);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      // ⌘K / Ctrl+K works everywhere, even in inputs.
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        ui.togglePalette();
+        return;
+      }
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (isTypingTarget(e.target) || dialogOpen()) return;
+
+      const k = e.key;
+      if (gPending.current !== null) {
+        window.clearTimeout(gPending.current);
+        gPending.current = null;
+        const hit = NAV.find((n) => n.g.toLowerCase() === k.toLowerCase());
+        if (hit) {
+          e.preventDefault();
+          navigate(hit.route);
+          return;
+        }
+      }
+      if (k === 'g' || k === 'G') {
+        gPending.current = window.setTimeout(() => (gPending.current = null), 1200);
+        return;
+      }
+      if (k === '?') {
+        e.preventDefault();
+        ui.openShortcuts();
+        return;
+      }
+      const num = NAV.find((n) => n.key === k);
+      if (num && !e.shiftKey) {
+        e.preventDefault();
+        navigate(num.route);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+}
+
 export default function App() {
-  return <TodayView />;
+  const route = useRoute();
+  const { progress, plan } = useOverallProgress();
+  useGlobalKeys();
+
+  useEffect(() => {
+    document.title = `${NAV.find((n) => n.route === route)?.label ?? 'Today'} · Catch-up`;
+    window.scrollTo(0, 0);
+  }, [route]);
+
+  const View = VIEWS[route];
+  return (
+    <div className="flex min-h-full">
+      <Sidebar route={route} progress={progress} />
+      <div className="flex min-w-0 flex-1 flex-col">
+        <Header route={route} progress={progress} plan={plan} />
+        <SampleBanner />
+        <main className="min-w-0 flex-1 pb-16 md:pb-0" key={route}>
+          <Suspense fallback={null}>
+            <View />
+          </Suspense>
+        </main>
+      </div>
+      <MobileTabBar route={route} />
+      <CommandPalette />
+      <ProgressBreakdown progress={progress} plan={plan} />
+      <ShortcutsModal />
+      <ToastHost />
+    </div>
+  );
 }

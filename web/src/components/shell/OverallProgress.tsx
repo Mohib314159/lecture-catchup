@@ -1,6 +1,6 @@
 import { ArrowRight } from 'lucide-react';
 import type { Plan } from '@core';
-import { formatDate, formatHours, formatMin, pct } from '../../lib/format';
+import { formatDate, formatHours, formatLeft, formatMin, pct } from '../../lib/format';
 import { planStatus, type OverallProgress as Progress, type PlanStatus } from '../../lib/progress';
 import { ui, useOpenPanel } from '../../lib/ui';
 import { navigate } from '../../router';
@@ -67,7 +67,7 @@ export function SegmentedProgress({ progress, height = 6, gap = 2 }: { progress:
 function summary(progress: Progress, plan: Plan): string {
   if (progress.empty) return 'Add modules to see what is left';
   if (progress.allDone) return 'Everything done';
-  const parts = [`${pct(progress.doneFraction)} done`, `${formatHours(progress.planLeftMin)} left`];
+  const parts = [`${pct(progress.doneFraction)} done`, `${formatLeft(progress.planLeftMin)} left`];
   if (plan.finishDate) parts.push(`finish ${formatDate(plan.finishDate, 'short')}`);
   return parts.join(' · ');
 }
@@ -110,7 +110,7 @@ export function HeaderProgress({ progress, plan }: { progress: Progress; plan: P
       >
         <span className="num text-xs text-ink-2">
           <span className="font-medium text-ink">{pct(progress.doneFraction)}</span>
-          {!progress.empty && !progress.allDone && <span className="text-ink-3"> · {formatHours(progress.planLeftMin)} left</span>}
+          {!progress.empty && !progress.allDone && <span className="text-ink-3"> · {formatLeft(progress.planLeftMin)} left</span>}
         </span>
         <span className={`h-2 w-2 rounded-full ${DOT[status.tone]}`} aria-hidden />
       </button>
@@ -126,20 +126,24 @@ export function ProgressBreakdown({ progress, plan }: { progress: Progress; plan
       <div className="grid grid-cols-3 gap-4">
         <div>
           <div className="label">Done</div>
-          <div className="num mt-1.5 text-3xl font-semibold text-ink">{pct(progress.doneFraction)}</div>
-          <div className="num mt-0.5 text-sm text-ink-3">{formatHours(progress.doneMin)} of {formatHours(progress.totalMin)}</div>
+          <div className="num mt-1.5 text-2xl font-semibold text-ink sm:text-3xl">{pct(progress.doneFraction)}</div>
+          <div className="num mt-0.5 text-sm text-ink-3">
+            {formatLeft(progress.doneMin)} of {formatLeft(progress.totalMin)}
+          </div>
         </div>
         <div>
           <div className="label">Left</div>
-          <div className="num mt-1.5 text-3xl font-semibold text-ink">{formatHours(progress.planLeftMin)}</div>
+          <div className="num mt-1.5 text-2xl font-semibold text-ink sm:text-3xl">{formatLeft(progress.planLeftMin)}</div>
           <div className="num mt-0.5 text-sm text-ink-3">
-            {progress.lecturesLeft} lectures · {progress.sheetsLeft} sheets
+            {progress.lecturesLeft} lectures<span className="hidden sm:inline"> · {progress.sheetsLeft} sheets</span>
           </div>
         </div>
         <div>
           <div className="label">Finish</div>
-          <div className="num mt-1.5 text-3xl font-semibold text-ink">{plan.finishDate ? formatDate(plan.finishDate, 'short').replace(/^\w+ /, '') : '—'}</div>
-          <div className="num mt-0.5 text-sm text-ink-3">Target {formatDate(plan.targetDate, 'short')}</div>
+          <div className="num mt-1.5 text-2xl font-semibold text-ink sm:text-3xl">
+            {plan.finishDate ? formatDate(plan.finishDate, 'short').replace(/^\w+ /, '') : progress.allDone ? 'Done' : '—'}
+          </div>
+          <div className="num mt-0.5 text-sm text-ink-3">Target {formatDate(plan.targetDate, 'short').replace(/^\w+ /, '')}</div>
         </div>
       </div>
 
@@ -163,13 +167,14 @@ export function ProgressBreakdown({ progress, plan }: { progress: Progress; plan
         <div className="mt-5 border-t border-line">
           <div className="hidden grid-cols-[minmax(0,1fr)_88px_64px_92px] gap-3 py-2.5 sm:grid">
             <span className="label">Module</span>
-            <span className="label text-right">Lectures left</span>
-            <span className="label text-right">Hours</span>
+            <span className="label text-right">Lectures</span>
+            <span className="label text-right">Left</span>
             <span className="label text-right">Finish</span>
           </div>
           {progress.modules.map((m) => {
             const f = m.forecast;
             const done = m.lecturesLeft === 0 && m.sheetsLeft === 0;
+            const left = f ? f.remainingLectureMin + f.remainingSheetMin : m.leftMin;
             return (
               <div key={m.id} className="border-t border-line py-3 first:border-t-0 sm:first:border-t">
                 <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 sm:grid-cols-[minmax(0,1fr)_88px_64px_92px]">
@@ -179,13 +184,13 @@ export function ProgressBreakdown({ progress, plan }: { progress: Progress; plan
                     <span className="num text-xs text-ink-3">{pct(m.doneFraction)}</span>
                   </div>
                   <span className="num text-right text-sm text-ink-2 sm:hidden">
-                    {done ? 'Done' : `${m.lecturesLeft} left · ${formatHours(m.leftMin)}`}
+                    {done ? 'Done' : `${m.lecturesLeft} left · ${formatHours(left)}`}
                   </span>
                   <span className="num hidden text-right text-sm text-ink-2 sm:block">
                     {m.lecturesLeft}
                     <span className="text-ink-4"> / {m.totalLectures}</span>
                   </span>
-                  <span className="num hidden text-right text-sm text-ink-2 sm:block">{formatHours(m.leftMin)}</span>
+                  <span className="num hidden text-right text-sm text-ink-2 sm:block">{formatHours(left)}</span>
                   <span className={`num hidden text-right text-sm sm:block ${f && !f.onTrack ? 'text-warn' : 'text-ink-2'}`}>
                     {done ? 'Done' : f?.finishDate ? formatDate(f.finishDate, 'short') : '—'}
                   </span>
