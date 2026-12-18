@@ -1,0 +1,12 @@
+{
+  "name": "lecture-catchup",
+  "private": true,
+  "version": "0.1.0",
+  "scripts": {
+    "install:all": "npm --prefix core install && npm --prefix web install && npm --prefix extension install",
+    "test": "npm --prefix core test && npm --prefix web test && npm --prefix extension test",
+    "build:web": "npm --prefix web run build",
+    "build:extension": "npm --prefix extension run build",
+    "build": "npm run build:web && npm run build:extension"
+  }
+}

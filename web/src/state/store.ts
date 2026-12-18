@@ -1,0 +1,280 @@
+/**
+ * App state store. Single source of truth for the dashboard.
+ *
+ * - Persists to chrome.storage.local when running inside the extension (live Echo360/Moodle data),
+ *   otherwise to localStorage (Render / static hosting).
+ * - Views read with useAppState(selector) and change state ONLY through `actions`.
+ * - The plan is derived (never stored): usePlan() recomputes it from state + today.
+ */
+import { useMemo, useSyncExternalStore } from 'react';
+import {
+  buildPlan,
+  mergeExtensionData,
+  sampleStateWithHistory,
+  STORAGE_KEYS,
+  today as todayFn,
+  type AppState,
+  type ExtensionData,
+  type Lecture,
+  type Module,
+  type Plan,
+  type PlanOptions,
+  type ProblemSheet,
+  type StudySession,
+  type TaskKind,
+} from '@core';
+
+const LS_KEY = STORAGE_KEYS.state;
+
+export const isExtension: boolean =
+  typeof chrome !== 'undefined' && !!chrome.storage?.local && location.protocol === 'chrome-extension:';
+
+let state: AppState = loadLocal() ?? sampleStateWithHistory();
+let extensionData: ExtensionData | null = null;
+const listeners = new Set<() => void>();
+
+function loadLocal(): AppState | null {
+  try {
+    const raw = localStorage.getItem(LS_KEY);
+    return raw ? (JSON.parse(raw) as AppState) : null;
+  } catch {
+    return null;
+  }
+}
+
+function persist() {
+  try {
+    localStorage.setItem(LS_KEY, JSON.stringify(state));
+  } catch {
+    /* quota or private mode: keep in memory */
+  }
+  if (isExtension) chrome.storage.local.set({ [LS_KEY]: state });
+}
+
+function emit() {
+  listeners.forEach((l) => l());
+}
+
+function set(next: AppState, { save = true } = {}) {
+  state = next;
+  if (save) persist();
+  emit();
+}
+
+/** Apply an updater to state. All actions go through here. Editing clears the sample flag. */
+function update(fn: (s: AppState) => AppState) {
+  const next = fn(state);
+  set({ ...next, isSample: false });
+}
+
+export function getState(): AppState {
+  return state;
+}
+
+export function subscribe(l: () => void) {
+  listeners.add(l);
+  return () => listeners.delete(l);
+}
+
+/** Read a slice of state. Re-renders when the slice changes (by reference). */
+export function useAppState<T>(selector: (s: AppState) => T): T {
+  return useSyncExternalStore(subscribe, () => selector(state), () => selector(state));
+}
+
+export function useExtensionData(): ExtensionData | null {
+  return useSyncExternalStore(subscribe, () => extensionData, () => extensionData);
+}
+
+/** The live plan for today. Pass options for what-if simulations (does not touch stored state). */
+export function usePlan(opts?: PlanOptions, day: string = todayFn()): Plan {
+  const s = useAppState((x) => x);
+  const key = JSON.stringify(opts ?? null);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  return useMemo(() => buildPlan(s, day, opts), [s, day, key]);
+}
+
+/* ------------------------------------------------------------------ */
+/* Extension bridge                                                    */
+/* ------------------------------------------------------------------ */
+
+async function readExtension() {
+  if (!isExtension) return;
+  const got = await chrome.storage.local.get([
+    STORAGE_KEYS.state,
+    STORAGE_KEYS.echoSections,
+    STORAGE_KEYS.watch,
+    STORAGE_KEYS.moodle,
+  ]);
+  if (got[STORAGE_KEYS.state] && !localStorage.getItem(LS_KEY)) state = got[STORAGE_KEYS.state];
+  extensionData = {
+    echoSections: got[STORAGE_KEYS.echoSections] ?? {},
+    watch: got[STORAGE_KEYS.watch] ?? {},
+    moodle: got[STORAGE_KEYS.moodle],
+  };
+  set(mergeExtensionData(state, extensionData));
+}
+
+if (isExtension) {
+  void readExtension();
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area !== 'local') return;
+    if (STORAGE_KEYS.echoSections in changes || STORAGE_KEYS.watch in changes || STORAGE_KEYS.moodle in changes) {
+      void readExtension();
+    }
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* Actions                                                             */
+/* ------------------------------------------------------------------ */
+
+const uid = () => Math.random().toString(36).slice(2, 10);
+const nowISO = () => new Date().toISOString();
+
+export const actions = {
+  /* modules */
+  addModule(m: Omit<Module, 'id'>): string {
+    const id = `m-${uid()}`;
+    update((s) => ({ ...s, modules: [...s.modules, { ...m, id }] }));
+    return id;
+  },
+  updateModule(id: string, patch: Partial<Module>) {
+    update((s) => ({ ...s, modules: s.modules.map((m) => (m.id === id ? { ...m, ...patch } : m)) }));
+  },
+  removeModule(id: string) {
+    update((s) => ({
+      ...s,
+      modules: s.modules.filter((m) => m.id !== id),
+      lectures: s.lectures.filter((l) => l.moduleId !== id),
+      sheets: s.sheets.filter((x) => x.moduleId !== id),
+    }));
+  },
+
+  /* lectures */
+  /** Append `count` lectures of `durationMin` to a module, numbered after the existing ones. */
+  addLectures(moduleId: string, count: number, durationMin: number) {
+    update((s) => {
+      const existing = s.lectures.filter((l) => l.moduleId === moduleId);
+      const start = existing.reduce((mx, l) => Math.max(mx, l.index), 0);
+      const added: Lecture[] = Array.from({ length: count }, (_, i) => ({
+        id: `${moduleId}-l-${uid()}`,
+        moduleId,
+        index: start + i + 1,
+        title: `Lecture ${start + i + 1}`,
+        durationMin,
+        watchedFraction: 0,
+        done: false,
+        source: 'manual',
+      }));
+      return { ...s, lectures: [...s.lectures, ...added] };
+    });
+  },
+  updateLecture(id: string, patch: Partial<Lecture>) {
+    update((s) => ({ ...s, lectures: s.lectures.map((l) => (l.id === id ? { ...l, ...patch } : l)) }));
+  },
+  removeLecture(id: string) {
+    update((s) => ({ ...s, lectures: s.lectures.filter((l) => l.id !== id) }));
+  },
+  setLectureDone(id: string, done: boolean) {
+    update((s) => ({
+      ...s,
+      lectures: s.lectures.map((l) =>
+        l.id === id ? { ...l, done, watchedFraction: done ? 1 : l.watchedFraction, doneAt: done ? nowISO() : undefined } : l,
+      ),
+    }));
+  },
+  /** Mark the first `n` lectures of a module done and the rest not done (quick backlog setup). */
+  setLecturesDoneUpTo(moduleId: string, n: number) {
+    update((s) => ({
+      ...s,
+      lectures: s.lectures.map((l) =>
+        l.moduleId !== moduleId ? l : { ...l, done: l.index <= n, watchedFraction: l.index <= n ? 1 : 0 },
+      ),
+    }));
+  },
+
+  /* sheets */
+  addSheet(sheet: Omit<ProblemSheet, 'id' | 'progress' | 'done' | 'source'> & Partial<ProblemSheet>): string {
+    const id = `sh-${uid()}`;
+    update((s) => ({
+      ...s,
+      sheets: [...s.sheets, { progress: 0, done: false, source: 'manual', ...sheet, id }],
+    }));
+    return id;
+  },
+  updateSheet(id: string, patch: Partial<ProblemSheet>) {
+    update((s) => ({ ...s, sheets: s.sheets.map((x) => (x.id === id ? { ...x, ...patch } : x)) }));
+  },
+  removeSheet(id: string) {
+    update((s) => ({ ...s, sheets: s.sheets.filter((x) => x.id !== id) }));
+  },
+  setSheetDone(id: string, done: boolean) {
+    update((s) => ({
+      ...s,
+      sheets: s.sheets.map((x) =>
+        x.id === id ? { ...x, done, progress: done ? 1 : x.progress, doneAt: done ? nowISO() : undefined } : x,
+      ),
+    }));
+  },
+
+  /* work log */
+  /** Record actual minutes worked (focus timer or manual). Also adds to the item's actualMin. */
+  logSession(kind: TaskKind, refId: string, minutes: number, source: StudySession['source'] = 'timer') {
+    if (minutes <= 0) return;
+    update((s) => {
+      const item = kind === 'lecture' ? s.lectures.find((l) => l.id === refId) : s.sheets.find((x) => x.id === refId);
+      if (!item) return s;
+      const session: StudySession = {
+        id: `ss-${uid()}`,
+        date: todayFn(),
+        kind,
+        refId,
+        moduleId: item.moduleId,
+        minutes: Math.round(minutes),
+        startedAt: nowISO(),
+        source,
+      };
+      const bump = <T extends { id: string; actualMin?: number }>(arr: T[]) =>
+        arr.map((x) => (x.id === refId ? { ...x, actualMin: (x.actualMin ?? 0) + minutes } : x));
+      return {
+        ...s,
+        sessions: [...s.sessions, session],
+        lectures: kind === 'lecture' ? bump(s.lectures) : s.lectures,
+        sheets: kind === 'sheet' ? bump(s.sheets) : s.sheets,
+      };
+    });
+  },
+
+  /* plan settings */
+  setSettings(patch: Partial<AppState['settings']>) {
+    update((s) => ({ ...s, settings: { ...s.settings, ...patch } }));
+  },
+  setWeekly(weekly: AppState['availability']['weekly']) {
+    update((s) => ({ ...s, availability: { ...s.availability, weekly } }));
+  },
+  setOverride(date: string, minutes: number | null) {
+    update((s) => {
+      const overrides = { ...s.availability.overrides };
+      if (minutes === null) delete overrides[date];
+      else overrides[date] = minutes;
+      return { ...s, availability: { ...s.availability, overrides } };
+    });
+  },
+
+  /* data */
+  exportJSON(): string {
+    return JSON.stringify(state, null, 2);
+  },
+  importJSON(json: string) {
+    const parsed = JSON.parse(json) as AppState;
+    if (parsed?.version !== 1 || !Array.isArray(parsed.modules)) throw new Error('Not a catch-up export file');
+    set(parsed);
+  },
+  resetToSample() {
+    set(sampleStateWithHistory());
+  },
+  clearAll() {
+    const s = sampleStateWithHistory();
+    set({ ...s, modules: [], lectures: [], sheets: [], sessions: [], isSample: false });
+  },
+};

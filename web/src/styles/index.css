@@ -1,0 +1,28 @@
+@import '@fontsource-variable/inter';
+@import '@fontsource-variable/jetbrains-mono';
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html, body, #root { height: 100%; }
+  body {
+    @apply bg-canvas text-ink font-sans text-base antialiased;
+    font-feature-settings: 'cv11', 'ss01', 'tnum';
+  }
+  ::selection { background: rgba(139, 156, 247, 0.3); }
+  *:focus-visible { outline: 2px solid #8B9CF7; outline-offset: 2px; border-radius: 6px; }
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-thumb { background: #22262F; border-radius: 10px; border: 3px solid #0B0C10; }
+}
+
+@layer components {
+  .card { @apply bg-surface border border-line rounded-lg; }
+  .label { @apply text-2xs uppercase text-ink-3 font-medium tracking-wider; }
+  .num { font-variant-numeric: tabular-nums; }
+  .btn { @apply inline-flex items-center gap-1.5 h-8 px-3 rounded text-sm font-medium border border-line bg-raised text-ink hover:bg-overlay hover:border-line-strong transition-colors duration-150; }
+  .btn-primary { @apply inline-flex items-center gap-1.5 h-8 px-3 rounded text-sm font-semibold bg-accent text-accent-ink hover:brightness-110 transition; }
+  .btn-ghost { @apply inline-flex items-center gap-1.5 h-8 px-2 rounded text-sm text-ink-2 hover:text-ink hover:bg-raised transition-colors; }
+  .input { @apply h-8 px-2.5 rounded bg-raised border border-line text-sm text-ink placeholder:text-ink-4 focus:border-accent focus:outline-none; }
+  .kbd { @apply inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-sm border border-line-strong bg-raised text-2xs text-ink-3 font-mono; }
+}
