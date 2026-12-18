@@ -1,0 +1,18 @@
+* { box-sizing: border-box; }
+body { margin: 0; width: 280px; padding: 14px; background: #111318; color: #E8EAEE;
+  font: 13px/1.4 Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+header { display: flex; justify-content: space-between; align-items: baseline; padding-bottom: 12px; border-bottom: 1px solid #22262F; }
+.title { font-weight: 600; }
+.speed { color: #8B9CF7; font-variant-numeric: tabular-nums; font-weight: 600; }
+section { padding: 12px 0; border-bottom: 1px solid #22262F; }
+input[type=range] { width: 100%; accent-color: #8B9CF7; margin: 0 0 10px; }
+.chips { display: flex; gap: 6px; }
+.chip { flex: 1; padding: 6px 0; background: transparent; color: #E8EAEE; border: 1px solid #22262F;
+  border-radius: 6px; font: inherit; cursor: pointer; }
+.chip:hover { border-color: #8B9CF7; }
+.chip.active { border-color: #8B9CF7; color: #8B9CF7; }
+.status { margin-top: 10px; color: #8A90A0; font-size: 12px; }
+.counts, .saved { color: #B4B9C6; font-variant-numeric: tabular-nums; }
+.primary { display: block; width: 100%; margin-top: 12px; padding: 9px 0; background: #8B9CF7; color: #111318;
+  border: 0; border-radius: 6px; font: inherit; font-weight: 600; cursor: pointer; }
+.primary:hover { background: #9DAAF9; }

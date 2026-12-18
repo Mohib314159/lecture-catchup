@@ -1,0 +1,62 @@
+// Builds the extension into extension/dist. Usage: node build.mjs
+import { build } from 'esbuild';
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = dirname(fileURLToPath(import.meta.url));
+const dist = join(root, 'dist');
+const src = (...p) => join(root, 'src', ...p);
+
+// output path (relative to dist) -> format. Source is src/<same path>.ts
+const ENTRIES = {
+  'speed/content.js': 'iife',
+  'speed/injector.js': 'iife',
+  'background/service-worker.js': 'esm',
+  'popup/popup.js': 'iife',
+  'echo/section-content.js': 'iife',
+  'echo/lesson-content.js': 'iife',
+  'moodle/content.js': 'iife',
+};
+
+const built = [];
+const skipped = [];
+
+rmSync(dist, { recursive: true, force: true });
+mkdirSync(dist, { recursive: true });
+
+for (const [out, format] of Object.entries(ENTRIES)) {
+  const entry = src(out.replace(/\.js$/, '.ts'));
+  if (!existsSync(entry)) { skipped.push(out); continue; }
+  await build({
+    entryPoints: [entry],
+    outfile: join(dist, out),
+    bundle: true,
+    format,
+    target: 'chrome110',
+    alias: { '@core': join(root, '..', 'core', 'src') },
+    logLevel: 'warning',
+    legalComments: 'none',
+  });
+  built.push(out);
+}
+
+// Manifest: drop content scripts whose entry was skipped.
+const manifest = JSON.parse(readFileSync(join(root, 'manifest.json'), 'utf8'));
+manifest.content_scripts = manifest.content_scripts.filter((cs) => cs.js.every((f) => built.includes(f)));
+writeFileSync(join(dist, 'manifest.json'), JSON.stringify(manifest, null, 2));
+
+// Static files.
+for (const f of ['popup.html', 'popup.css']) cpSync(src('popup', f), join(dist, 'popup', f));
+mkdirSync(join(dist, 'icons'), { recursive: true });
+for (const f of readdirSync(join(root, 'icons')).filter((f) => f.endsWith('.png'))) cpSync(join(root, 'icons', f), join(dist, 'icons', f));
+cpSync(join(root, 'LICENSES'), join(dist, 'LICENSES'), { recursive: true });
+
+const webDist = join(root, '..', 'web', 'dist');
+const hasApp = existsSync(webDist);
+if (hasApp) cpSync(webDist, join(dist, 'app'), { recursive: true });
+
+console.log('extension build');
+console.log('  built  :', built.join(', '));
+console.log('  skipped:', skipped.length ? skipped.join(', ') + ' (source not present yet)' : 'none');
+console.log('  app    :', hasApp ? 'copied web/dist -> dist/app' : 'web/dist not found, dashboard not bundled');

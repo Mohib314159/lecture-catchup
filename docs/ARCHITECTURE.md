@@ -1,0 +1,55 @@
+# Architecture
+
+## Components and data flow
+
+```
+ Echo360 course page --> [Echo360 reader] --\
+ Echo360 <video>     --> [Playback tracker] --+--> chrome.storage.local
+ Moodle (AJAX/pages) --> [Moodle import] ----/            |
+                                                          v
+                         core: scheduler  <----  dashboard (web/, React)
+                         (pure TS)                  |
+                                                    v
+                                   plan for today, backlog, insights
+
+ Website mode: same dashboard, manual entry, data in localStorage.
+```
+
+No backend. The dashboard is the same build on the website and inside the extension (dist/app/).
+
+## Why an extension
+
+It runs in the student's own logged-in browser session, so it can read Echo360 and Moodle pages without any university password being stored anywhere.
+
+## Echo360 reader
+
+Reads lecture rows from the course page: `div.class-row[data-test-lessonid]`. The JSON syllabus endpoint no longer works on echo360.org.uk as of 2026, so the page DOM is used.
+
+## Playback tracker
+
+A content script in the isolated world samples the `<video>` element. It records covered intervals (so skipping and rewatching are handled), active watch time, and marks a lecture complete at 90% or more covered.
+
+## Moodle import
+
+Courses and deadlines come from Moodle's AJAX `service.php` using the page's sesskey. Problem sheets come from parsing course pages. The calendar iCal export is a fallback.
+
+## Scheduler (core/)
+
+- Estimate = duration / speed x (1 + overhead) x learned velocity.
+- Each day is filled within comfort bands, stretching only when a target needs it.
+- Sheets are placed after their lectures.
+- Re-plans from today on every open.
+
+## Storage keys
+
+chrome.storage.local (`STORAGE_KEYS` in core/src/types.ts):
+
+- `lc:state` dashboard state
+- `lc:echoSections`
+- `lc:watch`
+- `lc:moodle`
+- `lc:diagnostics`
+
+## Verified vs untested
+
+Scheduler and data model are unit tested. All Echo360 and Moodle selectors and endpoints are untested against a real Warwick account until first use. A diagnostics download exists to capture what the pages actually look like if something fails.

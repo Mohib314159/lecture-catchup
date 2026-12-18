@@ -1,0 +1,117 @@
+{
+  "manifest_version": 3,
+  "name": "Catch-up for Echo360",
+  "version": "0.1.0",
+  "description": "Study planner companion: tracks Echo360 lectures, imports Moodle, and unlocks playback speeds up to 4x.",
+  "permissions": [
+    "storage",
+    "tabs"
+  ],
+  "host_permissions": [
+    "https://echo360.org.uk/*",
+    "https://*.echo360.org.uk/*",
+    "https://echo360.org/*",
+    "https://*.echo360.org/*",
+    "https://echo360.org.au/*",
+    "https://*.echo360.org.au/*",
+    "https://echo360.com/*",
+    "https://*.echo360.com/*",
+    "https://moodle.warwick.ac.uk/*"
+  ],
+  "background": {
+    "service_worker": "background/service-worker.js",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://echo360.org.uk/*",
+        "https://*.echo360.org.uk/*",
+        "https://echo360.org/*",
+        "https://*.echo360.org/*",
+        "https://echo360.org.au/*",
+        "https://*.echo360.org.au/*",
+        "https://echo360.com/*",
+        "https://*.echo360.com/*"
+      ],
+      "js": [
+        "speed/content.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": true
+    },
+    {
+      "matches": [
+        "https://echo360.org.uk/section/*",
+        "https://*.echo360.org.uk/section/*",
+        "https://echo360.org/section/*",
+        "https://*.echo360.org/section/*",
+        "https://echo360.org.au/section/*",
+        "https://*.echo360.org.au/section/*",
+        "https://echo360.com/section/*",
+        "https://*.echo360.com/section/*"
+      ],
+      "js": [
+        "echo/section-content.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://echo360.org.uk/lesson/*",
+        "https://*.echo360.org.uk/lesson/*",
+        "https://echo360.org/lesson/*",
+        "https://*.echo360.org/lesson/*",
+        "https://echo360.org.au/lesson/*",
+        "https://*.echo360.org.au/lesson/*",
+        "https://echo360.com/lesson/*",
+        "https://*.echo360.com/lesson/*"
+      ],
+      "js": [
+        "echo/lesson-content.js"
+      ],
+      "run_at": "document_idle",
+      "all_frames": true
+    },
+    {
+      "matches": [
+        "https://moodle.warwick.ac.uk/*"
+      ],
+      "js": [
+        "moodle/content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "action": {
+    "default_title": "Catch-up",
+    "default_popup": "popup/popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "speed/injector.js"
+      ],
+      "matches": [
+        "https://echo360.org.uk/*",
+        "https://*.echo360.org.uk/*",
+        "https://echo360.org/*",
+        "https://*.echo360.org/*",
+        "https://echo360.org.au/*",
+        "https://*.echo360.org.au/*",
+        "https://echo360.com/*",
+        "https://*.echo360.com/*"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,118 @@
+import type { MoodleCourseSnapshot, MoodleEvent, MoodleSnapshot } from '@core';
+import { mapEvents, parseCourseActivities, parseEchoLinks, parseSesskey } from './parse';
+
+export const LAST_SYNC_KEY = 'lc:moodleLastSync';
+export const SYNC_INTERVAL_MS = 6 * 3600 * 1000;
+const MAX_COURSES = 15;
+
+interface Store {
+  get(keys: string | string[]): Promise<Record<string, any>>;
+  set(items: Record<string, any>): Promise<void>;
+}
+
+export interface SyncDeps {
+  /** d.keys.moodle and diagKey (passed in so this module has no runtime @core import). */
+  keys: { moodle: string; diagnostics: string };
+  doc: Document;
+  origin: string;
+  fetchFn: typeof fetch;
+  storage: Store;
+  now?: () => number;
+  delayMs?: number;
+}
+
+export interface SyncResult {
+  courses: number;
+  sheets: number;
+  deadlines: number;
+}
+
+async function ajax(d: SyncDeps, sesskey: string, method: string, args: object): Promise<any> {
+  const res = await d.fetchFn(`${d.origin}/lib/ajax/service.php?sesskey=${sesskey}&info=${method}`, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify([{ index: 0, methodname: method, args }]),
+  });
+  if (!res.ok) throw new Error(`${method}: HTTP ${res.status}`);
+  const json = await res.json();
+  if (Array.isArray(json) && json[0]?.error) {
+    throw new Error(`${method}: ${json[0].exception?.message ?? 'error'}`);
+  }
+  return json;
+}
+
+async function writeError(storage: Store, diagKey: string, message: string, now: number) {
+  const cur = (await storage.get(diagKey))[diagKey] ?? {};
+  await storage.set({
+    [diagKey]: { ...cur, moodle: { error: message, at: new Date(now).toISOString() } },
+  });
+}
+
+export async function runSync(d: SyncDeps): Promise<SyncResult | null> {
+  const now = d.now ?? Date.now;
+  const delay = d.delayMs ?? 300;
+  try {
+    const sesskey = parseSesskey(d.doc);
+    if (!sesskey) throw new Error('Could not find Moodle sesskey (are you logged in?)');
+
+    const cj = await ajax(d, sesskey, 'core_course_get_enrolled_courses_by_timeline_classification', {
+      classification: 'inprogress', limit: 0, offset: 0, sort: 'fullname',
+    });
+    const rawCourses: any[] = (cj[0]?.data?.courses ?? []).slice(0, MAX_COURSES);
+
+    const from = Math.floor(now() / 1000) - 14 * 86400;
+    const ej = await ajax(d, sesskey, 'core_calendar_get_action_events_by_timesort', {
+      timesortfrom: from, limitnum: 50,
+    });
+    const events: MoodleEvent[] = mapEvents(ej);
+
+    const courses: MoodleCourseSnapshot[] = [];
+    for (let i = 0; i < rawCourses.length; i++) {
+      const c = rawCourses[i];
+      if (i > 0) await new Promise((r) => setTimeout(r, delay));
+      const url = `${d.origin}/course/view.php?id=${c.id}`;
+      let items: MoodleCourseSnapshot['items'] = [];
+      let echoLinks: string[] = [];
+      try {
+        const res = await d.fetchFn(url, { credentials: 'same-origin' });
+        if (res.ok) {
+          const html = await res.text();
+          const doc = new DOMParser().parseFromString(html, 'text/html');
+          items = parseCourseActivities(doc, c.id).map((it) => {
+            const ev = events.find((e) => e.url && it.url && e.url.includes(`id=${it.id}`) && e.courseId === c.id);
+            return ev ? { ...it, dueISO: ev.dueISO } : it;
+          });
+          echoLinks = parseEchoLinks(doc);
+        }
+      } catch { /* skip this course */ }
+      courses.push({ id: c.id, fullname: c.fullname ?? '', shortname: c.shortname ?? '', url, echoLinks, items });
+    }
+
+    const snapshot: MoodleSnapshot = {
+      host: new URL(d.origin).host,
+      scrapedAt: new Date(now()).toISOString(),
+      courses,
+      events,
+    };
+    await d.storage.set({ [d.keys.moodle]: snapshot, [LAST_SYNC_KEY]: now() });
+    return {
+      courses: courses.length,
+      sheets: courses.reduce((n, c) => n + c.items.filter((i) => i.kind === 'sheet').length, 0),
+      deadlines: events.length,
+    };
+  } catch (e) {
+    try { await writeError(d.storage, d.keys.diagnostics, e instanceof Error ? e.message : String(e), now()); } catch { /* ignore */ }
+    return null;
+  }
+}
+
+export function showToast(doc: Document, text: string) {
+  const el = doc.createElement('div');
+  el.textContent = text;
+  el.style.cssText =
+    'position:fixed;top:16px;right:16px;z-index:2147483647;font:13px system-ui,sans-serif;background:#111318;' +
+    'border:1px solid #22262F;color:#E8EAEE;padding:8px 12px;border-radius:8px;';
+  doc.body.appendChild(el);
+  setTimeout(() => el.remove(), 4000);
+}

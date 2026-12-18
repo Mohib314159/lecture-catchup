@@ -1,0 +1,4 @@
+[{"error":false,"data":{"events":[
+{"id":501,"name":"Assignment 2 submission is due","timesort":1797000000,"modulename":"assign","url":"https://moodle.warwick.ac.uk/mod/assign/view.php?id=102","course":{"id":42,"fullname":"Analysis 3"}},
+{"id":502,"name":"Week 4 quiz closes","timesort":1797100000,"modulename":"quiz","url":"https://moodle.warwick.ac.uk/mod/quiz/view.php?id=103","course":{"id":42}}
+],"firstid":501,"lastid":502}}]

@@ -1,0 +1,23 @@
+# Render Blueprint: free static site. Create via Dashboard -> New -> Blueprint.
+services:
+  - type: web
+    runtime: static
+    name: catch-up
+    buildCommand: npm --prefix core install && npm --prefix web install && npm --prefix web run build
+    staticPublishPath: web/dist
+    previews:
+      generation: "off" # same as pullRequestPreviewsEnabled: false (that field is deprecated)
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    headers:
+      - path: /assets/*
+        name: Cache-Control
+        value: public, max-age=31536000, immutable
+      - path: /index.html
+        name: Cache-Control
+        value: no-cache

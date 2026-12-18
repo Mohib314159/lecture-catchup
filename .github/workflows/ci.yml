@@ -1,0 +1,28 @@
+name: CI
+on:
+  push:
+  pull_request:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install
+        run: |
+          npm --prefix core install
+          npm --prefix web install
+          npm --prefix extension install
+      - run: npm --prefix core test
+      - run: npm --prefix web run typecheck
+      - run: npm --prefix web test -- --passWithNoTests
+      - run: npm --prefix web run build
+      - run: npm --prefix extension test
+      - run: npm --prefix extension run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: catch-up-extension
+          path: extension/dist
+          if-no-files-found: error

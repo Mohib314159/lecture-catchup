@@ -1,0 +1,184 @@
+import { useEffect, useState } from 'react';
+import type { ItemSource, Lecture, Module, ProblemSheet } from '@core';
+import { Modal } from '../../components/ui';
+
+/** Hours-left maths shared by list and detail. */
+export function lectureMin(l: Lecture, m: Module): number {
+  return l.done ? 0 : ((l.durationMin * (1 - l.watchedFraction)) / m.playbackSpeed) * (1 + m.overhead);
+}
+export function sheetMin(s: ProblemSheet): number {
+  return s.done ? 0 : s.estMin * (1 - s.progress);
+}
+
+export function SourceBadge({ source }: { source: ItemSource }) {
+  const label = source === 'echo360' ? 'Echo360' : source === 'moodle' ? 'Moodle' : 'Manual';
+  return (
+    <span
+      className={`inline-flex items-center h-[18px] px-1.5 rounded-sm border text-2xs ${
+        source === 'manual' ? 'border-line text-ink-3' : 'border-line-strong text-ink-2 bg-raised'
+      }`}
+    >
+      {label}
+    </span>
+  );
+}
+
+const fieldBase =
+  'bg-transparent border border-transparent hover:border-line focus:border-accent focus:bg-raised rounded px-1.5 h-7 text-sm text-ink outline-none transition-colors duration-150 min-w-0';
+
+export function InlineText({
+  value,
+  onCommit,
+  placeholder,
+  className = '',
+}: {
+  value: string;
+  onCommit: (v: string) => void;
+  placeholder?: string;
+  className?: string;
+}) {
+  const [v, setV] = useState(value);
+  useEffect(() => setV(value), [value]);
+  const commit = () => {
+    const t = v.trim();
+    if (t && t !== value) onCommit(t);
+    else setV(value);
+  };
+  return (
+    <input
+      className={`${fieldBase} w-full ${className}`}
+      value={v}
+      placeholder={placeholder}
+      onChange={(e) => setV(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+        if (e.key === 'Escape') {
+          setV(value);
+          (e.target as HTMLInputElement).blur();
+        }
+      }}
+    />
+  );
+}
+
+export function InlineNum({
+  value,
+  onCommit,
+  min = 0,
+  max,
+  width = 'w-14',
+  suffix,
+}: {
+  value: number;
+  onCommit: (v: number) => void;
+  min?: number;
+  max?: number;
+  width?: string;
+  suffix?: string;
+}) {
+  const [v, setV] = useState(String(value));
+  useEffect(() => setV(String(value)), [value]);
+  const commit = () => {
+    let n = parseFloat(v);
+    if (!Number.isFinite(n)) return setV(String(value));
+    n = Math.max(min, max != null ? Math.min(max, n) : n);
+    if (n !== value) onCommit(n);
+    setV(String(n));
+  };
+  return (
+    <span className="inline-flex items-center gap-1">
+      <input
+        className={`${fieldBase} ${width} num`}
+        inputMode="decimal"
+        value={v}
+        onChange={(e) => setV(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+      />
+      {suffix && <span className="text-xs text-ink-3">{suffix}</span>}
+    </span>
+  );
+}
+
+export function Checkbox({
+  checked,
+  onChange,
+  label,
+}: {
+  checked: boolean;
+  onChange: (e: React.MouseEvent) => void;
+  label: string;
+}) {
+  return (
+    <button
+      role="checkbox"
+      aria-checked={checked}
+      aria-label={label}
+      onClick={onChange}
+      className={`h-4 w-4 rounded-sm border flex items-center justify-center transition-colors duration-150 ${
+        checked ? 'bg-accent border-accent' : 'border-line-strong hover:border-ink-3 bg-raised'
+      }`}
+    >
+      {checked && (
+        <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="#0B0C10" strokeWidth="1.75">
+          <path d="M2 5.2 4.2 7.4 8 3" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      )}
+    </button>
+  );
+}
+
+export function Confirm({
+  open,
+  title,
+  body,
+  confirmLabel,
+  onConfirm,
+  onClose,
+}: {
+  open: boolean;
+  title: string;
+  body: string;
+  confirmLabel: string;
+  onConfirm: () => void;
+  onClose: () => void;
+}) {
+  return (
+    <Modal open={open} onClose={onClose} title={title} width={400}>
+      <p className="text-sm text-ink-2">{body}</p>
+      <div className="mt-4 flex justify-end gap-2">
+        <button className="btn" onClick={onClose}>
+          Cancel
+        </button>
+        <button
+          className="btn !bg-bad !text-accent-ink !border-bad hover:brightness-110"
+          onClick={() => {
+            onConfirm();
+            onClose();
+          }}
+        >
+          {confirmLabel}
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
+export function Swatches({ value, onChange, colors }: { value: string; onChange: (c: string) => void; colors: string[] }) {
+  return (
+    <div className="flex gap-1.5 flex-wrap">
+      {colors.map((c) => (
+        <button
+          key={c}
+          aria-label={`Colour ${c}`}
+          onClick={() => onChange(c)}
+          className={`h-5 w-5 rounded-full border-2 transition-colors duration-150 ${
+            value.toLowerCase() === c.toLowerCase() ? 'border-ink' : 'border-transparent hover:border-ink-3'
+          }`}
+          style={{ background: c }}
+        />
+      ))}
+    </div>
+  );
+}
