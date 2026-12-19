@@ -6,7 +6,7 @@ import { flat, mkLecture, mkState } from './helpers/fixtures';
 // Run with TZ=Europe/London and TZ=UTC: `TZ=Europe/London npx vitest run test/edge-dates.test.ts`
 describe('dates: DST (last Sundays of March and October, Europe/London)', () => {
   it('addDays walks across spring-forward 2027-03-28 and autumn 2026-10-25 without skipping or repeating days', () => {
-    for (const [start, n] of [['2027-03-20', 15], ['2026-10-18', 15], ['2028-03-20', 15], ['2028-10-22', 15]] as const) {
+    for (const [start, n] of [['2027-03-20', 15], ['2026-10-18', 15], ['2028-03-20', 15], ['2028-10-22', 15]] as [string, number][]) {
       let d = start;
       const seen: string[] = [d];
       for (let i = 0; i < n; i++) { d = addDays(d, 1); seen.push(d); }

@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { STORAGE_KEYS, targetDateOf, today, type WeeklyMinutes } from '@core';
 import { actions, isExtension, useAppState, useExtensionData } from '../../state/store';
 import { formatDate } from '../../lib/format';
-import { Modal, Segmented } from '../../components/ui';
+import { Segmented } from '../../components/ui';
 import { Section, Row } from './parts';
 import { ExtraSettings } from './sections';
 
@@ -290,75 +290,6 @@ function ExtensionSection() {
   );
 }
 
-function DataSection() {
-  const fileRef = useRef<HTMLInputElement>(null);
-  const [error, setError] = useState('');
-  const [ok, setOk] = useState('');
-  const [confirm, setConfirm] = useState<null | 'reset' | 'clear'>(null);
-
-  const onFile = async (f: File | undefined) => {
-    setError('');
-    setOk('');
-    if (!f) return;
-    try {
-      actions.importJSON(await f.text());
-      setOk(`Imported ${f.name}.`);
-    } catch (e) {
-      setError(e instanceof SyntaxError ? 'That file is not valid JSON.' : (e as Error).message);
-    }
-    if (fileRef.current) fileRef.current.value = '';
-  };
-
-  return (
-    <Section title="Data" hint="Your data lives in this browser only (or inside the extension). Export it to move it between devices.">
-      <Row label="Export" help="Download everything as a JSON file.">
-        <button className="btn" onClick={() => download(`catch-up-${today()}.json`, actions.exportJSON())}>
-          Export JSON
-        </button>
-      </Row>
-      <Row label="Import" help="Replaces the current data with a previous export.">
-        <input ref={fileRef} type="file" accept="application/json,.json" className="hidden" onChange={(e) => onFile(e.target.files?.[0])} />
-        <button className="btn" onClick={() => fileRef.current?.click()}>
-          Choose file
-        </button>
-      </Row>
-      {error && <p className="text-sm text-bad">{error}</p>}
-      {ok && <p className="text-sm text-good">{ok}</p>}
-      <Row label="Reset to sample data" help="Replaces everything with the built-in example.">
-        <button className="btn" onClick={() => setConfirm('reset')}>Reset</button>
-      </Row>
-      <Row label="Clear everything" help="Removes all modules, lectures, sheets and history.">
-        <button className="btn text-bad" onClick={() => setConfirm('clear')}>Clear</button>
-      </Row>
-
-      <Modal
-        open={confirm !== null}
-        onClose={() => setConfirm(null)}
-        title={confirm === 'reset' ? 'Reset to sample data?' : 'Clear everything?'}
-      >
-        <p className="text-sm text-ink-2 mb-5">
-          {confirm === 'reset'
-            ? 'This replaces your current data with the sample data. Export first if you want to keep it.'
-            : 'This deletes all modules, lectures, sheets and history. Export first if you want to keep it.'}
-        </p>
-        <div className="flex justify-end gap-2">
-          <button className="btn" onClick={() => setConfirm(null)}>Cancel</button>
-          <button
-            className="btn-primary"
-            onClick={() => {
-              if (confirm === 'reset') actions.resetToSample();
-              else actions.clearAll();
-              setConfirm(null);
-            }}
-          >
-            {confirm === 'reset' ? 'Reset' : 'Clear everything'}
-          </button>
-        </div>
-      </Modal>
-    </Section>
-  );
-}
-
 function AboutSection() {
   return (
     <Section title="About">
@@ -381,7 +312,6 @@ export default function SettingsView() {
       <PlanSection />
       <AvailabilitySection />
       <ExtensionSection />
-      <DataSection />
       <ExtraSettings />
       <AboutSection />
     </div>

@@ -45,7 +45,9 @@ export function redactUrl(raw: string): string {
   u.searchParams.forEach((v, k) => {
     if (QUERY_ALLOWLIST.has(k.toLowerCase()) && /^\d{1,6}$/.test(v)) kept.push(`${k}=${v}`);
   });
-  const hadMore = [...u.searchParams.keys()].length > kept.length;
+  let total = 0;
+  u.searchParams.forEach(() => { total++; });
+  const hadMore = total > kept.length;
   return `${u.protocol}//${u.host}${path}${kept.length ? '?' + kept.join('&') : ''}${hadMore ? (kept.length ? '&' : '?') + '[query removed]' : ''}`;
 }
 

@@ -3,8 +3,12 @@ import {
   MAX_SAMPLE_GAP_MS,
   SESSION_PRUNE_MS,
   SESSION_ROTATE_MS,
+  MAX_EVENTS,
   WatchTracker,
   addInterval,
+  coverageReached,
+  mergeEvents,
+  recordDone,
   coveredSeconds,
   formatActive,
   isCompleted,
@@ -245,6 +249,79 @@ describe('sampling and coverage', () => {
   });
 });
 
+describe('robustness at speed', () => {
+  it('3x and 4x: coverage is speed x wall time, active time is wall time', () => {
+    for (const rate of [3, 4]) {
+      const sim = newSim(`r${rate}`);
+      sim.rate = rate;
+      sim.play();
+      sim.run(120);
+      expect(sim.t.coveredSec).toBeCloseTo(120 * rate, 5);
+      expect(sim.t.activeSec).toBeCloseTo(120, 5);
+      expect(sim.t.lastSpeed).toBe(rate);
+    }
+  });
+
+  it('a rate change mid-play neither drops nor fabricates coverage', () => {
+    const sim = newSim();
+    sim.rate = 2;
+    sim.play();
+    sim.run(30); // 60 s
+    sim.rate = 3;
+    sim.run(30); // +90 s
+    sim.rate = 1;
+    sim.run(30); // +30 s
+    expect(sim.t.coveredSec).toBeCloseTo(180, 5);
+    expect(sim.t.intervals).toEqual([[0, 180]]);
+    expect(sim.t.activeSec).toBeCloseTo(90, 5);
+  });
+
+  it('a 10 s skip at 4x is a seek, not watching', () => {
+    const sim = newSim();
+    sim.rate = 4;
+    sim.play();
+    sim.run(10); // 0..40
+    sim.seek(sim.pos + 10);
+    sim.run(10); // the skip second is dropped
+    expect(sim.t.coveredSec).toBeCloseTo(76, 5);
+    expect(sim.t.intervals).toEqual([
+      [0, 40],
+      [54, 90],
+    ]);
+  });
+
+  it('buffering (playing but stuck) counts active time but no coverage', () => {
+    const t = new WatchTracker({ sessionId: 'buf' });
+    const base = { duration: 3600, paused: false, playbackRate: 3, visible: true };
+    t.sample({ ...base, now: T0, currentTime: 100 });
+    for (let i = 1; i <= 20; i++) t.sample({ ...base, now: T0 + i * 1000, currentTime: 100 });
+    expect(t.coveredSec).toBe(0);
+    expect(t.activeSec).toBeCloseTo(20, 5);
+  });
+
+  it('rewatching at 3x adds active time but no coverage twice', () => {
+    const sim = newSim();
+    sim.rate = 3;
+    sim.play();
+    sim.run(100); // 0..300
+    sim.seek(0);
+    sim.run(100); // replays 0..300
+    expect(sim.t.coveredSec).toBeCloseTo(300, 5);
+    expect(sim.t.activeSec).toBeCloseTo(200, 5);
+  });
+
+  it('a pause at 3x keeps counting active time for up to 5 minutes, then stops', () => {
+    const sim = newSim();
+    sim.rate = 3;
+    sim.play();
+    sim.run(60);
+    sim.pause();
+    sim.run(600);
+    expect(sim.t.coveredSec).toBeCloseTo(180, 5);
+    expect(sim.t.activeSec).toBeCloseTo(60 + 300, 0);
+  });
+});
+
 describe('active time', () => {
   it('paused and visible counts for at most 5 minutes', () => {
     const sim = newSim();
@@ -311,40 +388,149 @@ describe('completion', () => {
     expect(isCompleted(100, 100, Number.NaN)).toBe(false);
   });
 
-  it('completes after watching 90% at 2x and stays completed', () => {
+  it('coverageReached uses the configurable threshold and never fires without a duration', () => {
+    expect(coverageReached(900, 1000)).toBe(true);
+    expect(coverageReached(880, 1000)).toBe(false);
+    expect(coverageReached(800, 1000, 0.8)).toBe(true);
+    expect(coverageReached(999.6, 1000, 1)).toBe(true); // rounding tolerance
+    expect(coverageReached(900, undefined)).toBe(false);
+    expect(coverageReached(900, Number.NaN)).toBe(false);
+  });
+
+  it('the tracker itself never auto-completes; completed is a sticky marker set by the rules', () => {
     const sim = newSim();
     sim.duration = 1000;
     sim.rate = 2;
     sim.play();
-    sim.run(449); // 898 s covered
+    sim.run(460); // 920 s covered
+    expect(sim.t.coveredSec).toBeGreaterThan(900);
     expect(sim.t.completed).toBe(false);
-    sim.run(2); // 902 s
-    expect(sim.t.completed).toBe(true);
-    // A reload of the stored record or further seeking does not undo it.
+    sim.t.markCoverageComplete();
     sim.seek(0);
     sim.run(5);
     expect(sim.t.completed).toBe(true);
   });
 
-  it('completes when skipping to the end with 75% covered', () => {
-    const sim = newSim();
-    sim.duration = 1000;
-    sim.play();
-    sim.run(760); // 0..760 covered (76%)
-    expect(sim.t.completed).toBe(false);
-    sim.seek(950);
-    sim.run(5);
-    expect(sim.t.completed).toBe(true);
-  });
-
-  it('jumping to the end without watching does not complete', () => {
+  it('jumping to the end without watching adds no coverage', () => {
     const sim = newSim();
     sim.duration = 1000;
     sim.play();
     sim.run(100);
     sim.seek(990);
     sim.run(10);
-    expect(sim.t.completed).toBe(false);
+    // 0..100 plus the last ~9-10 s (the first second after a seek is never trusted).
+    expect(sim.t.coveredSec).toBeGreaterThan(105);
+    expect(sim.t.coveredSec).toBeLessThanOrEqual(110.5);
+    expect(coverageReached(sim.t.coveredSec, 1000)).toBe(false);
+  });
+
+  it('recordDone: latest event wins, else the legacy flag', () => {
+    const at = (m: number) => new Date(T0 + m * 60_000).toISOString();
+    expect(recordDone({ completed: true })).toBe(true);
+    expect(recordDone({ completed: false })).toBe(false);
+    expect(recordDone({ completed: true, events: [{ id: 'a', type: 'uncomplete', source: 'overlay', at: at(1) }] })).toBe(false);
+    expect(
+      recordDone({
+        completed: false,
+        events: [
+          { id: 'b', type: 'complete', source: 'final-window', at: at(2) },
+          { id: 'a', type: 'uncomplete', source: 'overlay', at: at(1) },
+        ],
+      }),
+    ).toBe(true);
+  });
+});
+
+describe('position (resume point)', () => {
+  it('is unknown until the page plays or moves the video, so opening never overwrites it', () => {
+    const sim = newSim();
+    sim.duration = 1000;
+    sim.run(30); // open, paused at 0:00
+    expect(sim.t.positionSec).toBeUndefined();
+    const rec = sim.t.toRecord(META, sim.now);
+    expect(rec.positionSec).toBeUndefined();
+    // Merging keeps the stored resume point.
+    const stored = { ...rec, positionSec: 690, positionAt: T0 - 86_400_000 } as TrackedWatchRecord;
+    expect(mergeWatchRecords(stored, rec, sim.now).positionSec).toBe(690);
+  });
+
+  it('a resume seek or playback makes it known; it is the current point, not the furthest', () => {
+    const sim = newSim();
+    sim.duration = 1000;
+    sim.seek(600); // resume seek
+    sim.run(1);
+    expect(sim.t.positionSec).toBe(600);
+    sim.play();
+    sim.run(20);
+    expect(sim.t.positionSec).toBeCloseTo(620, 0);
+    sim.seek(100); // rewind
+    sim.run(2);
+    expect(sim.t.positionSec).toBeCloseTo(102, 0);
+    expect(sim.t.maxPositionSec).toBeCloseTo(620, 0);
+    const rec = sim.t.toRecord(META, sim.now);
+    expect(rec.positionSec).toBeCloseTo(102, 0);
+    expect(rec.maxPositionSec).toBeCloseTo(620, 0);
+  });
+
+  it('merge keeps the most recently observed position across tabs', () => {
+    const a = newSim('tab-a');
+    a.duration = 1000;
+    a.seek(300);
+    a.play();
+    a.run(10); // position 310 at T0+10s
+    const b = newSim('tab-b', T0 + 60_000);
+    b.duration = 1000;
+    b.seek(800);
+    b.play();
+    b.run(5); // position 805 at T0+65s
+    const ra = a.t.toRecord(META, a.now);
+    const rb = b.t.toRecord(META, b.now);
+    const now = T0 + 120_000;
+    expect(mergeWatchRecords(rb, ra, now).positionSec).toBeCloseTo(805, 0);
+    expect(mergeWatchRecords(ra, rb, now).positionSec).toBeCloseTo(805, 0);
+  });
+});
+
+describe('completion events in records', () => {
+  const ev = (id: string, type: 'complete' | 'uncomplete', m: number) =>
+    ({ id, type, source: 'overlay' as const, at: new Date(T0 + m * 60_000).toISOString() });
+
+  it('events ride along in toRecord and merge by id (idempotent, capped, oldest first)', () => {
+    const sim = newSim();
+    sim.duration = 1000;
+    sim.t.addEvent(ev('e2', 'uncomplete', 2));
+    sim.t.addEvent(ev('e1', 'complete', 1));
+    sim.t.addEvent(ev('e1', 'complete', 1)); // duplicate id ignored
+    expect(sim.t.hasData).toBe(true);
+    const rec = sim.t.toRecord(META, sim.now);
+    expect(rec.events!.map((e) => e.id)).toEqual(['e1', 'e2']);
+    const stored = { ...rec, events: [ev('e0', 'complete', 0)] };
+    const m = mergeWatchRecords(stored, rec, sim.now);
+    expect(m.events!.map((e) => e.id)).toEqual(['e0', 'e1', 'e2']);
+    expect(mergeWatchRecords(m, rec, sim.now)).toEqual(m);
+    const many = Array.from({ length: 70 }, (_, i) => ev(`x${String(i).padStart(2, '0')}`, i % 2 ? 'uncomplete' : 'complete', i));
+    expect(mergeEvents(many, [])).toHaveLength(MAX_EVENTS);
+    expect(mergeEvents(many, [])[0].id).toBe('x20'); // newest 50 kept
+  });
+
+  it('completed stays sticky through merges but is never recomputed from coverage', () => {
+    const sim = newSim();
+    sim.duration = 100;
+    sim.play();
+    sim.run(95); // 95% covered, no rule ran
+    const rec = sim.t.toRecord(META, sim.now);
+    expect(rec.completed).toBe(false);
+    expect(mergeWatchRecords(undefined, rec, sim.now).completed).toBe(false);
+    sim.t.markCoverageComplete();
+    const rec2 = sim.t.toRecord(META, sim.now);
+    expect(mergeWatchRecords({ ...rec, completed: false }, rec2, sim.now).completed).toBe(true);
+    expect(mergeWatchRecords({ ...rec2 }, { ...rec, completed: false }, sim.now).completed).toBe(true);
+  });
+
+  it('statusText follows events unless overridden', () => {
+    const r = { coveredSec: 50, durationSec: 100, activeSec: 120, completed: true, events: [ev('u', 'uncomplete', 1)] };
+    expect(statusText(r)).toBe('Tracking · 50% watched · 2m active');
+    expect(statusText(r, true)).toBe('Completed · 50% watched · 2m active');
   });
 });
 

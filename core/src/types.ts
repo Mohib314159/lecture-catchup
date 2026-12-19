@@ -149,6 +149,22 @@ export interface Completion {
   eventId?: string;
 }
 
+/** An imported calendar. The ICS text is not stored; only its busy blocks are. */
+export interface CalendarFeed {
+  id: string;
+  name: string;
+  url?: string;
+  importedAt: ISODateTime;
+  eventCount: number;
+  /** Busy intervals per local date, minutes after midnight [start, end), merged. Clipped to the study window only when summed. */
+  blocks?: Record<ISODate, [number, number][]>;
+  /** Date range the import covered (inclusive). */
+  from?: ISODate;
+  to?: ISODate;
+  /** Events skipped because their repeat rule is not supported (only their first occurrence was used). */
+  unsupported?: number;
+}
+
 /** Minutes available per weekday. Index 0 = Sunday ... 6 = Saturday (JS Date.getDay()). */
 export type WeeklyMinutes = [number, number, number, number, number, number, number];
 
@@ -423,7 +439,12 @@ export interface AppState {
   /** Academic inbox: item id -> when it was seen / dismissed. */
   inbox?: { seen: Record<string, ISODateTime>; dismissed: Record<string, ISODateTime> };
   /** Imported calendar feeds (ICS text is not stored, only parsed busy blocks feed availability.busy). */
-  calendars?: { id: string; name: string; url?: string; importedAt: ISODateTime; eventCount: number }[];
+  calendars?: CalendarFeed[];
+  /**
+   * Study window used to count calendar busy time, minutes after local midnight: [start, end).
+   * Events outside it do not reduce study time. Default [480, 1320] (08:00–22:00).
+   */
+  calendarWindow?: [number, number];
   /** Daily achievement summary bookkeeping. */
   summary?: { lastShownFor?: ISODate };
   /** Last "today" a minimum viable day was applied, with the minutes chosen. */
@@ -471,6 +492,23 @@ export interface PlanDay {
   capacityMin: number;
   /** True if the day is after the target date. */
   overTarget: boolean;
+  /** Calendar busy minutes already taken off `capacityMin` (set only when > 0). */
+  busyMin?: number;
+}
+
+/** An unfinished item (or the part of one) that the plan could not place. */
+export interface UnscheduledItem {
+  kind: TaskKind;
+  refId: string;
+  moduleId: ModuleId;
+  title: string;
+  /** Minutes of this item that are not in the plan (0 when there is no estimate). */
+  remainingMin: number;
+  /**
+   * no-capacity: no study time at all in the planning horizon. horizon: did not fit in the horizon (maxDays).
+   * blocked: waits for lectures that can never be planned. no-estimate: the item has no usable duration/estimate.
+   */
+  reason: 'no-capacity' | 'horizon' | 'blocked' | 'no-estimate';
 }
 
 export interface ModuleForecast {
@@ -513,6 +551,8 @@ export interface Plan {
   loadFactor: number;
   /** Plain-English notes, e.g. 'Sheet 4 is due before its lectures can be finished.' */
   warnings: string[];
+  /** Unfinished work that is not in `days` (always set by buildPlan; empty when everything is planned). */
+  unscheduled?: UnscheduledItem[];
 }
 
 export interface PlanOptions {

@@ -1,0 +1,83 @@
+/**
+ * What the overlay knows about the lesson from Catch-up's own state (lc:state, read-only here):
+ * module colour/name, lecture title, speed to apply, estimates and what comes next. Pure.
+ * Relative core imports (not @core) so vitest resolves them; esbuild bundles them either way.
+ */
+import { migrateState, prefsOf, DEFAULT_PREFS } from '../../../../core/src/migrate';
+import { lectureEstimateMin, lectureForLesson, nextLectureInModule, nextPlannedTask, speedForModule, studyFactor } from '../../../../core/src/next';
+import type { AppState, Lecture, Module, Preferences } from '../../../../core/src/types';
+
+export interface OverlayContext {
+  linked: boolean;
+  lecture?: Lecture;
+  module?: Module;
+  /** Header text: "MA270 · Compactness" or the page's own title when not linked. */
+  title: string;
+  color: string;
+  /** Speed to apply on load (module speed or global fallback) when prefs.playback.applyModuleSpeed. */
+  speed?: number;
+  /** Planned study minutes for this lecture (duration / speed × (1 + overhead) × learned pace). */
+  estimateMin?: number;
+  /** (1 + overhead) × learned pace; 1 when unknown. */
+  studyFactor: number;
+  prefs: Preferences;
+  next: {
+    lecture?: { id: string; title: string; url?: string };
+    task?: { kind: 'lecture' | 'sheet'; refId: string; title: string; url?: string };
+  };
+}
+
+export const NEUTRAL_COLOR = '#8B7CF6';
+
+/** Parse stored lc:state; undefined if missing or unreadable (never throws). */
+export function readState(raw: unknown): AppState | undefined {
+  if (!raw) return undefined;
+  try {
+    return migrateState(raw);
+  } catch {
+    return undefined;
+  }
+}
+
+export function buildContext(state: AppState | undefined, lessonId: string, today: string, pageTitle?: string): OverlayContext {
+  const prefs = state ? prefsOf(state) : DEFAULT_PREFS;
+  const fallback: OverlayContext = {
+    linked: false,
+    title: pageTitle || 'Echo360 lecture',
+    color: NEUTRAL_COLOR,
+    studyFactor: 1,
+    prefs,
+    next: {},
+  };
+  if (!state) return fallback;
+  const lecture = lectureForLesson(state, lessonId);
+  if (!lecture) return fallback;
+  const module = state.modules.find((m) => m.id === lecture.moduleId);
+  const label = module ? module.code || module.name : undefined;
+  const ctx: OverlayContext = {
+    linked: true,
+    lecture,
+    module,
+    title: label ? `${label} · ${lecture.title}` : lecture.title,
+    color: module?.color && /^#[0-9a-f]{3,8}$/i.test(module.color) ? module.color : NEUTRAL_COLOR,
+    studyFactor: 1,
+    prefs,
+    next: {},
+  };
+  try {
+    ctx.studyFactor = studyFactor(state, lecture.moduleId);
+    ctx.estimateMin = lectureEstimateMin(state, lecture);
+  } catch {
+    /* estimates are optional */
+  }
+  if (prefs.playback.applyModuleSpeed) ctx.speed = speedForModule(state, lecture.moduleId);
+  const nl = nextLectureInModule(state, lecture.id);
+  if (nl) ctx.next.lecture = { id: nl.id, title: nl.title, ...(nl.url ? { url: nl.url } : {}) };
+  try {
+    const t = nextPlannedTask(state, today, lecture.id);
+    if (t) ctx.next.task = { kind: t.kind, refId: t.refId, title: t.title, ...(t.url ? { url: t.url } : {}) };
+  } catch {
+    /* the plan can fail on odd data; the button just stays hidden */
+  }
+  return ctx;
+}

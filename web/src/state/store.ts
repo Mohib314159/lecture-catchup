@@ -14,6 +14,7 @@ import {
   sampleStateWithHistory,
   STORAGE_KEYS,
   today as todayFn,
+  withLectureCompletion,
   type AppState,
   type ExtensionData,
   type Lecture,
@@ -221,30 +222,56 @@ export const actions = {
       return { ...s, lectures: [...s.lectures, ...added] };
     });
   },
+  /**
+   * Patch a lecture. A patch that flips `done` (e.g. an Undo restoring an old snapshot) follows the
+   * completion rules: completion provenance is set or cleared and `completionChangedAt` is stamped,
+   * so an older tracker event cannot reverse it.
+   */
   updateLecture(id: string, patch: Partial<Lecture>) {
-    update((s) => ({ ...s, lectures: s.lectures.map((l) => (l.id === id ? { ...l, ...patch } : l)) }));
+    update((s) => ({
+      ...s,
+      lectures: s.lectures.map((l) => {
+        if (l.id !== id) return l;
+        const flips = 'done' in patch && patch.done !== undefined && !!patch.done !== l.done && !('completionChangedAt' in patch);
+        if (!flips) return { ...l, ...patch };
+        const { done, doneAt, completion, ...rest } = patch;
+        let next = withLectureCompletion({ ...l, ...rest }, !!done, 'app', nowISO());
+        // Restoring a snapshot that was done: keep its original doneAt / provenance.
+        if (done && doneAt) next = { ...next, doneAt };
+        if (done && completion) next = { ...next, completion };
+        return next;
+      }),
+    }));
   },
   removeLecture(id: string) {
     update((s) => ({ ...s, lectures: s.lectures.filter((l) => l.id !== id) }));
   },
+  /** Tick or untick from the dashboard. Never changes watchedFraction (coverage); stamps completion. */
   setLectureDone(id: string, done: boolean) {
-    update((s) => ({
-      ...s,
-      lectures: s.lectures.map((l) =>
-        l.id === id
-          ? { ...l, done, watchedFraction: done ? 1 : l.watchedFraction >= 1 ? 0 : l.watchedFraction, doneAt: done ? nowISO() : undefined }
-          : l,
-      ),
-    }));
+    const at = nowISO();
+    update((s) => {
+      const cur = s.lectures.find((l) => l.id === id);
+      if (!cur || cur.done === done) return s;
+      return { ...s, lectures: s.lectures.map((l) => (l.id === id ? withLectureCompletion(l, done, 'app', at) : l)) };
+    });
   },
-  /** Mark the first `n` lectures of a module done and the rest not done (quick backlog setup). */
+  /**
+   * Quick backlog setup: the first `n` lectures of a module done (source 'bulk') and the rest not done.
+   * Only completion changes; measured coverage (watchedFraction) is left alone.
+   */
   setLecturesDoneUpTo(moduleId: string, n: number) {
-    update((s) => ({
-      ...s,
-      lectures: s.lectures.map((l) =>
-        l.moduleId !== moduleId ? l : { ...l, done: l.index <= n, watchedFraction: l.index <= n ? 1 : 0 },
-      ),
-    }));
+    const at = nowISO();
+    update((s) => {
+      let changed = false;
+      const lectures = s.lectures.map((l) => {
+        if (l.moduleId !== moduleId) return l;
+        const want = l.index <= n;
+        if (l.done === want) return l;
+        changed = true;
+        return withLectureCompletion(l, want, want ? 'bulk' : 'app', at);
+      });
+      return changed ? { ...s, lectures } : s;
+    });
   },
 
   /* sheets */

@@ -1,7 +1,6 @@
-import { PanelLeftClose, PanelLeftOpen, Search } from 'lucide-react';
+import { PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { navigate, type Route } from '../../router';
 import { isExtension, useExtensionData } from '../../state/store';
-import { modKey } from '../../lib/keys';
 import { ui, useSidebarCollapsed } from '../../lib/ui';
 import type { OverallProgress } from '../../lib/progress';
 import { ModuleDot } from '../ui';
@@ -18,7 +17,7 @@ export function Sidebar({ route, progress }: { route: Route; progress: OverallPr
   return (
     <aside
       aria-label="Sidebar"
-      className={`sticky top-0 hidden h-screen shrink-0 flex-col border-r transition-[width] duration-150 md:flex ${PANE} ${HAIRLINE} ${
+      className={`sticky top-0 hidden h-screen shrink-0 flex-col transition-[width] duration-150 md:flex ${PANE} ${
         rail ? 'w-[64px]' : 'w-[232px]'
       }`}
     >
@@ -27,31 +26,7 @@ export function Sidebar({ route, progress }: { route: Route; progress: OverallPr
         {!rail && <span className="font-display text-base font-bold tracking-tight text-ink">Catch-up</span>}
       </div>
 
-      <div className={`shrink-0 ${rail ? 'flex justify-center px-2' : 'px-3'}`}>
-        {rail ? (
-          <button
-            type="button"
-            onClick={ui.openPalette}
-            className="flex h-9 w-9 items-center justify-center rounded border border-line bg-raised text-ink-2 transition-colors duration-150 hover:border-line-strong hover:text-ink"
-            aria-label="Search and commands"
-            title={`Search (${modKey === '⌘' ? '⌘K' : 'Ctrl K'})`}
-          >
-            <Search size={15} strokeWidth={1.75} />
-          </button>
-        ) : (
-          <button
-            type="button"
-            onClick={ui.openPalette}
-            className="flex h-9 w-full items-center gap-2 rounded border border-line bg-raised px-2.5 text-sm text-ink-2 transition-colors duration-150 hover:border-line-strong hover:text-ink"
-          >
-            <Search size={14} strokeWidth={1.75} />
-            <span className="min-w-0 flex-1 truncate whitespace-nowrap text-left">Search</span>
-            <span className="kbd whitespace-nowrap">{modKey === '⌘' ? '⌘K' : 'Ctrl K'}</span>
-          </button>
-        )}
-      </div>
-
-      <nav className={`mt-3 flex shrink-0 flex-col gap-px ${rail ? 'items-center px-2' : 'px-3'}`} aria-label="Main">
+      <nav className={`mt-2 flex shrink-0 flex-col gap-0.5 ${rail ? 'items-center px-2' : 'px-3'}`} aria-label="Main">
         {NAV.map((n) => {
           const active = n.route === route;
           const Icon = n.icon;

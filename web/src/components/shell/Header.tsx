@@ -9,23 +9,34 @@ import { Mark } from './Mark';
 import { TITLES } from './nav';
 import { HeaderProgress } from './OverallProgress';
 import { TimerChip } from './TimerChip';
-import { BAR, HAIRLINE } from './pane';
+import { BAR } from './pane';
+import { modKey } from '../../lib/keys';
 
 export function Header({ route, progress, plan }: { route: Route; progress: OverallProgress; plan: Plan }) {
   const today = todayFn();
   const wide = useFullWidth(route);
   const canWiden = route === 'backlog' || route === 'plan';
   return (
-    <header className={`sticky top-0 z-30 flex h-14 shrink-0 items-center gap-3 border-b px-4 md:px-6 ${BAR} ${HAIRLINE}`}>
-      <div className="flex min-w-0 flex-1 items-center gap-2.5">
+    <header className={`sticky top-0 z-30 flex h-16 shrink-0 items-center gap-4 px-4 md:px-6 ${BAR}`}>
+      <div className="flex min-w-0 flex-1 basis-0 items-baseline gap-2.5">
         <span className="md:hidden">
           <Mark size={16} />
         </span>
-        <h1 className="truncate text-lg font-semibold text-ink">{TITLES[route]}</h1>
-        <span className="hidden truncate text-sm text-ink-3 sm:inline">{formatDate(today, 'long')}</span>
+        <h1 className="truncate text-xl font-semibold text-ink">{TITLES[route]}</h1>
+        <span className="hidden truncate text-sm text-ink-3 2xl:inline">{formatDate(today, 'long')}</span>
         <span className="truncate text-sm text-ink-3 sm:hidden">{formatDate(today, 'short')}</span>
       </div>
-      <div className="flex shrink-0 items-center gap-2 md:gap-3">
+      <button
+        type="button"
+        onClick={ui.openPalette}
+        aria-label="Search and commands"
+        className="hidden h-10 min-w-0 flex-1 max-w-[400px] items-center gap-2.5 rounded-full border border-white/10 bg-white/[0.04] px-4 text-sm text-ink-2 backdrop-blur transition-colors duration-150 hover:border-white/20 hover:bg-white/[0.07] hover:text-ink md:flex"
+      >
+        <Search size={15} strokeWidth={1.75} />
+        <span className="min-w-0 flex-1 truncate text-left">Search lectures, sheets, notes</span>
+        <span className="kbd whitespace-nowrap">{modKey === '⌘' ? '⌘K' : 'Ctrl K'}</span>
+      </button>
+      <div className="flex shrink-0 items-center justify-end gap-2 md:gap-3">
         {canWiden && (
           <button
             type="button"
@@ -35,7 +46,7 @@ export function Header({ route, progress, plan }: { route: Route; progress: Over
             className="btn-ghost hidden h-8 px-2 lg:inline-flex"
           >
             {wide ? <Minimize2 size={14} strokeWidth={1.75} /> : <Maximize2 size={14} strokeWidth={1.75} />}
-            <span className="hidden xl:inline">{wide ? 'Centred' : 'Full width'}</span>
+            <span className="hidden whitespace-nowrap 2xl:inline">{wide ? 'Centred' : 'Full width'}</span>
           </button>
         )}
         <TimerChip />

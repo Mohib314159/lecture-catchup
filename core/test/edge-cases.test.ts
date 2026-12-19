@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { buildPlan, addDays, migrateState, computeVelocity, nextPlannedTask } from '../src';
 import { SCHEMA_VERSION, type AppState } from '../src/types';
-import { TODAY, flat, mkLecture, mkModule, mkSheet, mkState, withLectures, clone, allTasks, sum, randomState } from './helpers/fixtures';
+import { TODAY, mkLecture, mkModule, mkSheet, mkState, withLectures, clone, allTasks, sum, randomState, flat } from './helpers/fixtures';
 
 const lecIds = (s: AppState) => s.lectures.map((l) => l.id);
 
@@ -371,9 +371,9 @@ describe('scheduler invariants on seeded random states', () => {
         if (idx < 0 || !sh.afterLecture) continue;
         // Contract: a sheet waits for ITS prerequisite lecture (afterLecture, clamped to the module's last lecture).
         const lastIdx0 = Math.max(...s.lectures.filter((l) => l.moduleId === sh.moduleId).map((l) => l.index), 0);
-        const lecs = s.lectures.filter((l) => l.moduleId === sh.moduleId && l.index === Math.min(sh.afterLecture, lastIdx0) && !l.done);
+        const lecs = s.lectures.filter((l) => l.moduleId === sh.moduleId && l.index === Math.min(sh.afterLecture!, lastIdx0) && !l.done);
         // Known contract ambiguity (see failing.test.ts): a later lecture marked done unlocks the sheet early.
-        if (s.lectures.some((l) => l.moduleId === sh.moduleId && l.done && l.index >= Math.min(sh.afterLecture, lastIdx0))) continue;
+        if (s.lectures.some((l) => l.moduleId === sh.moduleId && l.done && l.index >= Math.min(sh.afterLecture!, lastIdx0))) continue;
         for (const l of lecs) {
           const lastIdx = flatTasks.map((t, i) => (t.kind === 'lecture' && t.refId === l.id ? i : -1)).reduce((a, b) => Math.max(a, b), -1);
           if (lastIdx >= 0) expect(lastIdx, `seed ${seed} ${sh.id} before ${l.id}`).toBeLessThan(idx);
@@ -493,5 +493,36 @@ describe('migration', () => {
   it('migrated lectures keep unique ids', () => {
     const m = migrateState(clone(v1()));
     expect(new Set(lecIds(m)).size).toBe(m.lectures.length);
+  });
+});
+
+// Regressions found by the matrix; they failed earlier and pass after the planner fixes.
+describe('regressions: scheduler', () => {
+  it('Availability.busy is subtracted from capacity (documented in types.ts, ignored by buildPlan)', () => {
+    const s = withLectures(20);
+    s.availability.overrides[TODAY] = 300;
+    s.availability.busy = { [TODAY]: 120, [addDays(TODAY, 1)]: 99999 };
+    const p = buildPlan(s, TODAY);
+    expect(p.days[0].capacityMin).toBe(180);
+    expect(p.days[1].capacityMin).toBe(0);
+  });
+  it('duplicate lecture ids produce unique task ids', () => {
+    const s = withLectures(3);
+    s.lectures.push({ ...s.lectures[0] });
+    const ids = allTasks(buildPlan(s, TODAY)).map((t) => t.id);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+  it('no day exceeds capacity by more than the 15 min lecture slack (sheets overshoot by up to ~22 min)', () => {
+    for (let seed = 1; seed <= 150; seed++) for (const d of buildPlan(randomState(seed), TODAY).days)
+      expect(sum(d.tasks.map((t) => t.minutes)), `seed ${seed} ${d.date}`).toBeLessThanOrEqual(d.capacityMin + 15 + 1);
+  });
+  it('sheet is not planned before unfinished lectures <= afterLecture when only a LATER lecture is done (out-of-order completion)', () => {
+    const s = withLectures(14);
+    s.lectures[13].done = true; // L14 done, L1-13 not
+    s.sheets = [mkSheet('m1', 1, { afterLecture: 14 })];
+    const t = allTasks(buildPlan(s, TODAY));
+    const firstSheet = t.findIndex((x) => x.kind === 'sheet');
+    const lastLec = Math.max(...t.map((x, i) => (x.kind === 'lecture' ? i : -1)));
+    expect(firstSheet).toBeGreaterThan(lastLec);
   });
 });

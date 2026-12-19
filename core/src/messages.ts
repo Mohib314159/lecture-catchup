@@ -78,12 +78,20 @@ export interface NavMsg {
 
 export interface PrepareSitesMsg {
   type: typeof MSG_PREPARE_SITES;
+  /** Run even if it ran in the last 30 min or prefs.desktop.prepareSitesOnLaunch is off. */
+  force?: boolean;
 }
 
 export interface EchoRefreshMsg {
   type: typeof MSG_ECHO_REFRESH;
-  /** Section URLs to refresh; default = every linked module's Echo360 section. */
+  /**
+   * Section URLs to refresh; default = every known Echo360 section (Moodle EchoVideo links,
+   * module.echoSectionId, lc:echoSections). Echo360 /section/ URLs and Moodle LTI
+   * (/mod/lti/view.php) links are accepted; anything else is ignored.
+   */
   sectionUrls?: string[];
+  /** Run even if a full refresh ran in the last 30 min or Echo360 looks signed out. */
+  force?: boolean;
 }
 
 export interface WindowStateMsg {
@@ -127,3 +135,61 @@ export type RuntimeMsg =
   | { type: typeof MSG_TAB_URL }
   | { type: typeof MSG_OPEN_DASHBOARD };
 
+
+/* ---- Workspace additions (owner: workspace agent; additive) ---------------------------- */
+
+/** Purposes of managed tabs (MSG_OPEN_MANAGED). moodle/echo live in the helper window, the rest in work popups. */
+export type ManagedPurpose = OpenManagedMsg['purpose'];
+
+/** A window + tab pair the service worker created and owns. */
+export interface ManagedRef {
+  windowId: number;
+  tabId: number;
+}
+
+/**
+ * The service worker's registry of windows/tabs it manages, stored in chrome.storage.session
+ * (source of truth, cleared when the browser restarts, so stale ids are never trusted) and
+ * mirrored to chrome.storage.local under STORAGE_KEYS.workspace for the app and diagnostics.
+ * Anything not listed here is the user's and is never closed, moved or navigated.
+ */
+export interface WorkspaceRegistry {
+  v: 1;
+  /** THE Catch-up app window (popup type). */
+  app?: ManagedRef;
+  /** The single study window for Echo360 lectures (popup type), reused for every lecture. */
+  study?: ManagedRef & { lectureId?: string };
+  /**
+   * Minimised normal window that holds the Moodle/Echo360 helper tabs and Echo refresh tabs.
+   * `placeholderTabId`: an about:blank tab that keeps the window open between refresh tabs.
+   */
+  helper?: { windowId: number; placeholderTabId?: number };
+  /** One reusable tab per purpose. */
+  tabs: Partial<Record<ManagedPurpose, ManagedRef>>;
+  /** Temporary Echo360 section tabs opened by an Echo refresh; closed when each section is done. */
+  refresh: ManagedRef[];
+  updatedAt?: string;
+}
+
+/** Reply to MSG_APP_HELLO. `closing` means this page is a launcher tab that is about to be closed. */
+export interface AppHelloReply {
+  ok: boolean;
+  /** 'app' = this page is THE app window; 'tab' = an ordinary tab the user opened (left alone). */
+  role?: 'app' | 'tab';
+  closing?: boolean;
+}
+
+/** Generic reply of the workspace handlers. `reason` is a short machine-readable code. */
+export interface WorkspaceReply {
+  ok: boolean;
+  reason?: string;
+  /** Set when the immersive path failed and a plain tab was used instead. */
+  fallback?: 'tab';
+  /** Set when a throttled job was not run. */
+  skipped?: boolean;
+}
+
+/** Reply to MSG_NAV: what the service worker did. */
+export interface NavReply extends WorkspaceReply {
+  target?: { kind: 'app' | 'lecture' | 'sheet'; id?: string; title?: string };
+}

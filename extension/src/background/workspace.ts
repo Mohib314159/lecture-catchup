@@ -1,0 +1,350 @@
+/**
+ * Workspace manager: THE app window, the single study window, the minimised helper window and the
+ * work popups. All state lives in chrome.storage.session (STORAGE_KEYS.workspace, mirrored to
+ * chrome.storage.local for the app), never only in memory: MV3 workers restart at any time.
+ *
+ * Rule: only windows/tabs in the registry are ever closed, navigated, minimised or moved.
+ * The user's own windows and tabs are never touched.
+ */
+import { STORAGE_KEYS, type AppState, type Preferences } from '@core';
+import { migrateState, prefsOf } from '@core/migrate';
+import type { ManagedPurpose, ManagedRef, WorkspaceRegistry } from '@core/messages';
+import { emptyRegistry, forgetTab, forgetWindow, ownedTabIds, parseRegistry, reconcile, sameRegistry, type Snapshot } from './registry';
+import { samePage } from './validate';
+
+export const APP_PATH = 'app/index.html';
+export const appUrl = (): string => chrome.runtime.getURL(APP_PATH);
+const KEY = STORAGE_KEYS.workspace;
+
+/* --------------------------------- state readers --------------------------------- */
+
+/** lc:state, migrated; null if absent or unreadable. The worker only reads it, never writes it. */
+export async function readState(): Promise<AppState | null> {
+  try {
+    const got = await chrome.storage.local.get(STORAGE_KEYS.state);
+    return got[STORAGE_KEYS.state] ? migrateState(got[STORAGE_KEYS.state]) : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function readPrefs(): Promise<Preferences> {
+  const s = await readState();
+  return prefsOf(s ?? {});
+}
+
+/* ----------------------------------- registry ----------------------------------- */
+
+let chain: Promise<unknown> = Promise.resolve();
+
+/** Run registry operations one at a time (within this worker instance). Never nest calls. */
+function serial<T>(fn: () => Promise<T>): Promise<T> {
+  const p = chain.then(fn, fn);
+  chain = p.catch(() => undefined);
+  return p;
+}
+
+async function snapshot(): Promise<Snapshot> {
+  const wins = await chrome.windows.getAll({ populate: true, windowTypes: ['normal', 'popup', 'panel', 'app', 'devtools'] });
+  const snap: Snapshot = { tabs: [], windows: [] };
+  for (const w of wins) {
+    if (w.id === undefined) continue;
+    snap.windows.push({ id: w.id, type: w.type });
+    for (const t of w.tabs ?? []) if (t.id !== undefined) snap.tabs.push({ id: t.id, windowId: w.id, url: t.url ?? t.pendingUrl });
+  }
+  return snap;
+}
+
+async function loadRaw(): Promise<WorkspaceRegistry> {
+  try {
+    const got = await chrome.storage.session.get(KEY);
+    return parseRegistry(got[KEY]);
+  } catch {
+    return emptyRegistry();
+  }
+}
+
+async function save(reg: WorkspaceRegistry): Promise<void> {
+  reg.updatedAt = new Date().toISOString();
+  await chrome.storage.session.set({ [KEY]: reg });
+  await chrome.storage.local.set({ [KEY]: reg });
+}
+
+function replace(target: WorkspaceRegistry, next: WorkspaceRegistry): void {
+  for (const k of Object.keys(target) as (keyof WorkspaceRegistry)[]) delete target[k];
+  Object.assign(target, next);
+}
+
+/**
+ * Load the registry, reconcile it against the live windows/tabs, let `fn` change it in place,
+ * and save it if anything changed.
+ */
+export function withRegistry<T>(fn: (reg: WorkspaceRegistry) => Promise<T>): Promise<T> {
+  return serial(async () => {
+    const before = await loadRaw();
+    const reg = reconcile(before, await snapshot(), appUrl());
+    try {
+      return await fn(reg);
+    } finally {
+      if (!sameRegistry(before, reg)) await save(reg).catch(() => undefined);
+    }
+  });
+}
+
+/** Read-only view of the registry (no lock, no reconcile). */
+export const peekRegistry = loadRaw;
+
+/* ------------------------------------ windows ------------------------------------ */
+
+type ShowState = 'maximized' | 'fullscreen';
+
+async function focusWindow(windowId: number, restore: ShowState = 'maximized'): Promise<void> {
+  const w = await chrome.windows.get(windowId);
+  const upd: chrome.windows.UpdateInfo = { focused: true };
+  // Only restore a minimised window; a size the user chose (snapped, resized) is kept.
+  if (w.state === 'minimized') upd.state = restore;
+  await chrome.windows.update(windowId, upd);
+}
+
+export async function minimizeWindow(windowId: number): Promise<void> {
+  try {
+    await chrome.windows.update(windowId, { state: 'minimized' });
+  } catch {
+    // Some platforms refuse minimising straight from fullscreen.
+    await chrome.windows.update(windowId, { state: 'normal' }).catch(() => undefined);
+    await chrome.windows.update(windowId, { state: 'minimized' }).catch(() => undefined);
+  }
+}
+
+async function setTabUrl(tabId: number, url: string, opts: { active?: boolean } = {}): Promise<void> {
+  const tab = await chrome.tabs.get(tabId);
+  const cur = tab.url || tab.pendingUrl;
+  if (cur === url) {
+    if (opts.active) await chrome.tabs.update(tabId, { active: true });
+    return;
+  }
+  await chrome.tabs.update(tabId, { url, ...(opts.active ? { active: true } : {}) });
+}
+
+function firstTab(w: chrome.windows.Window | undefined): ManagedRef {
+  const tabId = w?.tabs?.[0]?.id;
+  if (w?.id === undefined || tabId === undefined) throw new Error('window was not created');
+  return { windowId: w.id, tabId };
+}
+
+/** Focus THE app window (restoring it if minimised), or create it. Optionally route it to `hash`. */
+export async function ensureApp(reg: WorkspaceRegistry, hash?: string): Promise<ManagedRef> {
+  if (reg.app) {
+    await focusWindow(reg.app.windowId);
+    if (hash) await setTabUrl(reg.app.tabId, appUrl() + hash);
+    return reg.app;
+  }
+  const w = await chrome.windows.create({ url: appUrl() + (hash ?? ''), type: 'popup', state: 'maximized', focused: true });
+  reg.app = firstTab(w);
+  return reg.app;
+}
+
+/** Open the app window; if a popup cannot be created, fall back to a normal tab. */
+export function openApp(hash?: string): Promise<{ ok: boolean; fallback?: 'tab' }> {
+  return withRegistry(async (reg) => {
+    try {
+      await ensureApp(reg, hash);
+      return { ok: true };
+    } catch {
+      await chrome.tabs.create({ url: appUrl() + (hash ?? ''), active: true });
+      return { ok: true, fallback: 'tab' as const };
+    }
+  });
+}
+
+/** Load a lecture in THE study window (reused), maximised or fullscreen. Falls back to a normal tab. */
+export async function openStudy(reg: WorkspaceRegistry, url: string, lectureId: string | undefined): Promise<{ ok: boolean; fallback?: 'tab' }> {
+  const prefs = await readPrefs();
+  const show: ShowState = prefs.desktop.studyFullscreen ? 'fullscreen' : 'maximized';
+  if (reg.study) {
+    try {
+      const tab = await chrome.tabs.get(reg.study.tabId);
+      if (!samePage(tab.url || tab.pendingUrl, url)) await chrome.tabs.update(reg.study.tabId, { url, active: true });
+      await focusWindow(reg.study.windowId, show);
+      reg.study = { ...reg.study, ...(lectureId ? { lectureId } : {}) };
+      return { ok: true };
+    } catch {
+      delete reg.study; // vanished between reconcile and now: create a new one below
+    }
+  }
+  try {
+    const w = await chrome.windows.create({ url, type: 'popup', state: show, focused: true });
+    reg.study = { ...firstTab(w), ...(lectureId ? { lectureId } : {}) };
+    return { ok: true };
+  } catch {
+    await chrome.tabs.create({ url, active: true });
+    return { ok: true, fallback: 'tab' };
+  }
+}
+
+/* --------------------------------- helper window --------------------------------- */
+
+async function createHelperWindow(urls: string[]): Promise<chrome.windows.Window> {
+  const list = urls.length ? urls : ['about:blank'];
+  let w: chrome.windows.Window | undefined;
+  try {
+    w = await chrome.windows.create({ url: list, type: 'normal', state: 'minimized', focused: false });
+  } catch {
+    w = await chrome.windows.create({ url: list, type: 'normal', focused: false });
+  }
+  if (w?.id === undefined) throw new Error('helper window was not created');
+  if (w.state !== 'minimized') await minimizeWindow(w.id);
+  return w;
+}
+
+/** Make sure the helper window exists (an about:blank placeholder keeps it open if it has no tabs yet). */
+export async function ensureHelperWindow(reg: WorkspaceRegistry): Promise<number> {
+  if (reg.helper) return reg.helper.windowId;
+  const w = await createHelperWindow([]);
+  reg.helper = { windowId: w.id!, placeholderTabId: w.tabs?.[0]?.id };
+  return w.id!;
+}
+
+async function dropPlaceholder(reg: WorkspaceRegistry): Promise<void> {
+  const ph = reg.helper?.placeholderTabId;
+  if (ph === undefined || !reg.helper) return;
+  reg.helper = { windowId: reg.helper.windowId };
+  await chrome.tabs.remove(ph).catch(() => undefined);
+}
+
+/** The managed helper tab for moodle/echo (created inactive in the helper window if missing). */
+export async function ensureHelperTab(reg: WorkspaceRegistry, purpose: 'moodle' | 'echo', url: string, navigate: boolean): Promise<ManagedRef> {
+  const existing = reg.tabs[purpose];
+  if (existing) {
+    if (navigate) await setTabUrl(existing.tabId, url);
+    return existing;
+  }
+  let ref: ManagedRef;
+  if (reg.helper) {
+    const t = await chrome.tabs.create({ windowId: reg.helper.windowId, url, active: false });
+    ref = { windowId: reg.helper.windowId, tabId: t.id! };
+    await dropPlaceholder(reg);
+  } else {
+    const w = await createHelperWindow([url]);
+    reg.helper = { windowId: w.id! };
+    ref = firstTab(w);
+  }
+  reg.tabs[purpose] = ref;
+  return ref;
+}
+
+/** Add several helper tabs at once (one window create when there is no helper yet). Returns tab ids by purpose. */
+export async function addHelperTabs(reg: WorkspaceRegistry, want: { purpose: 'moodle' | 'echo'; url: string }[]): Promise<void> {
+  const missing = want.filter((x) => !reg.tabs[x.purpose]);
+  if (!missing.length) return;
+  if (!reg.helper) {
+    const w = await createHelperWindow(missing.map((m) => m.url));
+    reg.helper = { windowId: w.id! };
+    missing.forEach((m, i) => {
+      const id = w.tabs?.[i]?.id;
+      if (id !== undefined) reg.tabs[m.purpose] = { windowId: w.id!, tabId: id };
+    });
+    return;
+  }
+  for (const m of missing) await ensureHelperTab(reg, m.purpose, m.url, false);
+}
+
+/** Open a temporary inactive tab in the helper window (Echo refresh). */
+export function openRefreshTab(url: string): Promise<ManagedRef> {
+  return withRegistry(async (reg) => {
+    const windowId = await ensureHelperWindow(reg);
+    const t = await chrome.tabs.create({ windowId, url, active: false });
+    const ref = { windowId, tabId: t.id! };
+    reg.refresh.push(ref);
+    return ref;
+  });
+}
+
+/** Close a refresh tab, but only if it is still ours (a tab the user dragged out is left alone). */
+export function closeRefreshTab(ref: ManagedRef): Promise<void> {
+  return withRegistry(async (reg) => {
+    if (!reg.refresh.some((r) => r.tabId === ref.tabId && r.windowId === ref.windowId)) return;
+    reg.refresh = reg.refresh.filter((r) => r.tabId !== ref.tabId);
+    await chrome.tabs.remove(ref.tabId).catch(() => undefined);
+  });
+}
+
+/** After an Echo refresh: close the helper window if all it holds is our placeholder. */
+export function tidyHelper(): Promise<void> {
+  return withRegistry(async (reg) => {
+    if (!reg.helper || reg.refresh.length || reg.tabs.moodle || reg.tabs.echo) return;
+    const tabs = await chrome.tabs.query({ windowId: reg.helper.windowId });
+    const owned = ownedTabIds(reg);
+    if (tabs.every((t) => t.id !== undefined && owned.has(t.id))) {
+      const id = reg.helper.windowId;
+      delete reg.helper;
+      await chrome.windows.remove(id).catch(() => undefined);
+    }
+  });
+}
+
+/** Close refresh tabs left behind by a worker that stopped mid-refresh (run at worker start). */
+export function closeOrphanRefreshTabs(): Promise<void> {
+  return withRegistry(async (reg) => {
+    if (!reg.refresh.length) return;
+    const stale = reg.refresh;
+    reg.refresh = [];
+    for (const r of stale) await chrome.tabs.remove(r.tabId).catch(() => undefined);
+  });
+}
+
+/* --------------------------------- managed tabs --------------------------------- */
+
+const WORK_SIZE = { width: 1100, height: 900 };
+
+/** One reusable tab per purpose: Moodle/Echo360 in the helper window (shown), ChatGPT/original in work popups. */
+export function openManaged(purpose: ManagedPurpose, url: string): Promise<{ ok: boolean; fallback?: 'tab' }> {
+  return withRegistry(async (reg) => {
+    if (purpose === 'moodle' || purpose === 'echo') {
+      const ref = await ensureHelperTab(reg, purpose, url, true);
+      await chrome.tabs.update(ref.tabId, { active: true });
+      await chrome.windows.update(ref.windowId, { state: 'maximized', focused: true });
+      return { ok: true };
+    }
+    const ref = reg.tabs[purpose];
+    if (ref) {
+      try {
+        await setTabUrl(ref.tabId, url, { active: true });
+        const w = await chrome.windows.get(ref.windowId);
+        await chrome.windows.update(ref.windowId, { focused: true, ...(w.state === 'minimized' ? { state: 'normal' as const } : {}) });
+        return { ok: true };
+      } catch {
+        delete reg.tabs[purpose];
+      }
+    }
+    try {
+      const w = await chrome.windows.create({ url, type: 'popup', focused: true, ...WORK_SIZE });
+      reg.tabs[purpose] = firstTab(w);
+      return { ok: true };
+    } catch {
+      await chrome.tabs.create({ url, active: true });
+      return { ok: true, fallback: 'tab' as const };
+    }
+  });
+}
+
+/* ------------------------------------ cleanup ------------------------------------ */
+
+/** Keep the registry in step with closed tabs/windows. Ignores tabs that are not ours (cheap check first). */
+export function installRegistryCleanup(): void {
+  chrome.tabs.onRemoved.addListener((tabId) => {
+    void (async () => {
+      const reg = await loadRaw();
+      if (!ownedTabIds(reg).has(tabId)) return;
+      await withRegistry(async (r) => replace(r, forgetTab(r, tabId)));
+    })().catch(() => undefined);
+  });
+  chrome.windows.onRemoved.addListener((windowId) => {
+    void (async () => {
+      const reg = await loadRaw();
+      const wins = [reg.app?.windowId, reg.study?.windowId, reg.helper?.windowId, ...Object.values(reg.tabs).map((r) => r?.windowId)];
+      if (!wins.includes(windowId)) return;
+      await withRegistry(async (r) => replace(r, forgetWindow(r, windowId)));
+    })().catch(() => undefined);
+  });
+}

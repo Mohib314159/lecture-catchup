@@ -28,7 +28,7 @@ export default function LecturesTable({ module: m, onThrough }: { module: Module
   };
 
   const row = (l: Lecture) => (
-    <li key={l.id} className="group flex min-h-[40px] items-center gap-2 border-t border-line px-3 py-0.5 hover:bg-raised/60 sm:px-4">
+    <li key={l.id} className="group flex min-h-[40px] items-center gap-2 border-t border-white/[0.06] px-3 py-0.5 hover:bg-raised/60 sm:px-4">
       <Checkbox checked={l.done} label={`Lecture ${l.index} done`} onChange={(e) => toggle(l, e)} />
       <span className="num w-7 shrink-0 text-right text-sm text-ink-3">{l.index}</span>
       <div className="flex min-w-0 flex-1 items-center gap-2">
@@ -95,19 +95,19 @@ export default function LecturesTable({ module: m, onThrough }: { module: Module
       </header>
 
       {rows.length === 0 ? (
-        <p className="border-t border-line px-4 py-6 text-sm text-ink-3">No lectures yet. Use quick setup above, or link an Echo360 course below.</p>
+        <p className="border-t border-white/[0.06] px-4 py-6 text-sm text-ink-3">No lectures yet. Use quick setup above, or link an Echo360 course below.</p>
       ) : (
         <>
           <ul>
             {todoRows.map(row)}
             {todoRows.length === 0 && (
-              <li className="border-t border-line px-4 py-4 text-sm text-ink-3">
+              <li className="border-t border-white/[0.06] px-4 py-4 text-sm text-ink-3">
                 {query ? 'No unfinished lectures match.' : firstTodo ? '' : 'Every lecture is done.'}
               </li>
             )}
           </ul>
           {doneRows.length > 0 && (
-            <div className="border-t border-line">
+            <div className="border-t border-white/[0.06]">
               <button
                 type="button"
                 aria-expanded={expanded}
@@ -127,7 +127,7 @@ export default function LecturesTable({ module: m, onThrough }: { module: Module
           )}
         </>
       )}
-      <p className="hidden border-t border-line px-4 py-2 text-xs text-ink-3 sm:block">
+      <p className="hidden border-t border-white/[0.06] px-4 py-2 text-xs text-ink-3 sm:block">
         Shift-click a box to mark everything up to that lecture done. You will see exactly what changes first, and can undo it.
       </p>
     </section>

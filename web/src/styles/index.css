@@ -50,7 +50,7 @@
   .pill { @apply inline-flex items-center gap-1 h-6 px-2 rounded-sm text-xs font-semibold; background: color-mix(in srgb, var(--tint, #8B7CF6) 18%, transparent); color: color-mix(in srgb, var(--tint, #8B7CF6) 85%, white); }
   .heading { @apply font-display text-xl font-bold text-ink; letter-spacing: -0.02em; }
   .display { @apply font-display text-3xl font-bold text-ink; letter-spacing: -0.03em; }
-  .label { @apply text-xs uppercase text-ink-3 font-semibold tracking-wider; }
+  .label { @apply text-xs uppercase text-ink-3 font-medium; letter-spacing: 0.06em; }
   .num { font-variant-numeric: tabular-nums; }
   .btn { @apply inline-flex items-center gap-1.5 h-8 px-3 rounded-md text-sm font-medium border border-line bg-raised text-ink hover:bg-overlay hover:border-line-strong transition-colors duration-150; }
   .btn-primary { @apply inline-flex items-center gap-1.5 h-8 px-3 rounded-md text-sm font-semibold bg-accent text-white hover:brightness-110 transition; }

@@ -7,6 +7,9 @@
  *
  * How a day is filled
  * -------------------
+ * 0. Capacity. The weekly pattern, or that date's override, minus calendar busy time
+ *    (availability.busy), never below 0. On a "minimum viable day" (state.mvd for today) the
+ *    override is the user's real availability, so busy time is not taken off again.
  * 1. Pace. For each day we work out the share of the remaining work that day must carry
  *    to finish by the goal date (target minus buffer days), weighted by how much time is
  *    available that day. If that share fits inside the comfort bands' lower ends, the
@@ -17,11 +20,17 @@
  *    left (all modules finish around the same time), high-priority modules a bit faster,
  *    and modules with a problem sheet due soon get their lectures pulled forward.
  *    Lectures are kept whole unless a single one is longer than the day's lecture budget.
- * 3. Sheets. A sheet becomes available once its prerequisite lecture is planned (same
- *    day allowed, after the lecture). Earliest due date first, then the module that is
- *    furthest behind. Sheets are split into blocks of at least minChunkMin.
+ * 3. Sheets. A sheet becomes available once every lecture up to its prerequisite
+ *    (afterLecture) is done or planned (same day allowed, after the lecture). Earliest due
+ *    date first, then the module that is furthest behind. Sheets are split into blocks of at
+ *    least minChunkMin.
  * 4. Spill-over. Unused lecture budget flows to sheets and vice versa, so a day is
  *    never left half-empty just because one kind of work is blocked.
+ *
+ * Invariants (see core/test/invariants.test.ts): a day's new work never exceeds its capacity;
+ * every unfinished item is either planned or listed in `unscheduled`; task ids are unique;
+ * a sheet never comes before its prerequisite lectures; `feasible` is never true while
+ * `shortfallMin` > 0.
  *
  * Work completed today stays in today's list (and counts against today's budget), so
  * ticking items off doesn't make the day refill itself.
@@ -39,6 +48,8 @@ import type {
   PlanSettings,
   PlanTask,
   ProblemSheet,
+  TaskKind,
+  UnscheduledItem,
   Velocity,
   WeeklyMinutes,
 } from './types';
@@ -49,14 +60,14 @@ const EPS = 0.5; // minutes
 const PRIORITY_WEIGHT: Record<1 | 2 | 3, number> = { 1: 0.8, 2: 1, 3: 1.3 };
 /** Max minutes one sheet takes per day when other sheets are also available (keeps days varied). */
 const SHEET_DAILY_CAP = 150;
-/** How far over the day's capacity a whole lecture may push the day. */
-const CAPACITY_SLACK = 15;
+/** Smallest lecture block worth planning on its own, in minutes. */
+const MIN_LECTURE_BLOCK = 20;
 
 interface LecWork {
   lecture: Lecture;
   module: Module;
   remaining: number;
-  total: number; // full minutes for the remaining part when the block started (for fraction)
+  total: number; // minutes left when planning started (for fraction)
 }
 
 interface SheetWork {
@@ -64,7 +75,7 @@ interface SheetWork {
   module: Module;
   remaining: number;
   total: number;
-  /** Prerequisite lecture index within the module, already clamped to the module's last lecture. */
+  /** Prerequisite lecture index within the module, clamped to the module's last lecture (0 = none). */
   after: number;
   order: number;
   /** Plan day on which the sheet became available (-1 = already available today). */
@@ -78,15 +89,38 @@ interface ModState {
   queue: LecWork[]; // remaining lectures in index order
   plannedLectureMin: number;
   remainingLectureMinAtStart: number;
-  /** Highest lecture index that is done or planned so far (sheets unlock against this). */
-  unlockedIndex: number;
+  /** Every lecture of the module in index order. */
+  order: { id: string; index: number }[];
+  /** Lectures that are done, fully watched, without an estimate, or completely planned. */
+  satisfied: Set<string>;
+  ptr: number;
+  /** Index of the first lecture that is not satisfied (Infinity when all are). Sheets with after < frontier are unlocked. */
+  frontier: number;
   lastTaskDate: ISODate | null;
 }
 
-export function capacityFor(date: ISODate, weekly: WeeklyMinutes, overrides: Record<ISODate, number>): number {
-  const o = overrides[date];
-  if (typeof o === 'number' && Number.isFinite(o)) return Math.max(0, o);
-  return Math.max(0, weekly[weekday(date)] ?? 0);
+/**
+ * Study minutes available on a date: the override if set, else the weekly pattern, minus
+ * calendar busy minutes if given. Never negative.
+ */
+export function capacityFor(
+  date: ISODate,
+  weekly: WeeklyMinutes,
+  overrides: Record<ISODate, number>,
+  busy?: Record<ISODate, number>,
+): number {
+  const o = overrides?.[date];
+  const w = weekly?.[weekday(date)];
+  const base = typeof o === 'number' && Number.isFinite(o) ? o : typeof w === 'number' && Number.isFinite(w) ? w : 0;
+  const b = busy?.[date];
+  const minus = typeof b === 'number' && Number.isFinite(b) && b > 0 ? b : 0;
+  return Math.max(0, base - minus);
+}
+
+/** Splits a PlanTask id (`${kind}:${refId}:${date}`) into its parts. refId may itself contain ':'. */
+export function parsePlanTaskId(id: string): { kind: TaskKind; refId: string; date: ISODate } | null {
+  const m = /^(lecture|sheet):(.+):(\d{4}-\d{2}-\d{2})$/.exec(id);
+  return m ? { kind: m[1] as TaskKind, refId: m[2], date: m[3] } : null;
 }
 
 function isoDateOf(dt?: string): ISODate | undefined {
@@ -104,12 +138,22 @@ function round(x: number): number {
   return Math.round(x);
 }
 
+function dedupeById<T extends { id: string }>(items: T[]): T[] {
+  const seen = new Set<string>();
+  return items.filter((x) => (seen.has(x.id) ? false : (seen.add(x.id), true)));
+}
+
+const validMinutes = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x) && x > 0;
+const idx = (l: Lecture) => (Number.isFinite(l.index) ? l.index : 0);
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
 export function buildPlan(state: AppState, today: ISODate, opts: PlanOptions = {}): Plan {
   const settings: PlanSettings = { ...state.settings, ...(opts.settingsOverride ?? {}) };
   const weekly = opts.weeklyOverride ?? state.availability.weekly;
   const overrides = state.availability.overrides ?? {};
+  const busy = state.availability.busy ?? {};
   const velocity: Record<ModuleId, Velocity> = opts.velocity ?? computeVelocity(state);
-  const maxDays = opts.maxDays ?? 180;
+  const maxDays = Number.isFinite(opts.maxDays) && (opts.maxDays as number) > 0 ? Math.floor(opts.maxDays as number) : 180;
   const minChunk = Math.max(10, settings.minChunkMin || 30);
   const [L0, L1] = orderedBand(settings.lectureBand);
   const [S0, S1] = orderedBand(settings.sheetBand);
@@ -119,58 +163,105 @@ export function buildPlan(state: AppState, today: ISODate, opts: PlanOptions = {
   const warnings: string[] = [];
   if (diffDays(today, targetDate) < 0) warnings.push('Your target date has passed. Set a new target in Settings.');
 
+  // A minimum viable day applies to today only; its override is real availability (busy time already counted).
+  const mvd = state.mvd && state.mvd.date === today ? state.mvd : undefined;
+
+  /* ---------------- capacity by day index (prefix sums) ---------------- */
+
+  const horizon = Math.max(maxDays, diffDays(today, targetDate) + 1, diffDays(today, goalDate) + 1, 14);
+  const caps: number[] = [];
+  const busyMins: number[] = [];
+  for (let i = 0; i < horizon; i++) {
+    const date = addDays(today, i);
+    const gross = capacityFor(date, weekly, overrides);
+    const net = mvd && i === 0 ? gross : capacityFor(date, weekly, overrides, busy);
+    caps.push(net);
+    busyMins.push(gross - net);
+  }
+  const prefix: number[] = [0];
+  for (const c of caps) prefix.push(prefix[prefix.length - 1] + c);
+  /** Capacity summed over day indexes [from, to], inclusive, clamped to the horizon. */
+  const capSum = (from: number, to: number) => {
+    const a = Math.max(0, from);
+    const b = Math.min(caps.length - 1, to);
+    return b < a ? 0 : prefix[b + 1] - prefix[a];
+  };
+
   const modules = state.modules.filter((m) => !m.archived);
   const moduleById = new Map(modules.map((m) => [m.id, m]));
   const speedOf = (m: Module) => opts.speedOverride?.[m.id] ?? m.playbackSpeed;
   const vOf = (id: ModuleId) => velocity[id] ?? { lecture: 1, sheet: 1, samples: 0 };
 
+  const lectures = dedupeById(state.lectures);
+  const sheets = dedupeById(state.sheets);
+  const duplicates = state.lectures.length - lectures.length + (state.sheets.length - sheets.length);
+  if (duplicates > 0) warnings.push(`${plural(duplicates, 'duplicate item')} (same id) ignored. Check Backlog for repeated imports.`);
+
   /* ---------------- remaining work ---------------- */
 
+  const noEstimate: UnscheduledItem[] = [];
   const mods = new Map<ModuleId, ModState>();
   for (const m of modules) {
-    const lectures = state.lectures
-      .filter((l) => l.moduleId === m.id)
-      .sort((a, b) => a.index - b.index);
-    const doneMax = lectures.filter((l) => l.done).reduce((mx, l) => Math.max(mx, l.index), 0);
-    const queue: LecWork[] = lectures
-      .filter((l) => !l.done)
-      .map((l) => {
-        const r = lectureRemainingMin(l, m, vOf(m.id).lecture, speedOf(m));
-        return { lecture: l, module: m, remaining: r, total: r };
-      })
-      .filter((w) => w.remaining > EPS);
-    // A lecture that is not done but has nothing left (fully watched) still unlocks its sheets.
-    const unlocked = Math.max(
-      doneMax,
-      ...lectures.filter((l) => !l.done && lectureRemainingMin(l, m, 1, speedOf(m)) <= EPS).map((l) => l.index),
-      0,
-    );
-    mods.set(m.id, {
+    const ls = lectures.filter((l) => l.moduleId === m.id).sort((a, b) => idx(a) - idx(b));
+    const queue: LecWork[] = [];
+    const satisfied = new Set<string>();
+    for (const l of ls) {
+      if (l.done) {
+        satisfied.add(l.id);
+        continue;
+      }
+      const r = validMinutes(l.durationMin) ? lectureRemainingMin(l, m, vOf(m.id).lecture, speedOf(m)) : NaN;
+      if (!Number.isFinite(r)) {
+        // No usable duration: reported, and it does not block the sheets after it.
+        satisfied.add(l.id);
+        noEstimate.push({ kind: 'lecture', refId: l.id, moduleId: m.id, title: l.title, remainingMin: 0, reason: 'no-estimate' });
+        continue;
+      }
+      // A lecture that is not done but has nothing left (fully watched) still unlocks its sheets.
+      if (r <= EPS) {
+        satisfied.add(l.id);
+        continue;
+      }
+      queue.push({ lecture: l, module: m, remaining: r, total: r });
+    }
+    const ms: ModState = {
       module: m,
       queue,
       plannedLectureMin: 0,
       remainingLectureMinAtStart: queue.reduce((a, w) => a + w.remaining, 0),
-      unlockedIndex: unlocked,
+      order: ls.map((l) => ({ id: l.id, index: idx(l) })),
+      satisfied,
+      ptr: 0,
+      frontier: 0,
       lastTaskDate: null,
-    });
+    };
+    advance(ms);
+    mods.set(m.id, ms);
   }
 
   const lastIndexOf = (moduleId: ModuleId) =>
-    state.lectures.filter((l) => l.moduleId === moduleId).reduce((mx, l) => Math.max(mx, l.index), 0);
+    lectures.filter((l) => l.moduleId === moduleId).reduce((mx, l) => Math.max(mx, idx(l)), 0);
 
   let order = 0;
-  const sheetsLeft: SheetWork[] = state.sheets
-    .filter((s) => moduleById.has(s.moduleId) && !s.done)
-    .map((s) => {
-      const m = moduleById.get(s.moduleId)!;
-      const r = sheetRemainingMin(s, vOf(m.id).sheet);
-      const last = lastIndexOf(m.id);
-      const after = Math.min(s.afterLecture ?? 0, last);
-      return { sheet: s, module: m, remaining: r, total: r, after, order: order++, unlockedAt: null, depth: last > 0 ? after / last : 0 };
-    })
-    .filter((w) => w.remaining > EPS);
-
+  const sheetsLeft: SheetWork[] = [];
+  for (const s of sheets) {
+    const m = moduleById.get(s.moduleId);
+    if (!m || s.done) continue;
+    if (!validMinutes(s.estMin)) {
+      noEstimate.push({ kind: 'sheet', refId: s.id, moduleId: m.id, title: s.title, remainingMin: 0, reason: 'no-estimate' });
+      continue;
+    }
+    const r = sheetRemainingMin(s, vOf(m.id).sheet);
+    if (!(r > EPS)) continue; // nothing left, just not ticked
+    const last = lastIndexOf(m.id);
+    const after = Math.max(0, Math.min(Number.isFinite(s.afterLecture) ? (s.afterLecture as number) : 0, last));
+    sheetsLeft.push({ sheet: s, module: m, remaining: r, total: r, after, order: order++, unlockedAt: null, depth: last > 0 ? after / last : 0 });
+  }
   for (const w of sheetsLeft) if (isUnlocked(w, mods)) w.unlockedAt = -1;
+
+  if (noEstimate.length > 0) {
+    warnings.push(`${plural(noEstimate.length, 'item')} ${noEstimate.length === 1 ? 'has' : 'have'} no time estimate, so ${noEstimate.length === 1 ? 'it is' : 'they are'} not planned. Add a duration in Backlog.`);
+  }
 
   const remainingLectureMin = [...mods.values()].reduce((a, ms) => a + ms.remainingLectureMinAtStart, 0);
   const remainingSheetMin = sheetsLeft.reduce((a, w) => a + w.remaining, 0);
@@ -178,24 +269,32 @@ export function buildPlan(state: AppState, today: ISODate, opts: PlanOptions = {
 
   /* ---------------- capacity ---------------- */
 
-  const capToTarget = sumCapacity(today, targetDate, weekly, overrides);
-  if (sumCapacity(today, addDays(today, 13), weekly, overrides) === 0 && remainingMin > 0) {
+  const targetIdx = diffDays(today, targetDate);
+  const goalIdx = diffDays(today, goalDate);
+  const capToTarget = capSum(0, targetIdx);
+  if (capSum(0, 13) === 0 && remainingMin > 0) {
     warnings.push('No study time is set for the next two weeks. Add hours in Settings.');
   }
 
   /* ---------------- today's completed work stays on today ---------------- */
 
   const day0Done: PlanTask[] = [];
-  for (const l of state.lectures) {
+  for (const l of lectures) {
     const m = moduleById.get(l.moduleId);
     if (!m || !l.done || isoDateOf(l.doneAt) !== today) continue;
-    day0Done.push(task(today, 'lecture', l.id, m.id, l.title, lectureBaseMin(l, m, speedOf(m)), 1, false, l.url));
+    const base = lectureBaseMin(l, m, speedOf(m));
+    day0Done.push(task(today, 'lecture', l.id, m.id, l.title, Number.isFinite(base) ? base : 0, 1, false, l.url));
   }
-  for (const s of state.sheets) {
+  for (const s of sheets) {
     const m = moduleById.get(s.moduleId);
     if (!m || !s.done || isoDateOf(s.doneAt) !== today) continue;
-    day0Done.push(task(today, 'sheet', s.id, m.id, s.title, s.estMin, 1, false, s.url));
+    day0Done.push(task(today, 'sheet', s.id, m.id, s.title, validMinutes(s.estMin) ? s.estMin : 0, 1, false, s.url));
   }
+
+  /* ---------------- pinned tasks (minimum viable day) ---------------- */
+
+  const pins = (mvd?.taskIds ?? []).map(parsePlanTaskId).filter((p): p is NonNullable<typeof p> => !!p);
+  const lectureById = new Map(lectures.map((l) => [l.id, l]));
 
   /* ---------------- day loop ---------------- */
 
@@ -205,13 +304,15 @@ export function buildPlan(state: AppState, today: ISODate, opts: PlanOptions = {
   let lecLeft = remainingLectureMin;
   let sheetLeft = remainingSheetMin;
   let scheduledAfterTarget = 0;
+  let stuck = false;
   const lateSheets = new Set<string>();
 
   for (let i = 0; i < maxDays; i++) {
     const date = addDays(today, i);
-    const cap = capacityFor(date, weekly, overrides);
+    const cap = caps[i];
     const overTarget = diffDays(targetDate, date) > 0;
     const day: PlanDay = { date, tasks: [], lectureMin: 0, sheetMin: 0, capacityMin: cap, overTarget };
+    if (busyMins[i] > 0) day.busyMin = round(busyMins[i]);
 
     let usedL = 0;
     let usedS = 0;
@@ -224,15 +325,26 @@ export function buildPlan(state: AppState, today: ISODate, opts: PlanOptions = {
     }
 
     if (lecLeft + sheetLeft <= EPS) {
-      if (day.tasks.length) finalizeDay(day, usedL, usedS);
-      if (day.tasks.length) days.push(day);
+      if (day.tasks.length) {
+        finalizeDay(day);
+        days.push(day);
+      }
       break;
     }
 
     if (cap > 0) {
+      const doneToday = usedL + usedS;
+
+      // 0. Minimum viable day: the chosen tasks go first, in the chosen order.
+      if (i === 0 && pins.length) {
+        const [pl, ps] = placePinned(day, date, cap - usedL - usedS);
+        usedL += pl;
+        usedS += ps;
+      }
+
       // 1. Pace for the day.
-      const capRest = sumCapacity(date, goalDate, weekly, overrides);
-      const need = diffDays(date, goalDate) >= 0 && capRest > 0 ? ((lecLeft + sheetLeft) * cap) / capRest : Infinity;
+      const capRest = capSum(i, goalIdx);
+      const need = i <= goalIdx && capRest > 0 ? ((lecLeft + sheetLeft) * cap) / capRest : Infinity;
       let [tL, tS] = dayTargets(need, L0, L1, S0, S1, lecLeft, sheetLeft);
       // Never plan beyond what is available.
       if (tL + tS > cap) {
@@ -243,39 +355,35 @@ export function buildPlan(state: AppState, today: ISODate, opts: PlanOptions = {
       const dayBudget = tL + tS;
 
       // 2. Lectures up to the lecture target.
-      const lec = fillLectures(day, mods, date, tL - usedL, cap - usedL - usedS, minChunk, sheetsLeft);
-      usedL += lec;
+      usedL += fillLectures(day, date, tL - usedL, cap - usedL - usedS, minChunk);
 
       // 3. Sheets up to the sheet target, plus any lecture budget left unused.
       const sheetBudget = Math.max(0, dayBudget - usedL - usedS);
-      const sh = fillSheets(day, sheetsLeft, mods, date, Math.min(sheetBudget, cap - usedL - usedS), minChunk, lateSheets);
-      usedS += sh;
+      const capLeft = cap - usedL - usedS;
+      usedS += fillSheets(day, date, Math.min(sheetBudget, capLeft), capLeft, minChunk, lateSheets);
 
       // 4. Sheet budget left unused (blocked or exhausted) flows back to lectures.
       const spare = Math.min(dayBudget, cap) - usedL - usedS;
       if (spare >= minChunk) {
-        const more = fillLectures(day, mods, date, spare, cap - usedL - usedS, minChunk, sheetsLeft);
-        usedL += more;
+        usedL += fillLectures(day, date, spare, cap - usedL - usedS, minChunk);
         // ...which may unlock more sheets.
         const spare2 = Math.min(dayBudget, cap) - usedL - usedS;
-        if (spare2 >= minChunk) usedS += fillSheets(day, sheetsLeft, mods, date, spare2, minChunk, lateSheets);
+        if (spare2 >= minChunk) usedS += fillSheets(day, date, spare2, cap - usedL - usedS, minChunk, lateSheets);
       }
 
-      const plannedL = day.tasks.filter((t) => t.kind === 'lecture').reduce((a, t) => a + t.minutes, 0);
-      const plannedS = day.tasks.filter((t) => t.kind === 'sheet').reduce((a, t) => a + t.minutes, 0);
-      const doneToday = i === 0 ? day0Done.reduce((a, t) => a + t.minutes, 0) : 0;
-      const newWork = plannedL + plannedS - doneToday;
+      const newWork = usedL + usedS - doneToday;
       lecLeft = [...mods.values()].reduce((a, ms) => a + ms.queue.reduce((b, w) => b + w.remaining, 0), 0);
       sheetLeft = sheetsLeft.reduce((a, w) => a + w.remaining, 0);
       if (overTarget) scheduledAfterTarget += newWork;
     }
 
-    finalizeDay(day, usedL, usedS);
+    finalizeDay(day);
     days.push(day);
 
-    // Stuck: sheets remain but can never unlock (prerequisite lecture missing) and no lectures left.
+    // Stuck: sheets remain but can never unlock and no lectures are left to plan.
     if (lecLeft <= EPS && sheetLeft > EPS && !sheetsLeft.some((w) => w.remaining > EPS && isUnlocked(w, mods))) {
       warnings.push('Some sheets depend on lectures that are not in your backlog. Check their "after lecture" setting.');
+      stuck = true;
       break;
     }
   }
@@ -283,20 +391,21 @@ export function buildPlan(state: AppState, today: ISODate, opts: PlanOptions = {
   // Drop trailing empty days (after the last task), keep empty days in between (days off).
   while (days.length > 1 && days[days.length - 1].tasks.length === 0) days.pop();
 
-  const lastTaskDay = [...days].reverse().find((d) => d.tasks.some((t) => !isDoneTask(t, state)));
+  const lastTaskDay = [...days].reverse().find((d) => d.tasks.some((t) => !isDoneTask(t)));
   const finished = lecLeft + sheetLeft <= EPS;
-  const finishDate = finished ? (lastTaskDay?.date ?? (remainingMin > EPS ? null : null)) : null;
-  if (!finished && remainingMin > EPS) {
+  const finishDate = finished ? (lastTaskDay?.date ?? null) : null;
+  if (!finished && remainingMin > EPS && !stuck) {
     warnings.push(`At the current pace not everything fits in the next ${maxDays} days.`);
-    scheduledAfterTarget += lecLeft + sheetLeft;
   }
+  if (!finished) scheduledAfterTarget += lecLeft + sheetLeft;
 
   const feasible = finished ? !finishDate || diffDays(finishDate, targetDate) >= 0 : false;
-  const shortfallMin = feasible ? 0 : round(scheduledAfterTarget);
-  const studyDaysToTarget = countStudyDays(today, targetDate, weekly, overrides);
+  // Never report "infeasible" with a zero shortfall (or the reverse).
+  const shortfallMin = feasible ? 0 : Math.max(1, round(scheduledAfterTarget));
+  const studyDaysToTarget = countDays(0, targetIdx);
   const extraMinPerDayNeeded = feasible
     ? 0
-    : Math.ceil(shortfallMin / Math.max(1, studyDaysToTarget || Math.max(1, diffDays(today, targetDate) + 1)));
+    : Math.ceil(shortfallMin / Math.max(1, studyDaysToTarget || Math.max(1, targetIdx + 1)));
 
   if (lateSheets.size > 0) {
     const names = [...lateSheets].slice(0, 2).join(', ');
@@ -307,13 +416,33 @@ export function buildPlan(state: AppState, today: ISODate, opts: PlanOptions = {
     );
   }
 
+  /* ---------------- unscheduled work ---------------- */
+
+  const unscheduled: UnscheduledItem[] = [];
+  const leftReason: UnscheduledItem['reason'] = capSum(0, maxDays - 1) <= 0 ? 'no-capacity' : 'horizon';
+  for (const ms of mods.values()) {
+    for (const w of ms.queue) {
+      if (w.remaining <= EPS) continue;
+      unscheduled.push({ kind: 'lecture', refId: w.lecture.id, moduleId: ms.module.id, title: w.lecture.title, remainingMin: Math.max(1, round(w.remaining)), reason: leftReason });
+    }
+  }
+  for (const w of sheetsLeft) {
+    if (w.remaining <= EPS) continue;
+    const reason = stuck && !isUnlocked(w, mods) ? 'blocked' : leftReason;
+    unscheduled.push({ kind: 'sheet', refId: w.sheet.id, moduleId: w.module.id, title: w.sheet.title, remainingMin: Math.max(1, round(w.remaining)), reason });
+  }
+  unscheduled.push(...noEstimate);
+
   /* ---------------- per-module forecast ---------------- */
 
   const forecasts: ModuleForecast[] = modules.map((m) => {
-    const ls = state.lectures.filter((l) => l.moduleId === m.id);
-    const ss = state.sheets.filter((s) => s.moduleId === m.id);
+    const ls = lectures.filter((l) => l.moduleId === m.id);
+    const ss = sheets.filter((s) => s.moduleId === m.id);
     const ms = mods.get(m.id)!;
     const left = ls.filter((l) => !l.done);
+    const unplanned =
+      ms.queue.reduce((a, w) => a + w.remaining, 0) +
+      sheetsLeft.filter((w) => w.module.id === m.id).reduce((a, w) => a + w.remaining, 0);
     return {
       moduleId: m.id,
       totalLectures: ls.length,
@@ -322,11 +451,10 @@ export function buildPlan(state: AppState, today: ISODate, opts: PlanOptions = {
       remainingLectureMin: round(ms.remainingLectureMinAtStart),
       totalSheets: ss.length,
       doneSheets: ss.filter((s) => s.done).length,
-      remainingSheetMin: round(
-        sheetsLeft.filter((w) => w.module.id === m.id).reduce((a, w) => a + w.total, 0),
-      ),
+      remainingSheetMin: round(sheetsLeft.filter((w) => w.module.id === m.id).reduce((a, w) => a + w.total, 0)),
       finishDate: ms.lastTaskDate,
-      onTrack: ms.lastTaskDate === null ? (left.length === 0 || ms.queue.length === 0) && finished : diffDays(ms.lastTaskDate, targetDate) >= 0,
+      // On track only if all of the module's work is planned and lands by the target.
+      onTrack: unplanned > EPS ? false : ms.lastTaskDate === null ? true : diffDays(ms.lastTaskDate, targetDate) >= 0,
     };
   });
 
@@ -347,31 +475,121 @@ export function buildPlan(state: AppState, today: ISODate, opts: PlanOptions = {
     },
     loadFactor: capToTarget > 0 ? remainingMin / capToTarget : remainingMin > 0 ? 99 : 0,
     warnings,
+    unscheduled,
   };
 
   /* ---------------- helpers that need closure state ---------------- */
 
-  function fillLectures(
-    day: PlanDay,
-    mods: Map<ModuleId, ModState>,
-    date: ISODate,
-    budget: number,
-    capLeft: number,
-    minChunk: number,
-    sheets: SheetWork[],
-  ): number {
+  function countDays(from: number, to: number): number {
+    let c = 0;
+    for (let i = Math.max(0, from); i <= Math.min(caps.length - 1, to); i++) if (caps[i] > 0) c++;
+    return c;
+  }
+
+  function isDoneTask(t: PlanTask): boolean {
+    if (t.kind === 'lecture') return !!lectureById.get(t.refId)?.done;
+    return !!sheets.find((s) => s.id === t.refId)?.done;
+  }
+
+  /** Put `minutes` of a lecture on the day (merging with an existing block of it), unlocking sheets when it completes. */
+  function placeLecture(day: PlanDay, ms: ModState, w: LecWork, minutes: number, date: ISODate) {
+    const fraction = w.total > 0 ? minutes / w.total : 1;
+    const existing = day.tasks.find((t) => t.kind === 'lecture' && t.refId === w.lecture.id);
+    if (existing) {
+      const startRem = w.remaining + existing.minutes;
+      existing.minutes += minutes;
+      existing.fraction += fraction;
+      w.remaining -= minutes;
+      existing.isPartial = startRem < w.total - EPS || w.remaining > EPS;
+    } else {
+      const partial = minutes < w.remaining - EPS || w.remaining < w.total - EPS;
+      day.tasks.push(task(date, 'lecture', w.lecture.id, ms.module.id, w.lecture.title, minutes, fraction, partial, w.lecture.url));
+      w.remaining -= minutes;
+    }
+    ms.plannedLectureMin += minutes;
+    ms.lastTaskDate = date;
+    if (w.remaining <= EPS) {
+      ms.queue.shift();
+      ms.satisfied.add(w.lecture.id);
+      advance(ms);
+      for (const sw of sheetsLeft) {
+        if (sw.unlockedAt === null && sw.module.id === ms.module.id && isUnlocked(sw, mods)) sw.unlockedAt = dayIndexOf(date);
+      }
+    }
+  }
+
+  /** Put `minutes` of a sheet on the day (merging with an existing block of it). */
+  function placeSheet(day: PlanDay, w: SheetWork, minutes: number, date: ISODate, late: Set<string>) {
+    const isLate = !!w.sheet.dueDate && diffDays(w.sheet.dueDate, date) > 0;
+    if (isLate) late.add(w.sheet.title + ` (${w.module.name})`);
+    const fraction = w.total > 0 ? minutes / w.total : 1;
+    const existing = day.tasks.find((t) => t.kind === 'sheet' && t.refId === w.sheet.id);
+    if (existing) {
+      const startRem = w.remaining + existing.minutes;
+      existing.minutes += minutes;
+      existing.fraction += fraction;
+      w.remaining -= minutes;
+      existing.isPartial = startRem < w.total - EPS || w.remaining > EPS;
+    } else {
+      const partial = minutes < w.remaining - EPS || w.remaining < w.total - EPS;
+      const t = task(date, 'sheet', w.sheet.id, w.module.id, w.sheet.title, minutes, fraction, partial, w.sheet.url);
+      if (isLate) t.late = true;
+      day.tasks.push(t);
+      w.remaining -= minutes;
+    }
+    sheetsPlanned.set(w.module.id, (sheetsPlanned.get(w.module.id) ?? 0) + minutes);
+    const ms = mods.get(w.module.id);
+    if (ms) ms.lastTaskDate = date;
+  }
+
+  /**
+   * Minimum viable day: place the chosen tasks in order. A task that does not fit whole gets the
+   * rest of the day if that is a worthwhile block; then placing stops (no skipping ahead to
+   * smaller, easier tasks). Tasks that are done or no longer next in line are skipped.
+   */
+  function placePinned(day: PlanDay, date: ISODate, capLeft: number): [number, number] {
+    let left = capLeft;
+    let l = 0;
+    let s = 0;
+    for (const p of pins) {
+      if (left < 1) break;
+      if (p.kind === 'lecture') {
+        const lec = lectureById.get(p.refId);
+        const ms = lec ? mods.get(lec.moduleId) : undefined;
+        const w = ms?.queue[0];
+        if (!ms || !w || w.lecture.id !== p.refId) continue;
+        const minutes = Math.min(w.remaining, left);
+        if (minutes < Math.min(MIN_LECTURE_BLOCK, w.remaining) - EPS) break;
+        placeLecture(day, ms, w, minutes, date);
+        left -= minutes;
+        l += minutes;
+        if (w.remaining > EPS) break;
+      } else {
+        const w = sheetsLeft.find((x) => x.sheet.id === p.refId);
+        if (!w || w.remaining <= EPS || !isUnlocked(w, mods)) continue;
+        const minutes = Math.min(w.remaining, left);
+        if (minutes < Math.min(minChunk, w.remaining) - EPS) break;
+        placeSheet(day, w, minutes, date, lateSheets);
+        left -= minutes;
+        s += minutes;
+        if (w.remaining > EPS) break;
+      }
+    }
+    return [l, s];
+  }
+
+  function fillLectures(day: PlanDay, date: ISODate, budget: number, capLeft: number, minChunk: number): number {
     let used = 0;
-    // Guard against pathological loops.
     for (let guard = 0; guard < 500; guard++) {
       const room = budget - used;
-      const hard = capLeft - used + CAPACITY_SLACK;
-      if (room < Math.min(minChunk, 20)) break;
-      const ms = pickModule(mods, date, sheets);
+      const hard = capLeft - used; // capacity is a hard limit
+      if (room < Math.min(minChunk, MIN_LECTURE_BLOCK) || hard < EPS) break;
+      const ms = pickModule(date);
       if (!ms) break;
       const w = ms.queue[0];
       let minutes: number;
       if (w.remaining <= room + w.remaining / 2 && w.remaining <= hard) {
-        // Whole lecture fits (allowing it to run up to half over the lecture target).
+        // Whole lecture fits (allowing it to run up to half over the lecture target, never over capacity).
         if (w.remaining > room && used > 0 && w.remaining - room > room) break;
         minutes = w.remaining;
       } else if (w.remaining > room && room >= minChunk && w.remaining > budget) {
@@ -381,41 +599,20 @@ export function buildPlan(state: AppState, today: ISODate, opts: PlanOptions = {
         break;
       }
       if (minutes < EPS) break;
-      const fraction = w.total > 0 ? minutes / w.total : 1;
-      const partial = minutes < w.remaining - EPS || w.remaining < w.total - EPS;
-      day.tasks.push(
-        task(date, 'lecture', w.lecture.id, ms.module.id, w.lecture.title, minutes, fraction, partial, w.lecture.url),
-      );
-      w.remaining -= minutes;
+      placeLecture(day, ms, w, minutes, date);
       used += minutes;
-      ms.plannedLectureMin += minutes;
-      ms.lastTaskDate = date;
-      if (w.remaining <= EPS) {
-        ms.queue.shift();
-        ms.unlockedIndex = Math.max(ms.unlockedIndex, w.lecture.index);
-        for (const sw of sheets) {
-          if (sw.unlockedAt === null && sw.module.id === ms.module.id && sw.after <= ms.unlockedIndex) sw.unlockedAt = dayIndexOf(date);
-        }
-      }
     }
     return used;
   }
 
-  function fillSheets(
-    day: PlanDay,
-    sheets: SheetWork[],
-    mods: Map<ModuleId, ModState>,
-    date: ISODate,
-    budget: number,
-    minChunk: number,
-    late: Set<string>,
-  ): number {
+  function fillSheets(day: PlanDay, date: ISODate, budget: number, hardLeft: number, minChunk: number, late: Set<string>): number {
     let used = 0;
     const usedToday = new Map<string, number>();
+    for (const t of day.tasks) if (t.kind === 'sheet') usedToday.set(t.refId, (usedToday.get(t.refId) ?? 0) + t.minutes);
     for (let guard = 0; guard < 500; guard++) {
       const room = budget - used;
       if (room < Math.min(minChunk, 20)) break;
-      const eligible = sheets.filter((w) => w.remaining > EPS && isUnlocked(w, mods));
+      const eligible = sheetsLeft.filter((w) => w.remaining > EPS && isUnlocked(w, mods));
       if (eligible.length === 0) break;
       eligible.sort(
         (a, b) =>
@@ -433,37 +630,24 @@ export function buildPlan(state: AppState, today: ISODate, opts: PlanOptions = {
       const already = usedToday.get(pick.sheet.id) ?? 0;
       const capForThis = eligible.length > 1 ? Math.max(minChunk, SHEET_DAILY_CAP - already) : Infinity;
       let minutes = Math.min(pick.remaining, room, capForThis);
-      // Don't leave a sliver behind: finish the sheet if the rest is smaller than a chunk.
-      if (pick.remaining - minutes < minChunk && pick.remaining - minutes > EPS && pick.remaining <= room + minChunk / 2) {
+      // Don't leave a sliver behind: finish the sheet if the rest is smaller than a chunk (and still fits the day).
+      if (
+        pick.remaining - minutes < minChunk &&
+        pick.remaining - minutes > EPS &&
+        pick.remaining <= room + minChunk / 2 &&
+        pick.remaining <= hardLeft - used
+      ) {
         minutes = pick.remaining;
       }
       if (minutes < Math.min(minChunk, pick.remaining) - EPS) break;
-      const isLate = !!pick.sheet.dueDate && diffDays(pick.sheet.dueDate, date) > 0;
-      if (isLate) late.add(pick.sheet.title + ` (${pick.module.name})`);
-      const fraction = pick.total > 0 ? minutes / pick.total : 1;
-      const partial = minutes < pick.remaining - EPS || pick.remaining < pick.total - EPS;
-      // Merge with an existing block of the same sheet today.
-      const existing = day.tasks.find((t) => t.kind === 'sheet' && t.refId === pick.sheet.id && t.date === date);
-      if (existing) {
-        existing.minutes += minutes;
-        existing.fraction += fraction;
-        existing.isPartial = existing.isPartial && minutes < pick.remaining - EPS;
-      } else {
-        const t = task(date, 'sheet', pick.sheet.id, pick.module.id, pick.sheet.title, minutes, fraction, partial, pick.sheet.url);
-        if (isLate) t.late = true;
-        day.tasks.push(t);
-      }
-      pick.remaining -= minutes;
+      placeSheet(day, pick, minutes, date, late);
       used += minutes;
       usedToday.set(pick.sheet.id, already + minutes);
-      sheetsPlanned.set(pick.module.id, (sheetsPlanned.get(pick.module.id) ?? 0) + minutes);
-      const ms = mods.get(pick.module.id);
-      if (ms) ms.lastTaskDate = date;
     }
     return used;
   }
 
-  function pickModule(mods: Map<ModuleId, ModState>, date: ISODate, sheets: SheetWork[]): ModState | null {
+  function pickModule(date: ISODate): ModState | null {
     let best: ModState | null = null;
     let bestKey = Infinity;
     for (const ms of mods.values()) {
@@ -472,8 +656,8 @@ export function buildPlan(state: AppState, today: ISODate, opts: PlanOptions = {
       const denom = Math.max(1, ms.remainingLectureMinAtStart) * PRIORITY_WEIGHT[ms.module.priority ?? 2];
       let key = (ms.plannedLectureMin + next / 2) / denom;
       // Pull lectures forward when a sheet that needs them is due soon.
-      const due = sheets
-        .filter((w) => w.module.id === ms.module.id && w.remaining > EPS && w.sheet.dueDate && w.after > ms.unlockedIndex)
+      const due = sheetsLeft
+        .filter((w) => w.module.id === ms.module.id && w.remaining > EPS && w.sheet.dueDate && w.after >= ms.frontier)
         .map((w) => diffDays(date, w.sheet.dueDate as string))
         .sort((a, b) => a - b)[0];
       if (due !== undefined && due <= 10) key *= Math.max(0.05, (due + 1) / 11);
@@ -488,15 +672,22 @@ export function buildPlan(state: AppState, today: ISODate, opts: PlanOptions = {
 
 /* ------------------------------------------------------------------ */
 
+function advance(ms: ModState) {
+  while (ms.ptr < ms.order.length && ms.satisfied.has(ms.order[ms.ptr].id)) ms.ptr++;
+  ms.frontier = ms.ptr < ms.order.length ? ms.order[ms.ptr].index : Infinity;
+}
+
 function isUnlocked(w: SheetWork, mods: Map<ModuleId, ModState>): boolean {
+  if (w.after <= 0) return true;
   const ms = mods.get(w.module.id);
   if (!ms) return true;
-  return w.after <= ms.unlockedIndex;
+  return w.after < ms.frontier;
 }
 
 function dueKey(w: SheetWork): number {
   // Sheets with a due date first, earliest first; undated sheets after.
-  return w.sheet.dueDate ? Date.parse(w.sheet.dueDate) / 86_400_000 : 1e9;
+  const t = w.sheet.dueDate ? Date.parse(w.sheet.dueDate) : NaN;
+  return Number.isFinite(t) ? t / 86_400_000 : 1e9;
 }
 
 function dayTargets(
@@ -522,7 +713,7 @@ function dayTargets(
   return [L1 + extra * fl, S1 + extra * (1 - fl)];
 }
 
-function finalizeDay(day: PlanDay, _usedL: number, _usedS: number) {
+function finalizeDay(day: PlanDay) {
   // Read like a real day: lectures first, grouped by module in first-appearance order, then sheets.
   const firstSeen = new Map<string, number>();
   day.tasks.forEach((t, i) => {
@@ -533,7 +724,7 @@ function finalizeDay(day: PlanDay, _usedL: number, _usedS: number) {
   day.tasks.sort(
     (a, b) =>
       (a.kind === b.kind ? 0 : a.kind === 'lecture' ? -1 : 1) ||
-      (firstSeen.get(`${a.kind}:${a.moduleId}`)! - firstSeen.get(`${b.kind}:${b.moduleId}`)!) ||
+      firstSeen.get(`${a.kind}:${a.moduleId}`)! - firstSeen.get(`${b.kind}:${b.moduleId}`)! ||
       pos.get(a)! - pos.get(b)!,
   );
   for (const t of day.tasks) {
@@ -560,14 +751,9 @@ function task(
   return t;
 }
 
-function isDoneTask(t: PlanTask, state: AppState): boolean {
-  if (t.kind === 'lecture') return !!state.lectures.find((l) => l.id === t.refId)?.done;
-  return !!state.sheets.find((s) => s.id === t.refId)?.done;
-}
-
 function orderedBand(b: [number, number]): [number, number] {
-  const lo = Math.max(0, Math.min(b[0], b[1]));
-  const hi = Math.max(lo, b[0], b[1]);
+  const lo = Math.max(0, Math.min(b[0], b[1]) || 0);
+  const hi = Math.max(lo, b[0] || 0, b[1] || 0);
   return [lo, hi];
 }
 
@@ -575,16 +761,16 @@ function maxDate(a: ISODate, b: ISODate): ISODate {
   return diffDays(a, b) >= 0 ? b : a;
 }
 
-export function sumCapacity(from: ISODate, to: ISODate, weekly: WeeklyMinutes, overrides: Record<ISODate, number>): number {
+/** Capacity summed over [from, to], inclusive (0 if to < from). Pass `busy` to subtract calendar time. */
+export function sumCapacity(
+  from: ISODate,
+  to: ISODate,
+  weekly: WeeklyMinutes,
+  overrides: Record<ISODate, number>,
+  busy?: Record<ISODate, number>,
+): number {
   const n = diffDays(from, to);
   let total = 0;
-  for (let i = 0; i <= n; i++) total += capacityFor(addDays(from, i), weekly, overrides);
+  for (let i = 0; i <= n; i++) total += capacityFor(addDays(from, i), weekly, overrides, busy);
   return total;
-}
-
-function countStudyDays(from: ISODate, to: ISODate, weekly: WeeklyMinutes, overrides: Record<ISODate, number>): number {
-  const n = diffDays(from, to);
-  let c = 0;
-  for (let i = 0; i <= n; i++) if (capacityFor(addDays(from, i), weekly, overrides) > 0) c++;
-  return c;
 }

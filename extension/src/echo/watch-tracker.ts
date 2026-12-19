@@ -2,12 +2,17 @@
  * Pure viewing-tracker logic for Echo360 recordings. No chrome or DOM APIs:
  * lesson-content.ts feeds it samples and persists what it produces.
  *
- * Three things are measured:
+ * Four things are measured, separately:
  *  - coverage: which seconds of the recording were actually played (a union of
  *    intervals, so rewatching never counts twice and seeking never counts);
+ *  - position: where playback currently is (the resume point, NOT the furthest
+ *    point), reported only once this page has played or moved the video;
  *  - active time: wall-clock seconds spent with the lesson (playing, or paused
  *    under 5 minutes while the tab is visible), bucketed by local date;
- *  - completion: sticky once reached.
+ *  - completion EVENTS: each completion change (coverage threshold crossed,
+ *    final-window auto-tick, overlay Mark complete / Undo) is a WatchEvent with
+ *    a unique id, emitted once. `completed` is the sticky "coverage threshold
+ *    was reached and its event emitted" marker; it never re-emits anything.
  *
  * ---------------------------------------------------------------------------
  * MERGE SCHEME (why a reload, a retry or a second tab never double counts)
@@ -42,7 +47,9 @@
  * The extra fields ride along in chrome.storage; the dashboard reads the plain
  * EchoWatchRecord fields and ignores them.
  */
-import type { EchoWatchRecord, ISODate } from '@core';
+import type { EchoWatchRecord, ISODate, WatchEvent } from '@core';
+// Relative path (not @core) so vitest resolves it without an alias; esbuild bundles it either way.
+import { sortedWatchEvents } from '../../../core/src/sync';
 
 export type Interval = [number, number];
 
@@ -56,6 +63,10 @@ export const MAX_SAMPLE_GAP_MS = 90_000;
 export const SESSION_ROTATE_MS = 60 * 60_000;
 /** Session keys not updated for this long are folded into archivedByDate. */
 export const SESSION_PRUNE_MS = 6 * 60 * 60_000;
+/** Completion events kept per record (newest win). */
+export const MAX_EVENTS = 50;
+/** Default unique-coverage fraction that completes a lecture (prefs.tracking.coverageThreshold). */
+export const DEFAULT_COVERAGE_THRESHOLD = 0.9;
 
 export interface WatchSample {
   /** Wall clock, ms since epoch (Date.now()). */
@@ -81,6 +92,8 @@ export interface WatchSessionTotals {
 export interface TrackedWatchRecord extends EchoWatchRecord {
   sessions?: Record<string, WatchSessionTotals>;
   archivedByDate?: Record<ISODate, number>;
+  /** When positionSec was last observed to change (ms since epoch), so the latest position wins a merge. */
+  positionAt?: number;
 }
 
 export interface WatchMeta {
@@ -224,11 +237,35 @@ function roundIntervals(list: readonly Interval[]): Interval[] {
 /* Completion and display                                              */
 /* ------------------------------------------------------------------ */
 
-/** coveredSec >= 90% of duration, or reached the final 60 s with >= 75% covered. */
+/**
+ * LEGACY (0.1.0) rule, kept for reference and old tests: coveredSec >= 90% of duration, or reached
+ * the final 60 s with >= 75% covered. New completions come from `coverageReached` + events.
+ */
 export function isCompleted(coveredSec: number, maxPositionSec: number, durationSec: number | undefined): boolean {
   if (!isNum(durationSec) || durationSec <= 0) return false;
   if (coveredSec >= 0.9 * durationSec) return true;
   return maxPositionSec >= durationSec - 60 && coveredSec >= 0.75 * durationSec;
+}
+
+/** True once unique coverage reaches `threshold` (0..1] of a known duration. */
+export function coverageReached(coveredSec: number, durationSec: number | undefined, threshold = DEFAULT_COVERAGE_THRESHOLD): boolean {
+  if (!isNum(durationSec) || durationSec <= 0 || !isNum(coveredSec)) return false;
+  const t = isNum(threshold) && threshold > 0 ? Math.min(1, threshold) : DEFAULT_COVERAGE_THRESHOLD;
+  // Small tolerance: interval merging and rounding can leave a recording "99.9%" covered.
+  return coveredSec >= t * durationSec - 0.5;
+}
+
+/** Events merged by id, oldest first, keeping the newest MAX_EVENTS. */
+export function mergeEvents(a: unknown, b: unknown): WatchEvent[] {
+  const all = sortedWatchEvents([...(Array.isArray(a) ? a : []), ...(Array.isArray(b) ? b : [])]);
+  return all.length > MAX_EVENTS ? all.slice(all.length - MAX_EVENTS) : all;
+}
+
+/** Completion according to the record alone: the latest event, else the legacy flag. */
+export function recordDone(r: Pick<EchoWatchRecord, 'events' | 'completed'>): boolean {
+  const ev = sortedWatchEvents(r.events);
+  if (ev.length) return ev[ev.length - 1].type === 'complete';
+  return r.completed === true;
 }
 
 /** 0..1 share of the recording covered, or undefined if the length is unknown. */
@@ -245,11 +282,12 @@ export function formatActive(sec: number): string {
   return `${h}h ${String(m).padStart(2, '0')}m`;
 }
 
-/** Status chip text, e.g. "Tracking · 34% watched · 18m active". */
+/** Status text, e.g. "Tracking · 34% watched · 18m active". `done` overrides the record's own view. */
 export function statusText(
-  r: Pick<EchoWatchRecord, 'coveredSec' | 'durationSec' | 'activeSec' | 'completed'>,
+  r: Pick<EchoWatchRecord, 'coveredSec' | 'durationSec' | 'activeSec' | 'completed' | 'events'>,
+  done: boolean = recordDone(r),
 ): string {
-  const parts = [r.completed ? 'Completed' : 'Tracking'];
+  const parts = [done ? 'Completed' : 'Tracking'];
   const f = watchFraction(r);
   if (f !== undefined) parts.push(`${Math.floor(f * 100)}% watched`);
   parts.push(`${formatActive(r.activeSec)} active`);
@@ -284,6 +322,11 @@ export class WatchTracker {
   private _maxPositionSec = 0;
   private _lastSpeed = 1;
   private _completed = false;
+  private _positionSec: number | undefined;
+  private _positionAt: number | undefined;
+  private initialPos: number | undefined;
+  private positionKnown = false;
+  private readonly _events: WatchEvent[] = [];
 
   private prev: WatchSample | undefined;
   private pausedSince: number | undefined;
@@ -353,8 +396,16 @@ export class WatchTracker {
       this.pausedSince = undefined;
     }
 
-    if (!this._completed && isCompleted(this.coveredSec, this._maxPositionSec, this._durationSec)) {
-      this._completed = true;
+    // Resume point. Reported only once this page has played or moved the video, so merely
+    // opening a lecture (at 0:00, before any resume seek) never overwrites the stored position.
+    if (!live) {
+      const pos = Math.max(0, Math.min(s.currentTime, s.duration));
+      if (this.initialPos === undefined) this.initialPos = pos;
+      if (!this.positionKnown && (!s.paused || Math.abs(pos - this.initialPos) > 1)) this.positionKnown = true;
+      if (this.positionKnown && (this._positionSec === undefined || Math.abs(pos - this._positionSec) >= 0.05)) {
+        this._positionSec = pos;
+        this._positionAt = s.now;
+      }
     }
     this.prev = s;
   }
@@ -392,8 +443,24 @@ export class WatchTracker {
   get lastSpeed(): number {
     return this._lastSpeed;
   }
+  /** Sticky: the coverage threshold was reached and its completion event emitted. */
   get completed(): boolean {
     return this._completed;
+  }
+  markCoverageComplete(): void {
+    this._completed = true;
+  }
+  /** Current playback position (resume point), once known. */
+  get positionSec(): number | undefined {
+    return this._positionSec;
+  }
+  /** Append a completion event (deduped by id). It rides along in every toRecord(). */
+  addEvent(ev: WatchEvent): void {
+    if (!this._events.some((e) => e.id === ev.id)) this._events.push({ ...ev });
+    if (this._events.length > MAX_EVENTS) this._events.splice(0, this._events.length - MAX_EVENTS);
+  }
+  get events(): WatchEvent[] {
+    return this._events.map((e) => ({ ...e }));
   }
   /** Active seconds observed by this page (all its session keys). */
   get activeSec(): number {
@@ -410,7 +477,7 @@ export class WatchTracker {
   }
   /** True once there is anything worth persisting. */
   get hasData(): boolean {
-    return this._intervals.length > 0 || this.activeSec > 0;
+    return this._intervals.length > 0 || this.activeSec > 0 || this._events.length > 0 || this._positionSec !== undefined;
   }
 
   /** Snapshot of this page's observations as a record, ready for mergeWatchRecords. */
@@ -445,6 +512,11 @@ export class WatchTracker {
     if (meta.title) rec.title = meta.title;
     if (meta.sectionId) rec.sectionId = meta.sectionId;
     if (this._durationSec !== undefined) rec.durationSec = round1(this._durationSec);
+    if (this._positionSec !== undefined) {
+      rec.positionSec = round1(this._positionSec);
+      rec.positionAt = this._positionAt ?? nowMs;
+    }
+    if (this._events.length) rec.events = mergeEvents(this._events, []);
     return rec;
   }
 }
@@ -545,8 +617,20 @@ export function mergeWatchRecords(
   let maxPositionSec = Math.max(0, isNum(base?.maxPositionSec) ? base!.maxPositionSec : 0, isNum(incoming.maxPositionSec) ? incoming.maxPositionSec : 0);
   if (durationSec !== undefined) maxPositionSec = Math.min(maxPositionSec, durationSec);
 
-  const completed =
-    !!base?.completed || !!incoming.completed || isCompleted(coveredSec, maxPositionSec, durationSec);
+  // Sticky marker only; the legacy coverage rule is no longer re-evaluated here (events carry completion).
+  const completed = !!base?.completed || !!incoming.completed;
+  const events = mergeEvents(base?.events, incoming.events);
+
+  // Resume point: the most recently observed position wins (positionAt, else updatedAt).
+  const posOf = (r: EchoWatchRecord | undefined) => {
+    if (!r || !isNum(r.positionSec) || r.positionSec < 0) return undefined;
+    const t = r as TrackedWatchRecord;
+    const at = isNum(t.positionAt) ? t.positionAt : Date.parse(r.updatedAt ?? '') || 0;
+    return { sec: r.positionSec, at };
+  };
+  const pb = posOf(base);
+  const pi = posOf(incoming);
+  const pos = pb && pi ? (pi.at >= pb.at ? pi : pb) : (pi ?? pb);
 
   const incNewer = !base || (incoming.updatedAt ?? '') >= (base.updatedAt ?? '');
   const lastSpeed = isNum(incoming.lastSpeed) && incNewer ? incoming.lastSpeed : isNum(base?.lastSpeed) ? base!.lastSpeed : (incoming.lastSpeed ?? 1);
@@ -574,5 +658,10 @@ export function mergeWatchRecords(
   const sectionId = incoming.sectionId || base?.sectionId;
   if (sectionId) out.sectionId = sectionId;
   if (durationSec !== undefined) out.durationSec = round1(durationSec);
+  if (pos) {
+    out.positionSec = round1(durationSec !== undefined ? Math.min(pos.sec, durationSec) : pos.sec);
+    out.positionAt = pos.at;
+  }
+  if (events.length) out.events = events;
   return out;
 }

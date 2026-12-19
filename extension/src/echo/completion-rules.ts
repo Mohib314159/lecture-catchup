@@ -1,0 +1,135 @@
+/**
+ * Completion rules on the Echo360 player. Pure (no chrome/DOM): lesson-content.ts feeds it one
+ * observation per tick and acts on what it returns.
+ *
+ *  - Coverage: when the MERGED unique coverage (all tabs and past sessions) first reaches
+ *    prefs.tracking.coverageThreshold, emit ONE 'complete' event with source 'coverage'. The
+ *    record's sticky `completed` marker stops it from ever being emitted again, even after an Undo.
+ *  - Final window: the last prefs.tracking.finalWindowMin minutes, capped at 25% of short
+ *    recordings. Entering it (by playing or by seeking) shows a small prompt; with auto-tick on,
+ *    and enough prior coverage, it emits a 'complete' event with source 'final-window' instead.
+ *    Auto-tick fires at most once per page, so an Undo is never fought by the rule.
+ *  - Manual: Mark complete / Undo events (source 'overlay') are built by markEvent().
+ *
+ * Nothing here pauses or closes the video.
+ */
+import type { CompletionSource, Preferences, WatchEvent } from '@core';
+import { DEFAULT_COVERAGE_THRESHOLD, coverageReached } from './watch-tracker';
+
+type TrackingPrefs = Preferences['tracking'];
+
+/** Share of a recording the final window may take at most (short recordings). */
+export const FINAL_WINDOW_MAX_SHARE = 0.25;
+
+/** Final window length in seconds for a recording of `durationSec`. 0 when disabled or unknown. */
+export function finalWindowSec(durationSec: number | undefined, finalWindowMin: number): number {
+  if (!(typeof durationSec === 'number' && Number.isFinite(durationSec) && durationSec > 0)) return 0;
+  if (!(typeof finalWindowMin === 'number' && Number.isFinite(finalWindowMin) && finalWindowMin > 0)) return 0;
+  return Math.min(finalWindowMin * 60, durationSec * FINAL_WINDOW_MAX_SHARE);
+}
+
+export function inFinalWindow(positionSec: number, durationSec: number | undefined, finalWindowMin: number): boolean {
+  const w = finalWindowSec(durationSec, finalWindowMin);
+  return w > 0 && Number.isFinite(positionSec) && positionSec >= (durationSec as number) - w;
+}
+
+export interface RuleInput {
+  now: number;
+  /** Current playback position, recording seconds. */
+  positionSec: number;
+  /** Finite media duration, or undefined before metadata / for live streams. */
+  durationSec: number | undefined;
+  /** Merged unique covered seconds (stored record ∪ this page). */
+  coveredSec: number;
+  /** Merged record's sticky marker: the coverage event was already emitted at some point. */
+  coverageCompleted: boolean;
+  /** Effective completion status as the player shows it (app state + unmerged events). */
+  done: boolean;
+  prefs: TrackingPrefs;
+}
+
+export type RuleAction =
+  /** Append this event to the watch record (and flush). */
+  | { kind: 'emit'; event: WatchEvent }
+  /** Final window entered with auto-tick: show "Marked complete · Undo". */
+  | { kind: 'auto-ticked'; event: WatchEvent }
+  /** Final window entered (manual mode): show the small Mark complete prompt. */
+  | { kind: 'prompt' }
+  /** Left the final window (e.g. seeked back): hide the prompt. */
+  | { kind: 'leave' };
+
+export function makeEvent(id: string, type: WatchEvent['type'], source: CompletionSource, nowMs: number): WatchEvent {
+  return { id, type, source, at: new Date(nowMs).toISOString() };
+}
+
+export class CompletionRules {
+  private inside = false;
+  private coverageEmitted = false;
+  private autoTicked = false;
+  /** Armed when the final window is entered while not done; cleared by firing, a manual action or completion. */
+  private armed = false;
+  private readonly newId: () => string;
+
+  constructor(newId: () => string) {
+    this.newId = newId;
+  }
+
+  /** True once auto-tick fired on this page (it never fires twice per page). */
+  get autoTickedThisPage(): boolean {
+    return this.autoTicked;
+  }
+
+  /**
+   * Build a manual event from the overlay: Mark complete or Undo. A manual action also disarms a
+   * pending auto-tick, so the rule never overrides what the user just chose.
+   */
+  markEvent(done: boolean, nowMs: number): WatchEvent {
+    this.armed = false;
+    return makeEvent(this.newId(), done ? 'complete' : 'uncomplete', 'overlay', nowMs);
+  }
+
+  step(i: RuleInput): RuleAction[] {
+    const out: RuleAction[] = [];
+    const dur = i.durationSec;
+    if (!(typeof dur === 'number' && Number.isFinite(dur) && dur > 0)) return out;
+    const p = i.prefs;
+    let done = i.done;
+
+    // 1. Coverage threshold: once, ever (the sticky marker survives reloads; the flag covers this page).
+    const threshold = p.coverageThreshold > 0 ? p.coverageThreshold : DEFAULT_COVERAGE_THRESHOLD;
+    if (!i.coverageCompleted && !this.coverageEmitted && coverageReached(i.coveredSec, dur, threshold)) {
+      this.coverageEmitted = true;
+      out.push({ kind: 'emit', event: makeEvent(this.newId(), 'complete', 'coverage', i.now) });
+      done = true;
+    }
+
+    // 2. Final window.
+    const nowInside = inFinalWindow(i.positionSec, dur, p.finalWindowMin);
+    const entering = nowInside && !this.inside;
+    if (!nowInside && this.inside) out.push({ kind: 'leave' });
+    this.inside = nowInside;
+    if (!nowInside) {
+      this.armed = false;
+      return out;
+    }
+    if (entering) this.armed = !done && p.autoTickFinalWindow && !this.autoTicked;
+    if (done) {
+      this.armed = false;
+      return out;
+    }
+
+    const coverage = i.coveredSec / dur;
+    const minCov = Math.max(0, p.autoTickMinCoverage || 0);
+    const covered = minCov <= 0 || coverage >= minCov - 1e-9;
+    if (this.armed && covered) {
+      // On entering, or later inside the window once enough has been watched.
+      this.armed = false;
+      this.autoTicked = true;
+      const event = makeEvent(this.newId(), 'complete', 'final-window', i.now);
+      out.push({ kind: 'emit', event }, { kind: 'auto-ticked', event });
+    } else if (entering && p.finalWindowPrompt) {
+      out.push({ kind: 'prompt' });
+    }
+    return out;
+  }
+}

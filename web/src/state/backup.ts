@@ -221,5 +221,5 @@ export function downloadCsv(name: string, date: string): void {
 export function downloadAllCsvZip(date: string): void {
   const enc = new TextEncoder();
   const zip = zipStore(csvTables().map((t) => ({ name: exportFileName(date, 'csv', `catch-up-${t.name}`), data: enc.encode(t.text) })));
-  saveBlob(exportFileName(date, 'zip', 'catch-up-csv'), zip, 'application/zip');
+  saveBlob(exportFileName(date, 'zip', 'catch-up-csv'), zip as unknown as BlobPart, 'application/zip');
 }

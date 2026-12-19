@@ -79,7 +79,7 @@ export function InboxRow({ item, color, moduleName, now, onOpen, onSeen, onDismi
       </div>
 
       <div className="flex items-center gap-1.5">
-        <div className="w-[132px] text-right num">
+        <div className="w-[150px] shrink-0 whitespace-nowrap text-right num">
           <div className={`text-xs ${item.dueStatus === 'overdue' ? 'text-bad' : 'text-ink-2'}`}>{date.main}</div>
           {date.sub && <div className="text-2xs text-ink-3">{date.sub}</div>}
         </div>
@@ -91,11 +91,11 @@ export function InboxRow({ item, color, moduleName, now, onOpen, onSeen, onDismi
           ) : (
             <>
               {item.canAddToPlan ? (
-                <button type="button" className="btn !h-7 !px-2" onClick={() => onAdd(item)} title="Add to your plan">
+                <button type="button" className="btn !h-7 !px-2 whitespace-nowrap" onClick={() => onAdd(item)} title="Add to your plan">
                   <ListPlus size={14} strokeWidth={1.75} /> Plan
                 </button>
               ) : item.inPlan && (item.sheetId || item.lectureId) ? (
-                <button type="button" className="btn-ghost !h-7 !px-2 text-good" onClick={() => onOpenPlan(item)} title="Already in your plan. Open it.">
+                <button type="button" className="btn-ghost !h-7 !px-2 whitespace-nowrap text-good" onClick={() => onOpenPlan(item)} title="Already in your plan. Open it.">
                   <ListChecks size={14} strokeWidth={1.75} /> In plan
                 </button>
               ) : null}

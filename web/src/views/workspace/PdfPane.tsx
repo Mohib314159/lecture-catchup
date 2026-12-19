@@ -1,0 +1,334 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Download, ExternalLink, FileUp, Link2, Maximize2, Minimize2, Search } from 'lucide-react';
+import type { LibraryResource, ProblemSheet } from '@core';
+import PdfViewer from '../../components/pdf/PdfViewer';
+import { EmptyState } from '../../components/ui';
+import * as library from '../../state/library';
+import { cacheResource, getResourceBlob, useLibrary } from '../../state/library';
+import { linkSheetResource, saveLastPage } from '../../state/questions';
+import { openExternal } from '../../state/workspace';
+import { toast } from '../../lib/toast';
+
+/* The library agent may add these; they are looked up at runtime so this file compiles either way. */
+type SuggestFn = (sheet: ProblemSheet) => unknown;
+type ImportFn = (file: File, opts?: unknown) => Promise<unknown>;
+const lib = library as unknown as Record<string, unknown>;
+
+/** Resources that plausibly are this sheet, best first. */
+export function suggest(sheet: ProblemSheet, all: LibraryResource[]): LibraryResource[] {
+  const fn = lib['suggestionsForSheet'] as SuggestFn | undefined;
+  if (typeof fn === 'function') {
+    try {
+      const out = fn(sheet);
+      if (Array.isArray(out) && out.length) {
+        const list = out.map((x) => (x && typeof x === 'object' && 'resource' in (x as object) ? (x as { resource: LibraryResource }).resource : x)) as LibraryResource[];
+        if (list.every((x) => x && typeof x.id === 'string')) return list.slice(0, 5);
+      }
+    } catch {
+      /* fall back to the local matcher */
+    }
+  }
+  const num = sheet.title.match(/\d+/)?.[0];
+  return all
+    .filter((r) => !r.removed && r.kind !== 'solutions' && /pdf/i.test(r.mimeType ?? r.fileUrl ?? r.title ?? 'pdf'))
+    .map((r) => {
+      let score = 0;
+      if (r.moduleId === sheet.moduleId) score += 2;
+      if (r.kind === 'sheet') score += 2;
+      if (num && new RegExp(`(^|\\D)0*${num}(\\D|$)`).test(r.title)) score += 3;
+      if (r.cached) score += 0.5;
+      return { r, score };
+    })
+    .filter((x) => x.score >= 4)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 5)
+    .map((x) => x.r);
+}
+
+type Source = { state: 'loading' } | { state: 'ready'; blob: Blob; temporary?: boolean } | { state: 'uncached' } | { state: 'none' };
+
+interface Props {
+  sheet: ProblemSheet;
+  onSelectText: (text: string) => void;
+  fullscreen: boolean;
+  onToggleFullscreen: () => void;
+}
+
+export function PdfPane({ sheet, onSelectText, fullscreen, onToggleFullscreen }: Props) {
+  const resources = useLibrary();
+  const resource = sheet.resourceId ? resources.find((r) => r.id === sheet.resourceId) : undefined;
+  const [source, setSource] = useState<Source>(sheet.resourceId ? { state: 'loading' } : { state: 'none' });
+  const [local, setLocal] = useState<Blob | null>(null);
+  const [downloading, setDownloading] = useState<{ pct?: number } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [picking, setPicking] = useState(false);
+  const [initialPage] = useState(() => sheet.lastPage);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const resourceId = sheet.resourceId;
+
+  useEffect(() => {
+    let live = true;
+    setError(null);
+    if (local) return;
+    if (!resourceId) {
+      setSource({ state: 'none' });
+      return;
+    }
+    setSource({ state: 'loading' });
+    getResourceBlob(resourceId)
+      .then((b) => live && setSource(b ? { state: 'ready', blob: b } : { state: 'uncached' }))
+      .catch(() => live && setSource({ state: 'uncached' }));
+    return () => {
+      live = false;
+    };
+  }, [resourceId, local, resource?.cached?.hash]);
+
+  const download = async () => {
+    if (!resourceId) return;
+    setError(null);
+    setDownloading({});
+    try {
+      const fn = cacheResource as unknown as (id: string, onProgress?: (p: number) => void) => Promise<Blob>;
+      const blob = await fn(resourceId, (p) => setDownloading({ pct: p <= 1 ? p * 100 : p }));
+      setLocal(null);
+      setSource({ state: 'ready', blob });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Download failed.');
+    } finally {
+      setDownloading(null);
+    }
+  };
+
+  const importFile = async (file: File) => {
+    setError(null);
+    const fn = lib['importLocalPdf'] as ImportFn | undefined;
+    if (typeof fn === 'function') {
+      try {
+        const out = await fn(file, { sheetId: sheet.id });
+        const id = typeof out === 'string' ? out : out && typeof out === 'object' && 'id' in out ? String((out as { id: unknown }).id) : null;
+        if (id) {
+          setLocal(null);
+          linkSheetResource(sheet.id, id);
+          return;
+        }
+      } catch (e) {
+        setError(e instanceof Error ? e.message : 'Could not import that file.');
+        return;
+      }
+    }
+    setLocal(file);
+    setSource({ state: 'ready', blob: file, temporary: true });
+    toast('Opened in memory only. It will not be kept after you close this page.');
+  };
+
+  const original = sheet.url || resource?.url || resource?.fileUrl;
+  const viewerKey = source.state === 'ready' ? `${resourceId ?? 'local'}:${source.blob.size}` : 'none';
+
+  const toolbar = (
+    <div className="flex h-10 shrink-0 items-center gap-1 px-3">
+      <div className="min-w-0 flex-1 truncate text-sm text-ink-2">
+        {source.state === 'ready' && source.temporary ? 'Imported PDF (not kept)' : resource?.title ?? (resourceId ? 'Linked PDF' : 'No PDF linked')}
+      </div>
+      {original && (
+        <button type="button" className="btn-ghost" onClick={() => openExternal(original, 'original')} title="Open the original in a tab">
+          <ExternalLink size={14} strokeWidth={1.75} />
+          <span className="hidden xl:inline">Original</span>
+        </button>
+      )}
+      <button type="button" className="btn-ghost" onClick={() => setPicking((v) => !v)} title="Choose a different PDF">
+        <Link2 size={14} strokeWidth={1.75} />
+        <span className="hidden xl:inline">{resourceId ? 'Change' : 'Link PDF'}</span>
+      </button>
+      <button type="button" className="btn-ghost" onClick={() => fileRef.current?.click()} title="Open a PDF from this computer">
+        <FileUp size={14} strokeWidth={1.75} />
+        <span className="hidden xl:inline">Import</span>
+      </button>
+      <button
+        type="button"
+        className="btn-ghost"
+        onClick={onToggleFullscreen}
+        aria-label={fullscreen ? 'Exit full screen' : 'Full screen PDF'}
+        title={fullscreen ? 'Exit full screen (Esc)' : 'Full screen'}
+      >
+        {fullscreen ? <Minimize2 size={14} strokeWidth={1.75} /> : <Maximize2 size={14} strokeWidth={1.75} />}
+      </button>
+      <input
+        ref={fileRef}
+        type="file"
+        accept="application/pdf,.pdf"
+        className="hidden"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          e.target.value = '';
+          if (f) void importFile(f);
+        }}
+      />
+    </div>
+  );
+
+  let body: React.ReactNode;
+  if (picking) {
+    body = (
+      <Picker
+        sheet={sheet}
+        resources={resources}
+        onPick={(id) => {
+          setLocal(null);
+          setPicking(false);
+          linkSheetResource(sheet.id, id);
+        }}
+        onCancel={() => setPicking(false)}
+        onImport={() => fileRef.current?.click()}
+      />
+    );
+  } else if (source.state === 'ready') {
+    body = (
+      <PdfViewer
+        key={viewerKey}
+        data={source.blob}
+        initialPage={initialPage}
+        onPageChange={(p) => saveLastPage(sheet.id, p)}
+        onSelectText={(t) => onSelectText(t)}
+        className="h-full w-full"
+      />
+    );
+  } else if (source.state === 'loading') {
+    body = <div className="flex h-full items-center justify-center text-sm text-ink-3">Opening PDF...</div>;
+  } else if (source.state === 'uncached') {
+    body = (
+      <div className="flex h-full items-center justify-center p-6">
+        <EmptyState
+          title={resource ? resource.title : 'This PDF is not saved on this computer'}
+          body="Download it once and it opens instantly next time, offline."
+          action={
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <button type="button" className="btn-primary" onClick={download} disabled={!!downloading}>
+                <Download size={14} strokeWidth={2} />
+                {downloading ? (downloading.pct !== undefined ? `Downloading ${Math.round(downloading.pct)}%` : 'Downloading...') : 'Download & open'}
+              </button>
+              {original && (
+                <button type="button" className="btn" onClick={() => openExternal(original, 'original')}>
+                  <ExternalLink size={14} strokeWidth={1.75} />
+                  Open original
+                </button>
+              )}
+              <button type="button" className="btn" onClick={() => fileRef.current?.click()}>
+                <FileUp size={14} strokeWidth={1.75} />
+                Import PDF
+              </button>
+            </div>
+          }
+        />
+        {error && <p className="absolute bottom-6 text-sm text-bad">{error}</p>}
+      </div>
+    );
+  } else {
+    const sug = suggest(sheet, resources);
+    body = (
+      <div className="flex h-full flex-col items-center justify-center gap-5 overflow-y-auto p-6">
+        <EmptyState
+          title="No PDF linked to this sheet"
+          body="Pick the sheet from your library, or open a PDF from this computer. Your question tracking works without one."
+        />
+        {sug.length > 0 && (
+          <div className="w-full max-w-md">
+            <div className="label mb-2">Suggested</div>
+            <ResourceList items={sug} onPick={(id) => linkSheetResource(sheet.id, id)} />
+          </div>
+        )}
+        <div className="flex flex-wrap justify-center gap-2">
+          <button type="button" className="btn-primary" onClick={() => setPicking(true)}>
+            <Link2 size={14} strokeWidth={1.75} />
+            Choose from library
+          </button>
+          <button type="button" className="btn" onClick={() => fileRef.current?.click()}>
+            <FileUp size={14} strokeWidth={1.75} />
+            Import PDF
+          </button>
+          {original && (
+            <button type="button" className="btn" onClick={() => openExternal(original, 'original')}>
+              <ExternalLink size={14} strokeWidth={1.75} />
+              Open original
+            </button>
+          )}
+        </div>
+        {error && <p className="text-sm text-bad">{error}</p>}
+      </div>
+    );
+  }
+
+  return (
+    <div className="relative flex h-full min-h-0 flex-col">
+      {toolbar}
+      <div className="relative min-h-0 flex-1 overflow-hidden rounded-md bg-canvas/40">{body}</div>
+    </div>
+  );
+}
+
+function ResourceList({ items, onPick }: { items: LibraryResource[]; onPick: (id: string) => void }) {
+  return (
+    <ul className="space-y-1">
+      {items.map((r) => (
+        <li key={r.id}>
+          <button
+            type="button"
+            onClick={() => onPick(r.id)}
+            className="flex w-full items-center gap-3 rounded-md px-3 py-2 text-left transition-colors hover:bg-raised"
+          >
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm text-ink">{r.title}</span>
+              <span className="block truncate text-xs text-ink-3">
+                {[r.section, r.cached ? 'saved offline' : 'not downloaded'].filter(Boolean).join(' · ')}
+              </span>
+            </span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Picker(props: {
+  sheet: ProblemSheet;
+  resources: LibraryResource[];
+  onPick: (id: string) => void;
+  onCancel: () => void;
+  onImport: () => void;
+}) {
+  const [q, setQ] = useState('');
+  const items = useMemo(() => {
+    const s = q.trim().toLowerCase();
+    const base = props.resources.filter((r) => !r.removed && (!s || r.title.toLowerCase().includes(s)));
+    const rank = (r: LibraryResource) => (r.moduleId === props.sheet.moduleId ? 0 : 1) + (r.kind === 'sheet' ? 0 : 0.5);
+    return base.sort((a, b) => rank(a) - rank(b)).slice(0, 60);
+  }, [q, props.resources, props.sheet.moduleId]);
+  return (
+    <div className="flex h-full flex-col p-4">
+      <div className="mb-3 flex items-center gap-2">
+        <div className="relative flex-1">
+          <Search size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-3" />
+          <input autoFocus className="input w-full pl-8" placeholder="Search the library" value={q} onChange={(e) => setQ(e.target.value)} />
+        </div>
+        <button type="button" className="btn-ghost" onClick={props.onCancel}>
+          Cancel
+        </button>
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {items.length ? (
+          <ResourceList items={items} onPick={props.onPick} />
+        ) : (
+          <EmptyState
+            title="Nothing in the library yet"
+            body="Moodle files appear here after a sync. You can also open a PDF from this computer."
+            action={
+              <button type="button" className="btn" onClick={props.onImport}>
+                <FileUp size={14} strokeWidth={1.75} />
+                Import PDF
+              </button>
+            }
+          />
+        )}
+      </div>
+    </div>
+  );
+}

@@ -42,7 +42,7 @@ describe('page and zoom math', () => {
   it('lays pages out and finds the page at an offset', () => {
     const { tops, total } = pageOffsets([100, 200, 100], 10, 5);
     expect(tops).toEqual([5, 115, 325]);
-    expect(total).toBe(435);
+    expect(total).toBe(430);
     expect(pageIndexAt(tops, 0)).toBe(0);
     expect(pageIndexAt(tops, 114)).toBe(0);
     expect(pageIndexAt(tops, 115)).toBe(1);

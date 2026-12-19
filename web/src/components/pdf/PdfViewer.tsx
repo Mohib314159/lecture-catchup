@@ -338,7 +338,16 @@ export default function PdfViewer({ data, initialPage = 1, onPageChange, onSelec
     const a = pageIndexAt(layout.tops, y);
     const b = pageIndexAt(layout.tops, y + el.clientHeight);
     setVisible((v) => (v[0] === a && v[1] === b ? v : [a, b]));
-    let cur = pageIndexAt(layout.tops, y + 24);
+    // current page = the one with the most visible area
+    let cur = a;
+    let best = -1;
+    for (let i = a; i <= b; i++) {
+      const vis = Math.min(layout.tops[i] + layout.dims[i].h, y + el.clientHeight) - Math.max(layout.tops[i], y);
+      if (vis > best) {
+        best = vis;
+        cur = i;
+      }
+    }
     const last = layout.tops.length - 1;
     if (y + el.clientHeight >= el.scrollHeight - 2 && layout.tops[last] <= y + el.clientHeight * 0.5) cur = last;
     setPage((p) => (p === cur + 1 ? p : cur + 1));

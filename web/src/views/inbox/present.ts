@@ -75,11 +75,11 @@ export function chipsFor(i: InboxItem): Chip[] {
   }
   if (i.dueStatus && !(i.dueStatus === 'overdue' && out.length)) {
     const c = DUE_CHIP[i.dueStatus];
-    if (c && (i.kind === 'deadline' || i.kind === 'risk')) out.push(c);
+    if (c && i.dueStatus !== 'confirmed' && (i.kind === 'deadline' || i.kind === 'risk')) out.push(c);
   }
   if (i.kind === 'changed') out.push({ label: 'Updated', tint: TINT.accent });
   if (i.kind === 'removed') out.push({ label: 'Removed', tint: TINT.quiet });
-  if (i.status === 'new') out.push({ label: 'New', tint: TINT.accent });
+  if (i.status === 'new' && i.kind !== 'deadline' && i.kind !== 'risk') out.push({ label: 'New', tint: TINT.accent });
   return out.slice(0, 3);
 }
 

@@ -21,6 +21,8 @@ import { nextTask } from '../../lib/progress';
 import { toast } from '../../lib/toast';
 import { ui, useOpenPanel } from '../../lib/ui';
 import { navigate } from '../../router';
+import { openSearchTarget, useSearch } from '../../state/search';
+import { TYPE_META } from '../../views/search/SearchView';
 import { Modal, ModuleDot } from '../ui';
 import { NAV } from '../shell/nav';
 
@@ -129,6 +131,8 @@ function PaletteBody() {
   const listRef = useRef<HTMLDivElement>(null);
   const recent = useMemo(readRecent, []);
   const today = todayFn();
+  const searchFilters = useMemo(() => ({ limit: 5 }), []);
+  const search = useSearch(mode.kind === 'list' ? query : '', searchFilters);
 
   const items = useMemo<Item[]>(() => {
     const out: Item[] = [];
@@ -276,8 +280,35 @@ function PaletteBody() {
       })
       .filter((r) => r.score > -Infinity)
       .sort((x, y) => y.score - x.score);
-    return scored.length ? [{ group: 'Results', rows: scored }] : [];
-  }, [items, query, recent]);
+    const out: { group: string; rows: { item: Item; indices: number[] }[] }[] = scored.length ? [{ group: 'Results', rows: scored }] : [];
+    const q2 = query.trim();
+    const rows: { item: Item; indices: number[] }[] = [
+      {
+        item: {
+          id: 'search-all',
+          group: 'Search everything',
+          title: `Search everything for “${q2}”`,
+          subtitle: 'Lectures, notes, sheets and PDFs',
+          icon: Search,
+          run: () => navigate('search', undefined, { q: q2 }),
+        },
+        indices: [],
+      },
+      ...search.results.slice(0, 5).map((h) => ({
+        item: {
+          id: `search-hit-${h.doc.id}`,
+          group: 'Search everything',
+          title: h.doc.title || h.doc.label || TYPE_META[h.doc.type].label,
+          subtitle: h.doc.source,
+          icon: TYPE_META[h.doc.type].icon,
+          run: () => openSearchTarget(h.doc.target),
+        } as Item,
+        indices: [],
+      })),
+    ];
+    out.push({ group: 'Search everything', rows });
+    return out;
+  }, [items, query, recent, search.results]);
 
   const flat = useMemo(() => groups.flatMap((g) => g.rows.map((r) => r.item)), [groups]);
   const selectable = useMemo(() => flat.map((i, idx) => (i.disabled ? -1 : idx)).filter((i) => i >= 0), [flat]);

@@ -39,7 +39,7 @@ export default function SheetsTable({ module: m }: { module: Module }) {
         </h2>
       </header>
 
-      <div className="lc-hdr label items-center gap-2 border-t border-line px-3 py-1.5 sm:px-4" aria-hidden>
+      <div className="lc-hdr label items-center gap-2 border-t border-white/[0.06] px-3 py-1.5 sm:px-4" aria-hidden>
         <span className="min-w-[188px] flex-1 pl-9">Title</span>
         <span className={W.est}>Estimate</span>
         <span className={W.after}>After</span>
@@ -52,8 +52,8 @@ export default function SheetsTable({ module: m }: { module: Module }) {
         {sheets.map((s) => (
           <SheetRow key={s.id} s={s} color={m.color} lectureOptions={lectureOptions} />
         ))}
-        {sheets.length === 0 && <li className="border-t border-line px-4 py-5 text-sm text-ink-3">No sheets yet. Add one below, or generate a set.</li>}
-        <li className="flex flex-wrap items-center gap-2 border-t border-line px-3 py-2 sm:px-4">
+        {sheets.length === 0 && <li className="border-t border-white/[0.06] px-4 py-5 text-sm text-ink-3">No sheets yet. Add one below, or generate a set.</li>}
+        <li className="flex flex-wrap items-center gap-2 border-t border-white/[0.06] px-3 py-2 sm:px-4">
           <input
             className="input min-w-[180px] flex-1"
             placeholder="Add a sheet"
@@ -69,7 +69,7 @@ export default function SheetsTable({ module: m }: { module: Module }) {
         </li>
       </ul>
 
-      <div className="flex flex-wrap items-center gap-2 border-t border-line px-4 py-3 text-sm text-ink-2">
+      <div className="flex flex-wrap items-center gap-2 border-t border-white/[0.06] px-4 py-3 text-sm text-ink-2">
         <span>Add a sheet every</span>
         <input className="input w-14 text-center num" type="number" min={1} value={every} onChange={(e) => setEvery(Math.max(1, +e.target.value || 1))} aria-label="Every K lectures" />
         <span>lectures, est.</span>
@@ -91,7 +91,7 @@ function SheetRow({ s, color, lectureOptions }: { s: ProblemSheet; color: string
     actions.updateSheet(s.id, { progress: p / 100, done: false, ...(s.questions?.length ? { progressOverride: true } : {}) });
   };
   return (
-    <li className="group flex flex-wrap items-center gap-x-2 gap-y-0.5 border-t border-line px-3 py-1.5 hover:bg-raised/60 sm:px-4">
+    <li className="group flex flex-wrap items-center gap-x-2 gap-y-0.5 border-t border-white/[0.06] px-3 py-1.5 hover:bg-raised/60 sm:px-4">
       <div className="flex min-w-[200px] flex-1 items-center gap-1">
         <Checkbox checked={s.done} label={`${s.title} done`} onChange={() => actions.setSheetDone(s.id, !s.done)} />
         <div className="min-w-0 flex-1">
@@ -106,7 +106,7 @@ function SheetRow({ s, color, lectureOptions }: { s: ProblemSheet; color: string
       </div>
       <div className={`${W.after} shrink-0`}>
         <select
-          className="h-8 w-full rounded border border-transparent bg-transparent px-1 text-sm text-ink-2 num hover:border-line focus:border-accent"
+          className="h-8 w-full rounded border border-transparent bg-transparent px-1 text-sm text-ink-2 num hover:border-white/[0.06] focus:border-accent"
           aria-label={`${s.title}: after lecture`}
           title="Not scheduled before this lecture"
           value={s.afterLecture ?? ''}
@@ -124,7 +124,7 @@ function SheetRow({ s, color, lectureOptions }: { s: ProblemSheet; color: string
         <input
           type="date"
           aria-label={`${s.title}: due date`}
-          className="h-8 w-full rounded border border-transparent bg-transparent px-1 text-sm text-ink-2 num hover:border-line focus:border-accent [color-scheme:dark]"
+          className="h-8 w-full rounded border border-transparent bg-transparent px-1 text-sm text-ink-2 num hover:border-white/[0.06] focus:border-accent [color-scheme:dark]"
           value={s.dueDate ?? ''}
           onChange={(e) => actions.updateSheet(s.id, { dueDate: e.target.value || undefined })}
         />

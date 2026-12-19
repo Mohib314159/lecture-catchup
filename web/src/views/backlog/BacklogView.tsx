@@ -75,15 +75,18 @@ export default function BacklogView() {
                   aria-pressed={active}
                   onClick={() => setSel(m.id)}
                   className={`text-left rounded-lg border p-3 min-w-[230px] lg:min-w-0 transition-colors duration-150 ${
-                    active ? 'bg-overlay border-accent/60' : 'bg-surface/80 border-line hover:bg-raised'
+                    active ? 'bg-white/[0.07] border-white/15' : 'bg-transparent border-transparent hover:bg-white/[0.04]'
                   }`}
                 >
                   <div className="flex items-center gap-2">
                     <ModuleDot color={m.color} />
-                    <span className="text-sm text-ink truncate">{m.name}</span>
-                    <span className="ml-auto text-xs text-ink-3 num shrink-0">{formatHours(min)} left</span>
+                    <span className="truncate text-sm font-medium text-ink">{m.name}</span>
+                    
                   </div>
-                  <div className="mt-1 text-xs text-ink-3 num">
+                  <div className="num mt-2 text-2xl font-semibold leading-none text-ink">
+                    {formatHours(min)} <span className="text-xs font-normal text-ink-3">left</span>
+                  </div>
+                  <div className="mt-1.5 text-xs text-ink-3 num">
                     {lecDone}/{lecTotal} lectures · {shDone}/{shTotal} sheets
                   </div>
                   <ProgressBar value={frac} color={m.color} height={3} className="mt-2" />
