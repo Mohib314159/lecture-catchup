@@ -89,6 +89,20 @@ export function reconcile(reg: WorkspaceRegistry, snap: Snapshot, appUrl: string
   }
   out.refresh = reg.refresh.filter(alive).map((r) => ({ ...r }));
 
+  // A tab that is not ours inside the helper window (the user opened one there, or Edge put an
+  // external link there) makes it the user's window: stop using it as the helper, so tabs are
+  // never added to or removed from a window the user works in. Our tabs there are left alone.
+  if (out.helper) {
+    const hw = out.helper.windowId;
+    const mine = new Set<number>([out.helper.placeholderTabId, out.tabs.moodle?.tabId, out.tabs.echo?.tabId, ...out.refresh.map((r) => r.tabId)].filter(isInt));
+    if (snap.tabs.some((t) => t.windowId === hw && !mine.has(t.id))) {
+      delete out.helper;
+      delete out.tabs.moodle;
+      delete out.tabs.echo;
+      out.refresh = out.refresh.filter((r) => r.windowId !== hw);
+    }
+  }
+
   if (!out.app) {
     // Adopt an app page that is alone in a popup/app window and not already used for something else.
     const used = new Set<number>([out.study?.windowId, out.helper?.windowId, ...Object.values(out.tabs).map((r) => r?.windowId)].filter(isInt));
@@ -124,7 +138,17 @@ export function forgetWindow(reg: WorkspaceRegistry, windowId: number): Workspac
   return out;
 }
 
+/** Key-order independent JSON (so a reconciled copy compares equal to its stored original). */
+function canonical(x: unknown): string {
+  if (Array.isArray(x)) return `[${x.map(canonical).join(',')}]`;
+  if (x && typeof x === 'object') {
+    const o = x as Record<string, unknown>;
+    return `{${Object.keys(o).filter((k) => o[k] !== undefined).sort().map((k) => `${JSON.stringify(k)}:${canonical(o[k])}`).join(',')}}`;
+  }
+  return JSON.stringify(x) ?? 'null';
+}
+
+/** Equal apart from updatedAt. */
 export function sameRegistry(a: WorkspaceRegistry, b: WorkspaceRegistry): boolean {
-  const strip = (r: WorkspaceRegistry) => JSON.stringify({ ...r, updatedAt: undefined });
-  return strip(a) === strip(b);
+  return canonical({ ...a, updatedAt: undefined }) === canonical({ ...b, updatedAt: undefined });
 }

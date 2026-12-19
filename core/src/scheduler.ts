@@ -62,6 +62,8 @@ const PRIORITY_WEIGHT: Record<1 | 2 | 3, number> = { 1: 0.8, 2: 1, 3: 1.3 };
 const SHEET_DAILY_CAP = 150;
 /** Smallest lecture block worth planning on its own, in minutes. */
 const MIN_LECTURE_BLOCK = 20;
+/** A deadline whose remaining work needs at least this share of the study time before it goes first (earliest due first). */
+const URGENT_SHARE = 1 / 3;
 
 interface LecWork {
   lecture: Lecture;
@@ -346,11 +348,23 @@ export function buildPlan(state: AppState, today: ISODate, opts: PlanOptions = {
       const capRest = capSum(i, goalIdx);
       const need = i <= goalIdx && capRest > 0 ? ((lecLeft + sheetLeft) * cap) / capRest : Infinity;
       let [tL, tS] = dayTargets(need, L0, L1, S0, S1, lecLeft, sheetLeft);
-      // Never plan beyond what is available.
-      if (tL + tS > cap) {
-        const k = cap / (tL + tS);
-        tL *= k;
-        tS *= k;
+      // Work for sheets that are due keeps pace even if that is more than the usual band.
+      const [dl, ds] = deadlinePace(i, cap);
+      const wantL = Math.max(tL, dl);
+      const wantS = Math.max(tS, ds);
+      if (wantL + wantS <= cap) {
+        tL = wantL;
+        tS = wantS;
+      } else if (dl + ds >= cap) {
+        // Never plan beyond what is available.
+        const k = cap / Math.max(EPS, dl + ds);
+        tL = dl * k;
+        tS = ds * k;
+      } else {
+        // Keep the deadline pace, trim the rest.
+        const k = (cap - dl - ds) / (wantL - dl + (wantS - ds));
+        tL = dl + (wantL - dl) * k;
+        tS = ds + (wantS - ds) * k;
       }
       const dayBudget = tL + tS;
 
@@ -609,6 +623,14 @@ export function buildPlan(state: AppState, today: ISODate, opts: PlanOptions = {
     let used = 0;
     const usedToday = new Map<string, number>();
     for (const t of day.tasks) if (t.kind === 'sheet') usedToday.set(t.refId, (usedToday.get(t.refId) ?? 0) + t.minutes);
+    // A sheet due soon that needs a large share of the time left is not held to the per-sheet daily cap.
+    const i = dayIndexOf(date);
+    const urgentSheet = (w: SheetWork) => {
+      const d = w.sheet.dueDate ? dayIndexOf(w.sheet.dueDate) : NaN;
+      if (!Number.isFinite(d) || d < i) return false;
+      const room = capSum(i, d);
+      return room <= 0 || w.remaining / room >= URGENT_SHARE;
+    };
     for (let guard = 0; guard < 500; guard++) {
       const room = budget - used;
       if (room < Math.min(minChunk, 20)) break;
@@ -624,11 +646,11 @@ export function buildPlan(state: AppState, today: ISODate, opts: PlanOptions = {
       );
       // Prefer a sheet that hasn't hit today's per-sheet cap.
       const pick =
-        eligible.find((w) => (usedToday.get(w.sheet.id) ?? 0) < SHEET_DAILY_CAP) ??
+        eligible.find((w) => (usedToday.get(w.sheet.id) ?? 0) < SHEET_DAILY_CAP || urgentSheet(w)) ??
         (eligible.length === 1 ? eligible[0] : undefined);
       if (!pick) break;
       const already = usedToday.get(pick.sheet.id) ?? 0;
-      const capForThis = eligible.length > 1 ? Math.max(minChunk, SHEET_DAILY_CAP - already) : Infinity;
+      const capForThis = eligible.length > 1 && !urgentSheet(pick) ? Math.max(minChunk, SHEET_DAILY_CAP - already) : Infinity;
       let minutes = Math.min(pick.remaining, room, capForThis);
       // Don't leave a sliver behind: finish the sheet if the rest is smaller than a chunk (and still fits the day).
       if (
@@ -647,9 +669,57 @@ export function buildPlan(state: AppState, today: ISODate, opts: PlanOptions = {
     return used;
   }
 
+  /** Unfinished sheets with a due date from day `i` on, earliest first, with the prerequisite lecture minutes still to plan. */
+  function dueChains(i: number): { w: SheetWork; dueIdx: number; lec: number }[] {
+    const out: { w: SheetWork; dueIdx: number; lec: number }[] = [];
+    const counted = new Map<ModuleId, number>();
+    const due = sheetsLeft
+      .map((w) => ({ w, dueIdx: w.sheet.dueDate ? dayIndexOf(w.sheet.dueDate) : NaN }))
+      .filter((x) => x.w.remaining > EPS && Number.isFinite(x.dueIdx) && x.dueIdx >= i)
+      .sort((a, b) => a.dueIdx - b.dueIdx || a.w.order - b.w.order);
+    for (const { w, dueIdx } of due) {
+      const ms = mods.get(w.module.id);
+      let lec = 0;
+      if (ms && w.after >= ms.frontier) {
+        const from = counted.get(ms.module.id) ?? -Infinity;
+        for (const q of ms.queue) if (idx(q.lecture) <= w.after && idx(q.lecture) > from) lec += q.remaining;
+        counted.set(ms.module.id, Math.max(from, w.after));
+      }
+      out.push({ w, dueIdx, lec });
+    }
+    return out;
+  }
+
+  /** Lecture and sheet minutes needed on day `i` so that every due sheet (and its lectures) is done by its date. */
+  function deadlinePace(i: number, cap: number): [number, number] {
+    let l = 0;
+    let s = 0;
+    let before = 0; // work of earlier deadlines competes for the same days
+    for (const { w, dueIdx, lec } of dueChains(i)) {
+      before += lec + w.remaining;
+      const room = capSum(i, dueIdx);
+      if (room <= 0) continue;
+      const share = Math.min(1, before / room) * cap;
+      const work = lec + w.remaining;
+      if (work <= EPS) continue;
+      l = Math.max(l, (share * lec) / work);
+      s = Math.max(s, (share * w.remaining) / work);
+    }
+    return [l, s];
+  }
+
   function pickModule(date: ISODate): ModState | null {
     let best: ModState | null = null;
     let bestKey = Infinity;
+    const i = dayIndexOf(date);
+    // Modules whose due sheet needs a large share of the time left go first, earliest due first.
+    const urgent = new Map<ModuleId, number>();
+    let before = 0;
+    for (const { w, dueIdx, lec } of dueChains(i)) {
+      before += lec + w.remaining;
+      const room = capSum(i, dueIdx);
+      if (lec > EPS && !urgent.has(w.module.id) && (room <= 0 || before / room >= URGENT_SHARE)) urgent.set(w.module.id, dueIdx);
+    }
     for (const ms of mods.values()) {
       if (ms.queue.length === 0) continue;
       const next = ms.queue[0].remaining;
@@ -661,6 +731,8 @@ export function buildPlan(state: AppState, today: ISODate, opts: PlanOptions = {
         .map((w) => diffDays(date, w.sheet.dueDate as string))
         .sort((a, b) => a - b)[0];
       if (due !== undefined && due <= 10) key *= Math.max(0.05, (due + 1) / 11);
+      const u = urgent.get(ms.module.id);
+      if (u !== undefined) key = -1e6 + u * 1e3 + key;
       if (key < bestKey - 1e-9 || (Math.abs(key - bestKey) < 1e-9 && best && ms.module.id < best.module.id)) {
         best = ms;
         bestKey = key;

@@ -58,7 +58,8 @@ export function Sidebar({ route, progress }: { route: Route; progress: OverallPr
                     {countText}
                   </span>
                 ))}
-              {!rail && (
+              {/* The count pill takes the key hint's place, so Inbox never shows two badges side by side. */}
+              {!rail && count === 0 && (
                 <span className={`kbd transition-opacity duration-150 ${active ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100'}`}>
                   {n.key}
                 </span>

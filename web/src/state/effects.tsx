@@ -4,15 +4,17 @@
  *  - desktop/workspace: tell the service worker the app window is open, prepare sites on launch
  *  - Moodle library: background sync on launch (bounded, authenticated, no visible tabs)
  *  - automatic backups
+ *  - error capture for the redacted diagnostics report
  */
 import { useEffect } from 'react';
 import { startWorkspaceEffects } from './workspace';
 import { startLibraryEffects } from './library';
 import { startBackupEffects } from './backup';
+import { installErrorCapture } from './diagnostics';
 
 export function AppEffects() {
   useEffect(() => {
-    const stops = [startWorkspaceEffects(), startLibraryEffects(), startBackupEffects()];
+    const stops = [installErrorCapture(), startWorkspaceEffects(), startLibraryEffects(), startBackupEffects()];
     return () => stops.forEach((s) => s?.());
   }, []);
   return null;

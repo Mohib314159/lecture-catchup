@@ -7,8 +7,9 @@
  * - Only Echo360 section pages (or Moodle LTI pages that launch them) are opened, never lesson/video pages.
  * - Waiting is done by polling storage/tabs, which also keeps the MV3 worker alive while a job runs.
  */
-import { STORAGE_KEYS, type EchoSectionSnapshot, type MoodleSnapshot, type SourceStatus, type SyncStatus } from '@core';
-import { initialStatus, reduceSource, type MachineStatus } from '@core/syncstate';
+// Relative core imports (not @core) so vitest resolves them without an alias.
+import { STORAGE_KEYS, type EchoSectionSnapshot, type MoodleSnapshot, type SourceStatus, type SyncStatus } from '../../../core/src/types';
+import { initialStatus, reduceSource, type MachineStatus } from '../../../core/src/syncstate';
 import type { WorkspaceReply } from '@core/messages';
 import { addHelperTabs, closeRefreshTab, openRefreshTab, readPrefs, readState, tidyHelper, withRegistry } from './workspace';
 import { ownedTabIds } from './registry';

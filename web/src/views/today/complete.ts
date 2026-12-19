@@ -1,4 +1,4 @@
-/** Ticking rows on and off. Partial blocks bump progress; whole blocks mark the item done. */
+/** Ticking rows on and off. Partial blocks bump progress; whole blocks mark the item done (lecture coverage is never reset). */
 import type { ISODate } from '@core';
 import { actions } from '../../state/store';
 import { ledger } from './ledger';
@@ -42,15 +42,22 @@ function complete(row: Row, today: ISODate) {
 
 function undo(row: Row, today: ISODate) {
   const e = row.entry;
-  const cur = row.kind === 'lecture' ? row.lecture?.watchedFraction ?? 1 : row.sheet?.progress ?? 1;
-  // Partial block: take its share back off. Whole block: restore what it was before. Unknown: start over.
-  const back = e ? (e.isPartial ? Math.max(0, cur - e.fraction) : e.prev) : 0;
   if (e) ledger.remove(today, e.at);
   else ledger.removeRef(today, row.kind, row.refId);
 
   if (row.kind === 'lecture') {
-    actions.updateLecture(row.refId, { done: false, doneAt: undefined, watchedFraction: back });
-  } else {
-    actions.updateSheet(row.refId, { done: false, doneAt: undefined, progress: back });
+    // Completion and coverage are separate: unticking never touches measured coverage. Only a partial
+    // block ticked here (which bumped watchedFraction) has its share taken back off.
+    const lec = row.lecture;
+    const wasCompletion = !e || !e.isPartial || e.completedItem;
+    if (lec?.done && wasCompletion) actions.setLectureDone(row.refId, false);
+    if (e?.isPartial && !e.completedItem && lec) {
+      actions.updateLecture(row.refId, { watchedFraction: Math.max(0, (lec.watchedFraction ?? 0) - e.fraction) });
+    }
+    return;
   }
+  // Sheets: progress is the app's own record. Partial block: take its share back. Whole block: restore what it was.
+  const cur = row.sheet?.progress ?? 1;
+  const back = e ? (e.isPartial ? Math.max(0, cur - e.fraction) : e.prev) : 0;
+  actions.updateSheet(row.refId, { done: false, doneAt: undefined, progress: back });
 }

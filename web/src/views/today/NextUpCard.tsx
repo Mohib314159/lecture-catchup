@@ -76,12 +76,13 @@ export function NextUpCard({ row, t, lectureCount, flash, onToggle, onStop }: Pr
         </button>
       </Tooltip>
     )
-  ) : row.url ? (
+  ) : (
+    // Sheets always open: the workspace works with or without a Moodle link.
     <button type="button" className="btn" onClick={() => openRow(row)}>
       <ExternalLink {...ICON} />
       Open sheet
     </button>
-  ) : null;
+  );
 
   const timerBtn = running ? (
     <button type="button" className="btn" onClick={onStop}>

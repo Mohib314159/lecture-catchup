@@ -8,7 +8,8 @@
  *  - routes Back / Next lecture / Next task through the service worker (with fallbacks).
  * It never writes lc:state and never pauses, seeks (except the one-time resume) or closes the video.
  */
-import { STORAGE_KEYS, type AppState, type BookmarkTag, type CaptureEvent, type NavAction, type WatchEvent } from '@core';
+import { STORAGE_KEYS, type AppState, type BookmarkTag, type CaptureEvent, type WatchEvent } from '../../../../core/src/types';
+import type { NavAction } from '../../../../core/src/messages';
 import { effectiveCompletion } from '../../../../core/src/sync';
 import { today as todayISO } from '../../../../core/src/dates';
 import { CompletionRules } from '../completion-rules';
@@ -37,6 +38,8 @@ export interface ControllerDeps {
   send: NavDeps['send'];
   /** Navigate this tab (fallback for Next lecture when the service worker doesn't answer). */
   assign(url: string): void;
+  /** True once lc:watch and lc:state have been read, so the resume decision sees the stored position. */
+  storageReady?(): boolean;
 }
 
 /** Where to resume, or undefined. Pure. */
@@ -194,6 +197,7 @@ export class LessonOverlayController {
 
   private maybeResume(video: HTMLVideoElement, duration: number, view: TrackedWatchRecord | null): void {
     if (this.resumeChecked) return;
+    if (this.deps.storageReady && !this.deps.storageReady()) return; // decide once the stored position is known
     this.resumeChecked = true;
     const stored = view?.positionSec ?? this.ctx.lecture?.positionSec;
     const target = resumeTarget(stored, duration, video.currentTime);

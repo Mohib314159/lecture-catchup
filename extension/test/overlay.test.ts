@@ -1,0 +1,199 @@
+import { describe, expect, it, vi } from 'vitest';
+import { aheadBehindText, completionLabel, etaMainPart, fmtClock, fmtMin, remainingWallSec, studyEtaText, videoEtaText } from '../src/echo/overlay/format';
+import { MAX_CAPTURES, appendCapture, makeCapture } from '../src/echo/overlay/captures';
+import { commandForKey, isTypingTarget } from '../src/echo/overlay/keys';
+import { isEchoUrl, navigate } from '../src/echo/overlay/nav';
+import { NEUTRAL_COLOR, buildContext, readState } from '../src/echo/overlay/context';
+import { resumeTarget } from '../src/echo/overlay/controller';
+import { sampleState } from '../../core/src/sample';
+import { migrateState } from '../../core/src/migrate';
+import type { AppState, CaptureEvent } from '../../core/src/types';
+
+const NOW = new Date(2026, 11, 18, 23, 10, 0).getTime();
+
+describe('format', () => {
+  it('clock, minutes and the injector-style ETA wording', () => {
+    expect(fmtClock(1390)).toBe('23:10');
+    expect(fmtClock(3723)).toBe('1:02:03');
+    expect(fmtClock(-5)).toBe('0:00');
+    expect(fmtMin(41)).toBe('41 min');
+    expect(fmtMin(65)).toBe('1h 05m');
+    expect(etaMainPart(30)).toBe('<1 min left');
+    expect(etaMainPart(29 * 60 + 59)).toBe('29 min left');
+    expect(etaMainPart(3900)).toBe('1h 5m left');
+  });
+
+  it('video ETA divides by speed and updates with position and rate', () => {
+    const v = { durationSec: 3600, positionSec: 0, speed: 2, paused: false };
+    expect(remainingWallSec(v)).toBe(1800);
+    const t = videoEtaText(v, NOW)!;
+    expect(t.startsWith('30 min left @ 2x · finishes at ')).toBe(true);
+    expect(videoEtaText({ ...v, positionSec: 1860, speed: 3 }, NOW)!.startsWith('9 min left @ 3x')).toBe(true);
+    expect(videoEtaText({ ...v, paused: true }, NOW)).toBe('30 min left @ 2x · paused');
+    expect(videoEtaText({ ...v, positionSec: 3600 }, NOW)).toBeNull();
+    expect(videoEtaText({ ...v, durationSec: undefined }, NOW)).toBeNull();
+    expect(videoEtaText({ ...v, durationSec: Number.POSITIVE_INFINITY }, NOW)).toBeNull();
+  });
+
+  it('study ETA multiplies by the study factor and is labelled as such', () => {
+    const v = { durationSec: 3600, positionSec: 0, speed: 2, paused: false };
+    const t = studyEtaText(v, 1.35, NOW)!;
+    expect(t.startsWith('≈ 41 min with notes · done ≈ ')).toBe(true); // 30 min × 1.35 = 40.5
+    expect(studyEtaText({ ...v, positionSec: 3600 }, 1.35, NOW)).toBeNull();
+  });
+
+  it('ahead/behind and completion labels', () => {
+    expect(aheadBehindText(34, 41)).toBe('7 min ahead of the estimate');
+    expect(aheadBehindText(46, 41)).toBe('5 min behind the estimate');
+    expect(aheadBehindText(41.4, 41)).toBe('right on the estimate');
+    expect(aheadBehindText(10, undefined)).toBeNull();
+    expect(completionLabel(false)).toBe('Not complete');
+    expect(completionLabel(true, 'final-window')).toBe('Complete · final minutes');
+    expect(completionLabel(true, 'coverage')).toBe('Complete · watched');
+  });
+});
+
+describe('captures', () => {
+  it('builds capture events with rounded seconds, trimmed text and known tags only', () => {
+    const c = makeCapture('c1', 'bookmark', 'L1', 1390.456, NOW, '  Key lemma ', 'theorem');
+    expect(c).toEqual({ id: 'c1', kind: 'bookmark', lessonId: 'L1', sec: 1390.5, text: 'Key lemma', tag: 'theorem', at: new Date(NOW).toISOString() });
+    const bare = makeCapture('c2', 'confusion', 'L1', Number.NaN, NOW, '   ', 'bogus' as never);
+    expect(bare).toEqual({ id: 'c2', kind: 'confusion', lessonId: 'L1', at: new Date(NOW).toISOString() });
+  });
+
+  it('appends deduped by id, drops malformed entries and keeps the newest 500', () => {
+    const a = makeCapture('a', 'note', 'L1', 1, NOW, 'x');
+    const list = appendCapture([a, null, { id: 'bad' }, a], makeCapture('b', 'bookmark', 'L1', 2, NOW));
+    expect(list.map((c) => c.id)).toEqual(['a', 'b']);
+    expect(appendCapture(list, a)).toHaveLength(2);
+    expect(appendCapture('garbage', a)).toEqual([a]);
+    const many: CaptureEvent[] = Array.from({ length: MAX_CAPTURES }, (_, i) => makeCapture(`m${i}`, 'note', 'L', i, NOW, 't'));
+    const out = appendCapture(many, makeCapture('new', 'note', 'L', 1, NOW, 't'));
+    expect(out).toHaveLength(MAX_CAPTURES);
+    expect(out[0].id).toBe('m1');
+    expect(out[out.length - 1].id).toBe('new');
+  });
+});
+
+describe('keyboard', () => {
+  const k = (code: string, over: Partial<{ altKey: boolean; shiftKey: boolean; ctrlKey: boolean; metaKey: boolean; repeat: boolean }> = {}) => ({
+    code,
+    altKey: true,
+    shiftKey: true,
+    ctrlKey: false,
+    metaKey: false,
+    ...over,
+  });
+  it('uses Alt+Shift+letter only; never space, arrows or plain letters', () => {
+    expect(commandForKey(k('KeyK'))).toBe('bookmark');
+    expect(commandForKey(k('KeyN'))).toBe('note');
+    expect(commandForKey(k('KeyQ'))).toBe('confusion');
+    expect(commandForKey(k('KeyD'))).toBe('toggle-complete');
+    expect(commandForKey(k('KeyG'))).toBe('bookmark-tag');
+    expect(commandForKey(k('KeyH'))).toBe('minimise');
+    expect(commandForKey(k('Space'))).toBeNull();
+    expect(commandForKey(k('ArrowLeft'))).toBeNull();
+    expect(commandForKey(k('KeyK', { altKey: false }))).toBeNull();
+    expect(commandForKey(k('KeyK', { shiftKey: false }))).toBeNull();
+    expect(commandForKey(k('KeyK', { ctrlKey: true }))).toBeNull();
+    expect(commandForKey(k('KeyK', { repeat: true }))).toBeNull();
+    // Edge's own Alt+Shift shortcuts stay free.
+    for (const c of ['KeyB', 'KeyI', 'KeyT', 'KeyA']) expect(commandForKey(k(c))).toBeNull();
+  });
+  it('detects typing targets through composedPath', () => {
+    const ev = (el: unknown) => ({ composedPath: () => [el], target: el }) as unknown as Event;
+    expect(isTypingTarget(ev({ tagName: 'TEXTAREA' }))).toBe(true);
+    expect(isTypingTarget(ev({ tagName: 'INPUT', type: 'text' }))).toBe(true);
+    expect(isTypingTarget(ev({ tagName: 'INPUT', type: 'range' }))).toBe(false);
+    expect(isTypingTarget(ev({ tagName: 'DIV', isContentEditable: true }))).toBe(true);
+    expect(isTypingTarget(ev({ tagName: 'VIDEO' }))).toBe(false);
+  });
+});
+
+describe('navigation', () => {
+  it('uses the service worker when it answers', async () => {
+    const send = vi.fn().mockResolvedValue({ ok: true });
+    const assign = vi.fn();
+    expect(await navigate('next-lecture', { lessonId: 'L1', nextLectureUrl: 'https://echo360.org.uk/lesson/L2/classroom' }, { send, assign })).toBe('sw');
+    expect(send).toHaveBeenCalledWith({ type: 'lc/nav', action: 'next-lecture', lessonId: 'L1' });
+    expect(assign).not.toHaveBeenCalled();
+  });
+
+  it('falls back when there is no reply: dashboard for back, same-tab load for the next lecture', async () => {
+    const send = vi.fn().mockResolvedValueOnce(undefined).mockResolvedValueOnce({ ok: true });
+    expect(await navigate('back', { lessonId: 'L1' }, { send, assign: vi.fn() })).toBe('fallback');
+    expect(send).toHaveBeenLastCalledWith({ type: 'lc/open-dashboard' });
+
+    const assign = vi.fn();
+    const url = 'https://echo360.org.uk/lesson/L2/classroom';
+    expect(await navigate('next-lecture', { nextLectureUrl: url }, { send: vi.fn().mockResolvedValue(undefined), assign })).toBe('fallback');
+    expect(assign).toHaveBeenCalledWith(url);
+  });
+
+  it('never opens a non-Echo360 URL and reports failure', async () => {
+    const assign = vi.fn();
+    const none = vi.fn().mockResolvedValue({ ok: false });
+    expect(await navigate('next-lecture', { nextLectureUrl: 'https://evil.example/x' }, { send: none, assign })).toBe('failed');
+    expect(await navigate('next-task', { nextTask: { kind: 'lecture', url: 'javascript:alert(1)' } }, { send: none, assign })).toBe('failed');
+    expect(assign).not.toHaveBeenCalled();
+    expect(isEchoUrl('https://echo360.org.uk/lesson/x/classroom')).toBe(true);
+    expect(isEchoUrl('https://www.echo360.com/x')).toBe(true);
+    expect(isEchoUrl('http://echo360.org.uk/x')).toBe(false);
+    expect(isEchoUrl('https://echo360.org.uk.evil.com/x')).toBe(false);
+  });
+
+  it('times out a worker that never answers', async () => {
+    const send = vi.fn().mockReturnValueOnce(new Promise(() => {})).mockResolvedValueOnce(undefined);
+    expect(await navigate('back', {}, { send, assign: vi.fn(), timeoutMs: 20 })).toBe('failed');
+  });
+});
+
+describe('lesson context from lc:state', () => {
+  const linked = (): AppState => {
+    const s = migrateState(sampleState('2026-12-18'));
+    const m = s.modules[0];
+    m.code = 'MA270';
+    m.playbackSpeed = 2.5;
+    const ls = s.lectures.filter((l) => l.moduleId === m.id).sort((a, b) => a.index - b.index);
+    for (const l of ls) Object.assign(l, { done: false });
+    ls[0].echoLessonId = 'LESSON-1';
+    ls[1].url = 'https://echo360.org.uk/lesson/LESSON-2/classroom';
+    return s;
+  };
+
+  it('links module colour, title, speed, estimate and next lecture', () => {
+    const s = linked();
+    const c = buildContext(s, 'LESSON-1', '2026-12-18');
+    const lec = s.lectures.find((l) => l.echoLessonId === 'LESSON-1')!;
+    expect(c.linked).toBe(true);
+    expect(c.title).toBe(`MA270 · ${lec.title}`);
+    expect(c.color).toBe(s.modules[0].color);
+    expect(c.speed).toBe(2.5);
+    expect(c.estimateMin).toBeGreaterThan(0);
+    expect(c.studyFactor).toBeGreaterThanOrEqual(1);
+    expect(c.next.lecture?.url).toBe('https://echo360.org.uk/lesson/LESSON-2/classroom');
+    expect(c.next.task).toBeDefined();
+  });
+
+  it('no speed when applyModuleSpeed is off; neutral fallback when unlinked or unreadable', () => {
+    const s = linked();
+    s.prefs!.playback.applyModuleSpeed = false;
+    expect(buildContext(s, 'LESSON-1', '2026-12-18').speed).toBeUndefined();
+    const u = buildContext(s, 'OTHER', '2026-12-18', 'Echo title');
+    expect(u).toMatchObject({ linked: false, title: 'Echo title', color: NEUTRAL_COLOR, studyFactor: 1 });
+    expect(readState({ nope: 1 })).toBeUndefined();
+    expect(readState(undefined)).toBeUndefined();
+    expect(buildContext(undefined, 'X', '2026-12-18').linked).toBe(false);
+  });
+});
+
+describe('resume', () => {
+  it('seeks only to a stored point that is not at the very start or end, and only once Echo has not resumed', () => {
+    expect(resumeTarget(1390, 3600, 0)).toBe(1390);
+    expect(resumeTarget(1390, 3600, 600)).toBeUndefined(); // Echo360 already resumed somewhere
+    expect(resumeTarget(3, 3600, 0)).toBeUndefined();
+    expect(resumeTarget(3571, 3600, 0)).toBeUndefined(); // within the last 30 s
+    expect(resumeTarget(3569, 3600, 0)).toBe(3569);
+    expect(resumeTarget(undefined, 3600, 0)).toBeUndefined();
+  });
+});

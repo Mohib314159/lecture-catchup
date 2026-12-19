@@ -25,6 +25,7 @@ import {
   type StudySession,
   type TaskKind,
 } from '@core';
+import { mergeCaptures } from '@core/captures';
 import { isNewer, pushState, startBridge } from './bridge';
 
 const LS_KEY = STORAGE_KEYS.state;
@@ -131,7 +132,8 @@ async function readExtension() {
     moodle: got[STORAGE_KEYS.moodle],
     captures: got[STORAGE_KEYS.captures] ?? [],
   };
-  const merged = mergeExtensionData(state, extensionData);
+  // Lectures first, so bookmarks/notes captured on an Echo360 page can find their lecture.
+  const merged = mergeCaptures(mergeExtensionData(state, extensionData), extensionData.captures);
   // Only write back when the merge changed something, so two open app windows do not ping-pong.
   set(merged, { save: merged !== state || !stored });
 }
@@ -173,7 +175,7 @@ if (!isExtension) {
         /* ignore */
       }
     }
-    set(mergeExtensionData(state, ext));
+    set(mergeCaptures(mergeExtensionData(state, ext), ext.captures));
   });
 }
 

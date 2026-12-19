@@ -135,11 +135,11 @@ function TaskRow({ row, selected, running, elapsedSec, onSelect, onToggle, onSto
       </div>
 
       <div className="flex shrink-0 items-center gap-0.5">
-        {row.kind === 'lecture' && row.url && !row.done && (
+        {(row.kind === 'sheet' || row.url) && !row.done && (
           <button
             type="button"
-            aria-label="Open recording"
-            title="Open recording"
+            aria-label={row.kind === 'lecture' ? 'Open recording' : 'Open sheet'}
+            title={row.kind === 'lecture' ? 'Open recording' : 'Open sheet'}
             onClick={(e) => {
               e.stopPropagation();
               openRow(row);

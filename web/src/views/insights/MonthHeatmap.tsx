@@ -9,8 +9,8 @@ import { sessionsByDate } from './data';
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const WEEKDAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 
-/** 0, <2h, 2–4h, 4–6h, 6h+ */
-const STEPS = [
+/** 0, <2h, 2–4h, 4–6h, 6h+ (shared with the Today month card) */
+export const STEPS = [
   { label: '0', cell: 'bg-raised text-ink-3' },
   { label: '<2h', cell: 'bg-accent/15 text-ink-2' },
   { label: '2–4h', cell: 'bg-accent/35 text-ink' },
@@ -18,7 +18,7 @@ const STEPS = [
   { label: '6h+', cell: 'bg-accent/90 text-accent-ink' },
 ];
 
-function step(min: number) {
+export function step(min: number) {
   if (min <= 0) return 0;
   if (min < 120) return 1;
   if (min < 240) return 2;

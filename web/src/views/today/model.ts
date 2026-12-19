@@ -4,9 +4,9 @@
  */
 import {
   addDays,
+  capacityFor as coreCapacityFor,
   lectureBaseMin,
   toISODate,
-  weekday,
   type AppState,
   type ExtensionData,
   type ISODate,
@@ -86,9 +86,12 @@ function localDateOf(iso?: string): ISODate | undefined {
   return Number.isNaN(d.getTime()) ? undefined : toISODate(d);
 }
 
+/** Study minutes on a date, as the planner sees them (override or weekly pattern, minus calendar busy time). */
 export function capacityFor(state: AppState, date: ISODate): number {
-  const o = state.availability.overrides[date];
-  return o != null ? o : state.availability.weekly[weekday(date)] ?? 0;
+  const { weekly, overrides, busy } = state.availability;
+  // A minimum viable day's override is the real time left, busy time already counted.
+  if (state.mvd?.date === date) return coreCapacityFor(date, weekly, overrides ?? {});
+  return coreCapacityFor(date, weekly, overrides ?? {}, busy);
 }
 
 /** Watched fraction for a lecture, taking the larger of stored state and the live extension record. */

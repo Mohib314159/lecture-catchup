@@ -93,14 +93,17 @@ export function cleanFileUrl(url: string | undefined, origin: string): string | 
   }
 }
 
-/** The URL that downloads a resource's file, or null when it is not a file (links, pages, hand-ins). */
+/**
+ * The URL that downloads a resource's file, or null when it is not a file (links, pages, hand-ins).
+ * File activities always go through view.php?redirect=1, which Moodle resolves to the CURRENT file
+ * (so a replaced or renamed file is still found); folder and embedded files use their pluginfile URL.
+ */
 export function resourceDownloadUrl(r: Pick<LibraryResource, 'modType' | 'url' | 'fileUrl'>, origin: string): string | null {
-  const file = cleanFileUrl(r.fileUrl, origin);
-  if (file) return file;
   if (r.modType === 'resource') {
     const id = cmidOf(r.url);
-    if (id) return `${new URL(origin).origin}/mod/resource/view.php?id=${id}&redirect=1`;
+    if (id && sameOrigin(r.url, origin)) return `${new URL(origin).origin}/mod/resource/view.php?id=${id}&redirect=1`;
   }
+  if (r.modType === 'folder' || r.modType === 'file' || r.modType === 'resource') return cleanFileUrl(r.fileUrl, origin) ?? null;
   return null;
 }
 

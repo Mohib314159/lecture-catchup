@@ -6,8 +6,9 @@
  * Rule: only windows/tabs in the registry are ever closed, navigated, minimised or moved.
  * The user's own windows and tabs are never touched.
  */
-import { STORAGE_KEYS, type AppState, type Preferences } from '@core';
-import { migrateState, prefsOf } from '@core/migrate';
+// Relative core imports (not @core) so vitest resolves them without an alias.
+import { STORAGE_KEYS, type AppState, type Preferences } from '../../../core/src/types';
+import { migrateState, prefsOf } from '../../../core/src/migrate';
 import type { ManagedPurpose, ManagedRef, WorkspaceRegistry } from '@core/messages';
 import { emptyRegistry, forgetTab, forgetWindow, ownedTabIds, parseRegistry, reconcile, sameRegistry, type Snapshot } from './registry';
 import { samePage } from './validate';

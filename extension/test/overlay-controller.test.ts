@@ -1,0 +1,300 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { LessonOverlayController, type ControllerDeps } from '../src/echo/overlay/controller';
+import type { TrackedWatchRecord } from '../src/echo/watch-tracker';
+import { sampleState } from '../../core/src/sample';
+import { migrateState } from '../../core/src/migrate';
+import type { AppState, WatchEvent } from '../../core/src/types';
+
+const LESSON = 'LESSON-1';
+
+/** A <video> whose media state the test controls. */
+function fakeVideo(duration = 3600) {
+  const v = document.createElement('video');
+  const st = { duration, currentTime: 0, paused: true, ended: false, playbackRate: 2 };
+  for (const k of Object.keys(st) as (keyof typeof st)[]) {
+    Object.defineProperty(v, k, { get: () => st[k], set: (x) => ((st as Record<string, unknown>)[k] = x), configurable: true });
+  }
+  document.body.appendChild(v);
+  return { v, st };
+}
+
+function linkedState(over: (s: AppState) => void = () => {}): AppState {
+  const s = migrateState(sampleState('2026-12-18'));
+  const m = s.modules[0];
+  const ls = s.lectures.filter((l) => l.moduleId === m.id).sort((a, b) => a.index - b.index);
+  for (const l of ls) {
+    l.done = false;
+    delete l.completion;
+    delete l.doneAt;
+  }
+  ls[0].echoLessonId = LESSON;
+  ls[1].url = 'https://echo360.org.uk/lesson/LESSON-2/classroom';
+  over(s);
+  return s;
+}
+
+interface Harness {
+  ctl: LessonOverlayController;
+  view: TrackedWatchRecord;
+  events: WatchEvent[];
+  send: ReturnType<typeof vi.fn>;
+  store: Record<string, unknown>;
+  shadow: ShadowRoot;
+  v: HTMLVideoElement;
+  st: { duration: number; currentTime: number; paused: boolean; ended: boolean; playbackRate: number };
+}
+
+function setup(state: AppState, viewOver: Partial<TrackedWatchRecord> = {}): Harness {
+  const store: Record<string, unknown> = {};
+  (globalThis as unknown as { chrome: unknown }).chrome = {
+    storage: {
+      local: {
+        get: async (k: string) => ({ [k]: store[k] }),
+        set: async (o: Record<string, unknown>) => void Object.assign(store, o),
+      },
+    },
+  };
+  const { v, st } = fakeVideo();
+  const events: WatchEvent[] = [];
+  const view: TrackedWatchRecord = {
+    lessonId: LESSON,
+    url: 'u',
+    coveredSec: 0,
+    maxPositionSec: 0,
+    activeSec: 1800,
+    intervals: [],
+    lastSpeed: 2,
+    completed: false,
+    activeByDate: {},
+    firstSeenAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+    durationSec: 3600,
+    ...viewOver,
+  };
+  let n = 0;
+  const send = vi.fn().mockResolvedValue({ ok: true });
+  const deps: ControllerDeps = {
+    lessonId: LESSON,
+    getVideo: () => v,
+    getView: () => ({ ...view, events: [...events] }),
+    addEvent: (ev, opts) => {
+      events.push(ev);
+      if (opts?.coverage) view.completed = true;
+    },
+    getState: () => state,
+    pageTitle: () => 'Echo title',
+    newId: () => `id${++n}`,
+    send,
+    assign: vi.fn(),
+  };
+  const ctl = new LessonOverlayController(deps);
+  const host = document.querySelector('[data-lc-overlay]') as HTMLElement;
+  return { ctl, view, events, send, store, shadow: host.shadowRoot!, v, st };
+}
+
+const q = (h: Harness, sel: string) => h.shadow.querySelector(sel) as HTMLElement | null;
+const banner = (h: Harness) => q(h, '.banner:not([hidden])')?.getAttribute('data-banner') ?? null;
+const clickText = (h: Harness, root: string, text: string) => {
+  const b = Array.from(h.shadow.querySelectorAll<HTMLButtonElement>(`${root} button`)).find((x) => x.textContent === text);
+  if (!b) throw new Error(`no button "${text}" in ${root}`);
+  b.click();
+};
+
+beforeEach(() => {
+  document.body.innerHTML = '';
+  localStorage.clear();
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe('overlay controller', () => {
+  it('renders the module title, the green ETA and a separately labelled study estimate', () => {
+    const s = linkedState();
+    const h = setup(s);
+    h.st.paused = false;
+    h.ctl.tick();
+    const lec = s.lectures.find((l) => l.echoLessonId === LESSON)!;
+    expect(q(h, '.title')!.textContent).toContain(lec.title);
+    expect(q(h, '.eta')!.textContent).toMatch(/^30 min left @ 2x · finishes at /);
+    expect(q(h, '.study')!.textContent).toMatch(/with notes · done ≈/);
+    // Rate change re-renders immediately (no wait for the next tick).
+    h.st.playbackRate = 3;
+    h.v.dispatchEvent(new Event('ratechange'));
+    expect(q(h, '.eta')!.textContent).toMatch(/^20 min left @ 3x/);
+    h.ctl.destroy();
+  });
+
+  it('seeking into the final window shows the prompt; Mark complete emits an overlay event and the card (no countdown)', () => {
+    const h = setup(linkedState());
+    h.ctl.tick();
+    expect(banner(h)).toBeNull();
+    h.st.currentTime = 3400;
+    h.ctl.tick();
+    expect(banner(h)).toBe('prompt');
+    clickText(h, '.banner', 'Mark complete');
+    expect(h.events).toHaveLength(1);
+    expect(h.events[0]).toMatchObject({ type: 'complete', source: 'overlay' });
+    expect(q(h, '.card:not([hidden])')).not.toBeNull();
+    expect(q(h, '[data-countdown]')).toBeNull(); // auto-return only after 'ended'
+    expect(q(h, '.card')!.textContent).toContain('Lecture complete');
+    expect(q(h, '.card')!.textContent).toMatch(/Active 30 min · estimate/);
+    h.ctl.destroy();
+  });
+
+  it('auto-tick on: jumping to the end completes with Undo; Undo sticks (no re-tick)', () => {
+    const h = setup(linkedState((s) => Object.assign(s.prefs!.tracking, { autoTickFinalWindow: true, autoTickMinCoverage: 0 })));
+    h.ctl.tick();
+    h.st.currentTime = 3550;
+    h.st.paused = false;
+    h.ctl.tick();
+    expect(h.events.map((e) => [e.type, e.source])).toEqual([['complete', 'final-window']]);
+    expect(banner(h)).toBe('auto');
+    expect(q(h, '[data-act="complete"]')!.textContent).toBe('Completed ✓ Undo');
+    clickText(h, '.banner', 'Undo');
+    expect(h.events.map((e) => [e.type, e.source])).toEqual([
+      ['complete', 'final-window'],
+      ['uncomplete', 'overlay'],
+    ]);
+    h.ctl.tick();
+    h.ctl.tick();
+    expect(h.events).toHaveLength(2);
+    expect(q(h, '[data-act="complete"]')!.textContent).toBe('Mark complete');
+    h.ctl.destroy();
+  });
+
+  it('coverage crossing the threshold emits exactly one coverage event', () => {
+    const h = setup(linkedState(), { coveredSec: 3300 });
+    h.ctl.tick();
+    h.ctl.tick();
+    expect(h.events.map((e) => e.source)).toEqual(['coverage']);
+    expect(h.view.completed).toBe(true);
+    h.ctl.destroy();
+  });
+
+  it('resumes once at the stored position with a Start over chip', () => {
+    const h = setup(linkedState(), { positionSec: 1390 });
+    h.ctl.tick();
+    expect(h.st.currentTime).toBe(1390);
+    expect(banner(h)).toBe('resume');
+    expect(q(h, '.banner')!.textContent).toContain('Resumed at 23:10');
+    clickText(h, '.banner', 'Start over');
+    expect(h.st.currentTime).toBe(0);
+    h.ctl.tick();
+    expect(h.st.currentTime).toBe(0); // only once
+    h.ctl.destroy();
+  });
+
+  it("'ended' shows the card with a cancelable countdown that returns to Catch-up; playing again cancels it", async () => {
+    vi.useFakeTimers();
+    const h = setup(linkedState());
+    h.ctl.tick();
+    h.st.currentTime = 3600;
+    h.st.ended = true;
+    h.ctl.tick();
+    expect(q(h, '[data-countdown]')!.textContent).toBe('Back to Catch-up in 10 s');
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(h.send).toHaveBeenCalledWith({ type: 'lc/nav', action: 'back', lessonId: LESSON });
+    h.ctl.destroy();
+
+    document.body.innerHTML = '';
+    const h2 = setup(linkedState());
+    h2.ctl.tick();
+    h2.st.currentTime = 3600;
+    h2.st.ended = true;
+    h2.ctl.tick();
+    expect(q(h2, '[data-countdown]')).not.toBeNull();
+    // Seek back and play: never auto-return while the video is playing.
+    h2.st.ended = false;
+    h2.st.paused = false;
+    h2.st.currentTime = 3000;
+    h2.ctl.tick();
+    expect(q(h2, '[data-countdown]')).toBeNull();
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(h2.send).not.toHaveBeenCalled();
+    h2.ctl.destroy();
+  });
+
+  it('no countdown when auto-return is off', () => {
+    const h = setup(linkedState((s) => (s.prefs!.desktop.autoReturn = false)));
+    h.ctl.tick();
+    h.st.ended = true;
+    h.st.currentTime = 3600;
+    h.ctl.tick();
+    expect(q(h, '.card:not([hidden])')).not.toBeNull();
+    expect(q(h, '[data-countdown]')).toBeNull();
+    h.ctl.destroy();
+  });
+
+  it('bookmark, note and confusion append CaptureEvents to lc:captures', async () => {
+    const h = setup(linkedState());
+    h.st.currentTime = 1390;
+    h.ctl.tick();
+    q(h, '[data-act="bookmark"]')!.click();
+    q(h, '[data-act="note"]')!.click();
+    const ta = q(h, '[data-form="note"] textarea') as HTMLTextAreaElement;
+    ta.value = 'Heine-Borel';
+    ta.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, composed: true }));
+    q(h, '[data-act="bookmark-tag"]')!.click();
+    (q(h, '[data-tag="theorem"]') as HTMLButtonElement).click();
+    clickText(h, '[data-form="bookmark-tag"]', 'Save');
+    await new Promise((r) => setTimeout(r, 0));
+    await new Promise((r) => setTimeout(r, 0));
+    const caps = h.store['lc:captures'] as { kind: string; sec: number; text?: string; tag?: string; lessonId: string }[];
+    expect(caps.map((c) => [c.kind, c.sec, c.text, c.tag])).toEqual([
+      ['bookmark', 1390, undefined, undefined],
+      ['note', 1390, 'Heine-Borel', undefined],
+      ['bookmark', 1390, undefined, 'theorem'],
+    ]);
+    expect(caps.every((c) => c.lessonId === LESSON)).toBe(true);
+    h.ctl.destroy();
+  });
+
+  it('shortcuts: Alt+Shift+D toggles completion; keys typed in our fields never reach the page', () => {
+    const h = setup(linkedState());
+    h.ctl.tick();
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyD', key: 'D', altKey: true, shiftKey: true, bubbles: true }));
+    expect(h.events.map((e) => e.type)).toEqual(['complete']);
+    // Space is never ours.
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space', key: ' ', bubbles: true }));
+    expect(h.events).toHaveLength(1);
+    // Typing in the note box: the page (Echo360) does not see the keys.
+    const pageKeys: string[] = [];
+    document.addEventListener('keydown', (e) => pageKeys.push(e.key));
+    h.ctl.tick();
+    (h.shadow.querySelector('.card .b.ghost') as HTMLButtonElement | null)?.click(); // "Stay here" closes the card
+    q(h, '[data-act="note"]')!.click();
+    const ta = q(h, '[data-form="note"] textarea')!;
+    ta.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true, composed: true }));
+    ta.dispatchEvent(new KeyboardEvent('keydown', { key: 'D', code: 'KeyD', altKey: true, shiftKey: true, bubbles: true, composed: true }));
+    expect(pageKeys).toEqual([]);
+    expect(h.events).toHaveLength(1);
+    h.ctl.destroy();
+  });
+
+  it('nav buttons use the service worker and report when nothing answers', async () => {
+    const h = setup(linkedState());
+    h.ctl.tick();
+    q(h, '[data-act="next-lecture"]')!.click();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(h.send).toHaveBeenCalledWith({ type: 'lc/nav', action: 'next-lecture', lessonId: LESSON });
+    h.send.mockResolvedValue(undefined);
+    q(h, '[data-act="back"]')!.click();
+    await new Promise((r) => setTimeout(r, 0));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(banner(h)).toBe('nav');
+    h.ctl.destroy();
+  });
+
+  it('minimise keeps the green ETA visible and is remembered', () => {
+    const h = setup(linkedState());
+    h.st.paused = false;
+    h.ctl.tick();
+    q(h, '[data-act="min"]')!.click();
+    expect(h.shadow.querySelector('.min')).not.toBeNull();
+    expect(q(h, '.mini-eta')!.textContent).toMatch(/min left @ 2x/);
+    expect(localStorage.getItem('lc-overlay-min')).toBe('true');
+    h.ctl.destroy();
+  });
+});

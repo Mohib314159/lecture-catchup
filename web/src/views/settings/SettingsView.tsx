@@ -1,10 +1,11 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { STORAGE_KEYS, targetDateOf, today, type WeeklyMinutes } from '@core';
+import { targetDateOf, today, type WeeklyMinutes } from '@core';
 import { actions, isExtension, useAppState, useExtensionData } from '../../state/store';
 import { formatDate } from '../../lib/format';
 import { Segmented } from '../../components/ui';
 import { Section, Row } from './parts';
 import { ExtraSettings } from './sections';
+import { downloadDiagnostics } from '../../state/diagnostics';
 
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 /** Display order Mon..Sun mapped to weekly[] indices (0 = Sunday). */
@@ -68,15 +69,6 @@ function Stepper({ value, min, max, onChange, label }: { value: number; min: num
 
 const h = (min: number) => Math.round((min / 60) * 100) / 100;
 const fmtH = (min: number) => `${h(min)} h`;
-
-function download(name: string, text: string) {
-  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
 
 /* ------------------------------------------------------------------ */
 
@@ -223,14 +215,13 @@ function ExtensionSection() {
   const moodle = data?.moodle;
   const [msg, setMsg] = useState('');
 
+  // Redacted report (no student IDs, session keys, signed URLs or note text): see state/diagnostics.
   const diagnostics = async () => {
     try {
-      const got = await chrome.storage.local.get(STORAGE_KEYS.diagnostics);
-      const d = got[STORAGE_KEYS.diagnostics] ?? {};
-      download(`catch-up-diagnostics-${today()}.json`, JSON.stringify(d, null, 2));
+      await downloadDiagnostics();
       setMsg('');
     } catch (e) {
-      setMsg(`Could not read diagnostics: ${(e as Error).message}`);
+      setMsg(`Could not build the diagnostics report: ${(e as Error).message}`);
     }
   };
 

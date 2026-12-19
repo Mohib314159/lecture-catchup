@@ -23,6 +23,8 @@ import InboxView from './views/inbox/InboxView';
 import SearchView from './views/search/SearchView';
 import SheetWorkspace from './views/workspace/SheetWorkspace';
 import { AppEffects } from './state/effects';
+import { QuickCapture } from './components/notes/QuickCapture';
+import { SessionHost } from './components/session';
 
 const VIEWS: Record<Route, ComponentType> = {
   today: TodayView,
@@ -114,6 +116,8 @@ export default function App() {
       <CommandPalette />
       <ProgressBreakdown progress={progress} plan={plan} />
       <ShortcutsModal />
+      <QuickCapture />
+      <SessionHost />
       <ToastHost />
       <AppEffects />
     </div>

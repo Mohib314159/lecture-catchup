@@ -171,10 +171,17 @@ function collectDeadlines(state: AppState, today: ISODate, events: MoodleEvent[]
 /* ---------------- main ---------------- */
 
 const cache = new WeakMap<AppState, Map<string, DeadlineRisk[]>>();
+const planIds = new WeakMap<Plan, number>();
+let nextPlanId = 1;
+const planKey = (p?: Plan) => {
+  if (!p) return 0;
+  if (!planIds.has(p)) planIds.set(p, nextPlanId++);
+  return planIds.get(p)!;
+};
 
 export function deadlineRisks(state: AppState, today: ISODate, events?: MoodleEvent[], opts: RiskOptions = {}): DeadlineRisk[] {
   const simulate = opts.simulate !== false;
-  const key = `${today}|${simulate}|${events ? JSON.stringify(events.map((e) => [e?.id, e?.dueISO, e?.name, e?.courseId, e?.url, e?.modulename])) : ''}`;
+  const key = `${today}|${simulate}|${planKey(opts.plan)}|${events ? JSON.stringify(events.map((e) => [e?.id, e?.dueISO, e?.name, e?.courseId, e?.url, e?.modulename])) : ''}`;
   const hit = cache.get(state)?.get(key);
   if (hit) return hit;
   const res = compute(state, today, events, simulate, opts.plan);
@@ -315,7 +322,7 @@ function compute(state: AppState, today: ISODate, events: MoodleEvent[] | undefi
         fix.prioritiseModuleId = d.module.id;
       }
       if (found?.extra) {
-        suggestions.push(`Or add ${shortMinutes(found.extra)} a day until ${shortDay(d.dueDate)}.`);
+        suggestions.push(`${found.prioritise ? 'Or add' : 'Add'} ${shortMinutes(found.extra)} a day until ${shortDay(d.dueDate)}.`);
         fix.extraMinPerDay = found.extra;
       }
       if (!found?.prioritise && !found?.extra) {

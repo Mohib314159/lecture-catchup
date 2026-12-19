@@ -3,7 +3,7 @@
  *
  * Database LIBRARY_DB.name, version LIBRARY_DB.version, two object stores created on upgrade:
  *   'files'  key = SHA-256 hex of the bytes, value StoredFile { hash, blob, mimeType, size, storedAt, name? }
- *   'text'   free key/value store for extracted PDF text (search agent). Out-of-line keys: put(value, key).
+ *   'text'   extracted PDF text per file hash (search agent), in-line key 'hash' (same schema as state/search.ts).
  *
  * Everything goes through the small FileStore / KeyValueStore interfaces so logic can be tested with
  * memoryFileStore() (fake-indexeddb is not installed). Code never assumes a store's key style: it
@@ -55,7 +55,7 @@ export function openLibraryDb(): Promise<IDBDatabase> {
     req.onupgradeneeded = () => {
       const db = req.result;
       if (!db.objectStoreNames.contains(LIBRARY_DB.files)) db.createObjectStore(LIBRARY_DB.files, { keyPath: 'hash' });
-      if (!db.objectStoreNames.contains(LIBRARY_DB.text)) db.createObjectStore(LIBRARY_DB.text);
+      if (!db.objectStoreNames.contains(LIBRARY_DB.text)) db.createObjectStore(LIBRARY_DB.text, { keyPath: 'hash' });
     };
     req.onsuccess = () => {
       const db = req.result;

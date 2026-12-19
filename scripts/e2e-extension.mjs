@@ -48,7 +48,12 @@ try {
   ctx = await chromium.launchPersistentContext(userDir, {
     headless: true,
     ...(existsSync(CHROME) ? { executablePath: CHROME } : { channel: 'chromium' }),
-    args: [`--disable-extensions-except=${dist}`, `--load-extension=${dist}`, '--headless=new', '--autoplay-policy=no-user-gesture-required'],
+    args: [
+      `--disable-extensions-except=${dist}`, `--load-extension=${dist}`, '--headless=new', '--autoplay-policy=no-user-gesture-required',
+      // Hermetic: nothing may reach the real Echo360/Moodle. Requests that Playwright does not fulfil
+      // (e.g. a tab the extension opens before routing attaches) fail DNS instead of going out.
+      '--no-proxy-server', '--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost',
+    ],
     ignoreDefaultArgs: ['--headless'],
   });
 } catch (e) {
@@ -203,6 +208,9 @@ try {
     check('dashboard has no console errors', dErrors.length === 0, dErrors.join('; '));
     const hasData = txt.includes('MA270') || (await store())['lc:state'];
     check('dashboard reflects imported data (MA270 text or lc:state)', !!hasData);
+
+    // e) workspace: app window, study window, navigation, helper window, Echo refresh, launcher tab
+    await workspaceChecks(dp);
   }
 } catch (e) {
   console.log('FAIL  unexpected error -- ' + (e.stack || e.message));
@@ -211,6 +219,172 @@ try {
   await ctx?.close().catch(() => {});
   rmSync(userDir, { recursive: true, force: true });
 }
+/* ------------------------------------------------------------------------------------------ */
+/* Workspace checks (extension/src/background): enclosed windows and navigation.               */
+/* ------------------------------------------------------------------------------------------ */
+async function workspaceChecks(dp) {
+  const sw = ctx.serviceWorkers()[0];
+  const extId = new URL(sw.url()).host;
+  const APP = `chrome-extension://${extId}/app/index.html`;
+  const LESSON_X = 'G_wsp_2026-11-02T10:00:00.000_2026-11-02T11:00:00.000';
+  const LESSON_Y = 'G_wsp_2026-11-04T10:00:00.000_2026-11-04T11:00:00.000';
+  const URL_X = `${HOST}/lesson/${LESSON_X}/classroom`;
+  const URL_Y = `${HOST}/lesson/${LESSON_Y}/classroom`;
+  const reg = () => sw.evaluate(() => chrome.storage.session.get('lc:workspace').then((g) => g['lc:workspace'] ?? null));
+  const win = (id) => sw.evaluate((i) => chrome.windows.get(i, { populate: true }).catch(() => null), id);
+  const tab = (id) => sw.evaluate((i) => chrome.tabs.get(i).catch(() => null), id);
+  const allTabs = () => sw.evaluate(() => chrome.tabs.query({}));
+  const extSend = (msg) => dp.evaluate((m) => new Promise((r) => chrome.runtime.sendMessage(m, (x) => r(x ?? null))), msg);
+  const pageFor = (url) => waitFor(() => ctx.pages().find((p) => p.url() === url), 10000, 200);
+
+  /** Send a runtime message from OUR content script's isolated world on `page` (a real content-script sender). */
+  async function contentSend(page, msg) {
+    const cdp = await ctx.newCDPSession(page);
+    const contexts = [];
+    cdp.on('Runtime.executionContextCreated', (e) => contexts.push(e.context));
+    await cdp.send('Runtime.enable');
+    const c = await waitFor(() => contexts.find((x) => x.auxData && x.auxData.isDefault === false && (x.origin === `chrome-extension://${extId}` || /Catch-up/.test(x.name))), 5000, 100);
+    if (!c) { await cdp.detach().catch(() => {}); return { error: 'no content-script context' }; }
+    const r = await cdp.send('Runtime.evaluate', {
+      expression: `new Promise((r) => chrome.runtime.sendMessage(${JSON.stringify(msg)}, (x) => r(x ?? null)))`,
+      contextId: c.id, awaitPromise: true, returnByValue: true,
+    });
+    await cdp.detach().catch(() => {});
+    return r.result?.value ?? { error: r.exceptionDetails?.text };
+  }
+
+  const opened = [];
+  ctx.on('page', (p) => opened.push(() => p.url()));
+
+  // A window + tab the user already had open: must never be moved, navigated, minimised or closed.
+  const USER_URL = 'https://moodle.warwick.ac.uk/course/view.php?id=4242';
+  await sw.evaluate((u) => chrome.windows.create({ url: u, type: 'normal', focused: true }), USER_URL);
+  const userTab = await waitFor(async () => (await sw.evaluate((u) => chrome.tabs.query({ url: u, status: 'complete' }), USER_URL))[0], 10000, 250);
+
+  // Start without managed Moodle/Echo360 helper tabs (the app may already have prepared sites on install).
+  // Only our own registered tabs are closed: other tabs may share that window.
+  const r0 = await reg();
+  for (const t of [r0?.tabs?.moodle, r0?.tabs?.echo].filter(Boolean)) await sw.evaluate((id) => chrome.tabs.remove(id).catch(() => {}), t.tabId);
+  await sleep(500);
+
+  // 1. Single app window, popup type, reused.
+  const a1 = await extSend({ type: 'lc/open-app', reason: 'manual' });
+  const reg1 = await waitFor(async () => (await reg())?.app ? reg() : null, 5000, 200);
+  const appWin = reg1?.app ? await win(reg1.app.windowId) : null;
+  check('workspace: open app -> popup-type app window', a1?.ok === true && appWin?.type === 'popup', JSON.stringify({ a1, type: appWin?.type }));
+  await extSend({ type: 'lc/open-app' });
+  const reg1b = await reg();
+  const appPopups = (await sw.evaluate(async (app) => {
+    const ws = await chrome.windows.getAll({ populate: true, windowTypes: ['popup', 'app'] });
+    return ws.filter((w) => w.tabs.some((t) => (t.url ?? '').startsWith(app))).length;
+  }, APP));
+  check('workspace: open app again reuses the same window (one app window)', reg1b?.app?.windowId === reg1?.app?.windowId && appPopups === 1, `windows=${appPopups}`);
+
+  // 2. Study window opened once and reused; tab count does not grow.
+  const o1 = await extSend({ type: 'lc/open-lecture', lectureId: 'wsp-l1', url: URL_X });
+  const reg2 = await waitFor(async () => (await reg())?.study ? reg() : null, 5000, 200);
+  const studyWin = reg2?.study ? await win(reg2.study.windowId) : null;
+  await waitFor(async () => (await tab(reg2?.study?.tabId))?.status === 'complete', 10000, 250);
+  const count1 = (await allTabs()).length;
+  const o2 = await extSend({ type: 'lc/open-lecture', lectureId: 'wsp-l2', url: URL_Y, resumeSec: 30 });
+  const navigated = await waitFor(async () => ((await tab(reg2?.study?.tabId))?.url === URL_Y ? true : null), 10000, 250);
+  const reg2b = await reg();
+  const count2 = (await allTabs()).length;
+  check('workspace: lecture opens in a popup study window', o1?.ok === true && !o1.fallback && studyWin?.type === 'popup', JSON.stringify({ o1, type: studyWin?.type }));
+  check('workspace: second lecture reuses the study window, tab count unchanged',
+    o2?.ok === true && !!navigated && reg2b?.study?.windowId === reg2?.study?.windowId && reg2b?.study?.tabId === reg2?.study?.tabId && count2 === count1,
+    JSON.stringify({ count1, count2, same: reg2b?.study?.tabId === reg2?.study?.tabId }));
+  const rej = await extSend({ type: 'lc/open-lecture', lectureId: 'x', url: 'https://example.com/video' });
+  check('workspace: refuses a non-Echo360 lecture URL', rej?.ok === false, JSON.stringify(rej));
+
+  // 3. Navigation from the Echo360 page (a real content-script sender).
+  var studyPage = await pageFor(URL_Y); // eslint-disable-line no-var -- also used in step 4
+  if (!studyPage) check('workspace: study page found', false, ctx.pages().map((p) => p.url()).join(', '));
+  else {
+    await studyPage.waitForLoadState('load').catch(() => {});
+    const notFromApp = await extSend({ type: 'lc/nav', action: 'back' });
+    check('workspace: nav is refused from a non-Echo360 sender', notFromApp?.ok === false && notFromApp.reason === 'sender-not-allowed', JSON.stringify(notFromApp));
+
+    const back = await contentSend(studyPage, { type: 'lc/nav', action: 'back', lessonId: LESSON_Y });
+    await sleep(500);
+    const sw3 = await win(reg2.study.windowId);
+    const aw3 = await win(reg1.app.windowId);
+    // Headless Chromium does not track OS focus, so only the state change is asserted here.
+    check('workspace: nav back returns to the app window and minimises the study window',
+      back?.ok === true && back.target?.kind === 'app' && sw3?.state === 'minimized' && !!aw3 && aw3.state !== 'minimized',
+      JSON.stringify({ back, studyState: sw3?.state, appState: aw3?.state, appFocused: aw3?.focused }));
+
+    // next-task with a sheet as the next planned task -> app window routed to #/sheet/<id>.
+    const d = new Date();
+    const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const state = {
+      version: 2,
+      modules: [{ id: 'wsp-m', name: 'Workspace Test Module', color: '#8B9CF7', priority: 3, playbackSpeed: 2, overhead: 0.2 }],
+      lectures: [{ id: 'wsp-l2', moduleId: 'wsp-m', index: 1, title: 'WSP L1', durationMin: 60, watchedFraction: 0, done: false, source: 'manual', echoLessonId: LESSON_Y, url: URL_Y }],
+      sheets: [{ id: 'sh-wsp', moduleId: 'wsp-m', title: 'WSP Sheet 1', estMin: 90, progress: 0, done: false, source: 'manual' }],
+      availability: { weekly: [600, 600, 600, 600, 600, 600, 600], overrides: {} },
+      settings: { startDate: today, targetWeeks: 4, lectureBand: [240, 300], sheetBand: [180, 240], minChunkMin: 30, bufferDays: 1 },
+      sessions: [],
+      updatedAt: new Date(Date.now() + 86400000).toISOString(),
+    };
+    await dp.evaluate((st) => chrome.storage.local.set({ 'lc:state': st }), state);
+    await sleep(800);
+    const next = await contentSend(studyPage, { type: 'lc/nav', action: 'next-task', lessonId: LESSON_Y });
+    const appUrl = await waitFor(async () => {
+      const t = await tab(reg1.app.tabId);
+      return t?.url?.endsWith('#/sheet/sh-wsp') ? t.url : null;
+    }, 5000, 200);
+    check('workspace: next-task routes a sheet to the app window #/sheet/<id>', next?.ok === true && next.target?.kind === 'sheet' && !!appUrl,
+      JSON.stringify({ next, url: (await tab(reg1.app.tabId))?.url }));
+    const ctxReply = await contentSend(studyPage, { type: 'lc/lesson-context', lessonId: LESSON_Y });
+    check('workspace: lesson context from lc:state', ctxReply?.lectureId === 'wsp-l2' && ctxReply?.next?.task?.refId === 'sh-wsp', JSON.stringify(ctxReply));
+  }
+
+  // 4. Prepare sites: reuse the user's Moodle tab, open Echo360 in ONE minimised helper window, detect sign-in page.
+  //    Close the test's own earlier Echo360 pages first (they would count as "the user already has Echo360 open").
+  for (const p of ctx.pages()) if (/^https:\/\/echo360\.org\.uk\//.test(p.url()) && p !== studyPage) await p.close().catch(() => {});
+  await ctx.route(/^https:\/\/echo360\.org\.uk\/(directLogin.*)?$/, (route) => {
+    const u = new URL(route.request().url());
+    if (u.pathname === '/') return route.fulfill({ status: 302, headers: { location: `${HOST}/directLogin` } });
+    return route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>Sign in</title><h1>Sign in to Echo360</h1>' });
+  });
+  const prep = await extSend({ type: 'lc/prepare-sites', force: true });
+  const reg4 = await reg();
+  const helperWin = reg4?.helper ? await win(reg4.helper.windowId) : null;
+  const status4 = (await sw.evaluate(() => chrome.storage.local.get('lc:syncStatus')))['lc:syncStatus'];
+  check('workspace: prepare-sites reuses the user\'s Moodle tab and opens Echo360 in a minimised helper window',
+    prep?.ok === true && !reg4?.tabs?.moodle && reg4?.tabs?.echo?.windowId === reg4?.helper?.windowId && helperWin?.type === 'normal' && helperWin?.state === 'minimized',
+    JSON.stringify({ prep, tabs: reg4?.tabs, helper: helperWin && { type: helperWin.type, state: helperWin.state, n: helperWin.tabs.length } }));
+  check('workspace: signed-out Echo360 is reported in lc:syncStatus', status4?.echo?.state === 'signed-out', JSON.stringify(status4?.echo));
+
+  // 5. Echo refresh: every known section opened in the helper window, parsed, then closed. Never a lesson page.
+  const before = opened.length;
+  const refresh = await extSend({ type: 'lc/echo-refresh', force: true });
+  const done = await waitFor(async () => {
+    const st = (await sw.evaluate(() => chrome.storage.local.get('lc:syncStatus')))['lc:syncStatus']?.echo;
+    return st && st.state !== 'syncing' && st.state !== 'signed-out' ? st : null;
+  }, 120000, 1000);
+  const reg5 = await reg();
+  const newUrls = opened.slice(before).map((f) => f());
+  check('workspace: echo refresh checks every known section and reports ok', refresh?.ok === true && (refresh.total ?? 0) >= 2 && done?.state === 'ok' && done?.progress === undefined,
+    JSON.stringify({ refresh, done }));
+  check('workspace: echo refresh closes its tabs and opens no lesson pages', (reg5?.refresh ?? []).length === 0 && !newUrls.some((u) => u.includes('/lesson/')),
+    JSON.stringify({ left: reg5?.refresh, newUrls }));
+
+  // 6. Windows launcher tab (?launch=startup in an ordinary tab): replaced by the app window and closed.
+  const lp = await ctx.newPage();
+  await lp.goto(`${APP}?launch=startup`, { waitUntil: 'load' }).catch(() => {});
+  const closed = await waitFor(async () => (await sw.evaluate((u) => chrome.tabs.query({ url: u + '*' }), APP)).every((t) => !t.url.includes('launch=startup')) || null, 10000, 250);
+  const reg6 = await reg();
+  check('workspace: launcher tab is closed and the existing app window is reused', !!closed && reg6?.app?.windowId === reg1?.app?.windowId, JSON.stringify({ closed, app: reg6?.app }));
+
+  // 7. The user's own tab was never touched.
+  const ut = await tab(userTab?.id);
+  const uw = ut ? await win(ut.windowId) : null;
+  check('workspace: pre-existing user tab untouched (same window, same URL, not minimised)',
+    !!ut && ut.windowId === userTab.windowId && ut.url === USER_URL && uw?.state !== 'minimized', JSON.stringify({ ut: ut && { w: ut.windowId, url: ut.url }, was: userTab?.windowId, state: uw?.state }));
+}
+
 const bad = results.filter((x) => !x).length;
 console.log(`\n${results.length - bad}/${results.length} checks passed`);
 process.exit(bad || failed ? 1 : 0);

@@ -390,7 +390,11 @@ export function parseCoursePage(doc: Document, opts: { courseId: number; baseUrl
     }
   }
 
-  return { title, format, activities, sections, sectionFiles, sectionPageLinks: [...sectionPageLinks], echoLinks: parseEchoLinks(doc, base) };
+  // URL / LTI activities named "Echo..." (e.g. "EchoVideo recordings") also lead to the Echo360 section.
+  const echoLinks = parseEchoLinks(doc, base);
+  for (const a of activities) if ((a.modType === 'lti' || a.modType === 'url') && /echo/i.test(a.title) && !echoLinks.includes(a.url)) echoLinks.push(a.url);
+
+  return { title, format, activities, sections, sectionFiles, sectionPageLinks: [...sectionPageLinks], echoLinks };
 }
 
 /* ------------------------------------------------------------------ */
@@ -515,7 +519,10 @@ export function describePageStructure(doc: Document): PageStructure {
   const modTypes: Record<string, number> = {};
   for (const n of Array.from(doc.querySelectorAll('[class*="modtype_"]'))) {
     const m = /\bmodtype_([a-z0-9_]+)\b/.exec(n.getAttribute('class') ?? '');
-    if (m) modTypes[m[1]] = (modTypes[m[1]] ?? 0) + 1;
+    if (!m) continue;
+    // Moodle repeats the class on inner elements; count each activity once.
+    if (n.parentElement?.closest(`.modtype_${m[1]}`)) continue;
+    modTypes[m[1]] = (modTypes[m[1]] ?? 0) + 1;
   }
   const blockTitles = Array.from(doc.querySelectorAll('section.block, div.block, [data-block]'))
     .map((b) => visibleText(b.querySelector('h2, h3, h4, h5, .card-title')).slice(0, 60))

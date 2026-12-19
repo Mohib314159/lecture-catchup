@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { today as todayFn, type AppState, type PlanTask } from '@core';
 import { actions, getState, usePlan, useAppState } from '../../state/store';
+import { withBackup } from '../../state/backup';
 import { timer, useTimer } from '../../state/timer';
 import { fuzzy } from '../../lib/fuzzy';
 import { formatClock, formatMin } from '../../lib/format';
@@ -248,7 +249,7 @@ function PaletteBody() {
           setConfirm('reset-sample');
           return 'stay';
         }
-        actions.resetToSample();
+        withBackup('before-reset', () => actions.resetToSample());
         toast('Sample data loaded');
       },
     });

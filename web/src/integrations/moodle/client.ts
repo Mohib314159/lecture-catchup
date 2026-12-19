@@ -31,7 +31,8 @@ export interface RequestLog {
   path: string;
   status?: number;
   ms: number;
-  note?: string;
+  /** e.g. '-> /login/index.php' or 'network error'. (Not called "note": redaction blanks that key.) */
+  detail?: string;
 }
 
 export interface ClientOptions {
@@ -99,14 +100,14 @@ export class MoodleClient {
           if (isAbort(e)) throw new MoodleError('aborted', 'Cancelled');
           // A redirect to the sign-on host is blocked (no CORS), so fetch fails. Tell that apart from a real network error.
           if (await this.redirectsAway(url)) {
-            this.o.log?.({ path: safePath(url), ms: Date.now() - t0, note: 'redirected to sign-in' });
+            this.o.log?.({ path: safePath(url), ms: Date.now() - t0, detail: 'redirected to sign-in' });
             throw new MoodleError('signed-out', SIGNED_OUT_MESSAGE);
           }
-          this.o.log?.({ path: safePath(url), ms: Date.now() - t0, note: 'network error' });
+          this.o.log?.({ path: safePath(url), ms: Date.now() - t0, detail: 'network error' });
           throw new MoodleError('offline', 'Moodle could not be reached.');
         }
         const finalUrl = res.url || url;
-        this.o.log?.({ path: safePath(url), status: res.status, ms: Date.now() - t0, note: finalUrl !== url ? `-> ${safePath(finalUrl)}` : undefined });
+        this.o.log?.({ path: safePath(url), status: res.status, ms: Date.now() - t0, detail: finalUrl !== url ? `-> ${safePath(finalUrl)}` : undefined });
         let finalOrigin = '';
         try {
           finalOrigin = new URL(finalUrl).origin;

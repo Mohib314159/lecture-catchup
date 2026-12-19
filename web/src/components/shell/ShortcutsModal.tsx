@@ -26,6 +26,8 @@ export function ShortcutsModal() {
         ['Command palette', [modKey, 'K']],
         ['Keyboard shortcuts', ['?']],
         ['Collapse or expand the sidebar', ['[']],
+        ['Quick note', ['Shift', 'N']],
+        ['Flag something confusing', ['Shift', 'C']],
         ['Close dialog', ['Esc']],
       ],
     },

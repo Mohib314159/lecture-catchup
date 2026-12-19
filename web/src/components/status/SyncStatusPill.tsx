@@ -38,7 +38,7 @@ export function stateText(s: SourceStatus): string {
     case 'ok':
       return 'Up to date';
     default:
-      return 'Signed in';
+      return 'Ready';
   }
 }
 

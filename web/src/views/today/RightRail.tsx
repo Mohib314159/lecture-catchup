@@ -1,7 +1,6 @@
 import { addDays, type Module, type PlanDay } from '@core';
 import { formatDate, formatMin } from '../../lib/format';
-import { ModuleDot, Tooltip } from '../../components/ui';
-import type { WeekBar } from './model';
+import { ModuleDot } from '../../components/ui';
 
 const MAX_ROWS = 6;
 
@@ -49,56 +48,6 @@ export function TomorrowCard({
       ) : (
         <p className="mt-3 text-sm text-ink-3">Nothing planned after today.</p>
       )}
-    </section>
-  );
-}
-
-const BAR_H = 88;
-
-export function WeekCard({ week }: { week: WeekBar[] }) {
-  const max = Math.max(60, ...week.map((w) => Math.max(w.minutes, w.capacityMin)));
-  const total = week.reduce((a, w) => a + w.minutes, 0);
-  return (
-    <section className="card p-4" aria-label="This week">
-      <div className="flex items-baseline justify-between gap-2">
-        <span className="label">Next 7 days</span>
-        <span className="num text-xs text-ink-3">{formatMin(total)} planned</span>
-      </div>
-      <div className="mt-4 grid grid-cols-7 gap-1.5">
-        {week.map((w) => {
-          const cap = (w.capacityMin / max) * BAR_H;
-          const fill = (w.minutes / max) * BAR_H;
-          return (
-            <Tooltip
-              key={w.date}
-              className="flex-col items-center"
-              content={
-                <span className="num">
-                  {formatDate(w.date, 'short')} · {formatMin(w.minutes)}
-                  {w.capacityMin > 0 ? ` of ${formatMin(w.capacityMin)}` : ' · day off'}
-                </span>
-              }
-            >
-              <div className="relative flex w-full items-end justify-center" style={{ height: BAR_H }}>
-                {/* capacity track behind the planned bar */}
-                <div
-                  className="absolute bottom-0 w-full max-w-[20px] rounded-sm bg-raised"
-                  style={{ height: Math.max(cap, 3) }}
-                />
-                <div
-                  className={`relative w-full max-w-[20px] rounded-sm transition-[height] duration-150 ${
-                    w.isToday ? 'bg-accent' : 'bg-ink-4'
-                  }`}
-                  style={{ height: w.minutes > 0 ? Math.max(fill, 3) : 0 }}
-                />
-              </div>
-              <span className={`mt-1.5 text-2xs ${w.isToday ? 'font-medium text-ink' : 'text-ink-3'}`}>
-                {formatDate(w.date, 'weekday').slice(0, 2)}
-              </span>
-            </Tooltip>
-          );
-        })}
-      </div>
     </section>
   );
 }

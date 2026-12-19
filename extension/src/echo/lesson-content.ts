@@ -75,6 +75,7 @@ let overlayLesson: string | null = null;
 /** Merged record for the current lesson, recomputed every tick. */
 let currentView: TrackedWatchRecord | null = null;
 let appState: AppState | undefined;
+let storageLoaded = false;
 let stateTimer: ReturnType<typeof setTimeout> | undefined;
 let idCounter = 0;
 
@@ -213,6 +214,8 @@ async function loadStored(): Promise<void> {
     overlay?.refreshContext();
   } catch {
     /* context invalidated */
+  } finally {
+    storageLoaded = true;
   }
 }
 
@@ -282,6 +285,7 @@ function ensureOverlay(): void {
     newId,
     send: (msg) => send(msg),
     assign: (url) => location.assign(url),
+    storageReady: () => storageLoaded,
   });
 }
 
@@ -346,6 +350,21 @@ function checkLesson(now: number): void {
     });
 }
 
+/** Feed the tracker one sample of the current video; returns whether it is paused. */
+function sampleVideo(now: number): boolean {
+  if (!tracker || !video) return true;
+  const paused = video.paused || video.ended;
+  tracker.sample({
+    now,
+    currentTime: video.currentTime,
+    duration: video.duration,
+    paused,
+    playbackRate: video.playbackRate,
+    visible: document.visibilityState === 'visible',
+  });
+  return paused;
+}
+
 function tick(): void {
   if (stopped) return;
   if (!extensionAlive()) {
@@ -369,17 +388,7 @@ function tick(): void {
     return;
   }
 
-  const paused = video.paused || video.ended;
-  wasPaused = paused;
-
-  tracker.sample({
-    now,
-    currentTime: video.currentTime,
-    duration: video.duration,
-    paused,
-    playbackRate: video.playbackRate,
-    visible: document.visibilityState === 'visible',
-  });
+  wasPaused = sampleVideo(now);
 
   const m = meta();
   currentView = m ? mergeWatchRecords(storedMap[m.lessonId], tracker.toRecord(m, now), now) : null;
@@ -402,11 +411,24 @@ function onStorageChanged(changes: Record<string, chrome.storage.StorageChange>,
   }
 }
 
+/** Sample once more before persisting, so a pause or seek just before hiding/closing keeps its exact position. */
+function sampleBeforeFlush(): void {
+  try {
+    if (video?.isConnected) sampleVideo(Date.now());
+  } catch {
+    /* ignore */
+  }
+}
+
 function onVisibility(): void {
-  if (document.visibilityState === 'hidden') flush();
+  if (document.visibilityState === 'hidden') {
+    sampleBeforeFlush();
+    flush();
+  }
 }
 
 function onPageHide(): void {
+  sampleBeforeFlush();
   flushNow();
 }
 

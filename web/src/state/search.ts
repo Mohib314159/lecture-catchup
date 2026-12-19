@@ -22,6 +22,7 @@ import { getState, mutate, useAppState } from './store';
 import { getResourceBlob, useLibrary } from './library';
 import { openLecture, openSheet } from './workspace';
 import { extractPdfText } from '../lib/pdf';
+import { idbKeyValueStore } from '../lib/idb';
 import { navigate } from '../router';
 
 /* ------------------------------------------------------------------ */
@@ -110,62 +111,18 @@ export interface TextStore {
   delete(hash: string): Promise<void>;
 }
 
-function openDb(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    const req = indexedDB.open(LIBRARY_DB.name, LIBRARY_DB.version);
-    req.onupgradeneeded = () => {
-      const db = req.result;
-      // Same schema as the library: out-of-line or hash-keyed stores are both handled below.
-      if (!db.objectStoreNames.contains(LIBRARY_DB.files)) db.createObjectStore(LIBRARY_DB.files, { keyPath: 'hash' });
-      if (!db.objectStoreNames.contains(LIBRARY_DB.text)) db.createObjectStore(LIBRARY_DB.text, { keyPath: 'hash' });
-    };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
-  });
-}
-
-const wrap = <T>(r: IDBRequest<T>) =>
-  new Promise<T>((ok, fail) => {
-    r.onsuccess = () => ok(r.result);
-    r.onerror = () => fail(r.error);
-  });
+// One shared connection and one schema for the library database (lib/idb.ts). Its key/value
+// store works whether the 'text' store was created with in-line or out-of-line keys.
+const textKv = () => idbKeyValueStore<TextRecord>(LIBRARY_DB.text);
 
 export const idbTextStore: TextStore = {
   async get(hash) {
-    const db = await openDb();
-    try {
-      const rec = (await wrap(db.transaction(LIBRARY_DB.text).objectStore(LIBRARY_DB.text).get(hash))) as TextRecord | undefined;
-      return rec && Array.isArray(rec.pages) ? rec.pages : null;
-    } finally {
-      db.close();
-    }
+    const rec = await textKv().get(hash);
+    return rec && Array.isArray(rec.pages) ? rec.pages : null;
   },
-  async put(hash, pages) {
-    const db = await openDb();
-    try {
-      const store = db.transaction(LIBRARY_DB.text, 'readwrite').objectStore(LIBRARY_DB.text);
-      const rec: TextRecord = { hash, pages, extractedAt: new Date().toISOString() };
-      await wrap(store.keyPath ? store.put(rec) : store.put(rec, hash));
-    } finally {
-      db.close();
-    }
-  },
-  async keys() {
-    const db = await openDb();
-    try {
-      return (await wrap(db.transaction(LIBRARY_DB.text).objectStore(LIBRARY_DB.text).getAllKeys())).map(String);
-    } finally {
-      db.close();
-    }
-  },
-  async delete(hash) {
-    const db = await openDb();
-    try {
-      await wrap(db.transaction(LIBRARY_DB.text, 'readwrite').objectStore(LIBRARY_DB.text).delete(hash));
-    } finally {
-      db.close();
-    }
-  },
+  put: (hash, pages) => textKv().put(hash, { hash, pages, extractedAt: new Date().toISOString() }),
+  keys: () => textKv().keys(),
+  delete: (hash) => textKv().delete(hash),
 };
 
 const noTextStore: TextStore = {

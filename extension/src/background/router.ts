@@ -6,8 +6,9 @@
  *  - MSG_LESSON_CONTEXT: either.
  * Unknown message types are left to the other listeners (speed control, tab-url relay).
  */
-import { today } from '@core/dates';
-import { prefsOf } from '@core/migrate';
+// Relative core imports (not @core) so vitest resolves them without an alias; esbuild bundles them either way.
+import { today } from '../../../core/src/dates';
+import { prefsOf } from '../../../core/src/migrate';
 import {
   MSG_APP_HELLO,
   MSG_ECHO_REFRESH,
@@ -22,7 +23,7 @@ import {
   type AppHelloReply,
   type NavAction,
   type NavReply,
-} from '@core/messages';
+} from '../../../core/src/messages';
 import { resolveNav, lessonContext } from './nav';
 import { APP_WINDOW_TYPES } from './registry';
 import { closeOrphanRefreshTabs, ensureApp, installRegistryCleanup, minimizeWindow, openApp, openManaged, openStudy, readState, withRegistry } from './workspace';
@@ -134,7 +135,8 @@ async function onEchoRefresh(msg: Msg): Promise<unknown> {
 const ROUTES: Record<string, { from: SenderKind[]; handle: Handler }> = {
   [MSG_APP_HELLO]: { from: ['extension-page'], handle: onAppHello },
   [MSG_OPEN_APP]: { from: ['extension-page'], handle: onOpenApp },
-  [MSG_OPEN_DASHBOARD]: { from: ['extension-page'], handle: () => openApp() },
+  // Legacy "open the dashboard" (no payload): also the Echo360 overlay's fallback when MSG_NAV fails.
+  [MSG_OPEN_DASHBOARD]: { from: ['extension-page', 'echo-content'], handle: () => openApp() },
   [MSG_OPEN_LECTURE]: { from: ['extension-page'], handle: onOpenLecture },
   [MSG_OPEN_MANAGED]: { from: ['extension-page'], handle: onOpenManaged },
   [MSG_WINDOW_STATE]: { from: ['extension-page'], handle: onWindowState },

@@ -73,6 +73,7 @@ export function hasActivity(state: AppState, date: ISODate): boolean {
   if (state.sheets.some((s) => (s.done && localDate(s.doneAt) === date) || s.questions?.some((q) => q.status !== 'not-started' && localDate(q.updatedAt) === date))) return true;
   if ((state.notes ?? []).some((n) => localDate(n.createdAt) === date)) return true;
   if ((state.bookmarks ?? []).some((b) => localDate(b.createdAt) === date)) return true;
+  if ((state.confusions ?? []).some((c) => localDate(c.createdAt) === date)) return true;
   return false;
 }
 

@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Plus } from 'lucide-react';
 import { useAppState, actions } from '../../state/store';
+import { withBackup } from '../../state/backup';
 import { ModuleDot, ProgressBar } from '../../components/ui';
 import { formatHours } from '../../lib/format';
 import { Confirm, lectureMin, sheetMin } from './shared';
@@ -118,7 +119,7 @@ export default function BacklogView() {
         title="Clear everything?"
         body="This removes all modules, lectures, sheets and logged sessions. Availability and plan settings stay."
         confirmLabel="Clear everything"
-        onConfirm={() => actions.clearAll()}
+        onConfirm={() => withBackup('before-clear', () => actions.clearAll())}
         onClose={() => setClearing(false)}
       />
     </div>
