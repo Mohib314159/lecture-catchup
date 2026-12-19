@@ -66,6 +66,10 @@ chrome.storage.local.get(['lc:watch', 'lc:echoSections', 'totalTimeSavedSeconds'
   }
 });
 
+// Opens (or focuses) THE Catch-up app window; the service worker owns window management.
 document.getElementById('openDashboard')!.addEventListener('click', () => {
-  chrome.runtime.sendMessage({ type: 'lc/open-dashboard' }, () => window.close());
+  chrome.runtime.sendMessage({ type: 'lc/open-app', reason: 'manual' }, () => {
+    void chrome.runtime.lastError;
+    window.close();
+  });
 });

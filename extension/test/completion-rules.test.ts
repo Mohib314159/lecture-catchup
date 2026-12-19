@@ -16,7 +16,7 @@ function rules() {
   return new CompletionRules(() => `ev${++n}`);
 }
 
-function input(over: Partial<RuleInput> & { prefs?: Partial<Preferences['tracking']> } = {}): RuleInput {
+function input(over: Omit<Partial<RuleInput>, 'prefs'> & { prefs?: Partial<Preferences['tracking']> } = {}): RuleInput {
   const { prefs, ...rest } = over;
   return {
     now: T0,

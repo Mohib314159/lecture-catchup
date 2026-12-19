@@ -1,10 +1,16 @@
 /**
  * Adapted from echo360-speed-control by WeiChongDevelops, MIT licence, https://github.com/WeiChongDevelops/echo360-speed-control
- * Catch-up additions: dashboard opening and tab-url relay.
+ * Catch-up additions: tab-url relay, and the workspace manager (app window, study window, helper
+ * window, Echo refresh) which lives in ./router.ts and ./workspace.ts and is registered below.
  */
 /**
  * Service worker for handling communication between popup and content scripts
  */
+import { installWorkspace } from './router';
+
+// Workspace listeners (app/study/helper windows, navigation, background sites). Registered first,
+// at the top level, so MV3 delivers events that woke the worker.
+installWorkspace();
 
 interface RuntimeMessage {
   action?: string;
@@ -14,24 +20,6 @@ interface RuntimeMessage {
   savedSecondsDelta?: number;
   claimedWallSeconds?: number;
 }
-
-const DASHBOARD_URL = chrome.runtime.getURL('app/index.html');
-
-/** Focus an existing dashboard tab, or open a new one. */
-async function openDashboard(): Promise<void> {
-  const tabs = await chrome.tabs.query({ url: DASHBOARD_URL + '*' });
-  const existing = tabs[0];
-  if (existing && existing.id !== undefined) {
-    await chrome.tabs.update(existing.id, { active: true });
-    if (existing.windowId !== undefined) await chrome.windows.update(existing.windowId, { focused: true });
-    return;
-  }
-  await chrome.tabs.create({ url: DASHBOARD_URL });
-}
-
-chrome.runtime.onInstalled.addListener((details) => {
-  if (details.reason === 'install') void openDashboard();
-});
 
 // Serializes time-saved aggregation so interleaved read-modify-writes never
 // lose an update (ADR-4). Reset on SW restart is harmless: a fresh instance
@@ -91,10 +79,7 @@ chrome.runtime.onMessage.addListener((request: RuntimeMessage, sender, sendRespo
     sendResponse({ url: sender.tab?.url });
     return false;
   }
-  if (request.type === 'lc/open-dashboard') {
-    openDashboard().then(() => sendResponse({ ok: true }), () => sendResponse({ ok: false }));
-    return true;
-  }
+  // 'lc/open-dashboard' and the other workspace messages are handled in ./router.ts.
   if (request.action === 'speedChanged') {
     // Broadcast to all extension views (including popup)
     chrome.runtime.sendMessage({

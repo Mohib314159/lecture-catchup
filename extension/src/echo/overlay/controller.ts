@@ -1,0 +1,347 @@
+/**
+ * Glue between the lesson page's tracker, Catch-up's state and the overlay panel.
+ * lesson-content.ts creates one controller per tracked lesson (frame with the video) and calls
+ * tick() once a second. The controller:
+ *  - runs the completion rules on the MERGED record and hands new events to the tracker;
+ *  - shows the final-window prompt / auto-tick Undo, the resume chip and the completion card;
+ *  - writes bookmarks, notes and confusion flags to lc:captures;
+ *  - routes Back / Next lecture / Next task through the service worker (with fallbacks).
+ * It never writes lc:state and never pauses, seeks (except the one-time resume) or closes the video.
+ */
+import { STORAGE_KEYS, type AppState, type BookmarkTag, type CaptureEvent, type NavAction, type WatchEvent } from '@core';
+import { effectiveCompletion } from '../../../../core/src/sync';
+import { today as todayISO } from '../../../../core/src/dates';
+import { CompletionRules } from '../completion-rules';
+import { formatActive, watchFraction, type TrackedWatchRecord } from '../watch-tracker';
+import { appendCapture, makeCapture } from './captures';
+import { buildContext, type OverlayContext } from './context';
+import { aheadBehindText, completionLabel, fmtClock, fmtMin, studyEtaText, videoEtaText } from './format';
+import { commandForKey, isTypingTarget } from './keys';
+import { navigate, type NavDeps } from './nav';
+import { OverlayPanel, type PanelVM } from './panel';
+
+/** Resume only from at least this far in, and not within the last RESUME_TAIL_SEC. */
+export const RESUME_MIN_SEC = 5;
+export const RESUME_TAIL_SEC = 30;
+
+export interface ControllerDeps {
+  lessonId: string;
+  getVideo(): HTMLVideoElement | null;
+  /** Merged watch record for this lesson (stored ∪ this page), or null before any data. */
+  getView(): TrackedWatchRecord | null;
+  /** Append a completion event to the tracker and flush it to storage now. */
+  addEvent(ev: WatchEvent, opts?: { coverage?: boolean }): void;
+  getState(): AppState | undefined;
+  pageTitle(): string | undefined;
+  newId(): string;
+  send: NavDeps['send'];
+  /** Navigate this tab (fallback for Next lecture when the service worker doesn't answer). */
+  assign(url: string): void;
+}
+
+/** Where to resume, or undefined. Pure. */
+export function resumeTarget(storedSec: number | undefined, durationSec: number, currentSec: number): number | undefined {
+  if (!(typeof storedSec === 'number' && Number.isFinite(storedSec))) return undefined;
+  if (!(durationSec > 0) || currentSec >= RESUME_MIN_SEC) return undefined; // Echo360 already resumed
+  if (storedSec < RESUME_MIN_SEC || storedSec >= durationSec - RESUME_TAIL_SEC) return undefined;
+  return storedSec;
+}
+
+export class LessonOverlayController {
+  private readonly panel: OverlayPanel;
+  private readonly rules: CompletionRules;
+  private ctx: OverlayContext;
+  private resumeChecked = false;
+  private wasEnded = false;
+  private capturesChain: Promise<void> = Promise.resolve();
+  private boundVideo: HTMLVideoElement | null = null;
+  private destroyed = false;
+  private readonly onVideoEvent = () => this.renderNow();
+  private readonly onKey = (e: KeyboardEvent) => this.handleKey(e);
+  private readonly onFullscreen = () => this.placeForFullscreen();
+
+  constructor(private readonly deps: ControllerDeps) {
+    this.rules = new CompletionRules(deps.newId);
+    this.ctx = buildContext(deps.getState(), deps.lessonId, todayISO(), deps.pageTitle());
+    this.panel = new OverlayPanel({
+      toggleComplete: () => this.toggleComplete(),
+      bookmark: (sec, tag, label) => this.capture('bookmark', sec, label, tag),
+      note: (sec, text) => this.capture('note', sec, text),
+      confusion: (sec, text) => this.capture('confusion', sec, text),
+      nav: (a) => void this.nav(a),
+      currentSec: () => this.deps.getVideo()?.currentTime ?? 0,
+    });
+    this.placeForFullscreen();
+    window.addEventListener('keydown', this.onKey, true);
+    document.addEventListener('fullscreenchange', this.onFullscreen);
+  }
+
+  get context(): OverlayContext {
+    return this.ctx;
+  }
+
+  /** lc:state changed: recompute module, lecture, estimates and next items. */
+  refreshContext(): void {
+    this.ctx = buildContext(this.deps.getState(), this.deps.lessonId, todayISO(), this.deps.pageTitle());
+    this.renderNow();
+  }
+
+  destroy(): void {
+    this.destroyed = true;
+    this.bindVideo(null);
+    window.removeEventListener('keydown', this.onKey, true);
+    document.removeEventListener('fullscreenchange', this.onFullscreen);
+    this.panel.destroy();
+  }
+
+  /** One step per second from lesson-content's main loop. */
+  tick(now: number = Date.now()): void {
+    if (this.destroyed) return;
+    if (!this.panel.host.isConnected) this.placeForFullscreen(); // the SPA replaced <body>
+    const video = this.deps.getVideo();
+    this.bindVideo(video);
+    const view = this.deps.getView();
+    const duration = video && Number.isFinite(video.duration) && video.duration > 0 ? video.duration : undefined;
+
+    if (video && duration !== undefined) {
+      this.maybeResume(video, duration, view);
+      const status = effectiveCompletion(this.ctx.lecture, view ?? undefined);
+      const actions = this.rules.step({
+        now,
+        positionSec: video.currentTime,
+        durationSec: duration,
+        coveredSec: view?.coveredSec ?? 0,
+        coverageCompleted: !!view?.completed,
+        done: status.done,
+        prefs: this.ctx.prefs.tracking,
+      });
+      for (const a of actions) {
+        if (a.kind === 'emit') this.deps.addEvent(a.event, { coverage: a.event.source === 'coverage' });
+        else if (a.kind === 'auto-ticked') {
+          this.panel.showBanner({
+            id: 'auto',
+            tone: 'good',
+            text: 'Marked complete (final minutes). Keep watching as long as you like.',
+            actions: [{ label: 'Undo', run: () => this.setComplete(false, false) }],
+            timeoutMs: 20_000,
+          });
+        } else if (a.kind === 'prompt') {
+          this.panel.showBanner({
+            id: 'prompt',
+            text: 'Final minutes. Mark this lecture complete?',
+            actions: [{ label: 'Mark complete', primary: true, run: () => this.setComplete(true, true) }],
+          });
+        } else if (a.kind === 'leave') this.panel.hideBanner('prompt');
+      }
+
+      const ended = video.ended;
+      if (ended && !this.wasEnded) this.showCard(true);
+      // Never auto-return while the video is playing again (seeked back and pressed play).
+      if (!ended && !video.paused && this.panel.countdownRunning) this.panel.stopCountdown();
+      this.wasEnded = ended;
+    }
+    this.renderNow(now);
+  }
+
+  /* ---------------- rendering ---------------- */
+
+  private renderNow(now: number = Date.now()): void {
+    if (this.destroyed) return;
+    const video = this.deps.getVideo();
+    const view = this.deps.getView();
+    const status = effectiveCompletion(this.ctx.lecture, view ?? undefined);
+    const playback = {
+      durationSec: video && Number.isFinite(video.duration) ? video.duration : undefined,
+      positionSec: video?.currentTime ?? 0,
+      speed: video?.playbackRate ?? 1,
+      paused: !video || video.paused || video.ended,
+    };
+    const frac = view ? watchFraction(view) : undefined;
+    const parts: string[] = [];
+    if (frac !== undefined) parts.push(`${Math.floor(frac * 100)}% watched`);
+    parts.push(`${formatActive(view?.activeSec ?? 0)} active`);
+    const vm: PanelVM = {
+      title: this.ctx.title,
+      color: this.ctx.color,
+      linked: this.ctx.linked,
+      videoEta: videoEtaText(playback, now),
+      studyEta: this.ctx.linked ? studyEtaText(playback, this.ctx.studyFactor, now) : null,
+      studyFactor: this.ctx.studyFactor,
+      meta: parts.join(' · '),
+      done: status.done,
+      completionText: completionLabel(status.done, status.completion?.source),
+      ...(this.ctx.next.lecture ? { nextLectureTitle: this.ctx.next.lecture.title } : {}),
+      ...(this.ctx.next.task ? { nextTaskTitle: this.ctx.next.task.title } : {}),
+    };
+    this.panel.render(vm);
+  }
+
+  private bindVideo(v: HTMLVideoElement | null): void {
+    if (v === this.boundVideo) return;
+    const events = ['ratechange', 'seeked', 'play', 'pause', 'loadedmetadata'] as const;
+    for (const e of events) this.boundVideo?.removeEventListener(e, this.onVideoEvent);
+    this.boundVideo = v;
+    for (const e of events) v?.addEventListener(e, this.onVideoEvent);
+  }
+
+  private placeForFullscreen(): void {
+    const fe = document.fullscreenElement;
+    // A fullscreen <video> can't host children; then the panel simply isn't visible.
+    this.panel.mount(fe && fe.tagName !== 'VIDEO' ? fe : document.body ?? document.documentElement);
+  }
+
+  /* ---------------- resume ---------------- */
+
+  private maybeResume(video: HTMLVideoElement, duration: number, view: TrackedWatchRecord | null): void {
+    if (this.resumeChecked) return;
+    this.resumeChecked = true;
+    const stored = view?.positionSec ?? this.ctx.lecture?.positionSec;
+    const target = resumeTarget(stored, duration, video.currentTime);
+    if (target === undefined) return;
+    for (const v of Array.from(document.querySelectorAll('video'))) {
+      if (Number.isFinite(v.duration) && v.duration > 0) {
+        try {
+          v.currentTime = target;
+        } catch {
+          /* not seekable yet */
+        }
+      }
+    }
+    this.panel.showBanner({
+      id: 'resume',
+      text: `Resumed at ${fmtClock(target)}`,
+      actions: [
+        {
+          label: 'Start over',
+          run: () => {
+            for (const v of Array.from(document.querySelectorAll('video'))) {
+              try {
+                v.currentTime = 0;
+              } catch {
+                /* ignore */
+              }
+            }
+            this.panel.hideBanner('resume');
+          },
+        },
+      ],
+      timeoutMs: 12_000,
+    });
+  }
+
+  /* ---------------- completion ---------------- */
+
+  private toggleComplete(): void {
+    const status = effectiveCompletion(this.ctx.lecture, this.deps.getView() ?? undefined);
+    this.setComplete(!status.done, !status.done);
+  }
+
+  /** Manual Mark complete / Undo from the overlay (source 'overlay'). */
+  private setComplete(done: boolean, showCard: boolean): void {
+    const status = effectiveCompletion(this.ctx.lecture, this.deps.getView() ?? undefined);
+    if (status.done === done) return;
+    this.deps.addEvent(this.rules.markEvent(done, Date.now()));
+    this.panel.hideBanner('prompt');
+    this.panel.hideBanner('auto');
+    if (done && showCard) this.showCard(false);
+    if (!done) {
+      if (this.panel.transitionOpen) this.panel.hideTransition();
+      this.panel.showBanner({ id: 'undone', text: 'Marked not complete.', timeoutMs: 5000 });
+    }
+    this.renderNow();
+  }
+
+  /** The completion card: actual vs estimate and what to do next. Auto-return only after 'ended'. */
+  private showCard(ended: boolean): void {
+    const view = this.deps.getView();
+    const status = effectiveCompletion(this.ctx.lecture, view ?? undefined);
+    const activeMin = (view?.activeSec ?? 0) / 60;
+    const est = this.ctx.estimateMin;
+    const delta = aheadBehindText(activeMin, est);
+    const actions: { label: string; primary?: boolean; run: () => void }[] = [];
+    if (!status.done) actions.push({ label: 'Mark complete', primary: true, run: () => this.setComplete(true, true) });
+    if (this.ctx.next.lecture) actions.push({ label: 'Next lecture', primary: status.done, run: () => void this.nav('next-lecture') });
+    if (this.ctx.next.task && this.ctx.next.task.refId !== this.ctx.next.lecture?.id) {
+      actions.push({ label: 'Next planned task', primary: status.done && !this.ctx.next.lecture, run: () => void this.nav('next-task') });
+    }
+    actions.push({ label: 'Back to Catch-up', primary: status.done && actions.every((a) => !a.primary), run: () => void this.nav('back') });
+    const desk = this.ctx.prefs.desktop;
+    this.panel.showTransition({
+      heading: status.done ? 'Lecture complete' : 'Recording finished',
+      stat: est !== undefined ? `Active ${fmtMin(activeMin)} · estimate ${fmtMin(est)}` : `Active ${fmtMin(activeMin)}`,
+      ...(delta ? { delta: { text: delta, tone: delta.includes('ahead') ? 'ahead' : delta.includes('behind') ? 'behind' : 'even' } } : {}),
+      actions,
+      ...(ended && desk.autoReturn
+        ? { countdownSec: desk.autoReturnSec > 0 ? desk.autoReturnSec : 10, countdownLabel: 'Back to Catch-up', onCountdownDone: () => void this.nav('back') }
+        : {}),
+    });
+  }
+
+  /* ---------------- captures ---------------- */
+
+  private capture(kind: CaptureEvent['kind'], sec: number, text?: string, tag?: BookmarkTag): void {
+    const ev = makeCapture(this.deps.newId(), kind, this.deps.lessonId, sec, Date.now(), text, tag);
+    const key = STORAGE_KEYS.captures;
+    this.capturesChain = this.capturesChain
+      .then(async () => {
+        const got = await chrome.storage.local.get(key);
+        await chrome.storage.local.set({ [key]: appendCapture(got[key], ev) });
+        const what = kind === 'bookmark' ? 'Bookmarked' : kind === 'note' ? 'Note saved' : 'Flagged as confusing';
+        this.panel.showBanner({ id: 'captured', tone: 'good', text: `${what} at ${fmtClock(sec)}.`, timeoutMs: 3500 });
+      })
+      .catch(() => {
+        this.panel.showBanner({ id: 'captured', text: 'Could not save. Reload the page and try again.', timeoutMs: 6000 });
+      });
+  }
+
+  /* ---------------- navigation ---------------- */
+
+  private async nav(action: NavAction): Promise<void> {
+    this.panel.stopCountdown();
+    const res = await navigate(
+      action,
+      {
+        lessonId: this.deps.lessonId,
+        ...(this.ctx.next.lecture?.url ? { nextLectureUrl: this.ctx.next.lecture.url } : {}),
+        ...(this.ctx.next.task ? { nextTask: { kind: this.ctx.next.task.kind, ...(this.ctx.next.task.url ? { url: this.ctx.next.task.url } : {}) } } : {}),
+      },
+      { send: this.deps.send, assign: this.deps.assign },
+    );
+    if (res === 'failed') {
+      this.panel.showBanner({
+        id: 'nav',
+        text:
+          action === 'back'
+            ? 'Could not reach Catch-up. Open it from the toolbar icon.'
+            : 'Could not open it from here. Use Back to Catch-up instead.',
+        timeoutMs: 8000,
+      });
+    }
+  }
+
+  /* ---------------- keyboard ---------------- */
+
+  private handleKey(e: KeyboardEvent): void {
+    if (isTypingTarget(e)) return;
+    const cmd = commandForKey(e);
+    if (!cmd) return;
+    e.preventDefault();
+    e.stopPropagation();
+    switch (cmd) {
+      case 'bookmark':
+        this.capture('bookmark', this.deps.getVideo()?.currentTime ?? 0);
+        break;
+      case 'bookmark-tag':
+      case 'note':
+      case 'confusion':
+        this.panel.openForm(cmd);
+        break;
+      case 'toggle-complete':
+        this.toggleComplete();
+        break;
+      case 'minimise':
+        this.panel.toggleMinimised();
+        break;
+    }
+  }
+}

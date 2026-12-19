@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Catch-up for Echo360",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Study planner companion: tracks Echo360 lectures, imports Moodle, and unlocks playback speeds up to 4x.",
   "permissions": [
     "storage",
@@ -108,6 +108,17 @@
     "16": "icons/icon16.png",
     "48": "icons/icon48.png",
     "128": "icons/icon128.png"
+  },
+  "commands": {
+    "open-catch-up": {
+      "suggested_key": {
+        "default": "Alt+Shift+C"
+      },
+      "description": "Open the Catch-up app window"
+    }
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
   },
   "web_accessible_resources": [
     {

@@ -4,28 +4,32 @@
  * value even though the speed-control injector patches the page world).
  *
  * Only a frame that actually contains a <video> records. Each second it samples
- * the active video into a WatchTracker; every 10 s, and when the page is hidden
- * or unloaded, it merges its record into chrome.storage.local[STORAGE_KEYS.watch].
- * It also shows a small pointer-transparent status chip bottom-left.
+ * the active video into a WatchTracker; every 10 s, when a completion event is
+ * emitted, and when the page is hidden or unloaded, it merges its record into
+ * chrome.storage.local[STORAGE_KEYS.watch].
+ * The same frame shows the study overlay (overlay/controller.ts). It reads
+ * lc:state for context but never writes it.
  */
 import { STORAGE_KEYS } from '@core';
-import type { EchoWatchRecord } from '@core';
-import { getTabUrl } from '../lib/messages';
+import type { AppState, EchoWatchRecord, WatchEvent } from '@core';
+import { getTabUrl, send } from '../lib/messages';
 import {
   WatchTracker,
   lessonIdFromUrl,
   mergeWatchRecords,
   sectionIdFromUrl,
-  statusText,
+  type TrackedWatchRecord,
   type WatchMeta,
 } from './watch-tracker';
 import { onRouteChange } from './route';
+import { LessonOverlayController } from './overlay/controller';
+import { readState } from './overlay/context';
 
 const SAMPLE_MS = 1000;
 const FLUSH_MS = 10_000;
 const RESOLVE_MS = 2000;
 const TAB_URL_RECHECK_MS = 15_000;
-const IDLE_FADE_MS = 4000;
+const STATE_REFRESH_MS = 400;
 
 type WatchMap = Record<string, EchoWatchRecord>;
 
@@ -66,9 +70,13 @@ let observer: MutationObserver | null = null;
 let stopped = false;
 let stopRoute: (() => void) | null = null;
 
-let chipHost: HTMLDivElement | null = null;
-let chipEl: HTMLDivElement | null = null;
-let lastActivity = Date.now();
+let overlay: LessonOverlayController | null = null;
+let overlayLesson: string | null = null;
+/** Merged record for the current lesson, recomputed every tick. */
+let currentView: TrackedWatchRecord | null = null;
+let appState: AppState | undefined;
+let stateTimer: ReturnType<typeof setTimeout> | undefined;
+let idCounter = 0;
 
 /* ------------------------------------------------------------------ */
 /* Helpers                                                             */
@@ -79,6 +87,14 @@ function randomId(): string {
     return crypto.randomUUID().slice(0, 13);
   } catch {
     return Math.random().toString(36).slice(2, 12) + Date.now().toString(36);
+  }
+}
+
+function newId(): string {
+  try {
+    return crypto.randomUUID();
+  } catch {
+    return `${pageSessionId}-${Date.now().toString(36)}-${(idCounter++).toString(36)}`;
   }
 }
 
@@ -191,8 +207,10 @@ function meta(): WatchMeta | null {
 
 async function loadStored(): Promise<void> {
   try {
-    const got = await chrome.storage.local.get(STORAGE_KEYS.watch);
+    const got = await chrome.storage.local.get([STORAGE_KEYS.watch, STORAGE_KEYS.state]);
     storedMap = (got[STORAGE_KEYS.watch] as WatchMap | undefined) ?? {};
+    appState = readState(got[STORAGE_KEYS.state]);
+    overlay?.refreshContext();
   } catch {
     /* context invalidated */
   }
@@ -236,62 +254,42 @@ function flushNow(): void {
 }
 
 /* ------------------------------------------------------------------ */
-/* Status chip                                                         */
+/* Overlay                                                             */
 /* ------------------------------------------------------------------ */
 
-function ensureChip(): void {
-  if (chipHost?.isConnected) return;
-  const host = document.createElement('div');
-  host.setAttribute('data-lc-watch-chip', '');
-  host.style.cssText =
-    'all:initial;position:fixed;left:12px;bottom:12px;z-index:2147483646;pointer-events:none;';
-  const root = host.attachShadow({ mode: 'open' });
-  const chip = document.createElement('div');
-  chip.style.cssText = [
-    'pointer-events:none',
-    'user-select:none',
-    'box-sizing:border-box',
-    'font:500 11px/16px Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif',
-    'font-variant-numeric:tabular-nums',
-    'letter-spacing:0.01em',
-    'color:#A4AAB6',
-    'background:rgba(17,19,24,0.85)',
-    'border:1px solid #22262F',
-    'border-radius:999px',
-    'padding:3px 10px',
-    'white-space:nowrap',
-    'opacity:1',
-    'transition:opacity 400ms ease',
-  ].join(';');
-  root.appendChild(chip);
-  (document.body ?? document.documentElement).appendChild(host);
-  chipHost = host;
-  chipEl = chip;
-}
-
-function isFullscreen(): boolean {
-  const d = document as Document & { webkitFullscreenElement?: Element | null };
-  return !!(document.fullscreenElement || d.webkitFullscreenElement);
-}
-
-function renderChip(now: number): void {
+/** A completion event from the overlay rules or buttons: record it and persist right away. */
+function addEvent(ev: WatchEvent, opts?: { coverage?: boolean }): void {
+  if (!tracker) return;
+  tracker.addEvent(ev);
+  if (opts?.coverage) tracker.markCoverageComplete();
   const m = meta();
-  if (!tracker || !m || !video) {
-    if (chipHost) chipHost.style.display = 'none';
-    return;
-  }
-  ensureChip();
-  if (!chipHost || !chipEl) return;
-  const view = mergeWatchRecords(storedMap[m.lessonId], tracker.toRecord(m, now), now);
-  const text = statusText(view);
-  if (chipEl.textContent !== text) chipEl.textContent = text;
-  chipHost.style.display = isFullscreen() ? 'none' : 'block';
-  chipEl.style.opacity = now - lastActivity > IDLE_FADE_MS ? '0.4' : '1';
+  if (m) currentView = mergeWatchRecords(storedMap[m.lessonId], tracker.toRecord(m, Date.now()), Date.now());
+  flush();
 }
 
-function markActivity(): void {
-  lastActivity = Date.now();
-  if (chipEl && chipEl.style.opacity !== '1') chipEl.style.opacity = '1';
+function ensureOverlay(): void {
+  if (!ctx || !tracker) return;
+  if (overlay && overlayLesson === ctx.lessonId) return;
+  overlay?.destroy();
+  overlayLesson = ctx.lessonId;
+  overlay = new LessonOverlayController({
+    lessonId: ctx.lessonId,
+    getVideo: () => video,
+    getView: () => currentView,
+    addEvent,
+    getState: () => appState,
+    pageTitle: () => meta()?.title,
+    newId,
+    send: (msg) => send(msg),
+    assign: (url) => location.assign(url),
+  });
+}
+
+function dropOverlay(): void {
+  overlay?.destroy();
+  overlay = null;
+  overlayLesson = null;
+  currentView = null;
 }
 
 /* ------------------------------------------------------------------ */
@@ -301,6 +299,7 @@ function markActivity(): void {
 let trackerCount = 0;
 
 function startTracker(next: LessonCtx): void {
+  if (overlayLesson !== next.lessonId) dropOverlay();
   ctx = next;
   // Unique per tracker, so SPA navigation A -> B -> A never reuses a session key.
   tracker = new WatchTracker({ sessionId: `${pageSessionId}${(trackerCount++).toString(36)}` });
@@ -362,19 +361,15 @@ function tick(): void {
     // counting, and a real jump is rejected by the tracker's seek check.
     video = pickVideo();
   }
-  if (!video) {
-    renderChip(now);
-    return;
-  }
+  if (!video) return;
 
   checkLesson(now);
-  if (!tracker) {
-    renderChip(now);
+  if (!tracker || !ctx) {
+    dropOverlay();
     return;
   }
 
   const paused = video.paused || video.ended;
-  if (wasPaused !== undefined && paused !== wasPaused) markActivity();
   wasPaused = paused;
 
   tracker.sample({
@@ -386,18 +381,29 @@ function tick(): void {
     visible: document.visibilityState === 'visible',
   });
 
-  renderChip(now);
+  const m = meta();
+  currentView = m ? mergeWatchRecords(storedMap[m.lessonId], tracker.toRecord(m, now), now) : null;
+  ensureOverlay();
+  overlay?.tick(now);
   if (now - lastFlush >= FLUSH_MS) flush();
 }
 
 function onStorageChanged(changes: Record<string, chrome.storage.StorageChange>, area: string): void {
-  if (area !== 'local' || !changes[STORAGE_KEYS.watch]) return;
-  storedMap = (changes[STORAGE_KEYS.watch].newValue as WatchMap | undefined) ?? {};
+  if (area !== 'local') return;
+  if (changes[STORAGE_KEYS.watch]) storedMap = (changes[STORAGE_KEYS.watch].newValue as WatchMap | undefined) ?? {};
+  if (changes[STORAGE_KEYS.state]) {
+    const raw = changes[STORAGE_KEYS.state].newValue;
+    // The app writes lc:state on every edit; parse at most every STATE_REFRESH_MS.
+    clearTimeout(stateTimer);
+    stateTimer = setTimeout(() => {
+      appState = readState(raw);
+      overlay?.refreshContext();
+    }, STATE_REFRESH_MS);
+  }
 }
 
 function onVisibility(): void {
   if (document.visibilityState === 'hidden') flush();
-  else markActivity();
 }
 
 function onPageHide(): void {
@@ -432,22 +438,13 @@ function stop(): void {
   observer?.disconnect();
   document.removeEventListener('visibilitychange', onVisibility);
   window.removeEventListener('pagehide', onPageHide);
-  document.removeEventListener('fullscreenchange', onFullscreen);
-  window.removeEventListener('mousemove', markActivity);
-  window.removeEventListener('keydown', markActivity);
+  clearTimeout(stateTimer);
   try {
     chrome.storage.onChanged.removeListener(onStorageChanged);
   } catch {
     /* ignore */
   }
-  chipHost?.remove();
-  chipHost = null;
-  chipEl = null;
-}
-
-function onFullscreen(): void {
-  if (chipHost) chipHost.style.display = isFullscreen() ? 'none' : chipHost.style.display;
-  if (!isFullscreen()) renderChip(Date.now());
+  dropOverlay();
 }
 
 function init(): void {
@@ -463,9 +460,6 @@ function init(): void {
   observer.observe(document.documentElement, { childList: true, subtree: true });
   document.addEventListener('visibilitychange', onVisibility);
   window.addEventListener('pagehide', onPageHide);
-  document.addEventListener('fullscreenchange', onFullscreen);
-  window.addEventListener('mousemove', markActivity, { passive: true });
-  window.addEventListener('keydown', markActivity, { passive: true });
   sampleTimer = setInterval(tick, SAMPLE_MS);
   // SPA navigation: the script may have first loaded on a section page, and the
   // video can vanish before tick() sees the new URL, so reset on every route change.
@@ -479,6 +473,7 @@ function init(): void {
         tracker = null;
         metaCache = null;
         wasPaused = undefined;
+        dropOverlay();
       }
       lastLesson = lessonId;
       videoDirty = true;

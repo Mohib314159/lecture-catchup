@@ -2,6 +2,7 @@ import { STORAGE_KEYS } from '@core';
 import type { EchoSectionSnapshot, EchoWatchRecord } from '@core';
 import { findRows, isFutureRow, parseSection } from './section-parser';
 import { onRouteChange } from './route';
+import { recordDone } from './watch-tracker';
 
 const DEBOUNCE_MS = 800;
 let timer: number | undefined;
@@ -36,12 +37,10 @@ async function scrape(): Promise<void> {
 
 function pillText(rec: EchoWatchRecord | undefined): string | null {
   if (!rec) return null;
-  if (rec.completed) return 'Watched ✓';
-  if (rec.durationSec && rec.durationSec > 0) {
-    const pct = Math.min(100, Math.round((rec.coveredSec / rec.durationSec) * 100));
-    return pct > 0 ? `${pct}%` : null;
-  }
-  return null;
+  // Completion (latest event, else the legacy flag) and coverage are shown separately.
+  const pct = rec.durationSec && rec.durationSec > 0 ? Math.min(100, Math.floor((rec.coveredSec / rec.durationSec) * 100)) : 0;
+  if (recordDone(rec)) return pct > 0 && pct < 90 ? `Done ✓ · ${pct}% watched` : 'Done ✓';
+  return pct > 0 ? `${pct}%` : null;
 }
 
 function decorate(rows: Element[]): void {

@@ -1,6 +1,16 @@
 /**
  * Adapted from echo360-speed-control by WeiChongDevelops, MIT licence, https://github.com/WeiChongDevelops/echo360-speed-control
+ *
+ * Catch-up changes: the speed applied on load comes from startSpeed() (module speed for lectures
+ * linked in Catch-up, else the last speed used), and is applied again after in-app navigation
+ * to another lecture. Manual changes on the player work exactly as before.
  */
+import { STORAGE_KEYS } from '@core';
+import { onRouteChange, parseEchoRoute } from '../echo/route';
+import { readState } from '../echo/overlay/context';
+import { getTabUrl } from '../lib/messages';
+import { parseSavedSpeed, startSpeed } from './module-speed';
+
 (function() {
   'use strict';
 
@@ -53,6 +63,50 @@
 
   const scriptName = 'speed/injector.js';
 
+  /** Lesson this frame is on: its own URL, else (player in an iframe) the tab's URL. */
+  async function currentLessonId(): Promise<string | undefined> {
+    const own = parseEchoRoute(location.href);
+    if (own.kind === 'lesson') return own.lessonId;
+    if (window === window.top) return undefined;
+    const tab = parseEchoRoute(await getTabUrl());
+    return tab.kind === 'lesson' ? tab.lessonId : undefined;
+  }
+
+  async function readAppState() {
+    try {
+      const got = await chrome.storage.local.get(STORAGE_KEYS.state);
+      return readState(got[STORAGE_KEYS.state]);
+    } catch {
+      return undefined;
+    }
+  }
+
+  let speedAppliedFor: string | undefined;
+
+  /** Initial speed: module speed for a linked lecture, else the saved one (see module-speed.ts). */
+  async function applyStartSpeed(savedRaw: unknown): Promise<void> {
+    const [state, lessonId] = await Promise.all([readAppState(), currentLessonId()]);
+    const pick = startSpeed(state, lessonId, parseSavedSpeed(savedRaw));
+    speedAppliedFor = lessonId;
+    if (pick) {
+      window.postMessage({
+        type: 'SET_ECHO_SPEED',
+        speed: pick.speed
+      } as SpeedMessage, '*');
+    }
+    // Echo360 is a SPA: moving to another lecture without a reload applies that module's speed.
+    onRouteChange((route) => {
+      if (route.kind !== 'lesson' || route.lessonId === speedAppliedFor) return;
+      speedAppliedFor = route.lessonId;
+      void readAppState().then((st) => {
+        const next = startSpeed(st, route.lessonId, undefined);
+        if (next && next.source === 'module') {
+          window.postMessage({ type: 'SET_ECHO_SPEED', speed: next.speed } as SpeedMessage, '*');
+        }
+      });
+    }, 1000);
+  }
+
   // Time-saved stat bridge (ADR-5). Subscribed here at script load, BEFORE the
   // initial storage.local read inside the onload handshake below, so a write
   // landing between the two is never missed.
@@ -82,13 +136,7 @@
 
     const key = getDomainKey();
     chrome.storage.sync.get([key, 'shortcutsEnabled', 'hideSlowSpeeds'], (result) => {
-      if (result[key]) {
-        const savedSpeed = parseFloat(result[key] as string);
-        window.postMessage({
-          type: 'SET_ECHO_SPEED',
-          speed: savedSpeed
-        } as SpeedMessage, '*');
-      }
+      void applyStartSpeed(result[key]);
 
       // Send shortcuts setting to injected script
       const shortcutsEnabled = result.shortcutsEnabled !== false; // Default to true

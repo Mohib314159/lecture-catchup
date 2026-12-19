@@ -3,25 +3,89 @@
  * OWNER: desktop/workspace agent. Views call ONLY these functions to open things, so the
  * "enclosed app" behaviour (dedicated study window, managed tabs, return to app) lives in one place.
  *
- * This file starts with simple fallbacks that work on the website and in a plain tab.
+ * Inside the extension the service worker owns the windows (extension/src/background/router.ts):
+ * one app window, one study window for lectures, a minimised helper window for Moodle/Echo360,
+ * and reusable work popups for ChatGPT/original files. On the website everything falls back to
+ * ordinary new tabs.
  */
-import { getState } from './store';
+import {
+  MSG_APP_HELLO,
+  MSG_ECHO_REFRESH,
+  MSG_OPEN_LECTURE,
+  MSG_OPEN_MANAGED,
+  MSG_PREPARE_SITES,
+  MSG_WINDOW_STATE,
+  STORAGE_KEYS,
+  migrateState,
+  prefsOf,
+  type AppHelloReply,
+  type ManagedPurpose,
+  type Preferences,
+  type RuntimeMsg,
+  type WorkspaceReply,
+} from '@core';
+import { getState, isExtension } from './store';
 import { navigate } from '../router';
+
+/** chrome.runtime.sendMessage as a promise that never throws (undefined when nobody answered). */
+export function sendToWorker<T>(msg: RuntimeMsg): Promise<T | undefined> {
+  return new Promise((resolve) => {
+    try {
+      chrome.runtime.sendMessage(msg, (res: T | undefined) => {
+        void chrome.runtime.lastError;
+        resolve(res);
+      });
+    } catch {
+      resolve(undefined);
+    }
+  });
+}
+
+const isWebUrl = (url: string) => /^https?:\/\//i.test(url);
+
+/** Plain new tab: the fallback when the immersive path is unavailable. */
+function openPlain(url: string): void {
+  if (!isWebUrl(url)) return;
+  if (isExtension && chrome.tabs?.create) void chrome.tabs.create({ url, active: true }).catch(() => window.open(url, '_blank', 'noopener,noreferrer'));
+  else window.open(url, '_blank', 'noopener,noreferrer');
+}
 
 /** Open a lecture's recording in the study window (fallback: new tab). */
 export function openLecture(lectureId: string): void {
   const l = getState().lectures.find((x) => x.id === lectureId);
-  if (l?.url) window.open(l.url, '_blank', 'noopener,noreferrer');
+  if (!l?.url) return;
+  const url = l.url;
+  if (!isExtension) {
+    openPlain(url);
+    return;
+  }
+  void sendToWorker<WorkspaceReply>({ type: MSG_OPEN_LECTURE, lectureId, url, ...(l.positionSec ? { resumeSec: l.positionSec } : {}) }).then((r) => {
+    // Rejected (e.g. a manual lecture linked to a non-Echo360 page) or no worker: open it plainly.
+    if (!r?.ok) openPlain(url);
+  });
 }
 
-/** Open a problem sheet in the in-app sheet workspace. */
+/** Open a problem sheet in the in-app sheet workspace (and bring this window to the front). */
 export function openSheet(sheetId: string): void {
   navigate('sheet', sheetId);
+  if (isExtension && typeof document !== 'undefined' && !document.hasFocus() && chrome.windows?.getCurrent) {
+    chrome.windows.getCurrent((w) => {
+      void chrome.runtime.lastError;
+      if (w?.id !== undefined) void chrome.windows.update(w.id, { focused: true }).catch(() => undefined);
+    });
+  }
 }
 
 /** Open a URL (Moodle page, original file, ChatGPT) in a managed tab instead of spamming new tabs. */
-export function openExternal(url: string, _purpose: 'moodle' | 'echo' | 'original' | 'chatgpt' = 'original'): void {
-  window.open(url, '_blank', 'noopener,noreferrer');
+export function openExternal(url: string, purpose: ManagedPurpose = 'original'): void {
+  if (!isExtension) {
+    openPlain(url);
+    return;
+  }
+  void sendToWorker<WorkspaceReply>({ type: MSG_OPEN_MANAGED, url, purpose }).then((r) => {
+    // Hosts outside Moodle/Echo360/ChatGPT are not managed: the user clicked it, so open it plainly.
+    if (!r?.ok) openPlain(url);
+  });
 }
 
 /** Open a task from the plan (lecture -> study window, sheet -> workspace). */
@@ -30,7 +94,128 @@ export function openTask(task: { kind: 'lecture' | 'sheet'; refId: string }): vo
   else openSheet(task.refId);
 }
 
-/** Startup work for the app window. Returns a cleanup function. */
+/* -------------------------------- window state -------------------------------- */
+
+/** True while this page's window (or document) is fullscreen. */
+export async function isFullscreen(): Promise<boolean> {
+  if (isExtension && chrome.windows?.getCurrent) {
+    const w = await new Promise<chrome.windows.Window | undefined>((res) =>
+      chrome.windows.getCurrent((x) => {
+        void chrome.runtime.lastError;
+        res(x);
+      }),
+    );
+    if (w) return w.state === 'fullscreen';
+  }
+  return typeof document !== 'undefined' && !!document.fullscreenElement;
+}
+
+/**
+ * Toggle fullscreen for the app window. In the extension the service worker changes the window
+ * state; otherwise (or if that fails) the page asks for document fullscreen (needs a click).
+ */
+export async function toggleFullscreen(): Promise<void> {
+  const full = await isFullscreen();
+  if (isExtension) {
+    const r = await sendToWorker<WorkspaceReply>({ type: MSG_WINDOW_STATE, state: full ? 'maximized' : 'fullscreen' });
+    if (r?.ok) return;
+  }
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else await document.documentElement.requestFullscreen();
+  } catch {
+    /* refused without a user gesture: nothing else to do */
+  }
+}
+
+/* -------------------------------- startup effects -------------------------------- */
+
+const MOODLE_DEBOUNCE_MS = 5_000;
+let launched = false;
+
+async function storedPrefs(): Promise<Preferences> {
+  try {
+    const got = await chrome.storage.local.get(STORAGE_KEYS.state);
+    if (got[STORAGE_KEYS.state]) return prefsOf(migrateState(got[STORAGE_KEYS.state]));
+  } catch {
+    /* fall back to the in-memory copy */
+  }
+  return prefsOf(getState());
+}
+
+/** Echo links of a Moodle snapshot (courses[].echoLinks), as a set. */
+export function echoLinksOf(moodle: unknown): Set<string> {
+  const out = new Set<string>();
+  const courses = (moodle as { courses?: unknown } | undefined)?.courses;
+  if (!Array.isArray(courses)) return out;
+  for (const c of courses) {
+    const links = (c as { echoLinks?: unknown } | undefined)?.echoLinks;
+    if (Array.isArray(links)) for (const l of links) if (typeof l === 'string') out.add(l);
+  }
+  return out;
+}
+
+/** Links in `next` that were not in `prev` (a Moodle sync found new Echo360 sections). */
+export function newEchoLinks(prev: unknown, next: unknown): string[] {
+  const before = echoLinksOf(prev);
+  return [...echoLinksOf(next)].filter((l) => !before.has(l));
+}
+
+/**
+ * Startup work for the app window. Runs once per page load (never on hash changes) and does
+ * nothing on the website:
+ *  1. MSG_APP_HELLO so the service worker adopts this window (a Windows launcher tab is replaced
+ *     by the app window and closed);
+ *  2. if prefs.desktop.prepareSitesOnLaunch: prepare Moodle/Echo360, then refresh every Echo360
+ *     course page (the worker throttles both to once per 30 min);
+ *  3. when a Moodle sync finds new EchoVideo links, refresh just those sections.
+ * Returns a cleanup function.
+ */
 export function startWorkspaceEffects(): (() => void) | void {
-  return undefined;
+  if (!isExtension || !chrome.storage?.onChanged) return;
+  let alive = true;
+
+  if (!launched) {
+    launched = true;
+    const launch = new URLSearchParams(location.search).get('launch') === 'startup' ? 'startup' : undefined;
+    void (async () => {
+      const hello = await sendToWorker<AppHelloReply>({ type: MSG_APP_HELLO, ...(launch ? { launch } : {}) });
+      if (hello?.closing) return; // this launcher tab is being replaced by the app window
+      const prefs = await storedPrefs();
+      if (!prefs.desktop.prepareSitesOnLaunch) return;
+      await sendToWorker<WorkspaceReply>({ type: MSG_PREPARE_SITES });
+      await sendToWorker<WorkspaceReply>({ type: MSG_ECHO_REFRESH });
+    })();
+  }
+
+  let pending = new Set<string>();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const flush = async () => {
+    timer = undefined;
+    const urls = [...pending];
+    pending = new Set();
+    if (!alive || !urls.length) return;
+    if (!(await storedPrefs()).desktop.prepareSitesOnLaunch) return;
+    await sendToWorker<WorkspaceReply>({ type: MSG_ECHO_REFRESH, sectionUrls: urls });
+  };
+  const onChanged = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
+    if (area !== 'local' || !changes[STORAGE_KEYS.moodle]) return;
+    const fresh = newEchoLinks(changes[STORAGE_KEYS.moodle].oldValue, changes[STORAGE_KEYS.moodle].newValue);
+    if (!fresh.length) return;
+    fresh.forEach((u) => pending.add(u));
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(() => void flush(), MOODLE_DEBOUNCE_MS);
+  };
+  chrome.storage.onChanged.addListener(onChanged);
+
+  return () => {
+    alive = false;
+    if (timer) clearTimeout(timer);
+    chrome.storage.onChanged.removeListener(onChanged);
+  };
+}
+
+/** Test helper: allow startWorkspaceEffects to run its launch sequence again. */
+export function _resetWorkspace(): void {
+  launched = false;
 }

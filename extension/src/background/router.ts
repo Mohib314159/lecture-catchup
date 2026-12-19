@@ -1,0 +1,191 @@
+/**
+ * Runtime message routing for the workspace. Every message is checked for sender and payload
+ * before anything is opened:
+ *  - app messages (open app/lecture/managed, hello, prepare, refresh, window state): our own pages only;
+ *  - MSG_NAV: our content scripts on https Echo360 pages only;
+ *  - MSG_LESSON_CONTEXT: either.
+ * Unknown message types are left to the other listeners (speed control, tab-url relay).
+ */
+import { today } from '@core/dates';
+import { prefsOf } from '@core/migrate';
+import {
+  MSG_APP_HELLO,
+  MSG_ECHO_REFRESH,
+  MSG_LESSON_CONTEXT,
+  MSG_NAV,
+  MSG_OPEN_APP,
+  MSG_OPEN_DASHBOARD,
+  MSG_OPEN_LECTURE,
+  MSG_OPEN_MANAGED,
+  MSG_PREPARE_SITES,
+  MSG_WINDOW_STATE,
+  type AppHelloReply,
+  type NavAction,
+  type NavReply,
+} from '@core/messages';
+import { resolveNav, lessonContext } from './nav';
+import { APP_WINDOW_TYPES } from './registry';
+import { closeOrphanRefreshTabs, ensureApp, installRegistryCleanup, minimizeWindow, openApp, openManaged, openStudy, readState, withRegistry } from './workspace';
+import { echoRefresh, installSignInWatcher, prepareSites } from './sites';
+import { allowedForPurpose, classifySender, isAppHash, isId, isLectureUrl, isPurpose, isResumeSec, type SenderKind } from './validate';
+
+type Sender = chrome.runtime.MessageSender;
+type Msg = Record<string, unknown> & { type?: unknown };
+type Handler = (msg: Msg, sender: Sender) => Promise<unknown>;
+
+const NAV_ACTIONS: NavAction[] = ['back', 'next-lecture', 'next-task'];
+const bad = (reason: string) => ({ ok: false, reason });
+
+/* ------------------------------------ handlers ------------------------------------ */
+
+async function onAppHello(msg: Msg, sender: Sender): Promise<AppHelloReply> {
+  const tab = sender.tab;
+  const launch = msg.launch === 'startup' ? 'startup' : undefined;
+  if (tab?.id === undefined || tab.windowId === undefined) return { ok: true, role: 'tab' };
+  const tabId = tab.id;
+  const windowId = tab.windowId;
+  return withRegistry(async (reg) => {
+    if (reg.app?.tabId === tabId) return { ok: true, role: 'app' as const };
+    const win = await chrome.windows.get(windowId, { populate: true });
+    const alone = (win.tabs?.length ?? 0) <= 1;
+    if (APP_WINDOW_TYPES.includes(win.type ?? '') && alone && !reg.app) {
+      // e.g. opened with msedge --app=...: adopt it as THE app window.
+      reg.app = { windowId, tabId };
+      return { ok: true, role: 'app' as const };
+    }
+    if (launch === 'startup') {
+      // Our Windows launcher tab: show the real app window and close the launcher tab (it is ours).
+      await ensureApp(reg);
+      setTimeout(() => void chrome.tabs.remove(tabId).catch(() => undefined), 150);
+      return { ok: true, role: 'tab' as const, closing: true };
+    }
+    return { ok: true, role: 'tab' as const };
+  });
+}
+
+async function onOpenApp(msg: Msg): Promise<unknown> {
+  if (msg.hash !== undefined && !isAppHash(msg.hash)) return bad('bad-hash');
+  return openApp(msg.hash as string | undefined);
+}
+
+async function onOpenLecture(msg: Msg): Promise<unknown> {
+  if (!isId(msg.lectureId) || !isLectureUrl(msg.url) || (msg.resumeSec !== undefined && !isResumeSec(msg.resumeSec))) return bad('bad-payload');
+  const url = msg.url as string;
+  return withRegistry((reg) => openStudy(reg, url, msg.lectureId as string));
+}
+
+async function onOpenManaged(msg: Msg): Promise<unknown> {
+  if (!isPurpose(msg.purpose) || !allowedForPurpose(msg.url, msg.purpose)) return bad('not-allowed');
+  return openManaged(msg.purpose, msg.url as string);
+}
+
+async function onWindowState(msg: Msg, sender: Sender): Promise<unknown> {
+  const state = msg.state;
+  if (state !== 'fullscreen' && state !== 'maximized' && state !== 'normal') return bad('bad-payload');
+  const windowId = sender.tab?.windowId;
+  if (windowId === undefined) return bad('no-window');
+  // Only the window the request came from (the user pressed the button there).
+  await chrome.windows.update(windowId, { state });
+  return { ok: true };
+}
+
+async function onNav(msg: Msg, sender: Sender): Promise<NavReply> {
+  const action = msg.action as NavAction;
+  if (!NAV_ACTIONS.includes(action) || (msg.lessonId !== undefined && typeof msg.lessonId !== 'string')) return bad('bad-payload');
+  const lessonId = typeof msg.lessonId === 'string' && msg.lessonId.length <= 300 ? msg.lessonId : undefined;
+  const state = action === 'back' ? null : await readState();
+  const target = resolveNav(state, action, lessonId, today());
+  if (target.kind === 'none') return { ok: false, reason: target.reason };
+  const fromWindow = sender.tab?.windowId;
+  return withRegistry(async (reg) => {
+    const inStudy = reg.study !== undefined && fromWindow === reg.study.windowId;
+    if (target.kind === 'app') {
+      if (inStudy) await minimizeWindow(reg.study!.windowId);
+      await ensureApp(reg);
+      return { ok: true, target: { kind: 'app' as const } };
+    }
+    if (target.kind === 'lecture') {
+      const r = await openStudy(reg, target.url, target.lectureId);
+      return { ...r, target: { kind: 'lecture' as const, id: target.lectureId, title: target.title } };
+    }
+    if (inStudy) await minimizeWindow(reg.study!.windowId);
+    await ensureApp(reg, `#/sheet/${encodeURIComponent(target.sheetId)}`);
+    return { ok: true, target: { kind: 'sheet' as const, id: target.sheetId, title: target.title } };
+  });
+}
+
+async function onLessonContext(msg: Msg): Promise<unknown> {
+  if (typeof msg.lessonId !== 'string' || !msg.lessonId || msg.lessonId.length > 300) return {};
+  return lessonContext(await readState(), msg.lessonId, today());
+}
+
+async function onPrepare(msg: Msg): Promise<unknown> {
+  return prepareSites(msg.force === true);
+}
+
+async function onEchoRefresh(msg: Msg): Promise<unknown> {
+  const urls = msg.sectionUrls;
+  if (urls !== undefined && (!Array.isArray(urls) || urls.some((u) => typeof u !== 'string'))) return bad('bad-payload');
+  return echoRefresh(urls as string[] | undefined, msg.force === true);
+}
+
+/* ------------------------------------- routing ------------------------------------- */
+
+const ROUTES: Record<string, { from: SenderKind[]; handle: Handler }> = {
+  [MSG_APP_HELLO]: { from: ['extension-page'], handle: onAppHello },
+  [MSG_OPEN_APP]: { from: ['extension-page'], handle: onOpenApp },
+  [MSG_OPEN_DASHBOARD]: { from: ['extension-page'], handle: () => openApp() },
+  [MSG_OPEN_LECTURE]: { from: ['extension-page'], handle: onOpenLecture },
+  [MSG_OPEN_MANAGED]: { from: ['extension-page'], handle: onOpenManaged },
+  [MSG_WINDOW_STATE]: { from: ['extension-page'], handle: onWindowState },
+  [MSG_PREPARE_SITES]: { from: ['extension-page'], handle: onPrepare },
+  [MSG_ECHO_REFRESH]: { from: ['extension-page'], handle: onEchoRefresh },
+  [MSG_NAV]: { from: ['echo-content'], handle: onNav },
+  [MSG_LESSON_CONTEXT]: { from: ['echo-content', 'extension-page'], handle: onLessonContext },
+};
+
+/** Exported for tests: does this route accept this sender kind? */
+export function routeAccepts(type: string, kind: SenderKind): boolean {
+  return !!ROUTES[type]?.from.includes(kind);
+}
+
+function onMessage(msg: unknown, sender: Sender, sendResponse: (r: unknown) => void): boolean | undefined {
+  const m = msg as Msg | undefined;
+  const route = m && typeof m.type === 'string' ? ROUTES[m.type] : undefined;
+  if (!route) return undefined; // not a workspace message
+  const kind = classifySender(sender, chrome.runtime.id, chrome.runtime.getURL(''));
+  if (!route.from.includes(kind)) {
+    sendResponse(bad('sender-not-allowed'));
+    return false;
+  }
+  route.handle(m!, sender).then(sendResponse, (e) => {
+    console.warn('[Catch-up] workspace message failed:', m!.type, e);
+    sendResponse(bad('error'));
+  });
+  return true;
+}
+
+/** Register everything at the top level of the service worker (MV3 needs listeners on the first turn). */
+export function installWorkspace(): void {
+  chrome.runtime.onMessage.addListener(onMessage);
+  installRegistryCleanup();
+  installSignInWatcher();
+
+  chrome.runtime.onInstalled.addListener((details) => {
+    if (details.reason === 'install') void openApp().catch(() => undefined);
+  });
+
+  chrome.runtime.onStartup.addListener(() => {
+    void (async () => {
+      const state = await readState();
+      if (state && prefsOf(state).desktop.openOnBrowserStart) await openApp();
+    })().catch(() => undefined);
+  });
+
+  chrome.commands?.onCommand.addListener((command) => {
+    if (command === 'open-catch-up') void openApp().catch(() => undefined);
+  });
+
+  // A worker that stopped mid-refresh leaves its temporary tabs behind; they are ours, so close them.
+  void closeOrphanRefreshTabs().catch(() => undefined);
+}
