@@ -1,4 +1,4 @@
-import { CalendarCheck2, CalendarRange, ChartLine, Layers, Settings2, type LucideIcon } from 'lucide-react';
+import { CalendarCheck2, CalendarRange, ChartLine, Inbox, Layers, Library, NotebookPen, Settings2, type LucideIcon } from 'lucide-react';
 import type { Route } from '../../router';
 
 export interface NavItem {
@@ -16,7 +16,10 @@ export const NAV: NavItem[] = [
   { route: 'plan', label: 'Plan', icon: CalendarRange, key: '2', g: 'P' },
   { route: 'backlog', label: 'Backlog', icon: Layers, key: '3', g: 'B' },
   { route: 'insights', label: 'Insights', icon: ChartLine, key: '4', g: 'I' },
-  { route: 'settings', label: 'Settings', icon: Settings2, key: '5', g: 'S' },
+  { route: 'library', label: 'Library', icon: Library, key: '5', g: 'L' },
+  { route: 'notes', label: 'Notes', icon: NotebookPen, key: '6', g: 'N' },
+  { route: 'inbox', label: 'Inbox', icon: Inbox, key: '7', g: 'A' },
+  { route: 'settings', label: 'Settings', icon: Settings2, key: '8', g: 'S' },
 ];
 
 export const TITLES: Record<Route, string> = {
@@ -25,4 +28,9 @@ export const TITLES: Record<Route, string> = {
   backlog: 'Backlog',
   insights: 'Insights',
   settings: 'Settings',
+  library: 'Library',
+  notes: 'Notes',
+  inbox: 'Inbox',
+  search: 'Search',
+  sheet: 'Problem sheet',
 };

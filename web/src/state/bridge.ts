@@ -4,7 +4,7 @@
  * nothing happens and the status stays 'absent'.
  */
 import { useSyncExternalStore } from 'react';
-import type { AppState, ExtensionData } from '@core';
+import { SCHEMA_VERSION, type AppState, type ExtensionData } from '@core';
 
 export type BridgeStatus = 'connected' | 'absent';
 export type BridgeOnData = (ext: ExtensionData, state: AppState | null) => void;
@@ -41,7 +41,7 @@ function isObj(x: unknown): x is Record<string, any> {
 }
 
 function validState(s: unknown): s is AppState {
-  return isObj(s) && s.version === 1 && Array.isArray(s.modules) && Array.isArray(s.lectures) && Array.isArray(s.sheets);
+  return isObj(s) && typeof s.version === 'number' && s.version <= SCHEMA_VERSION && Array.isArray(s.modules) && Array.isArray(s.lectures) && Array.isArray(s.sheets);
 }
 
 export function startBridge(onData: BridgeOnData): void {

@@ -1,0 +1,19 @@
+/**
+ * App-wide background effects, mounted once in App. Each feature registers its startup work here
+ * (one line each) so features never have to edit App.tsx:
+ *  - desktop/workspace: tell the service worker the app window is open, prepare sites on launch
+ *  - Moodle library: background sync on launch (bounded, authenticated, no visible tabs)
+ *  - automatic backups
+ */
+import { useEffect } from 'react';
+import { startWorkspaceEffects } from './workspace';
+import { startLibraryEffects } from './library';
+import { startBackupEffects } from './backup';
+
+export function AppEffects() {
+  useEffect(() => {
+    const stops = [startWorkspaceEffects(), startLibraryEffects(), startBackupEffects()];
+    return () => stops.forEach((s) => s?.());
+  }, []);
+  return null;
+}

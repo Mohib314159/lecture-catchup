@@ -1,13 +1,48 @@
-/** Tiny hash router: #/today, #/plan, #/backlog, #/insights, #/settings. Default 'today'. */
+/**
+ * Tiny hash router: #/today, #/plan, #/backlog, #/insights, #/settings, #/library, #/notes,
+ * #/inbox, #/search, and the sheet workspace #/sheet/<sheetId>. Default 'today'.
+ * Anything after the route name is the route's param (e.g. the sheet id), readable with useRouteParam().
+ */
 import { useSyncExternalStore } from 'react';
 
-export type Route = 'today' | 'plan' | 'backlog' | 'insights' | 'settings';
-export const ROUTES: Route[] = ['today', 'plan', 'backlog', 'insights', 'settings'];
+export type Route =
+  | 'today'
+  | 'plan'
+  | 'backlog'
+  | 'insights'
+  | 'settings'
+  | 'library'
+  | 'notes'
+  | 'inbox'
+  | 'search'
+  | 'sheet';
+export const ROUTES: Route[] = ['today', 'plan', 'backlog', 'insights', 'settings', 'library', 'notes', 'inbox', 'search', 'sheet'];
+
+function parts(): string[] {
+  if (typeof location === 'undefined') return [];
+  return location.hash.replace(/^#\/?/, '').split('?')[0].split('/');
+}
 
 function read(): Route {
-  if (typeof location === 'undefined') return 'today';
-  const h = location.hash.replace(/^#\/?/, '').split(/[/?]/)[0] as Route;
+  const h = parts()[0] as Route;
   return ROUTES.includes(h) ? h : 'today';
+}
+
+function readParam(): string | undefined {
+  const p = parts().slice(1).join('/');
+  if (!p) return undefined;
+  try {
+    return decodeURIComponent(p);
+  } catch {
+    return p;
+  }
+}
+
+/** Query string after '?' in the hash, e.g. #/search?q=normal%20subgroup */
+function readQuery(): string {
+  if (typeof location === 'undefined') return '';
+  const i = location.hash.indexOf('?');
+  return i < 0 ? '' : location.hash.slice(i + 1);
 }
 
 function subscribe(cb: () => void) {
@@ -19,9 +54,20 @@ export function useRoute(): Route {
   return useSyncExternalStore(subscribe, read, () => 'today' as Route);
 }
 
-export function navigate(route: Route) {
-  if (read() === route && location.hash) return;
-  location.hash = `/${route}`;
+export function useRouteParam(): string | undefined {
+  return useSyncExternalStore(subscribe, readParam, () => undefined);
+}
+
+export function useRouteQuery(): URLSearchParams {
+  const q = useSyncExternalStore(subscribe, readQuery, () => '');
+  return new URLSearchParams(q);
+}
+
+export function navigate(route: Route, param?: string, query?: Record<string, string>) {
+  const qs = query ? `?${new URLSearchParams(query).toString()}` : '';
+  const target = `/${route}${param ? `/${encodeURIComponent(param)}` : ''}${qs}`;
+  if (location.hash === `#${target}`) return;
+  location.hash = target;
 }
 
 export function currentRoute(): Route {

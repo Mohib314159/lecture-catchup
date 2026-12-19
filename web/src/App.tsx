@@ -3,7 +3,7 @@ import { useRoute, navigate, type Route } from './router';
 import { dialogOpen, isTypingTarget } from './lib/keys';
 import { useOverallProgress } from './lib/progress';
 import { ui } from './lib/ui';
-import { NAV } from './components/shell/nav';
+import { NAV, TITLES } from './components/shell/nav';
 import { Sidebar } from './components/shell/Sidebar';
 import { MobileTabBar } from './components/shell/MobileTabBar';
 import { Header } from './components/shell/Header';
@@ -17,6 +17,12 @@ import PlanView from './views/plan/PlanView';
 import BacklogView from './views/backlog/BacklogView';
 import InsightsView from './views/insights/InsightsView';
 import SettingsView from './views/settings/SettingsView';
+import LibraryView from './views/library/LibraryView';
+import NotesView from './views/notes/NotesView';
+import InboxView from './views/inbox/InboxView';
+import SearchView from './views/search/SearchView';
+import SheetWorkspace from './views/workspace/SheetWorkspace';
+import { AppEffects } from './state/effects';
 
 const VIEWS: Record<Route, ComponentType> = {
   today: TodayView,
@@ -24,6 +30,11 @@ const VIEWS: Record<Route, ComponentType> = {
   backlog: BacklogView,
   insights: InsightsView,
   settings: SettingsView,
+  library: LibraryView,
+  notes: NotesView,
+  inbox: InboxView,
+  search: SearchView,
+  sheet: SheetWorkspace,
 };
 
 function useGlobalKeys() {
@@ -76,7 +87,7 @@ export default function App() {
   useGlobalKeys();
 
   useEffect(() => {
-    document.title = `${NAV.find((n) => n.route === route)?.label ?? 'Today'} · Catch-up`;
+    document.title = `${TITLES[route] ?? 'Today'} · Catch-up`;
     window.scrollTo(0, 0);
   }, [route]);
 
@@ -98,6 +109,7 @@ export default function App() {
       <ProgressBreakdown progress={progress} plan={plan} />
       <ShortcutsModal />
       <ToastHost />
+      <AppEffects />
     </div>
   );
 }

@@ -4,6 +4,7 @@ import { formatClock, formatDate, formatMin, pct } from '../../lib/format';
 import { ModuleDot, ProgressBar, Tooltip } from '../../components/ui';
 import { timer, type TimerSnapshot } from '../../state/timer';
 import type { Row } from './model';
+import { openTask } from '../../state/workspace';
 
 const ICON = { size: 15, strokeWidth: 1.75 } as const;
 
@@ -41,8 +42,8 @@ export function startTimerFor(row: Pick<Row, 'kind' | 'refId' | 'title' | 'modul
   timer.start({ kind: row.kind, refId: row.refId, title: row.title, moduleId: row.moduleId });
 }
 
-export function openRow(row: Pick<Row, 'url'>) {
-  if (row.url) window.open(row.url, '_blank', 'noopener,noreferrer');
+export function openRow(row: Pick<Row, 'url' | 'kind' | 'refId'>) {
+  openTask({ kind: row.kind, refId: row.refId });
 }
 
 interface Props {

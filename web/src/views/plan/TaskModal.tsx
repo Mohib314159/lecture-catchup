@@ -1,4 +1,5 @@
 /** Details for one planned block, with Mark done and Open recording. */
+import { openTask } from '../../state/workspace';
 import { Check, ExternalLink } from 'lucide-react';
 import type { AppState, ISODate, PlanTask } from '@core';
 import { Modal, ModuleDot, ProgressBar } from '../../components/ui';
@@ -77,15 +78,20 @@ export function TaskModal({ task, part, state, today, onClose, onDone }: Props) 
             Mark this part done
           </button>
         )}
-        {url ? (
-          <a className="btn" href={url} target="_blank" rel="noreferrer">
+        {task.kind === 'sheet' ? (
+          <button type="button" className="btn" onClick={() => openTask(task)}>
             <ExternalLink size={14} strokeWidth={1.75} />
-            {task.kind === 'lecture' ? 'Open recording' : 'Open sheet'}
-          </a>
+            Open sheet
+          </button>
+        ) : url ? (
+          <button type="button" className="btn" onClick={() => openTask(task)}>
+            <ExternalLink size={14} strokeWidth={1.75} />
+            Open recording
+          </button>
         ) : (
           <button type="button" className="btn" disabled title="No link saved for this item" style={{ opacity: 0.5, cursor: 'not-allowed' }}>
             <ExternalLink size={14} strokeWidth={1.75} />
-            {task.kind === 'lecture' ? 'Open recording' : 'Open sheet'}
+            Open recording
           </button>
         )}
         <button type="button" className="btn-primary" onClick={() => onDone(task, true)} autoFocus>

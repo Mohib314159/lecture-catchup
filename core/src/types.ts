@@ -41,12 +41,27 @@ export interface Lecture {
   /** 1-based order within the module. Lectures are studied in this order. */
   index: number;
   title: string;
-  /** Recorded length at 1x, in minutes. */
+  /** Recorded length at 1x, in minutes. Until durationVerified is true this is the scheduled/estimated length. */
   durationMin: number;
-  /** 0..1, how much of the recording has been watched. */
+  /** 0..1, UNIQUE coverage of the recording (union of played intervals / duration). Never inflated by completion. */
   watchedFraction: number;
+  /** Completion status. Completion is NOT proof of coverage: see `completion.source`. */
   done: boolean;
   doneAt?: ISODateTime;
+  /** How and when the lecture was last marked complete (present while done). */
+  completion?: Completion;
+  /**
+   * Last time completion changed from ANY source (app tick, overlay button, auto rule, undo).
+   * A tracker completion event is applied only if its `at` is later than this, so a manual
+   * undo is never reversed by an unchanged automatic record.
+   */
+  completionChangedAt?: ISODateTime;
+  /** True once the real media duration was measured from the video element. */
+  durationVerified?: boolean;
+  /** Resume position in recording seconds (where you left off, NOT the furthest point). */
+  positionSec?: number;
+  /** Actual active watching minutes measured by the extension (wall clock, includes rewatching). */
+  watchActiveMin?: number;
   /** Actual study minutes spent on this lecture so far (tracked or logged). */
   actualMin?: number;
   source: ItemSource;
@@ -73,6 +88,65 @@ export interface ProblemSheet {
   actualMin?: number;
   source: ItemSource;
   url?: string;
+  /** Library resource (PDF) the user or the matcher linked to this sheet. A manual link is never overwritten. */
+  resourceId?: string;
+  resourceLink?: 'manual' | 'auto';
+  /** Questions on the sheet. When present (and progressOverride is not set) progress is computed from them. */
+  questions?: SheetQuestion[];
+  /** True if the user set `progress` by hand; question statuses then do not change it. */
+  progressOverride?: boolean;
+  /** Workspace resume state. */
+  lastPage?: number;
+  selectedQuestionId?: string;
+}
+
+export type QuestionStatus =
+  | 'not-started'
+  | 'attempting'
+  | 'solved'
+  | 'solved-with-help'
+  | 'stuck'
+  | 'skipped'
+  | 'needs-revision';
+
+export interface SheetQuestion {
+  id: string;
+  /** e.g. '1', '1a', '2(ii)' */
+  label: string;
+  status: QuestionStatus;
+  /** 1 (easy) .. 5 (very hard), the user's own rating. */
+  difficulty?: 1 | 2 | 3 | 4 | 5;
+  /** 1 (no idea) .. 5 (fully confident). */
+  confidence?: 1 | 2 | 3 | 4 | 5;
+  note?: string;
+  /** Active seconds spent on this question (timer, excluding pauses and idle). */
+  activeSec: number;
+  /** When each help level was unlocked/requested. Chat contents are never stored. */
+  hints?: { level: 1 | 2 | 3; at: ISODateTime }[];
+  /** A hint/lesson the user chose to save. */
+  savedHint?: string;
+  updatedAt?: ISODateTime;
+}
+
+export type CompletionSource =
+  /** Unique coverage crossed the threshold (e.g. 90%). */
+  | 'coverage'
+  /** Reached the final-minutes window with auto-tick on. */
+  | 'final-window'
+  /** Mark complete button on the player overlay. */
+  | 'overlay'
+  /** Checkbox/button in the dashboard. */
+  | 'app'
+  /** "Completed through lecture N" bulk action. */
+  | 'bulk'
+  /** Imported from a backup, CSV or prior progress. */
+  | 'import';
+
+export interface Completion {
+  source: CompletionSource;
+  at: ISODateTime;
+  /** Id of the tracker event that caused it, if any. */
+  eventId?: string;
 }
 
 /** Minutes available per weekday. Index 0 = Sunday ... 6 = Saturday (JS Date.getDay()). */
@@ -82,6 +156,11 @@ export interface Availability {
   weekly: WeeklyMinutes;
   /** Specific dates that differ from the weekly pattern (0 = day off). */
   overrides: Record<ISODate, number>;
+  /**
+   * Busy minutes per date from imported calendars, subtracted from that day's capacity
+   * (after overrides; never below 0). Recomputed on each calendar import, never summed twice.
+   */
+  busy?: Record<ISODate, number>;
 }
 
 export interface PlanSettings {
@@ -110,17 +189,214 @@ export interface StudySession {
   moduleId: ModuleId;
   minutes: number;
   startedAt?: ISODateTime;
-  source: 'timer' | 'extension' | 'manual';
+  endedAt?: ISODateTime;
+  /** For sheet sessions from the workspace: the question worked on. */
+  questionId?: string;
+  source: 'timer' | 'extension' | 'manual' | 'workspace';
 }
 
+/* ------------------------------------------------------------------ */
+/* Notes, bookmarks, confusion                                         */
+/* ------------------------------------------------------------------ */
+
+export type NoteTarget =
+  | { kind: 'lecture'; id: string; sec?: number }
+  | { kind: 'sheet'; id: string; questionId?: string; page?: number }
+  | { kind: 'resource'; id: string; page?: number }
+  | { kind: 'module'; id: ModuleId }
+  | { kind: 'general' };
+
+export type BookmarkTag = 'definition' | 'theorem' | 'proof' | 'example' | 'difficult' | 'unclear' | 'other';
+
+export interface Bookmark {
+  id: string;
+  lectureId: string;
+  /** Recording seconds. */
+  sec: number;
+  label?: string;
+  tag?: BookmarkTag;
+  createdAt: ISODateTime;
+}
+
+export interface Note {
+  id: string;
+  target: NoteTarget;
+  /** Markdown with $...$ / $$...$$ LaTeX. */
+  body: string;
+  /** Weak-topic flag. */
+  weak?: boolean;
+  createdAt: ISODateTime;
+  updatedAt: ISODateTime;
+}
+
+export interface Confusion {
+  id: string;
+  target: NoteTarget;
+  /** What is unclear and why. */
+  text: string;
+  confidence?: 1 | 2 | 3 | 4 | 5;
+  resolved: boolean;
+  resolvedAt?: ISODateTime;
+  /** Date of a small review task the user chose to schedule. */
+  reviewOn?: ISODate;
+  createdAt: ISODateTime;
+}
+
+/* ------------------------------------------------------------------ */
+/* Preferences (not plan settings)                                     */
+/* ------------------------------------------------------------------ */
+
+export interface Preferences {
+  tracking: {
+    /** Unique coverage fraction that auto-completes a lecture. Default 0.9. */
+    coverageThreshold: number;
+    /** Length of the final window in minutes. Default 5 (scaled down for short recordings). */
+    finalWindowMin: number;
+    /** Show the completion prompt when entering the final window. Default true. */
+    finalWindowPrompt: boolean;
+    /** Auto-tick on entering the final window. Default false. */
+    autoTickFinalWindow: boolean;
+    /** Auto-tick only if at least this much was covered first (0 = position alone is enough). Default 0.5. */
+    autoTickMinCoverage: number;
+  };
+  playback: {
+    /** Fallback speed when a module has none. Default 2. */
+    defaultSpeed: number;
+    /** Apply the module's playbackSpeed automatically on Echo360. Default true. */
+    applyModuleSpeed: boolean;
+  };
+  desktop: {
+    /** Open/prepare Moodle and Echo360 in a managed background window on launch. Default true. */
+    prepareSitesOnLaunch: boolean;
+    /** Open the lecture study window fullscreen. Default false (maximised). */
+    studyFullscreen: boolean;
+    /** After completing a lecture, return to the dashboard after a cancelable countdown. Default true. */
+    autoReturn: boolean;
+    autoReturnSec: number;
+    /** Open the app window when the browser starts. Default false (opt-in). */
+    openOnBrowserStart: boolean;
+  };
+  library: {
+    /** Modules whose PDFs are cached automatically (opt-in). */
+    autoCacheModules: ModuleId[];
+    /** Cache size cap in MB. Default 500. */
+    maxCacheMB: number;
+    /** Hide solutions until the user asks. Default true. */
+    hideSolutions: boolean;
+  };
+  tutor: {
+    enabled: boolean;
+    /** Active minutes on a question before each help level unlocks. Default [10, 20, 40]. */
+    unlockMin: [number, number, number];
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* Library (Moodle resources)                                          */
+/* ------------------------------------------------------------------ */
+
+export type ResourceKind = 'sheet' | 'solutions' | 'notes' | 'slides' | 'handout' | 'other';
+
+/** User edits to an imported library resource. Stored in AppState so they are backed up. */
+export interface ResourceEdit {
+  title?: string;
+  kind?: ResourceKind;
+  moduleId?: ModuleId;
+  hidden?: boolean;
+}
+
+/** One resource found on Moodle. Observed metadata only (no user edits). Stored under STORAGE_KEYS.library. */
+export interface LibraryResource {
+  /** Stable id: `moodle:<courseId>:<cmid>` or `moodle:<courseId>:<cmid>:<fileName>` for files inside folders. */
+  id: string;
+  courseId: number;
+  /** Module this course is linked to, if known at import time. */
+  moduleId?: ModuleId;
+  title: string;
+  kind: ResourceKind;
+  /** Moodle activity type: 'resource' | 'folder' | 'url' | 'page' | 'assign' | ... */
+  modType: string;
+  /** The Moodle page for this resource (always works as an "open original" fallback). */
+  url: string;
+  /** Direct file URL (pluginfile.php) if known. */
+  fileUrl?: string;
+  mimeType?: string;
+  /** Course section heading, e.g. 'Week 3'. */
+  section?: string;
+  week?: number;
+  firstSeenAt: ISODateTime;
+  /** Last time this resource was seen on Moodle. */
+  lastSeenAt: ISODateTime;
+  /** Set when a cached copy exists in IndexedDB. */
+  cached?: CachedFileInfo;
+  /** True if it disappeared from Moodle on the last sync. */
+  removed?: boolean;
+}
+
+export interface CachedFileInfo {
+  /** SHA-256 hex of the file bytes; also the IndexedDB key. */
+  hash: string;
+  size: number;
+  mimeType: string;
+  cachedAt: ISODateTime;
+  etag?: string;
+  lastModified?: string;
+  /** Previous versions kept when the file changed (hashes, newest first). */
+  previous?: string[];
+}
+
+export interface LibrarySnapshot {
+  resources: Record<string, LibraryResource>;
+  syncedAt?: ISODateTime;
+}
+
+/* ------------------------------------------------------------------ */
+/* Sync / auth status (shown in the UI, written by syncers)            */
+/* ------------------------------------------------------------------ */
+
+export type SyncState = 'idle' | 'syncing' | 'ok' | 'signed-out' | 'offline' | 'error';
+
+export interface SourceStatus {
+  state: SyncState;
+  at?: ISODateTime;
+  /** Plain-English detail, never containing session keys, cookies or signed URLs. */
+  message?: string;
+  progress?: { done: number; total: number };
+}
+
+export interface SyncStatus {
+  moodle?: SourceStatus;
+  echo?: SourceStatus;
+  library?: SourceStatus;
+}
+
+/** Current schema version. Bump together with a migration in core/src/migrate.ts. */
+export const SCHEMA_VERSION = 2;
+
 export interface AppState {
-  version: 1;
+  /** Schema version; old data is upgraded by migrateState() on load and import. */
+  version: number;
   modules: Module[];
   lectures: Lecture[];
   sheets: ProblemSheet[];
   availability: Availability;
   settings: PlanSettings;
   sessions: StudySession[];
+  /** Added in v2. migrateState() always fills these. */
+  prefs?: Preferences;
+  bookmarks?: Bookmark[];
+  notes?: Note[];
+  confusions?: Confusion[];
+  /** User edits to library resources, keyed by resource id. */
+  resourceEdits?: Record<string, ResourceEdit>;
+  /** Academic inbox: item id -> when it was seen / dismissed. */
+  inbox?: { seen: Record<string, ISODateTime>; dismissed: Record<string, ISODateTime> };
+  /** Imported calendar feeds (ICS text is not stored, only parsed busy blocks feed availability.busy). */
+  calendars?: { id: string; name: string; url?: string; importedAt: ISODateTime; eventCount: number }[];
+  /** Daily achievement summary bookkeeping. */
+  summary?: { lastShownFor?: ISODate };
+  /** Last "today" a minimum viable day was applied, with the minutes chosen. */
+  mvd?: { date: ISODate; minutes: number; taskIds: string[] };
   /** True while the state is the built-in sample data and the user has not edited it. */
   isSample?: boolean;
   /** Last time the user changed anything. Used to sync the website and the extension (newest wins). */
@@ -235,7 +511,20 @@ export const STORAGE_KEYS = {
   watch: 'lc:watch',
   moodle: 'lc:moodle',
   diagnostics: 'lc:diagnostics',
+  /** LibrarySnapshot: Moodle resources metadata (file bytes live in IndexedDB, see LIBRARY_DB). */
+  library: 'lc:library',
+  /** CaptureEvent[]: bookmarks/notes/confusion captured on the Echo360 overlay, merged by the app. */
+  captures: 'lc:captures',
+  /** SyncStatus */
+  syncStatus: 'lc:syncStatus',
+  /** Service worker's managed windows/tabs registry (WorkspaceRegistry). */
+  workspace: 'lc:workspace',
+  /** Rolling automatic backups of AppState (BackupEntry[]), newest first. */
+  backups: 'lc:backups',
 } as const;
+
+/** IndexedDB used for cached files (extension origin). Object store 'files': key = sha256 hex, value = { hash, blob, mimeType, size, storedAt }. */
+export const LIBRARY_DB = { name: 'catchup-library', version: 1, files: 'files', text: 'text' } as const;
 
 /** One lecture row scraped from an Echo360 course (section) page. */
 export interface EchoLessonSnapshot {
@@ -282,8 +571,16 @@ export interface EchoWatchRecord {
   /** Played intervals in recording seconds, merged and sorted: [[start, end], ...]. */
   intervals: [number, number][];
   lastSpeed: number;
-  /** coveredSec >= 90% of duration, or reached the final 60 s with >= 75% covered. */
+  /**
+   * LEGACY (0.1.0): coverage-based completion flag. Kept for old records. New code emits
+   * `events` instead; sync applies a legacy `completed` only to lectures that never had a
+   * completion change (completionChangedAt unset).
+   */
   completed: boolean;
+  /** Current playback position when last saved (resume point), recording seconds. */
+  positionSec?: number;
+  /** Completion events from the player (auto rules and overlay buttons), oldest first, max 50. */
+  events?: WatchEvent[];
   /** Wall-clock seconds per local date, for analytics: { '2026-12-18': 1520 }. */
   activeByDate: Record<ISODate, number>;
   firstSeenAt: ISODateTime;
@@ -327,9 +624,32 @@ export interface MoodleSnapshot {
   events: MoodleEvent[];
 }
 
+/**
+ * A completion change made on the player. Each event has a unique id and is emitted ONCE
+ * (e.g. when coverage first crosses the threshold), never re-emitted on every save.
+ */
+export interface WatchEvent {
+  id: string;
+  type: 'complete' | 'uncomplete';
+  source: CompletionSource;
+  at: ISODateTime;
+}
+
+/** Something captured on the Echo360 overlay, merged into AppState by the app (idempotent by id). */
+export interface CaptureEvent {
+  id: string;
+  kind: 'bookmark' | 'note' | 'confusion';
+  lessonId: string;
+  sec?: number;
+  text?: string;
+  tag?: BookmarkTag;
+  at: ISODateTime;
+}
+
 /** Everything the extension has collected, as read by the dashboard. */
 export interface ExtensionData {
   echoSections: Record<string, EchoSectionSnapshot>;
   watch: Record<string, EchoWatchRecord>;
   moodle?: MoodleSnapshot;
+  captures?: CaptureEvent[];
 }

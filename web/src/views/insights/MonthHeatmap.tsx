@@ -26,7 +26,7 @@ function step(min: number) {
   return 4;
 }
 
-const SOURCE: Record<StudySession['source'], string> = { timer: 'Timer', extension: 'Echo360', manual: 'Logged' };
+const SOURCE: Record<StudySession['source'], string> = { timer: 'Timer', extension: 'Echo360', manual: 'Logged', workspace: 'Sheet workspace' };
 
 export function MonthHeatmap({ state, today, planDays }: { state: AppState; today: ISODate; planDays: PlanDay[] }) {
   const t = parseISODate(today);

@@ -71,7 +71,7 @@ export function sampleState(today = todayFn()): AppState {
   });
 
   return {
-    version: 1,
+    version: 2,
     modules,
     lectures,
     sheets,

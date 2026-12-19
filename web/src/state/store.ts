@@ -10,6 +10,7 @@ import { useMemo, useSyncExternalStore } from 'react';
 import {
   buildPlan,
   mergeExtensionData,
+  migrateState,
   sampleStateWithHistory,
   STORAGE_KEYS,
   today as todayFn,
@@ -30,14 +31,14 @@ const LS_KEY = STORAGE_KEYS.state;
 export const isExtension: boolean =
   typeof chrome !== 'undefined' && !!chrome.storage?.local && location.protocol === 'chrome-extension:';
 
-let state: AppState = loadLocal() ?? sampleStateWithHistory();
+let state: AppState = loadLocal() ?? migrateState(sampleStateWithHistory());
 let extensionData: ExtensionData | null = null;
 const listeners = new Set<() => void>();
 
 function loadLocal(): AppState | null {
   try {
     const raw = localStorage.getItem(LS_KEY);
-    return raw ? (JSON.parse(raw) as AppState) : null;
+    return raw ? migrateState(JSON.parse(raw)) : null;
   } catch {
     return null;
   }
@@ -66,8 +67,15 @@ function set(next: AppState, { save = true } = {}) {
 /** Apply an updater to state. All actions go through here. Editing clears the sample flag. */
 function update(fn: (s: AppState) => AppState) {
   const next = fn(state);
+  if (next === state) return;
   set({ ...next, isSample: false, updatedAt: new Date().toISOString() });
 }
+
+/**
+ * For feature modules (web/src/state/*.ts): change state through the same path as `actions`.
+ * Return the same object to make no change. Never mutate the argument.
+ */
+export const mutate = update;
 
 export function getState(): AppState {
   return state;
@@ -106,22 +114,48 @@ async function readExtension() {
     STORAGE_KEYS.echoSections,
     STORAGE_KEYS.watch,
     STORAGE_KEYS.moodle,
+    STORAGE_KEYS.captures,
   ]);
-  if (got[STORAGE_KEYS.state] && !localStorage.getItem(LS_KEY)) state = got[STORAGE_KEYS.state];
+  const stored = got[STORAGE_KEYS.state];
+  if (stored && (!localStorage.getItem(LS_KEY) || isNewer(stored.updatedAt, state.updatedAt))) {
+    try {
+      state = migrateState(stored);
+    } catch {
+      /* unreadable stored copy: keep the local one */
+    }
+  }
   extensionData = {
     echoSections: got[STORAGE_KEYS.echoSections] ?? {},
     watch: got[STORAGE_KEYS.watch] ?? {},
     moodle: got[STORAGE_KEYS.moodle],
+    captures: got[STORAGE_KEYS.captures] ?? [],
   };
-  set(mergeExtensionData(state, extensionData));
+  const merged = mergeExtensionData(state, extensionData);
+  // Only write back when the merge changed something, so two open app windows do not ping-pong.
+  set(merged, { save: merged !== state || !stored });
 }
 
 if (isExtension) {
   void readExtension();
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local') return;
-    if (STORAGE_KEYS.echoSections in changes || STORAGE_KEYS.watch in changes || STORAGE_KEYS.moodle in changes) {
+    if (
+      STORAGE_KEYS.echoSections in changes ||
+      STORAGE_KEYS.watch in changes ||
+      STORAGE_KEYS.moodle in changes ||
+      STORAGE_KEYS.captures in changes
+    ) {
       void readExtension();
+    }
+    // Another app window/tab saved newer state: adopt it (newest wins).
+    const st = changes[STORAGE_KEYS.state]?.newValue as AppState | undefined;
+    if (st && isNewer(st.updatedAt, state.updatedAt)) {
+      try {
+        set(migrateState(st), { save: false });
+        localStorage.setItem(LS_KEY, JSON.stringify(state));
+      } catch {
+        /* ignore unreadable */
+      }
     }
   });
 }
@@ -132,7 +166,11 @@ if (!isExtension) {
     extensionData = ext;
     // Newest wins: adopt the extension's copy of the state if it is newer than ours.
     if (bridgeState && (isNewer(bridgeState.updatedAt, state.updatedAt) || (state.isSample && !bridgeState.isSample))) {
-      state = bridgeState;
+      try {
+        state = migrateState(bridgeState);
+      } catch {
+        /* ignore */
+      }
     }
     set(mergeExtensionData(state, ext));
   });
@@ -282,15 +320,14 @@ export const actions = {
     return JSON.stringify(state, null, 2);
   },
   importJSON(json: string) {
-    const parsed = JSON.parse(json) as AppState;
-    if (parsed?.version !== 1 || !Array.isArray(parsed.modules)) throw new Error('Not a catch-up export file');
-    set(parsed);
+    // Throws a readable MigrationError for files that are not Catch-up backups or are from a newer version.
+    set(migrateState(JSON.parse(json)));
   },
   resetToSample() {
-    set(sampleStateWithHistory());
+    set(migrateState(sampleStateWithHistory()));
   },
   clearAll() {
-    const s = sampleStateWithHistory();
+    const s = migrateState(sampleStateWithHistory());
     set({ ...s, modules: [], lectures: [], sheets: [], sessions: [], isSample: false });
   },
 };
