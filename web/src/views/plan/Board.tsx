@@ -249,33 +249,32 @@ function TaskCard({ task, module, part, onOpen, onQuickDone }: TaskCardProps) {
           onOpen(task);
         }
       }}
-      className="group/card relative cursor-pointer overflow-hidden rounded-md border border-line bg-surface py-2 pl-3.5 pr-2 transition-colors duration-150 hover:border-line-strong hover:bg-raised"
+      className="group/card relative cursor-pointer overflow-hidden rounded-md border border-line bg-surface py-2 pl-3.5 pr-2.5 transition-colors duration-150 hover:border-line-strong hover:bg-raised"
     >
       <span aria-hidden className="absolute inset-y-0 left-0 w-[3px]" style={{ backgroundColor: color }} />
       <div className="flex items-start gap-2">
-        <div className="min-w-0 flex-1">
-          <div className="truncate text-sm font-medium text-ink">{task.title}</div>
-          <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-ink-3">
-            <KindIcon size={12} strokeWidth={1.75} className="shrink-0" />
-            <span className="truncate">{module?.name ?? 'Unknown module'}</span>
-          </div>
-        </div>
+        <div className="min-w-0 flex-1 truncate text-sm font-medium text-ink">{task.title}</div>
         <button
           type="button"
-          aria-label={`Mark ${task.title} done`}
+          aria-label={task.isPartial ? `Mark this part of ${task.title} done` : `Mark ${task.title} done`}
           onClick={(e) => {
             e.stopPropagation();
             onQuickDone(task);
           }}
-          className="mt-0.5 flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border border-line-strong text-transparent transition-colors duration-150 hover:border-good hover:text-good focus-visible:text-good"
+          className="-mr-0.5 mt-px flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border border-line-strong text-transparent transition-colors duration-150 hover:border-good hover:text-good focus-visible:text-good"
         >
           <Check size={11} strokeWidth={2.25} />
         </button>
       </div>
-      <div className="mt-1.5 flex items-center gap-1.5">
-        <span className="num text-xs text-ink-2">{formatMin(task.minutes)}</span>
-        {pl && <span className="text-2xs text-ink-3">· {pl}</span>}
-        {task.late && <Pill tone="bad" className="ml-auto">Late</Pill>}
+      <div className="mt-1 flex min-w-0 items-center gap-1.5 text-xs text-ink-3">
+        <KindIcon size={12} strokeWidth={1.75} className="shrink-0" />
+        <span className="min-w-0 truncate">{module?.name ?? 'Unknown module'}</span>
+        {pl && <span className="shrink-0 text-ink-4">·</span>}
+        {pl && <span className="shrink-0">{pl}</span>}
+        <span className="ml-auto flex shrink-0 items-center gap-1.5 pl-1">
+          {task.late && <Pill tone="bad">Late</Pill>}
+          <span className="num text-ink-2">{formatMin(task.minutes)}</span>
+        </span>
       </div>
     </div>
   );

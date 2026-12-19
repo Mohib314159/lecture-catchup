@@ -2,7 +2,7 @@
  * Plan view: forecast, a Sunsama-style multi-day board, and a what-if simulator.
  * Keyboard: ←/→ scroll the board by a day, W toggles the what-if panel.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
 import { CalendarPlus, CalendarX2, ChevronLeft, ChevronRight, Moon, SlidersHorizontal } from 'lucide-react';
 import { diffDays, targetDateOf, today as todayFn, type ISODate, type PlanTask } from '@core';
 import { actions, useAppState, usePlan } from '../../state/store';
@@ -37,6 +37,25 @@ function useMediaQuery(q: string): boolean {
   );
 }
 
+/** Keep a sticky side panel exactly as tall as the visible area below the app header. */
+function useFillHeight(ref: RefObject<HTMLElement>, active: boolean, headerPx = 56) {
+  useEffect(() => {
+    const el = ref.current;
+    if (!active || !el) return;
+    const fit = () => {
+      const top = Math.max(headerPx, el.getBoundingClientRect().top);
+      el.style.height = `${Math.max(240, window.innerHeight - top)}px`;
+    };
+    fit();
+    window.addEventListener('scroll', fit, { passive: true });
+    window.addEventListener('resize', fit);
+    return () => {
+      window.removeEventListener('scroll', fit);
+      window.removeEventListener('resize', fit);
+    };
+  }, [ref, active, headerPx]);
+}
+
 function isTypingTarget(t: EventTarget | null): boolean {
   if (!(t instanceof HTMLElement)) return false;
   if (t.isContentEditable) return true;
@@ -65,6 +84,8 @@ export default function PlanView() {
   const [dayOffOpen, setDayOffOpen] = useState(false);
   const boardRef = useRef<HTMLDivElement>(null);
   const wide = useMediaQuery('(min-width: 1024px)');
+  const asideRef = useRef<HTMLElement>(null);
+  useFillHeight(asideRef, panelOpen && wide);
 
   const notify = useCallback((text: string, undo?: () => void) => toast(text, undo ? { label: 'Undo', run: undo } : undefined, 6000), []);
 
@@ -285,7 +306,7 @@ export default function PlanView() {
               </div>
             )}
 
-            <div className={`mt-5 grid gap-4 ${panelOpen && wide ? 'xl:grid-cols-[minmax(300px,380px)_minmax(0,1fr)]' : 'lg:grid-cols-[minmax(300px,380px)_minmax(0,1fr)]'}`}>
+            <div className={`mt-5 grid gap-4 ${panelOpen && wide ? 'min-[1640px]:grid-cols-[minmax(300px,380px)_minmax(0,1fr)]' : 'lg:grid-cols-[minmax(300px,380px)_minmax(0,1fr)]'}`}>
               <ForecastSummary plan={shown} state={state} preview={preview} />
               <ModuleForecastTable plan={shown} state={state} />
             </div>
@@ -358,6 +379,7 @@ export default function PlanView() {
 
       {panelOpen && wide && (
         <aside
+          ref={asideRef}
           aria-label="What if"
           className="sticky top-14 flex h-[calc(100vh-3.5rem)] w-[340px] shrink-0 flex-col self-start border-l border-line bg-surface"
         >

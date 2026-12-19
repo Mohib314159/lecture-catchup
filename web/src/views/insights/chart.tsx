@@ -17,9 +17,8 @@ export function useWidth<T extends HTMLElement>(fallback = 600) {
   return [ref, w] as const;
 }
 
-export const AXIS = { fontSize: 11, fill: '#6C7280' } as const; // ink-3
-export const GRID = '#474C57'; // ink-4, drawn at low opacity
-export const SURFACE = '#111318';
+/** SVG colours come from token classes (fill-*, stroke-*) so charts follow the theme. */
+export const AXIS_CLS = 'num fill-ink-3';
 
 /** Floating readout positioned inside a relative chart container. */
 export function ChartTip({
@@ -47,11 +46,24 @@ export function ChartTip({
 }
 
 /** One tooltip row: line key, value (strong), name (secondary). */
-export function TipRow({ color, value, name, dashed }: { color: string; value: ReactNode; name: ReactNode; dashed?: boolean }) {
+export function TipRow({
+  color,
+  keyClass,
+  value,
+  name,
+  dashed,
+}: {
+  /** Hex colour (module colours) or use keyClass for a token class like 'stroke-accent'. */
+  color?: string;
+  keyClass?: string;
+  value: ReactNode;
+  name: ReactNode;
+  dashed?: boolean;
+}) {
   return (
     <div className="flex items-center gap-2 py-0.5">
       <svg width="12" height="2" aria-hidden className="shrink-0">
-        <line x1="0" y1="1" x2="12" y2="1" stroke={color} strokeWidth="2" strokeDasharray={dashed ? '3 2' : undefined} />
+        <line x1="0" y1="1" x2="12" y2="1" stroke={color} className={keyClass} strokeWidth="2" strokeDasharray={dashed ? '3 2' : undefined} />
       </svg>
       <span className="num font-semibold text-ink">{value}</span>
       <span className="truncate text-ink-3">{name}</span>

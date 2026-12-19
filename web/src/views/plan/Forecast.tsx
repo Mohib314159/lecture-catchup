@@ -119,9 +119,12 @@ export function ModuleForecastTable({ plan, state }: { plan: Plan; state: AppSta
 
   return (
     <section className="card flex min-w-0 flex-col" aria-label="Modules">
-      <div className="flex items-center justify-between px-5 pb-2 pt-4">
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-x-4 px-5 pb-2 pt-4 sm:grid-cols-[minmax(120px,1.2fr)_minmax(80px,1.4fr)_96px_80px_76px]">
         <div className="label">By module</div>
-        <div className="hidden text-xs text-ink-3 sm:block">Lectures watched</div>
+        <div className="label hidden sm:block">Lectures watched</div>
+        <div className="label hidden sm:block">Left</div>
+        <div className="label hidden sm:block">Finish</div>
+        <div className="label hidden text-right sm:block">Status</div>
       </div>
       {rows.length === 0 ? (
         <div className="px-5 pb-5 text-sm text-ink-3">No modules yet. Add them in Backlog.</div>
@@ -141,7 +144,7 @@ export function ModuleForecastTable({ plan, state }: { plan: Plan; state: AppSta
               <Pill tone="bad">{late ? 'Late' : 'At risk'}</Pill>
             );
             return (
-              <li key={r.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1.5 px-5 py-2.5 sm:grid-cols-[minmax(120px,1.2fr)_minmax(80px,1.4fr)_88px_76px_72px]">
+              <li key={r.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1.5 px-5 py-2.5 sm:grid-cols-[minmax(120px,1.2fr)_minmax(80px,1.4fr)_96px_80px_76px]">
                 <div className="flex min-w-0 items-center gap-2.5">
                   <ModuleDot color={r.color} />
                   <span className="truncate text-sm text-ink">{r.name}</span>
@@ -161,7 +164,7 @@ export function ModuleForecastTable({ plan, state }: { plan: Plan; state: AppSta
                     </>
                   )}
                 </div>
-                <div className="num hidden text-sm text-ink-2 sm:block">{f?.finishDate ? formatDate(f.finishDate, 'short').slice(4) : '—'}</div>
+                <div className="num hidden text-sm text-ink-2 sm:block">{f?.finishDate ? formatDate(f.finishDate, 'short') : '—'}</div>
                 <div className="flex items-center justify-end gap-2">
                   <span className="num text-xs text-ink-3 sm:hidden">
                     {r.lecturesLeft} left{f?.finishDate ? ` · ${formatDate(f.finishDate, 'short')}` : ''}

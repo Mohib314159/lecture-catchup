@@ -55,8 +55,9 @@ class Sim {
     const steps = Math.round((sec * 1000) / stepMs);
     for (let i = 0; i < steps; i++) {
       this.now += stepMs;
-      if (!this.paused) this.pos = Math.min(this.duration, this.pos + (stepMs / 1000) * this.rate);
-      if (this.pos >= this.duration) this.paused = true;
+      const end = Number.isFinite(this.duration) ? this.duration : Number.POSITIVE_INFINITY;
+      if (!this.paused) this.pos = Math.min(end, this.pos + (stepMs / 1000) * this.rate);
+      if (this.pos >= end) this.paused = true;
       this.sample();
     }
   }
@@ -126,10 +127,11 @@ describe('sampling and coverage', () => {
     sim.run(60);
     sim.seek(1800);
     sim.run(60);
-    expect(sim.t.coveredSec).toBeCloseTo(120, 5);
+    // The second containing the seek is dropped: at most 1 s lost per seek.
+    expect(sim.t.coveredSec).toBeCloseTo(119, 5);
     expect(sim.t.intervals).toEqual([
       [0, 60],
-      [1800, 1860],
+      [1801, 1860],
     ]);
   });
 
@@ -235,11 +237,7 @@ describe('sampling and coverage', () => {
   });
 
   it('treats a bogus playbackRate as 1x', () => {
-    const sim = newSim();
-    sim.rate = Number.NaN;
-    sim.paused = false;
-    // Sim advances pos by NaN rate, so drive manually.
-    const t = sim.t;
+    const t = new WatchTracker({ sessionId: 's' });
     t.sample({ now: T0 + 1000, currentTime: 1, duration: 3600, paused: false, playbackRate: 0, visible: true });
     t.sample({ now: T0 + 2000, currentTime: 2, duration: 3600, paused: false, playbackRate: Number.NaN, visible: true });
     expect(t.coveredSec).toBeCloseTo(1, 5);
@@ -521,7 +519,8 @@ describe('records and merging', () => {
     sim.run(7 * 3600, 60_000);
     const other = watched('other', 2000, 10, sim.now - 20_000);
     stored = mergeWatchRecords(stored, other.t.toRecord(META, other.now), sim.now);
-    expect(stored.activeSec).toBeCloseTo(611, 0);
+    expect(stored.activeSec).toBe(610);
+    expect(Object.keys(stored.sessions ?? {})).toEqual(['other.0']);
     // The original tab resumes: it must not resurrect the pruned 600 s.
     sim.visible = true;
     sim.play();
@@ -529,7 +528,7 @@ describe('records and merging', () => {
     const rec = sim.t.toRecord(META, sim.now);
     expect(Object.keys(rec.sessions ?? {})).toContain('tab.1');
     stored = mergeWatchRecords(stored, rec, sim.now);
-    expect(stored.activeSec).toBeCloseTo(611 + 60, 0);
+    expect(stored.activeSec).toBe(610 + 60);
     expect(SESSION_ROTATE_MS).toBeLessThan(SESSION_PRUNE_MS);
   });
 

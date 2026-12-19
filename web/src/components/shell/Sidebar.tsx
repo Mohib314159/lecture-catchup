@@ -7,13 +7,14 @@ import type { OverallProgress } from '../../lib/progress';
 import { ModuleDot } from '../ui';
 import { Mark } from './Mark';
 import { NAV } from './nav';
+import { HAIRLINE, PANE } from './pane';
 
 export function Sidebar({ route, progress }: { route: Route; progress: OverallProgress }) {
   return (
-    <aside className="sticky top-0 hidden h-screen w-[232px] shrink-0 flex-col border-r border-line bg-surface md:flex">
+    <aside className={`sticky top-0 hidden h-screen w-[232px] shrink-0 flex-col border-r md:flex ${PANE} ${HAIRLINE}`}>
       <div className="flex h-14 items-center gap-2.5 px-5">
         <Mark />
-        <span className="text-base font-semibold tracking-tight text-ink">Catch-up</span>
+        <span className="font-display text-base font-bold tracking-tight text-ink">Catch-up</span>
       </div>
 
       <div className="px-3">
@@ -77,7 +78,7 @@ export function Sidebar({ route, progress }: { route: Route; progress: OverallPr
       )}
       {progress.modules.length === 0 && <div className="flex-1" />}
 
-      <div className="border-t border-line px-3 py-3">
+      <div className={`border-t px-3 py-3 ${HAIRLINE}`}>
         <ExtensionStatus />
         <button
           type="button"

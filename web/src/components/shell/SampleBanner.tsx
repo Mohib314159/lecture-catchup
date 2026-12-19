@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ArrowRight, X } from 'lucide-react';
 import { useAppState } from '../../state/store';
 import { navigate } from '../../router';
+import { HAIRLINE } from './pane';
 
 const KEY = 'lc:sample-banner-dismissed';
 
@@ -16,7 +17,7 @@ export function SampleBanner() {
   });
   if (!isSample || dismissed) return null;
   return (
-    <div className="flex h-9 items-center gap-3 border-b border-line bg-surface px-4 text-sm md:px-6">
+    <div className={`flex h-9 items-center gap-3 border-b bg-warn/[0.06] px-4 text-sm md:px-6 ${HAIRLINE}`}>
       <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-warn" aria-hidden />
       <span className="min-w-0 flex-1 truncate text-ink-2">
         <span className="hidden sm:inline">You're looking at sample data.</span>

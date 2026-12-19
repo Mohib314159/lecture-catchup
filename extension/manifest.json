@@ -42,30 +42,31 @@
     },
     {
       "matches": [
-        "https://echo360.org.uk/section/*",
-        "https://*.echo360.org.uk/section/*",
-        "https://echo360.org/section/*",
-        "https://*.echo360.org/section/*",
-        "https://echo360.org.au/section/*",
-        "https://*.echo360.org.au/section/*",
-        "https://echo360.com/section/*",
-        "https://*.echo360.com/section/*"
+        "https://echo360.org.uk/*",
+        "https://*.echo360.org.uk/*",
+        "https://echo360.org/*",
+        "https://*.echo360.org/*",
+        "https://echo360.org.au/*",
+        "https://*.echo360.org.au/*",
+        "https://echo360.com/*",
+        "https://*.echo360.com/*"
       ],
       "js": [
         "echo/section-content.js"
       ],
-      "run_at": "document_idle"
+      "run_at": "document_idle",
+      "all_frames": true
     },
     {
       "matches": [
-        "https://echo360.org.uk/lesson/*",
-        "https://*.echo360.org.uk/lesson/*",
-        "https://echo360.org/lesson/*",
-        "https://*.echo360.org/lesson/*",
-        "https://echo360.org.au/lesson/*",
-        "https://*.echo360.org.au/lesson/*",
-        "https://echo360.com/lesson/*",
-        "https://*.echo360.com/lesson/*"
+        "https://echo360.org.uk/*",
+        "https://*.echo360.org.uk/*",
+        "https://echo360.org/*",
+        "https://*.echo360.org/*",
+        "https://echo360.org.au/*",
+        "https://*.echo360.org.au/*",
+        "https://echo360.com/*",
+        "https://*.echo360.com/*"
       ],
       "js": [
         "echo/lesson-content.js"
@@ -81,6 +82,17 @@
         "moodle/content.js"
       ],
       "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://*.onrender.com/*",
+        "http://localhost/*",
+        "http://127.0.0.1/*"
+      ],
+      "js": [
+        "bridge/content.js"
+      ],
+      "run_at": "document_start"
     }
   ],
   "action": {

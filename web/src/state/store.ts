@@ -23,6 +23,7 @@ import {
   type StudySession,
   type TaskKind,
 } from '@core';
+import { isNewer, pushState, startBridge } from './bridge';
 
 const LS_KEY = STORAGE_KEYS.state;
 
@@ -49,6 +50,7 @@ function persist() {
     /* quota or private mode: keep in memory */
   }
   if (isExtension) chrome.storage.local.set({ [LS_KEY]: state });
+  else pushState(state); // website: mirror to the extension if connected (debounced, loop-safe)
 }
 
 function emit() {
@@ -64,7 +66,7 @@ function set(next: AppState, { save = true } = {}) {
 /** Apply an updater to state. All actions go through here. Editing clears the sample flag. */
 function update(fn: (s: AppState) => AppState) {
   const next = fn(state);
-  set({ ...next, isSample: false });
+  set({ ...next, isSample: false, updatedAt: new Date().toISOString() });
 }
 
 export function getState(): AppState {
@@ -124,6 +126,18 @@ if (isExtension) {
   });
 }
 
+/* --- Website <-> extension bridge (only on the hosted site, never inside the extension) --- */
+if (!isExtension) {
+  startBridge((ext, bridgeState) => {
+    extensionData = ext;
+    // Newest wins: adopt the extension's copy of the state if it is newer than ours.
+    if (bridgeState && (isNewer(bridgeState.updatedAt, state.updatedAt) || (state.isSample && !bridgeState.isSample))) {
+      state = bridgeState;
+    }
+    set(mergeExtensionData(state, ext));
+  });
+}
+
 /* ------------------------------------------------------------------ */
 /* Actions                                                             */
 /* ------------------------------------------------------------------ */
@@ -179,7 +193,9 @@ export const actions = {
     update((s) => ({
       ...s,
       lectures: s.lectures.map((l) =>
-        l.id === id ? { ...l, done, watchedFraction: done ? 1 : l.watchedFraction, doneAt: done ? nowISO() : undefined } : l,
+        l.id === id
+          ? { ...l, done, watchedFraction: done ? 1 : l.watchedFraction >= 1 ? 0 : l.watchedFraction, doneAt: done ? nowISO() : undefined }
+          : l,
       ),
     }));
   },
@@ -212,7 +228,7 @@ export const actions = {
     update((s) => ({
       ...s,
       sheets: s.sheets.map((x) =>
-        x.id === id ? { ...x, done, progress: done ? 1 : x.progress, doneAt: done ? nowISO() : undefined } : x,
+        x.id === id ? { ...x, done, progress: done ? 1 : x.progress >= 1 ? 0 : x.progress, doneAt: done ? nowISO() : undefined } : x,
       ),
     }));
   },

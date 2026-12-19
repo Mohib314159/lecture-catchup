@@ -293,7 +293,8 @@ function PaletteBody() {
   }, [flat, sel, selectable]);
 
   useEffect(() => {
-    listRef.current?.querySelector<HTMLElement>(`[data-idx="${sel}"]`)?.scrollIntoView({ block: 'nearest' });
+    const el = listRef.current?.querySelector<HTMLElement>(`[data-idx="${sel}"]`);
+    if (el && typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'nearest' });
   }, [sel]);
 
   useEffect(() => {

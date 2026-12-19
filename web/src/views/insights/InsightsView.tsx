@@ -56,21 +56,21 @@ export default function InsightsView() {
 
   return (
     <div className="mx-auto w-full max-w-[1200px] space-y-4 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
-      <section className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-line bg-line lg:grid-cols-4">
-        <div className="bg-surface p-4 sm:p-5">
+      <section className="card grid grid-cols-2 lg:grid-cols-4">
+        <div className="p-4 sm:p-5">
           <Stat label="Studied this week" value={formatMin(week.thisWeek)} sub={weekSub} />
         </div>
-        <div className="bg-surface p-4 sm:p-5">
+        <div className="border-l border-line p-4 sm:p-5">
           <Stat label="Current streak" value={days(streak.current)} sub={streakSub} />
         </div>
-        <div className="bg-surface p-4 sm:p-5">
+        <div className="border-t border-line p-4 sm:p-5 lg:border-l lg:border-t-0">
           <Stat
             label="Daily average"
             value={formatMin(avg.activeAvg)}
             sub={`${formatMin(avg.allAvg)} incl. days off`}
           />
         </div>
-        <div className="bg-surface p-4 sm:p-5">
+        <div className="border-l border-t border-line p-4 sm:p-5 lg:border-t-0">
           <Stat
             label="Remaining"
             value={formatHours(remaining)}

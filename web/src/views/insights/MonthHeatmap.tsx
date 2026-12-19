@@ -175,7 +175,7 @@ function DayPanel({
             <ul className="mt-3 space-y-2">
               {plan.tasks.map((t) => (
                 <li key={t.id} className="flex items-center gap-2.5 text-sm">
-                  <ModuleDot color={mod.get(t.moduleId)?.color ?? '#6C7280'} />
+                  <ModuleDot color={mod.get(t.moduleId)?.color ?? 'currentColor'} className="text-ink-3" />
                   <span className="min-w-0 flex-1 truncate text-ink-2">{t.title}</span>
                   <span className="num text-ink-3">{formatMin(t.minutes)}</span>
                 </li>
@@ -194,7 +194,7 @@ function DayPanel({
                 const m = mod.get(s.moduleId);
                 return (
                   <li key={s.id} className="flex items-start gap-2.5 text-sm">
-                    <ModuleDot color={m?.color ?? '#6C7280'} className="mt-[5px]" />
+                    <ModuleDot color={m?.color ?? 'currentColor'} className="mt-[5px] text-ink-3" />
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-ink">{title(s)}</div>
                       <div className="truncate text-xs text-ink-3">

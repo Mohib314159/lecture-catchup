@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { Module } from '@core';
 import { formatDate, formatMin, relativeDay } from '../../lib/format';
-import { AXIS, CardHeader, ChartTip, GRID, TipRow, useWidth } from './chart';
+import { AXIS_CLS, CardHeader, ChartTip, TipRow, useWidth } from './chart';
 import { hourTicks, type DayTotals } from './data';
 
 const H = 220;
@@ -67,8 +67,8 @@ export function DailyBars({
         <svg width={w} height={H} className="block" role="img" aria-label={`Daily study minutes, last ${n} days`}>
           {ticks.map((t) => (
             <g key={t}>
-              <line x1={M.left} x2={w - M.right} y1={sy(t)} y2={sy(t)} stroke={GRID} strokeOpacity={t === 0 ? 0.7 : 0.3} />
-              <text x={M.left - 8} y={sy(t)} dy="0.32em" textAnchor="end" {...AXIS} className="num">
+              <line x1={M.left} x2={w - M.right} y1={sy(t)} y2={sy(t)} className="stroke-ink-4" strokeOpacity={t === 0 ? 0.8 : 0.35} />
+              <text x={M.left - 8} y={sy(t)} dy="0.32em" textAnchor="end" fontSize={11} className={AXIS_CLS}>
                 {t / 60}h
               </text>
             </g>
@@ -108,12 +108,12 @@ export function DailyBars({
                 x2={w - M.right}
                 y1={sy(goalMin)}
                 y2={sy(goalMin)}
-                stroke="#A4AAB6"
+                className="stroke-ink-2"
                 strokeOpacity={0.8}
                 strokeWidth={1.5}
                 strokeDasharray="6 4"
               />
-              <text x={w - M.right + 6} y={sy(goalMin)} dy="0.32em" {...AXIS} fill="#A4AAB6">
+              <text x={w - M.right + 6} y={sy(goalMin)} dy="0.32em" fontSize={11} className="fill-ink-2">
                 Goal {formatMin(goalMin)}
               </text>
             </g>
@@ -121,7 +121,7 @@ export function DailyBars({
 
           {days.map((d, i) =>
             (n - 1 - i) % 7 === 0 ? (
-              <text key={d.date} x={cx(i)} y={H - 6} textAnchor="middle" {...AXIS} className="num">
+              <text key={d.date} x={cx(i)} y={H - 6} textAnchor="middle" fontSize={11} className={AXIS_CLS}>
                 {i === n - 1 ? 'Today' : formatDate(d.date, 'short').slice(4)}
               </text>
             ) : null,

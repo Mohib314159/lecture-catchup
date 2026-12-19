@@ -17,6 +17,7 @@ const ENTRIES = {
   'echo/section-content.js': 'iife',
   'echo/lesson-content.js': 'iife',
   'moodle/content.js': 'iife',
+  'bridge/content.js': 'iife',
 };
 
 const built = [];

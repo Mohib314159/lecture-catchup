@@ -19,6 +19,7 @@ import {
   statusText,
   type WatchMeta,
 } from './watch-tracker';
+import { onRouteChange } from './route';
 
 const SAMPLE_MS = 1000;
 const FLUSH_MS = 10_000;
@@ -63,6 +64,7 @@ let flushChain: Promise<void> = Promise.resolve();
 let sampleTimer: ReturnType<typeof setInterval> | undefined;
 let observer: MutationObserver | null = null;
 let stopped = false;
+let stopRoute: (() => void) | null = null;
 
 let chipHost: HTMLDivElement | null = null;
 let chipEl: HTMLDivElement | null = null;
@@ -296,22 +298,32 @@ function markActivity(): void {
 /* Main loop                                                           */
 /* ------------------------------------------------------------------ */
 
+let trackerCount = 0;
+
 function startTracker(next: LessonCtx): void {
   ctx = next;
-  tracker = new WatchTracker({ sessionId: `${pageSessionId}-${next.lessonId.slice(-8)}` });
+  // Unique per tracker, so SPA navigation A -> B -> A never reuses a session key.
+  tracker = new WatchTracker({ sessionId: `${pageSessionId}${(trackerCount++).toString(36)}` });
   lastFlush = Date.now();
 }
 
 function checkLesson(now: number): void {
   if (resolving) return;
+  const own = lessonIdFromUrl(location.href);
+  if (ctx?.fromOwnLocation && own === ctx.lessonId) return;
   if (ctx?.fromOwnLocation) {
-    const id = lessonIdFromUrl(location.href);
-    if (id === ctx.lessonId) return;
     // SPA navigation to another lesson (or away): flush the old one first.
     flush();
     ctx = null;
     tracker = null;
-  } else if (ctx && now - lastCtxCheck < TAB_URL_RECHECK_MS) {
+  }
+  if (own) {
+    // Synchronous path, so the very first tick already samples.
+    if (ctx) flush();
+    startTracker({ lessonId: own, url: classroomUrl(location.origin, own), fromOwnLocation: true });
+    return;
+  }
+  if (ctx && now - lastCtxCheck < TAB_URL_RECHECK_MS) {
     return;
   } else if (!ctx && now - lastCtxCheck < RESOLVE_MS) {
     return;
@@ -346,11 +358,9 @@ function tick(): void {
   if (videoDirty || !video || !video.isConnected || now - lastResolve >= RESOLVE_MS) {
     videoDirty = false;
     lastResolve = now;
-    const v = pickVideo();
-    if (v !== video) {
-      video = v;
-      tracker?.resetAnchor();
-    }
+    // No anchor reset on a swap: a clone continuing at the same position keeps
+    // counting, and a real jump is rejected by the tracker's seek check.
+    video = pickVideo();
   }
   if (!video) {
     renderChip(now);
@@ -418,6 +428,7 @@ function stop(): void {
   if (stopped) return;
   stopped = true;
   if (sampleTimer !== undefined) clearInterval(sampleTimer);
+  stopRoute?.();
   observer?.disconnect();
   document.removeEventListener('visibilitychange', onVisibility);
   window.removeEventListener('pagehide', onPageHide);
@@ -456,6 +467,23 @@ function init(): void {
   window.addEventListener('mousemove', markActivity, { passive: true });
   window.addEventListener('keydown', markActivity, { passive: true });
   sampleTimer = setInterval(tick, SAMPLE_MS);
+  // SPA navigation: the script may have first loaded on a section page, and the
+  // video can vanish before tick() sees the new URL, so reset on every route change.
+  let lastLesson: string | undefined;
+  stopRoute = onRouteChange((route) => {
+    const lessonId = route.kind === 'lesson' ? route.lessonId : undefined;
+    if (lessonId !== lastLesson) {
+      if (ctx?.fromOwnLocation && ctx.lessonId !== lessonId) {
+        flush();
+        ctx = null;
+        tracker = null;
+        metaCache = null;
+        wasPaused = undefined;
+      }
+      lastLesson = lessonId;
+      videoDirty = true;
+    }
+  });
   tick();
 }
 

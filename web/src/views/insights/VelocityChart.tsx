@@ -1,13 +1,12 @@
 import { useState } from 'react';
 import { formatMin } from '../../lib/format';
 import { EmptyState } from '../../components/ui';
-import { AXIS, CardHeader, ChartTip, GRID, SURFACE, useWidth } from './chart';
+import { AXIS_CLS, CardHeader, ChartTip, useWidth } from './chart';
 import { niceTicks, type VelocityRow } from './data';
 
 const ROW = 40;
 const TOP = 6;
 const AXIS_H = 22;
-const INK3 = '#6C7280';
 
 const fmtX = (x: number) => `${(Math.round(x * 10) / 10).toFixed(1)}×`;
 
@@ -49,13 +48,13 @@ export function VelocityChart({ rows }: { rows: VelocityRow[] }) {
       <div className="mt-3 flex items-center gap-4 text-xs text-ink-3">
         <span className="inline-flex items-center gap-1.5">
           <svg width="10" height="10" aria-hidden>
-            <circle cx="5" cy="5" r="3.5" fill={SURFACE} stroke={INK3} strokeWidth="1.5" />
+            <circle cx="5" cy="5" r="3.5" className="fill-surface stroke-ink-3" strokeWidth="1.5" />
           </svg>
           Estimate
         </span>
         <span className="inline-flex items-center gap-1.5">
           <svg width="10" height="10" aria-hidden>
-            <circle cx="5" cy="5" r="4" fill="#A4AAB6" />
+            <circle cx="5" cy="5" r="4" className="fill-ink-2" />
           </svg>
           Actual
         </span>
@@ -64,8 +63,8 @@ export function VelocityChart({ rows }: { rows: VelocityRow[] }) {
         <svg width={w} height={H} className="block" role="img" aria-label="Estimated and actual minutes per lecture by module">
           {ticks.map((t) => (
             <g key={t}>
-              <line x1={sx(t)} x2={sx(t)} y1={TOP} y2={H - AXIS_H} stroke={GRID} strokeOpacity={0.3} />
-              <text x={sx(t)} y={H - 6} textAnchor="middle" {...AXIS} className="num">
+              <line x1={sx(t)} x2={sx(t)} y1={TOP} y2={H - AXIS_H} className="stroke-ink-4" strokeOpacity={0.35} />
+              <text x={sx(t)} y={H - 6} textAnchor="middle" fontSize={11} className={AXIS_CLS}>
                 {t}m
               </text>
             </g>
@@ -78,13 +77,13 @@ export function VelocityChart({ rows }: { rows: VelocityRow[] }) {
             return (
               <g key={r.module.id} opacity={dim ? 0.45 : 1} style={{ transition: 'opacity 120ms' }}>
                 <circle cx={6} cy={cy} r={4} fill={r.module.color} />
-                <text x={16} y={cy} dy="0.32em" fontSize={13} fill="#A4AAB6">
+                <text x={16} y={cy} dy="0.32em" fontSize={13} className="fill-ink-2">
                   {r.module.name.length > 14 && labelW < 110 ? `${r.module.name.slice(0, 12)}…` : r.module.name}
                 </text>
                 <line x1={Math.min(a, b)} x2={Math.max(a, b)} y1={cy} y2={cy} stroke={r.module.color} strokeOpacity={0.45} strokeWidth={2} />
-                <circle cx={a} cy={cy} r={4.5} fill={SURFACE} stroke={INK3} strokeWidth={1.5} />
-                <circle cx={b} cy={cy} r={5} fill={r.module.color} stroke={SURFACE} strokeWidth={2} />
-                <text x={w} y={cy} dy="0.32em" textAnchor="end" fontSize={13} fontWeight={600} fill="#E8EAEE" className="num">
+                <circle cx={a} cy={cy} r={4.5} className="fill-surface stroke-ink-3" strokeWidth={1.5} />
+                <circle cx={b} cy={cy} r={5} fill={r.module.color} className="stroke-surface" strokeWidth={2} />
+                <text x={w} y={cy} dy="0.32em" textAnchor="end" fontSize={13} fontWeight={600} className="num fill-ink">
                   {fmtX(r.multiplier)}
                 </text>
                 <rect

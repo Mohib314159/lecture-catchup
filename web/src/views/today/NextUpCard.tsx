@@ -7,6 +7,12 @@ import type { Row } from './model';
 
 const ICON = { size: 15, strokeWidth: 1.75 } as const;
 
+/** Always at least mm:ss, e.g. '00:42', '12:34', '1:02:34'. */
+function mmss(sec: number) {
+  const s = formatClock(sec);
+  return s.length === 4 ? `0${s}` : s;
+}
+
 function speedLabel(x: number) {
   return `${Number(x.toFixed(2))}×`;
 }
@@ -62,7 +68,7 @@ export function NextUpCard({ row, t, lectureCount, flash, onToggle, onStop }: Pr
         <span className="kbd ml-1 hidden border-transparent bg-black/10 text-accent-ink/70 md:inline-flex">↵</span>
       </button>
     ) : (
-      <Tooltip content="Link Echo360 in Backlog to open recordings">
+      <Tooltip content="Link Echo360 in Backlog to open recordings" className="hidden sm:inline-flex">
         <button type="button" className="btn cursor-not-allowed text-ink-3 opacity-60 hover:bg-raised hover:border-line" disabled aria-disabled>
           <ExternalLink {...ICON} />
           Open lecture
@@ -136,7 +142,7 @@ export function NextUpCard({ row, t, lectureCount, flash, onToggle, onStop }: Pr
           {running ? (
             <>
               <div className={`num text-3xl font-semibold ${over ? 'text-warn' : 'text-ink'}`}>
-                {formatClock(t.elapsedSec)}
+                {mmss(t.elapsedSec)}
               </div>
               <div className="num mt-0.5 text-xs text-ink-3">
                 {over

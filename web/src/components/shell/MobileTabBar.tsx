@@ -1,11 +1,12 @@
 import { navigate, type Route } from '../../router';
 import { NAV } from './nav';
+import { HAIRLINE, PANE } from './pane';
 
 export function MobileTabBar({ route }: { route: Route }) {
   return (
     <nav
       aria-label="Main"
-      className="fixed inset-x-0 bottom-0 z-30 flex h-14 border-t border-line bg-surface md:hidden"
+      className={`fixed inset-x-0 bottom-0 z-30 flex h-14 border-t md:hidden ${PANE} ${HAIRLINE}`}
       style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
     >
       {NAV.map((n) => {

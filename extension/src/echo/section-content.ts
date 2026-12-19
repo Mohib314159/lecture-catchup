@@ -1,6 +1,7 @@
 import { STORAGE_KEYS } from '@core';
 import type { EchoSectionSnapshot, EchoWatchRecord } from '@core';
 import { findRows, isFutureRow, parseSection } from './section-parser';
+import { onRouteChange } from './route';
 
 const DEBOUNCE_MS = 800;
 let timer: number | undefined;
@@ -70,23 +71,52 @@ function schedule(): void {
   timer = window.setTimeout(() => void scrape(), DEBOUNCE_MS);
 }
 
-async function init(): Promise<void> {
+let observer: MutationObserver | null = null;
+let active = false;
+
+function onStorage(changes: Record<string, chrome.storage.StorageChange>, area: string): void {
+  if (area !== 'local' || !changes[STORAGE_KEYS.watch]) return;
+  watch = changes[STORAGE_KEYS.watch].newValue ?? {};
+  decorate(findRows(document));
+}
+
+async function start(): Promise<void> {
+  if (active) return;
+  active = true;
   try {
     const s = await chrome.storage.local.get(STORAGE_KEYS.watch);
     watch = s[STORAGE_KEYS.watch] ?? {};
   } catch { /* ignore */ }
-  chrome.storage.onChanged.addListener((changes, area) => {
-    if (area !== 'local' || !changes[STORAGE_KEYS.watch]) return;
-    watch = changes[STORAGE_KEYS.watch].newValue ?? {};
-    decorate(findRows(document));
-  });
-  new MutationObserver((muts) => {
+  if (!active) return; // route changed while loading
+  chrome.storage.onChanged.addListener(onStorage);
+  observer = new MutationObserver((muts) => {
     // Ignore our own pill insertions to avoid loops.
     if (muts.every((m) => Array.from(m.addedNodes).concat(Array.from(m.removedNodes))
       .every((n) => n instanceof Element && n.classList.contains('lc-pill')))) return;
     schedule();
-  }).observe(document.body, { childList: true, subtree: true });
+  });
+  observer.observe(document.documentElement, { childList: true, subtree: true });
   schedule();
 }
 
-if (typeof document !== 'undefined' && typeof chrome !== 'undefined' && chrome.storage) void init();
+function stop(): void {
+  if (!active) return;
+  active = false;
+  window.clearTimeout(timer);
+  observer?.disconnect();
+  observer = null;
+  try { chrome.storage.onChanged.removeListener(onStorage); } catch { /* ignore */ }
+  document.querySelectorAll('.lc-pill').forEach((p) => p.remove());
+}
+
+function init(): void {
+  let currentSection: string | null = null;
+  onRouteChange((route) => {
+    if (route.kind !== 'section') { currentSection = null; stop(); return; }
+    if (active && currentSection !== route.sectionId) { stop(); } // different section: tear down, rescrape
+    currentSection = route.sectionId;
+    void start();
+  });
+}
+
+if (typeof document !== 'undefined' && typeof chrome !== 'undefined' && chrome.storage) init();

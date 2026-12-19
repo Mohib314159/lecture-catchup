@@ -123,6 +123,8 @@ export interface AppState {
   sessions: StudySession[];
   /** True while the state is the built-in sample data and the user has not edited it. */
   isSample?: boolean;
+  /** Last time the user changed anything. Used to sync the website and the extension (newest wins). */
+  updatedAt?: ISODateTime;
 }
 
 /* ------------------------------------------------------------------ */

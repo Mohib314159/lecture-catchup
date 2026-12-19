@@ -13,6 +13,7 @@ const dist = join(root, 'extension', 'dist');
 const fx = join(root, 'extension', 'test', 'e2e-fixtures');
 const HOST = 'https://echo360.org.uk';
 const SECTION = '11111111-2222-3333-4444-555555555555';
+const LESSON2 = 'G_abc_2026-10-08T10:00:00.000_2026-10-08T11:00:00.000';
 const LESSON = 'G_abc_2026-10-06T10:00:00.000_2026-10-06T11:00:00.000';
 
 const CHROME = process.env.CHROME_PATH || (() => {
@@ -68,6 +69,7 @@ try {
       }
       return route.fulfill({ status: 200, headers: base, body: video });
     }
+    if (url.pathname === '/embed-section') return route.fulfill({ status: 200, contentType: 'text/html', body: html('section.html') });
     if (url.pathname.startsWith('/section/')) return route.fulfill({ status: 200, contentType: 'text/html', body: html('section.html') });
     if (url.pathname.startsWith('/lesson/')) return route.fulfill({ status: 200, contentType: 'text/html', body: html('lesson.html') });
     return route.fulfill({ status: 404, body: 'not found' });
@@ -136,6 +138,45 @@ try {
     await sp.reload({ waitUntil: 'load' });
     const pill = await waitFor(() => sp.evaluate(() => document.querySelector('.lc-pill')?.textContent ?? null), 8000);
     check('section page shows progress pill', !!pill, String(pill));
+  }
+
+  // SPA navigation: section page -> client-side route to a lesson; tracker must start
+  if (hasTracker) {
+    const np = await ctx.newPage();
+    const npErrors = [];
+    np.on('pageerror', (e) => npErrors.push(e.message));
+    await np.goto(`${HOST}/section/${SECTION}/home`, { waitUntil: 'load' });
+    await sleep(1500);
+    await np.evaluate((id) => {
+      history.pushState({}, '', `/lesson/${encodeURIComponent(id)}/classroom`);
+      document.body.innerHTML = '<h1>MA270 Analysis 3</h1><video id="v" src="/fixtures/lecture.webm" width="320" height="180" muted playsinline></video>';
+    }, LESSON2);
+    await np.waitForFunction(() => document.getElementById('v')?.readyState >= 1, null, { timeout: 15000 });
+    await np.evaluate(async () => { const v = document.getElementById('v'); v.muted = true; await v.play(); });
+    await sleep(15000);
+    await np.evaluate(() => { window.dispatchEvent(new Event('pagehide')); document.dispatchEvent(new Event('visibilitychange')); });
+    const spaRec = await waitFor(async () => {
+      const r = (await store())['lc:watch']?.[LESSON2];
+      return r && r.coveredSec > 8 ? r : null;
+    }, 15000);
+    check('SPA nav section -> lesson: tracker records watch time', !!spaRec, spaRec ? `coveredSec=${spaRec.coveredSec}` : JSON.stringify(Object.keys((await store())['lc:watch'] ?? {})));
+    check('SPA nav page has no page errors', npErrors.length === 0, npErrors.join('; '));
+    await np.close();
+  }
+
+  // Echo section embedded in a Moodle iframe (LTI)
+  {
+    await ctx.route(/^https:\/\/moodle\.warwick\.ac\.uk\/.*/, (route) =>
+      route.fulfill({ status: 200, contentType: 'text/html', body: `<!doctype html><html><body><h1>Course</h1><iframe id="f" src="${HOST}/embed-section" width="800" height="600"></iframe></body></html>` }));
+    const SECTION2 = '99999999-2222-3333-4444-555555555555';
+    await ctx.route(new RegExp('^https://echo360\\.org\\.uk/section/' + SECTION2), (route) =>
+      route.fulfill({ status: 200, contentType: 'text/html', body: html('section.html') }));
+    const mp = await ctx.newPage();
+    await mp.goto('https://moodle.warwick.ac.uk/course/view.php?id=1', { waitUntil: 'load' });
+    await mp.evaluate((u) => { document.getElementById('f').src = u; }, `${HOST}/section/${SECTION2}/home`);
+    const inIframe = await waitFor(async () => (await store())['lc:echoSections']?.[SECTION2], 10000);
+    check('section page in Moodle iframe writes lc:echoSections', !!inIframe, inIframe ? '' : JSON.stringify(Object.keys((await store())['lc:echoSections'] ?? {})));
+    await mp.close();
   }
 
   // popup renders

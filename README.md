@@ -40,6 +40,14 @@ npm run build
 
 The extension's built-in dashboard needs no hosting.
 
+## Using the website and the extension together
+
+Install the extension, reload it in `chrome://extensions`, then open your Render site. It connects by itself: your Echo360 and Moodle data and your plan sync both ways, and the newest edit wins. Without the extension the site still works and keeps your data in that browser.
+
+- "Sync Moodle now" in Settings opens Moodle with `#lc-sync`, which imports sheets and deadlines.
+- The bridge runs on `*.onrender.com`, `localhost` and `127.0.0.1`. If you use a custom domain, add it to the bridge entry in `extension/manifest.json`.
+- The first time you use it on your real Warwick account, if lectures or sheets don't import, Settings has "Download diagnostics": send that file and the readers can be fixed for Warwick's pages.
+
 ## Deploy to Render
 
 1. Push this repo to GitHub.
