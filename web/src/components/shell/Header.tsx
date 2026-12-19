@@ -1,9 +1,9 @@
-import { Search } from 'lucide-react';
+import { Maximize2, Minimize2, Search } from 'lucide-react';
 import type { Plan } from '@core';
 import { today as todayFn } from '@core';
 import { formatDate } from '../../lib/format';
 import type { OverallProgress } from '../../lib/progress';
-import { ui } from '../../lib/ui';
+import { ui, useFullWidth } from '../../lib/ui';
 import type { Route } from '../../router';
 import { Mark } from './Mark';
 import { TITLES } from './nav';
@@ -13,6 +13,8 @@ import { BAR, HAIRLINE } from './pane';
 
 export function Header({ route, progress, plan }: { route: Route; progress: OverallProgress; plan: Plan }) {
   const today = todayFn();
+  const wide = useFullWidth(route);
+  const canWiden = route === 'backlog' || route === 'plan';
   return (
     <header className={`sticky top-0 z-30 flex h-14 shrink-0 items-center gap-3 border-b px-4 md:px-6 ${BAR} ${HAIRLINE}`}>
       <div className="flex min-w-0 flex-1 items-center gap-2.5">
@@ -24,12 +26,24 @@ export function Header({ route, progress, plan }: { route: Route; progress: Over
         <span className="truncate text-sm text-ink-3 sm:hidden">{formatDate(today, 'short')}</span>
       </div>
       <div className="flex shrink-0 items-center gap-2 md:gap-3">
+        {canWiden && (
+          <button
+            type="button"
+            onClick={() => ui.toggleFullWidth(route)}
+            aria-pressed={wide}
+            title={wide ? 'Back to centred layout' : 'Use the full window width'}
+            className="btn-ghost hidden h-8 px-2 lg:inline-flex"
+          >
+            {wide ? <Minimize2 size={14} strokeWidth={1.75} /> : <Maximize2 size={14} strokeWidth={1.75} />}
+            <span className="hidden xl:inline">{wide ? 'Centred' : 'Full width'}</span>
+          </button>
+        )}
         <TimerChip />
         <HeaderProgress progress={progress} plan={plan} />
         <button
           type="button"
           onClick={ui.openPalette}
-          className="btn-ghost h-8 w-8 justify-center px-0 md:hidden"
+          className="btn-ghost h-10 w-10 justify-center px-0 md:hidden"
           aria-label="Search and commands"
         >
           <Search size={16} strokeWidth={1.75} />

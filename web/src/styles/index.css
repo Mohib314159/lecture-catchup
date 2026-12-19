@@ -31,7 +31,9 @@
   }
   h1, h2, h3 { @apply font-display; letter-spacing: -0.02em; }
   ::selection { background: rgba(139, 124, 246, 0.35); }
-  *:focus-visible { outline: 2px solid #8B7CF6; outline-offset: 2px; border-radius: 6px; }
+  *:focus-visible { outline: 2px solid #A99DFF; outline-offset: 2px; border-radius: 6px; }
+  input:focus-visible, select:focus-visible, textarea:focus-visible { outline-offset: 0; }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; } }
   ::-webkit-scrollbar { width: 10px; height: 10px; }
   ::-webkit-scrollbar-thumb { background: #222A3B; border-radius: 10px; border: 3px solid transparent; background-clip: padding-box; }
 }
@@ -48,7 +50,7 @@
   .pill { @apply inline-flex items-center gap-1 h-6 px-2 rounded-sm text-xs font-semibold; background: color-mix(in srgb, var(--tint, #8B7CF6) 18%, transparent); color: color-mix(in srgb, var(--tint, #8B7CF6) 85%, white); }
   .heading { @apply font-display text-xl font-bold text-ink; letter-spacing: -0.02em; }
   .display { @apply font-display text-3xl font-bold text-ink; letter-spacing: -0.03em; }
-  .label { @apply text-2xs uppercase text-ink-3 font-semibold tracking-wider; }
+  .label { @apply text-xs uppercase text-ink-3 font-semibold tracking-wider; }
   .num { font-variant-numeric: tabular-nums; }
   .btn { @apply inline-flex items-center gap-1.5 h-8 px-3 rounded-md text-sm font-medium border border-line bg-raised text-ink hover:bg-overlay hover:border-line-strong transition-colors duration-150; }
   .btn-primary { @apply inline-flex items-center gap-1.5 h-8 px-3 rounded-md text-sm font-semibold bg-accent text-white hover:brightness-110 transition; }
@@ -57,4 +59,17 @@
   .kbd { @apply inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-sm border border-line-strong bg-raised text-2xs text-ink-3 font-mono; }
   .chip { @apply inline-flex items-center h-7 px-2.5 rounded-md text-xs font-semibold border border-line text-ink-2 hover:text-ink; }
   .chip-on { @apply bg-accent text-white border-accent; }
+}
+
+/* Content width. Every view caps itself with its own max-w-[..]; the shell raises that cap to a
+   comfortable wide-screen value (and removes it entirely for pages in "full width" mode), and
+   uses fluid gutters so nothing hugs the edge on a 1920 window or crowds it at 1280. */
+@layer components {
+  .lc-main { --lc-max: 1720px; --lc-gutter: clamp(16px, 2.4vw, 48px); }
+  .lc-main[data-wide='true'] { --lc-max: none; }
+  .lc-main > div[class*='max-w-'] { max-width: var(--lc-max); padding-inline: var(--lc-gutter); }
+  /* Containers that size their own rows (Backlog tables) */
+  .lc-cq { container-type: inline-size; }
+  .lc-hdr { display: none; }
+  @container (min-width: 700px) { .lc-hdr { display: flex; } }
 }

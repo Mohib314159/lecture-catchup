@@ -2,7 +2,7 @@ import { Suspense, useEffect, useRef, type ComponentType } from 'react';
 import { useRoute, navigate, type Route } from './router';
 import { dialogOpen, isTypingTarget } from './lib/keys';
 import { useOverallProgress } from './lib/progress';
-import { ui } from './lib/ui';
+import { ui, useFullWidth } from './lib/ui';
 import { NAV, TITLES } from './components/shell/nav';
 import { Sidebar } from './components/shell/Sidebar';
 import { MobileTabBar } from './components/shell/MobileTabBar';
@@ -65,6 +65,11 @@ function useGlobalKeys() {
         gPending.current = window.setTimeout(() => (gPending.current = null), 1200);
         return;
       }
+      if (k === '[') {
+        e.preventDefault();
+        ui.toggleSidebar();
+        return;
+      }
       if (k === '?') {
         e.preventDefault();
         ui.openShortcuts();
@@ -91,6 +96,7 @@ export default function App() {
     window.scrollTo(0, 0);
   }, [route]);
 
+  const wide = useFullWidth(route);
   const View = VIEWS[route];
   return (
     <div className="flex min-h-full">
@@ -98,7 +104,7 @@ export default function App() {
       <div className="flex min-w-0 flex-1 flex-col">
         <Header route={route} progress={progress} plan={plan} />
         <SampleBanner />
-        <main className="min-w-0 flex-1 pb-16 md:pb-0" key={route}>
+        <main className="lc-main min-w-0 flex-1 pb-16 md:pb-0" data-wide={wide} key={route}>
           <Suspense fallback={null}>
             <View />
           </Suspense>

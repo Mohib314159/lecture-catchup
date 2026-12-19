@@ -14,7 +14,7 @@ export function SourceBadge({ source }: { source: ItemSource }) {
   const label = source === 'echo360' ? 'Echo360' : source === 'moodle' ? 'Moodle' : 'Manual';
   return (
     <span
-      className={`inline-flex items-center h-[18px] px-1.5 rounded-sm border text-2xs ${
+      className={`inline-flex shrink-0 items-center h-5 px-1.5 rounded-sm border text-2xs ${
         source === 'manual' ? 'border-line text-ink-3' : 'border-line-strong text-ink-2 bg-raised'
       }`}
     >
@@ -24,7 +24,7 @@ export function SourceBadge({ source }: { source: ItemSource }) {
 }
 
 const fieldBase =
-  'bg-transparent border border-transparent hover:border-line focus:border-accent focus:bg-raised rounded px-1.5 h-7 text-sm text-ink outline-none transition-colors duration-150 min-w-0';
+  'bg-transparent border border-transparent hover:border-line focus:border-accent focus:bg-raised rounded px-1.5 h-8 text-sm text-ink outline-none transition-colors duration-150 min-w-0';
 
 export function InlineText({
   value,
@@ -110,21 +110,58 @@ export function Checkbox({
   onChange: (e: React.MouseEvent) => void;
   label: string;
 }) {
+  // 28px hit area around a 16px box.
   return (
     <button
+      type="button"
       role="checkbox"
       aria-checked={checked}
       aria-label={label}
+      title={label}
       onClick={onChange}
-      className={`h-4 w-4 rounded-sm border flex items-center justify-center transition-colors duration-150 ${
-        checked ? 'bg-accent border-accent' : 'border-line-strong hover:border-ink-3 bg-raised'
+      className="group/cb flex h-7 w-7 shrink-0 items-center justify-center rounded"
+    >
+      <span
+        className={`flex h-4 w-4 items-center justify-center rounded-sm border transition-colors duration-150 ${
+          checked ? 'bg-accent border-accent' : 'border-line-strong bg-raised group-hover/cb:border-ink-3'
+        }`}
+      >
+        {checked && (
+          <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="#0B0C10" strokeWidth="1.75">
+            <path d="M2 5.2 4.2 7.4 8 3" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        )}
+      </span>
+    </button>
+  );
+}
+
+/** 28px icon-only action. Always visible (no hover-only actions). */
+export function IconButton({
+  label,
+  onClick,
+  danger = false,
+  disabled = false,
+  children,
+}: {
+  label: string;
+  onClick: () => void;
+  danger?: boolean;
+  disabled?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      disabled={disabled}
+      onClick={onClick}
+      className={`flex h-7 w-7 shrink-0 items-center justify-center rounded text-ink-3 transition-colors duration-150 hover:bg-raised disabled:opacity-40 ${
+        danger ? 'hover:text-bad' : 'hover:text-ink'
       }`}
     >
-      {checked && (
-        <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="#0B0C10" strokeWidth="1.75">
-          <path d="M2 5.2 4.2 7.4 8 3" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-      )}
+      {children}
     </button>
   );
 }
@@ -173,7 +210,7 @@ export function Swatches({ value, onChange, colors }: { value: string; onChange:
           key={c}
           aria-label={`Colour ${c}`}
           onClick={() => onChange(c)}
-          className={`h-5 w-5 rounded-full border-2 transition-colors duration-150 ${
+          className={`h-6 w-6 rounded-full border-2 transition-colors duration-150 ${
             value.toLowerCase() === c.toLowerCase() ? 'border-ink' : 'border-transparent hover:border-ink-3'
           }`}
           style={{ background: c }}

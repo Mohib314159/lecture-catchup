@@ -1,0 +1,21 @@
+.lc-md { font-size: 14px; line-height: 21px; color: #EEF1F7; overflow-wrap: anywhere; }
+.lc-md > :first-child { margin-top: 0; }
+.lc-md > :last-child { margin-bottom: 0; }
+.lc-md p, .lc-md ul, .lc-md ol, .lc-md blockquote, .lc-md pre, .lc-md table { margin: 0 0 8px; }
+.lc-md h1, .lc-md h2, .lc-md h3, .lc-md h4 { margin: 12px 0 6px; font-weight: 700; line-height: 1.25; }
+.lc-md h1 { font-size: 18px; }
+.lc-md h2 { font-size: 16px; }
+.lc-md h3, .lc-md h4 { font-size: 14px; color: #A9B1C3; }
+.lc-md ul { list-style: disc; padding-left: 20px; }
+.lc-md ol { list-style: decimal; padding-left: 22px; }
+.lc-md li { margin: 2px 0; }
+.lc-md a { color: #B3A9FA; text-decoration: underline; text-underline-offset: 2px; }
+.lc-md code { font-family: 'JetBrains Mono Variable', ui-monospace, monospace; font-size: 12.5px; background: #161C2B; border: 1px solid #222A3B; border-radius: 4px; padding: 0 4px; }
+.lc-md pre { background: #0E1320; border: 1px solid #222A3B; border-radius: 8px; padding: 8px 10px; overflow-x: auto; }
+.lc-md pre code { background: none; border: 0; padding: 0; }
+.lc-md blockquote { border-left: 2px solid #2F3850; padding-left: 10px; color: #A9B1C3; }
+.lc-md table { border-collapse: collapse; }
+.lc-md th, .lc-md td { border: 1px solid #222A3B; padding: 3px 8px; }
+.lc-md hr { border: 0; border-top: 1px solid #222A3B; margin: 10px 0; }
+.lc-md .katex { font-size: 1.05em; }
+.lc-md .katex-display { margin: 8px 0; overflow-x: auto; overflow-y: hidden; padding: 2px 0; }

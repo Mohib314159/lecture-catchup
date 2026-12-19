@@ -20,25 +20,26 @@ Open the site (link: `RENDER_LINK_HERE`, replace once deployed) and add courses,
 
 The extension reads your lecture list and tracks viewing using your own logged-in session. It never sees your university password.
 
-1. Get the built extension. Either download the `catch-up-extension` artifact from the latest run in the GitHub Actions tab and unzip it, or build it yourself:
+Step by step for Windows and Edge, including how to update without losing data: `docs/WINDOWS-EDGE.md`. The short version:
+
+1. Get the built extension. Either download the `catch-up-extension` artifact from the latest passing run in the GitHub Actions tab and unzip it, or build it yourself (needs Node 22 LTS):
 
 ```bash
 npm run install:all
-```
-
-```bash
 npm run build
 ```
 
-2. In Chrome, go to `chrome://extensions`.
-3. Turn on Developer mode (top right).
+2. In Edge or Chrome, go to `edge://extensions` (or `chrome://extensions`).
+3. Turn on Developer mode.
 4. Click Load unpacked and choose the `extension/dist` folder.
 5. Click the Catch-up icon, then Open dashboard.
 6. Open your Echo360 course once via the EchoVideo block on Moodle, so it can read the lecture list.
 7. Watch lectures as normal. Viewing is tracked automatically.
 8. For problem sheets and deadlines, visit `moodle.warwick.ac.uk/#lc-sync`.
 
-The extension's built-in dashboard needs no hosting.
+### Updating
+
+Export a backup first (Settings, Data). Then in the same folder run `git pull`, `npm run install:all`, `npm run build`, and click Reload on the extensions page. Always load from the same folder, otherwise the browser treats it as a new extension with empty data. Details in `docs/WINDOWS-EDGE.md`. Changes are listed in `CHANGELOG.md`; third-party licences are in `THIRD_PARTY_NOTICES.md`.
 
 ## Using the website and the extension together
 

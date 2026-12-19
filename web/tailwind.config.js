@@ -18,7 +18,7 @@ export default {
       // Text
       ink: '#EEF1F7',         // primary text
       'ink-2': '#A9B1C3',     // secondary
-      'ink-3': '#717A90',     // tertiary / labels
+      'ink-3': '#8189A0',     // tertiary / labels
       'ink-4': '#454D63',     // disabled, grid lines
       // One accent, used sparingly (focus rings, primary button, today marker)
       accent: '#8B7CF6',       // violet, as in the reference dashboards (selected pills, heatmap, focus)
@@ -38,7 +38,7 @@ export default {
     },
     fontSize: {
       // tight scale: label, small, body, title, heading, display
-      '2xs': ['11px', { lineHeight: '14px', letterSpacing: '0.02em' }],
+      '2xs': ['12px', { lineHeight: '16px', letterSpacing: '0.01em' }],
       xs: ['12px', { lineHeight: '16px' }],
       sm: ['13px', { lineHeight: '18px' }],
       base: ['14px', { lineHeight: '20px' }],

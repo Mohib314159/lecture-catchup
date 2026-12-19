@@ -25,6 +25,7 @@ export function ShortcutsModal() {
       rows: [
         ['Command palette', [modKey, 'K']],
         ['Keyboard shortcuts', ['?']],
+        ['Collapse or expand the sidebar', ['[']],
         ['Close dialog', ['Esc']],
       ],
     },

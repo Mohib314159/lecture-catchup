@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mergeExtensionData } from '../src/sync';
+import { applyRecordCompletion, effectiveCompletion, mergeExtensionData, sortedWatchEvents, withLectureCompletion } from '../src/sync';
 import { sampleState } from '../src/sample';
 import type {
   AppState,
@@ -8,6 +8,7 @@ import type {
   EchoWatchRecord,
   ExtensionData,
   MoodleSnapshot,
+  WatchEvent,
 } from '../src/types';
 
 const TODAY = '2026-12-18';
@@ -246,5 +247,158 @@ describe('purity and idempotence', () => {
     const out = mergeExtensionData(s0, full());
     for (const l of s0.lectures) expect(out.lectures.some((x) => x.id === l.id)).toBe(true);
     for (const x of s0.sheets) expect(out.sheets.some((y) => y.id === x.id)).toBe(true);
+  });
+});
+
+describe('completion events (tracker -> app)', () => {
+  const sec = section('Analysis 3', [lesson(1), lesson(2), lesson(3)]);
+  const T = (m: number) => new Date(Date.UTC(2026, 11, 18, 10, m)).toISOString();
+  const ev = (id: string, type: 'complete' | 'uncomplete', source: WatchEvent['source'], at: string): WatchEvent => ({ id, type, source, at });
+  /** Base state where m1-l3 (lesson L3) is not done and has never had a completion change. */
+  const fresh = () => {
+    const s0 = base();
+    const l3 = s0.lectures.find((l) => l.id === 'm1-l3')!;
+    Object.assign(l3, { done: false, watchedFraction: 0 });
+    delete l3.doneAt;
+    delete l3.completion;
+    delete l3.completionChangedAt;
+    return mergeExtensionData(s0, ext([sec]));
+  };
+  const L3 = (s: AppState) => s.lectures.find((l) => l.echoLessonId === 'L3')!;
+
+  it('applies a coverage event: done, completion provenance, completionChangedAt', () => {
+    const r = rec('L3', { durationSec: 3000, coveredSec: 2760, events: [ev('e1', 'complete', 'coverage', T(1))] });
+    const l = L3(mergeExtensionData(fresh(), ext([sec], [r])));
+    expect(l).toMatchObject({ done: true, doneAt: T(1), completionChangedAt: T(1), completion: { source: 'coverage', at: T(1), eventId: 'e1' } });
+    expect(l.watchedFraction).toBeCloseTo(0.92);
+  });
+
+  it('a manual undo in the app is not reversed by an unchanged record', () => {
+    const r = rec('L3', { durationSec: 3000, coveredSec: 2760, events: [ev('e1', 'complete', 'coverage', T(1))] });
+    let s = mergeExtensionData(fresh(), ext([sec], [r]));
+    // User unticks in the dashboard at T(5).
+    s = { ...s, lectures: s.lectures.map((l) => (l.id === L3(s).id ? withLectureCompletion(l, false, 'app', T(5)) : l)) };
+    const after = mergeExtensionData(s, ext([sec], [r]));
+    expect(after).toBe(s); // nothing to apply: same reference
+    expect(L3(after).done).toBe(false);
+    expect(L3(after).completion).toBeUndefined();
+    expect(L3(after).watchedFraction).toBeCloseTo(0.92); // coverage kept
+  });
+
+  it('a new event after the undo completes it again', () => {
+    const r1 = rec('L3', { durationSec: 3000, coveredSec: 600, events: [ev('e1', 'complete', 'overlay', T(1))] });
+    let s = mergeExtensionData(fresh(), ext([sec], [r1]));
+    s = { ...s, lectures: s.lectures.map((l) => (l.id === L3(s).id ? withLectureCompletion(l, false, 'app', T(5)) : l)) };
+    const r2 = { ...r1, events: [...r1.events!, ev('e2', 'complete', 'final-window', T(9))] };
+    const l = L3(mergeExtensionData(s, ext([sec], [r2])));
+    expect(l).toMatchObject({ done: true, completionChangedAt: T(9), completion: { source: 'final-window', eventId: 'e2' } });
+  });
+
+  it('overlay undo (uncomplete event) clears done, doneAt and completion', () => {
+    const r = rec('L3', { events: [ev('b', 'uncomplete', 'overlay', T(3)), ev('a', 'complete', 'final-window', T(2))] });
+    const l = L3(mergeExtensionData(fresh(), ext([sec], [r])));
+    expect(l.done).toBe(false);
+    expect(l.doneAt).toBeUndefined();
+    expect(l.completion).toBeUndefined();
+    expect(l.completionChangedAt).toBe(T(3));
+  });
+
+  it('events apply in time order, and an event at exactly completionChangedAt is ignored', () => {
+    const s0 = fresh();
+    const s1 = { ...s0, lectures: s0.lectures.map((l) => (l.id === L3(s0).id ? withLectureCompletion(l, false, 'app', T(4)) : l)) };
+    const r = rec('L3', { events: [ev('x', 'complete', 'overlay', T(4))] });
+    expect(L3(mergeExtensionData(s1, ext([sec], [r]))).done).toBe(false);
+  });
+
+  it('skip-to-end with auto-tick completes without inflating coverage', () => {
+    // Jumped to the final window after watching 30 s of a 50 min recording.
+    const r = rec('L3', { durationSec: 3000, coveredSec: 30, maxPositionSec: 2990, positionSec: 2950, events: [ev('ft', 'complete', 'final-window', T(2))] });
+    const l = L3(mergeExtensionData(fresh(), ext([sec], [r])));
+    expect(l.done).toBe(true);
+    expect(l.completion?.source).toBe('final-window');
+    expect(l.watchedFraction).toBeCloseTo(0.01);
+    expect(l.positionSec).toBe(2950);
+  });
+
+  it('legacy completed:true applies only when completionChangedAt is unset, and stamps it', () => {
+    const r = rec('L3', { completed: true, updatedAt: T(7) });
+    const s1 = mergeExtensionData(fresh(), ext([sec], [r]));
+    expect(L3(s1)).toMatchObject({ done: true, completionChangedAt: T(7), completion: { source: 'coverage', at: T(7) } });
+    expect(L3(s1).watchedFraction).toBe(0); // no duration: completion never fakes coverage
+    // After a deliberate untick, the legacy flag stays ignored.
+    const s2 = { ...s1, lectures: s1.lectures.map((l) => (l.id === L3(s1).id ? withLectureCompletion(l, false, 'app', T(8)) : l)) };
+    expect(mergeExtensionData(s2, ext([sec], [r]))).toBe(s2);
+    // A record with events ignores its legacy flag entirely.
+    const r2 = rec('L3', { completed: true, events: [ev('u', 'uncomplete', 'overlay', T(9))] });
+    expect(L3(mergeExtensionData(fresh(), ext([sec], [r2]))).done).toBe(false);
+  });
+
+  it('legacy flag on an already-done lecture only stamps completionChangedAt', () => {
+    const s0 = base();
+    const r = rec('L1', { completed: true, updatedAt: T(3) });
+    const l = mergeExtensionData(s0, ext([sec], [r])).lectures.find((x) => x.echoLessonId === 'L1')!;
+    const before = s0.lectures.find((x) => x.id === l.id)!;
+    expect(l.done).toBe(true);
+    expect(l.doneAt).toBe(before.doneAt);
+    expect(l.completionChangedAt).toBe(T(3));
+  });
+
+  it('duration, verification, resume position and active time; ids stay stable', () => {
+    const s0 = fresh();
+    const id = L3(s0).id;
+    const r = rec('L3', { durationSec: 2712, coveredSec: 1356, positionSec: 1390.4, activeSec: 1234 });
+    const l = L3(mergeExtensionData(s0, ext([sec], [r])));
+    expect(l).toMatchObject({ id, durationMin: 45, durationVerified: true, positionSec: 1390, watchActiveMin: 20.6, actualMin: 20.6, done: false });
+    expect(l.watchedFraction).toBeCloseTo(0.5);
+  });
+
+  it('coverage never lowers watchedFraction and the resume point follows the record', () => {
+    const s0 = fresh();
+    const s1 = mergeExtensionData(s0, ext([sec], [rec('L3', { durationSec: 3000, coveredSec: 1500, positionSec: 2000 })]));
+    const s2 = mergeExtensionData(s1, ext([sec], [rec('L3', { durationSec: 3000, coveredSec: 300, positionSec: 100 })]));
+    expect(L3(s2).watchedFraction).toBeCloseTo(0.5);
+    expect(L3(s2).positionSec).toBe(100);
+  });
+
+  it('is idempotent with events (same reference on the second merge)', () => {
+    const r = rec('L3', {
+      durationSec: 3000,
+      coveredSec: 2800,
+      positionSec: 2999,
+      activeSec: 1600,
+      activeByDate: { '2026-12-18': 1600 },
+      events: [ev('a', 'complete', 'final-window', T(1)), ev('b', 'uncomplete', 'overlay', T(2)), ev('c', 'complete', 'coverage', T(3))],
+    });
+    const s1 = mergeExtensionData(fresh(), ext([sec], [r]));
+    expect(L3(s1).completion).toMatchObject({ source: 'coverage', eventId: 'c' });
+    expect(mergeExtensionData(s1, ext([sec], [r]))).toBe(s1);
+  });
+
+  it('ignores malformed events', () => {
+    const bad = [null, { id: 'x' }, { id: 'y', type: 'complete', source: 'nope', at: T(1) }, { id: 'z', type: 'complete', source: 'overlay', at: 'garbage' }];
+    const r = rec('L3', { events: bad as unknown as WatchEvent[] });
+    const s0 = fresh();
+    expect(mergeExtensionData(s0, ext([sec], [r]))).toBe(s0);
+    expect(sortedWatchEvents(bad)).toEqual([]);
+  });
+
+  it('effectiveCompletion combines the app lecture with unmerged events', () => {
+    const s0 = fresh();
+    const l = L3(s0);
+    expect(effectiveCompletion(l, undefined).done).toBe(false);
+    expect(effectiveCompletion(l, rec('L3', { events: [ev('a', 'complete', 'overlay', T(1))] }))).toMatchObject({ done: true, completion: { source: 'overlay' } });
+    const unticked = withLectureCompletion(l, false, 'app', T(5));
+    expect(effectiveCompletion(unticked, rec('L3', { events: [ev('a', 'complete', 'overlay', T(1))] })).done).toBe(false);
+    expect(effectiveCompletion(undefined, rec('L3', { completed: true })).done).toBe(true);
+  });
+
+  it('withLectureCompletion keeps doneAt on a re-tick and never touches watchedFraction', () => {
+    const l = { ...L3(fresh()), watchedFraction: 0.3 };
+    const a = withLectureCompletion(l, true, 'app', T(1));
+    const b = withLectureCompletion(a, true, 'overlay', T(2));
+    expect(b).toMatchObject({ done: true, doneAt: T(1), completionChangedAt: T(2), watchedFraction: 0.3, completion: { source: 'overlay', at: T(2) } });
+    const c = withLectureCompletion(b, false, 'app', T(3));
+    expect(c).toMatchObject({ done: false, completionChangedAt: T(3), watchedFraction: 0.3 });
+    expect('doneAt' in c || 'completion' in c).toBe(false);
   });
 });

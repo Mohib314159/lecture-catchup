@@ -5,6 +5,7 @@
  * Rules: never drop unknown fields, never reset user data, only fill defaults and convert.
  */
 import { SCHEMA_VERSION, type AppState, type Preferences } from './types';
+import { today } from './dates';
 
 export const DEFAULT_PREFS: Preferences = {
   tracking: {
@@ -36,7 +37,14 @@ export function withDefaultPrefs(p: Partial<Preferences> | undefined): Preferenc
   return out as unknown as Preferences;
 }
 
-export class MigrationError extends Error {}
+const DEFAULT_SETTINGS = (): AppState['settings'] => ({ startDate: today(), targetWeeks: 3, lectureBand: [240, 300], sheetBand: [180, 240], minChunkMin: 30, bufferDays: 1 });
+
+export class MigrationError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'MigrationError';
+  }
+}
 
 /** Cheap shape check used before migrating imported or stored JSON. */
 export function looksLikeState(x: unknown): x is Partial<AppState> {
@@ -53,9 +61,16 @@ export function looksLikeState(x: unknown): x is Partial<AppState> {
 export function migrateState(raw: unknown): AppState {
   if (!looksLikeState(raw)) throw new MigrationError('Not a Catch-up backup: modules, lectures or sheets missing.');
   const s = raw as AppState;
+  if (s.version !== undefined && (typeof s.version !== 'number' || !Number.isInteger(s.version) || s.version < 1)) {
+    throw new MigrationError('Not a Catch-up backup: the schema version is not valid.');
+  }
   const from = typeof s.version === 'number' ? s.version : 1;
   if (from > SCHEMA_VERSION) {
     throw new MigrationError(`This data is from a newer version of Catch-up (schema ${from}). Update the extension first.`);
+  }
+  for (const key of ['modules', 'lectures', 'sheets'] as const) {
+    const bad = (s[key] as unknown[]).some((x) => !x || typeof x !== 'object' || Array.isArray(x) || typeof (x as { id?: unknown }).id !== 'string');
+    if (bad) throw new MigrationError(`Not a Catch-up backup: some ${key} are damaged (missing id).`);
   }
   let next: AppState = { ...s };
 
@@ -71,11 +86,14 @@ export function migrateState(raw: unknown): AppState {
     };
   }
 
+  const avail = (next.availability ?? {}) as Partial<AppState['availability']>;
   next = {
     ...next,
     version: SCHEMA_VERSION,
-    sessions: next.sessions ?? [],
-    availability: { ...next.availability, overrides: next.availability?.overrides ?? {} },
+    sessions: Array.isArray(next.sessions) ? next.sessions : [],
+    // Only fill what is missing; a saved weekly pattern or plan setting is never replaced.
+    availability: { ...avail, weekly: avail.weekly ?? [360, 540, 540, 540, 540, 540, 420], overrides: avail.overrides ?? {} },
+    settings: { ...DEFAULT_SETTINGS(), ...(next.settings ?? {}) },
     prefs: withDefaultPrefs(next.prefs),
     bookmarks: next.bookmarks ?? [],
     notes: next.notes ?? [],

@@ -283,6 +283,13 @@ export interface Preferences {
     maxCacheMB: number;
     /** Hide solutions until the user asks. Default true. */
     hideSolutions: boolean;
+    /**
+     * Download every PDF of every Moodle course linked to a module after each sync (default true).
+     * When true, `autoCacheExcluded` lists the modules opted out; when false, only `autoCacheModules` are cached.
+     */
+    autoCacheAll?: boolean;
+    /** Modules opted out of automatic downloads while `autoCacheAll` is on. */
+    autoCacheExcluded?: ModuleId[];
   };
   tutor: {
     enabled: boolean;
@@ -331,6 +338,13 @@ export interface LibraryResource {
   cached?: CachedFileInfo;
   /** True if it disappeared from Moodle on the last sync. */
   removed?: boolean;
+  /** File name for files inside folders (and imported PDFs). */
+  fileName?: string;
+  /** Moodle activity completion shown on the course page, if any. */
+  completion?: 'complete' | 'incomplete';
+  /** Moodle section number (0 = General) and position on the course page, for "Moodle order". */
+  sectionNumber?: number;
+  position?: number;
 }
 
 export interface CachedFileInfo {
@@ -343,11 +357,26 @@ export interface CachedFileInfo {
   lastModified?: string;
   /** Previous versions kept when the file changed (hashes, newest first). */
   previous?: string[];
+  /** Last time the copy was checked against Moodle (conditional request). */
+  checkedAt?: ISODateTime;
+  /** Moodle file path the copy came from (pluginfile path, no query string; encodes Moodle's file revision). */
+  sourceUrl?: string;
+  /** True when Moodle has a newer version than this copy (detected but not downloaded yet). */
+  stale?: boolean;
 }
 
 export interface LibrarySnapshot {
   resources: Record<string, LibraryResource>;
   syncedAt?: ISODateTime;
+  /** Courses seen on the last sync (names for grouping resources of courses not linked to a module). */
+  courses?: LibraryCourse[];
+}
+
+export interface LibraryCourse {
+  id: number;
+  fullname: string;
+  shortname: string;
+  url: string;
 }
 
 /* ------------------------------------------------------------------ */
@@ -387,6 +416,8 @@ export interface AppState {
   bookmarks?: Bookmark[];
   notes?: Note[];
   confusions?: Confusion[];
+  /** Capture ids (CaptureEvent.id) the user deleted after they were merged; mergeCaptures never brings them back. */
+  deletedCaptureIds?: string[];
   /** User edits to library resources, keyed by resource id. */
   resourceEdits?: Record<string, ResourceEdit>;
   /** Academic inbox: item id -> when it was seen / dismissed. */
@@ -397,6 +428,11 @@ export interface AppState {
   summary?: { lastShownFor?: ISODate };
   /** Last "today" a minimum viable day was applied, with the minutes chosen. */
   mvd?: { date: ISODate; minutes: number; taskIds: string[] };
+  /**
+   * Today's queue adjustments (reorder, skip-for-today, substitutes). Only valid for `date`; a stale date is ignored,
+   * so skipped items roll forward on their own because the plan is rebuilt daily. Entries are task keys `${kind}:${refId}`.
+   */
+  queue?: { date: ISODate; order: string[]; skipped: string[]; added?: string[] };
   /** True while the state is the built-in sample data and the user has not edited it. */
   isSample?: boolean;
   /** Last time the user changed anything. Used to sync the website and the extension (newest wins). */

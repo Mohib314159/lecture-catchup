@@ -2,27 +2,82 @@ name: CI
 on:
   push:
   pull_request:
+
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # Keep in sync with what scripts/smoke.mjs and scripts/e2e-extension.mjs expect.
+      PLAYWRIGHT_VERSION: 1.63.0
     steps:
       - uses: actions/checkout@v4
+
+      # One setup-node per package so each npm cache is keyed by that package's own lockfile.
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Install
+          cache: npm
+          cache-dependency-path: |
+            core/package-lock.json
+            web/package-lock.json
+            extension/package-lock.json
+
+      - name: Install (lockfile-exact)
         run: |
-          npm --prefix core install
-          npm --prefix web install
-          npm --prefix extension install
-      - run: npm --prefix core test
-      - run: npm --prefix web run typecheck
-      - run: npm --prefix web test -- --passWithNoTests
-      - run: npm --prefix web run build
-      - run: npm --prefix extension test
-      - run: npm --prefix extension run build
+          npm --prefix core ci
+          npm --prefix web ci
+          npm --prefix extension ci
+
+      - name: Audit (runtime dependencies must be clean)
+        run: |
+          npm --prefix core audit --omit=dev
+          npm --prefix web audit --omit=dev
+          npm --prefix extension audit --omit=dev
+
+      - name: Typecheck
+        run: |
+          (cd core && npx tsc --noEmit -p .)
+          (cd web && npx tsc --noEmit -p .)
+          (cd extension && npx tsc --noEmit -p .)
+
+      - name: Test core
+        run: npm --prefix core test
+      - name: Test web (fails if there are no tests)
+        run: npm --prefix web test
+      - name: Test extension
+        run: npm --prefix extension test
+
+      - name: Build web
+        run: npm --prefix web run build
+      - name: Build extension
+        run: npm --prefix extension run build
+
+      # Playwright is only needed for the browser tests, so it is installed in CI only
+      # (not saved to any package.json). scripts/*.mjs resolve it from the repo root.
+      - name: Install Playwright and Chromium
+        run: |
+          npm install --no-save --no-package-lock playwright@${PLAYWRIGHT_VERSION}
+          npx playwright install --with-deps chromium
+
+      - name: Smoke test (every dashboard view renders)
+        run: PORT=5399 SHOT_DIR="$RUNNER_TEMP/lc-shots" node scripts/smoke.mjs
+
+      - name: Extension end-to-end test
+        run: node scripts/e2e-extension.mjs
+
       - uses: actions/upload-artifact@v4
         with:
           name: catch-up-extension
           path: extension/dist
           if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: smoke-screenshots
+          path: ${{ runner.temp }}/lc-shots
+          if-no-files-found: ignore

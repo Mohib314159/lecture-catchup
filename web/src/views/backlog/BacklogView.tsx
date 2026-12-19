@@ -43,9 +43,9 @@ export default function BacklogView() {
   );
 
   return (
-    <div className="px-4 py-5 md:px-8 md:py-6 max-w-[1280px] mx-auto">
+    <div className="mx-auto w-full max-w-[1280px] px-4 py-5 md:px-8 md:py-6">
       <div className="flex items-center justify-between mb-4">
-        <h1 className="text-xl text-ink">Backlog</h1>
+        <h2 className="text-lg font-semibold text-ink">Modules</h2>
         <button className="btn-primary" onClick={() => setAdding(true)}>
           <Plus size={14} strokeWidth={1.75} /> Add module
         </button>
@@ -63,17 +63,19 @@ export default function BacklogView() {
         </div>
       )}
 
-      <div className="flex flex-col lg:flex-row gap-4 lg:gap-6">
-        <aside className="lg:w-72 shrink-0">
-          <div className="flex lg:flex-col gap-2 overflow-x-auto lg:overflow-visible pb-1 lg:pb-0">
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:gap-5">
+        <aside className="lg:w-[208px] 2xl:w-[248px] shrink-0">
+          <div className="flex gap-2 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible lg:pb-0 lg:sticky lg:top-[72px]">
             {stats.map(({ m, lecDone, lecTotal, shDone, shTotal, min, frac }) => {
               const active = selected?.id === m.id;
               return (
                 <button
                   key={m.id}
+                  type="button"
+                  aria-pressed={active}
                   onClick={() => setSel(m.id)}
                   className={`text-left rounded-lg border p-3 min-w-[230px] lg:min-w-0 transition-colors duration-150 ${
-                    active ? 'bg-overlay border-line-strong' : 'bg-surface border-line hover:bg-raised'
+                    active ? 'bg-overlay border-accent/60' : 'bg-surface/80 border-line hover:bg-raised'
                   }`}
                 >
                   <div className="flex items-center gap-2">

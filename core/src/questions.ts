@@ -1,0 +1,238 @@
+/**
+ * Question-level tracking for problem sheets: status semantics, the progress policy, and list helpers.
+ * Pure functions of data; the workspace (web/src/state/questions.ts) applies the results to the store.
+ *
+ * PROGRESS POLICY
+ * ---------------
+ * Every status falls into exactly one of three groups:
+ *
+ *   finished    solved, solved-with-help, needs-revision
+ *               The question has been worked through to an answer. needs-revision still counts as
+ *               finished (you did get an answer) but is reported separately so it can be reviewed;
+ *               it is never silently treated as mastered.
+ *   skipped     skipped
+ *               A deliberate decision not to do the question. It is resolved (it no longer blocks
+ *               the sheet) but it is NOT credit: it is removed from the denominator instead of being
+ *               added to the numerator, so skipping questions can never inflate progress.
+ *   unresolved  not-started, attempting, stuck
+ *               Work remains. These block completion and are always reported (stuck and attempting
+ *               are highlighted in the UI), never shown as solved.
+ *
+ *   progress = finished / (total - skipped)          (0 when nothing is left to count)
+ *   complete = total > 0, no unresolved, and at least one finished
+ *
+ * Why not 25/50/75% steps or "resolved / total": a step table ignores how many questions there
+ * are, and counting skipped as done would make a sheet where you skipped five of six questions
+ * read 100%. Excluding skipped questions from the denominator keeps progress an honest answer to
+ * "how much of the work I chose to do is done", while `skipped` is reported separately so the
+ * sheet shows "done, 2 skipped" instead of hiding it. A sheet where everything is skipped is NOT
+ * complete (nothing was attempted), so the plan does not drop it silently.
+ *
+ * Progress is by question count, not time: sheets rarely have reliable per-question estimates and
+ * a count is predictable and explainable.
+ */
+import type { ProblemSheet, QuestionStatus, SheetQuestion } from './types';
+
+/** Display order. The keyboard shortcuts 1..7 map to this order. */
+export const QUESTION_STATUSES: readonly QuestionStatus[] = [
+  'not-started',
+  'attempting',
+  'solved',
+  'solved-with-help',
+  'stuck',
+  'skipped',
+  'needs-revision',
+];
+
+export const STATUS_LABEL: Record<QuestionStatus, string> = {
+  'not-started': 'Not started',
+  attempting: 'Attempting',
+  solved: 'Solved',
+  'solved-with-help': 'Solved with help',
+  stuck: 'Stuck',
+  skipped: 'Skipped',
+  'needs-revision': 'Needs revision',
+};
+
+const FINISHED: ReadonlySet<QuestionStatus> = new Set(['solved', 'solved-with-help', 'needs-revision']);
+const UNRESOLVED: ReadonlySet<QuestionStatus> = new Set(['not-started', 'attempting', 'stuck']);
+
+/** Worked through to an answer (includes needs-revision and solved-with-help). */
+export const isFinished = (s: QuestionStatus): boolean => FINISHED.has(s);
+/** Work remains: not-started, attempting or stuck. */
+export const isUnresolved = (s: QuestionStatus): boolean => UNRESOLVED.has(s);
+/** Does not block the sheet: finished or skipped. */
+export const isResolved = (s: QuestionStatus): boolean => !UNRESOLVED.has(s);
+
+export interface QuestionSummary {
+  total: number;
+  /** solved + solved-with-help + needs-revision */
+  finished: number;
+  skipped: number;
+  unresolved: number;
+  counts: Record<QuestionStatus, number>;
+  /** 0..1, see the policy above. */
+  progress: number;
+  complete: boolean;
+  activeSec: number;
+}
+
+export function summarize(questions: readonly SheetQuestion[] | undefined): QuestionSummary {
+  const qs = questions ?? [];
+  const counts = Object.fromEntries(QUESTION_STATUSES.map((s) => [s, 0])) as Record<QuestionStatus, number>;
+  let activeSec = 0;
+  for (const q of qs) {
+    counts[q.status] = (counts[q.status] ?? 0) + 1;
+    activeSec += Math.max(0, q.activeSec || 0);
+  }
+  const finished = counts.solved + counts['solved-with-help'] + counts['needs-revision'];
+  const skipped = counts.skipped;
+  const unresolvedN = counts['not-started'] + counts.attempting + counts.stuck;
+  const counted = qs.length - skipped;
+  const progress = counted > 0 ? finished / counted : 0;
+  return {
+    total: qs.length,
+    finished,
+    skipped,
+    unresolved: unresolvedN,
+    counts,
+    progress,
+    complete: qs.length > 0 && unresolvedN === 0 && finished > 0,
+    activeSec,
+  };
+}
+
+/** Sheet progress 0..1 from question statuses. See the policy at the top of this file. */
+export function sheetProgressFromQuestions(questions: readonly SheetQuestion[] | undefined): number {
+  return summarize(questions).progress;
+}
+
+/** True when nothing is unresolved and at least one question was actually finished. */
+export function isSheetComplete(questions: readonly SheetQuestion[] | undefined): boolean {
+  return summarize(questions).complete;
+}
+
+/** Questions that still need work (not-started, attempting, stuck), in sheet order. */
+export function unresolved(questions: readonly SheetQuestion[] | undefined): SheetQuestion[] {
+  return (questions ?? []).filter((q) => isUnresolved(q.status));
+}
+
+/** Finished questions flagged for review. They count as finished but should be revisited. */
+export function needsRevision(questions: readonly SheetQuestion[] | undefined): SheetQuestion[] {
+  return (questions ?? []).filter((q) => q.status === 'needs-revision');
+}
+
+/**
+ * The progress/done fields a sheet should have given its questions, or null when the questions do
+ * not drive it (no questions, or the user set progress by hand with progressOverride).
+ * When complete, progress is 1 so a finished sheet never shows e.g. 83% next to a done tick.
+ */
+export function questionProgressPatch(
+  sheet: Pick<ProblemSheet, 'questions' | 'progressOverride' | 'done' | 'doneAt'>,
+  nowISO: string = new Date().toISOString(),
+): Pick<ProblemSheet, 'progress' | 'done' | 'doneAt'> | null {
+  if (sheet.progressOverride || !sheet.questions || sheet.questions.length === 0) return null;
+  const s = summarize(sheet.questions);
+  const done = s.complete;
+  return {
+    progress: done ? 1 : Math.min(s.progress, 0.999),
+    done,
+    doneAt: done ? (sheet.done && sheet.doneAt ? sheet.doneAt : nowISO) : undefined,
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* Building and editing the list                                       */
+/* ------------------------------------------------------------------ */
+
+export type IdGen = () => string;
+const defaultId: IdGen = () => `q-${Math.random().toString(36).slice(2, 10)}`;
+
+export function newQuestion(label: string, newId: IdGen = defaultId): SheetQuestion {
+  return { id: newId(), label, status: 'not-started', activeSec: 0 };
+}
+
+/** "Questions 1..N". Count is clamped to 1..60. */
+export function makeQuestions(count: number, newId: IdGen = defaultId): SheetQuestion[] {
+  const n = Math.max(1, Math.min(60, Math.floor(Number.isFinite(count) ? count : 0)));
+  return Array.from({ length: n }, (_, i) => newQuestion(String(i + 1), newId));
+}
+
+export type SubpartStyle = 'alpha' | 'roman';
+
+const ROMAN = ['i', 'ii', 'iii', 'iv', 'v', 'vi', 'vii', 'viii', 'ix', 'x'];
+
+/** Subpart suffixes: alpha -> a, b, c ...; roman -> i, ii, iii, iv ... (max 10 / 26). */
+export function subpartSuffixes(style: SubpartStyle, count: number): string[] {
+  const max = style === 'alpha' ? 26 : ROMAN.length;
+  const n = Math.max(1, Math.min(max, Math.floor(count)));
+  return Array.from({ length: n }, (_, i) => (style === 'alpha' ? String.fromCharCode(97 + i) : ROMAN[i]));
+}
+
+/** Label for a subpart of `parent`: '2' + 'a' -> '2a', roman parts get brackets: '2' + 'ii' -> '2(ii)'. */
+export function subpartLabel(parentLabel: string, style: SubpartStyle, suffix: string): string {
+  return style === 'roman' ? `${parentLabel}(${suffix})` : `${parentLabel}${suffix}`;
+}
+
+const untouched = (q: SheetQuestion) =>
+  q.status === 'not-started' && !q.activeSec && !q.note && !q.savedHint && !q.difficulty && !q.confidence && !q.hints?.length;
+
+/**
+ * Add subparts after the question `parentId`. An untouched parent is replaced by its subparts (so
+ * the parent is not counted as a separate question); a parent with status, time or notes is kept.
+ * Subparts whose label already exists on the sheet are skipped.
+ */
+export function insertSubparts(
+  questions: readonly SheetQuestion[],
+  parentId: string,
+  style: SubpartStyle,
+  count: number,
+  newId: IdGen = defaultId,
+): SheetQuestion[] {
+  const i = questions.findIndex((q) => q.id === parentId);
+  if (i < 0) return [...questions];
+  const parent = questions[i];
+  const have = new Set(questions.map((q) => q.label));
+  const added = subpartSuffixes(style, count)
+    .map((suf) => subpartLabel(parent.label, style, suf))
+    .filter((l) => !have.has(l))
+    .map((l) => newQuestion(l, newId));
+  if (added.length === 0) return [...questions];
+  const keep = untouched(parent) ? [] : [parent];
+  return [...questions.slice(0, i), ...keep, ...added, ...questions.slice(i + 1)];
+}
+
+/** Move a question by `delta` positions (clamped). Returns the same array if nothing moves. */
+export function moveQuestion(questions: readonly SheetQuestion[], id: string, delta: number): SheetQuestion[] {
+  const i = questions.findIndex((q) => q.id === id);
+  if (i < 0) return questions as SheetQuestion[];
+  const j = Math.max(0, Math.min(questions.length - 1, i + delta));
+  if (i === j) return questions as SheetQuestion[];
+  const out = [...questions];
+  const [q] = out.splice(i, 1);
+  out.splice(j, 0, q);
+  return out;
+}
+
+/**
+ * Next question to work on after `fromId`: the next unresolved one (wrapping round to the start),
+ * or undefined when nothing is unresolved.
+ */
+export function nextUnresolvedId(questions: readonly SheetQuestion[], fromId?: string): string | undefined {
+  const n = questions.length;
+  if (n === 0) return undefined;
+  const start = Math.max(0, questions.findIndex((q) => q.id === fromId));
+  for (let k = 1; k <= n; k++) {
+    const q = questions[(start + k) % n];
+    if (q.id !== fromId && isUnresolved(q.status)) return q.id;
+  }
+  return undefined;
+}
+
+/** Next/previous id by position, without wrapping. */
+export function neighbourId(questions: readonly SheetQuestion[], fromId: string | undefined, delta: 1 | -1): string | undefined {
+  if (questions.length === 0) return undefined;
+  const i = questions.findIndex((q) => q.id === fromId);
+  if (i < 0) return questions[0].id;
+  return questions[Math.max(0, Math.min(questions.length - 1, i + delta))].id;
+}
