@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const dist = join(root, 'extension', 'dist');
+const dist = process.env.EXT_DIR ? process.env.EXT_DIR : join(root, 'extension', 'dist');
 const fx = join(root, 'extension', 'test', 'e2e-fixtures');
 const HOST = 'https://echo360.org.uk';
 const SECTION = '11111111-2222-3333-4444-555555555555';

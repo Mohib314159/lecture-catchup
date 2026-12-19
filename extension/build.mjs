@@ -1,11 +1,12 @@
 // Builds the extension into extension/dist. Usage: node build.mjs
+// Env: LC_OUT=<dir> builds somewhere else; LC_WEB_DIST=<dir> bundles that dashboard build instead of web/dist.
 import { build } from 'esbuild';
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = dirname(fileURLToPath(import.meta.url));
-const dist = join(root, 'dist');
+const dist = process.env.LC_OUT ? process.env.LC_OUT : join(root, 'dist');
 const src = (...p) => join(root, 'src', ...p);
 
 // output path (relative to dist) -> format. Source is src/<same path>.ts
@@ -53,7 +54,7 @@ mkdirSync(join(dist, 'icons'), { recursive: true });
 for (const f of readdirSync(join(root, 'icons')).filter((f) => f.endsWith('.png'))) cpSync(join(root, 'icons', f), join(dist, 'icons', f));
 cpSync(join(root, 'LICENSES'), join(dist, 'LICENSES'), { recursive: true });
 
-const webDist = join(root, '..', 'web', 'dist');
+const webDist = process.env.LC_WEB_DIST ? process.env.LC_WEB_DIST : join(root, '..', 'web', 'dist');
 const hasApp = existsSync(webDist);
 if (hasApp) cpSync(webDist, join(dist, 'app'), { recursive: true });
 

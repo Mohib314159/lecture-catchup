@@ -9,8 +9,8 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 
-const root = resolve(new URL('..', import.meta.url).pathname, 'web/dist');
-const outDir = resolve(new URL('..', import.meta.url).pathname, 'screenshots');
+const root = process.env.WEB_DIST ? resolve(process.env.WEB_DIST) : resolve(new URL('..', import.meta.url).pathname, 'web/dist');
+const outDir = process.env.SHOT_DIR ? resolve(process.env.SHOT_DIR) : resolve(new URL('..', import.meta.url).pathname, 'screenshots');
 const scale = Number(process.argv[process.argv.indexOf('--scale') + 1]) || 1;
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.png': 'image/png' };
 
@@ -26,14 +26,27 @@ const server = createServer(async (req, res) => {
     res.end('not found');
   }
 });
-await new Promise((r) => server.listen(5199, r));
+const PORT = Number(process.env.PORT) || 5199;
+await new Promise((r) => server.listen(PORT, r));
 await mkdir(outDir, { recursive: true });
 
-const views = ['today', 'plan', 'backlog', 'insights', 'settings'];
-const sizes = [
-  { name: 'desktop', width: 1440, height: 900 },
-  { name: 'phone', width: 390, height: 844 },
-];
+// Env: VIEWS=today,plan (default all), SIZES=windows (common Windows laptop/desktop sizes) or default desktop+phone.
+const views = process.env.VIEWS
+  ? process.env.VIEWS.split(',')
+  : ['today', 'plan', 'backlog', 'insights', 'library', 'notes', 'inbox', 'search', 'settings'];
+const sizes =
+  process.env.SIZES === 'windows'
+    ? [
+        { name: '1366x768', width: 1366, height: 768 },
+        { name: '1536x864', width: 1536, height: 864 },
+        { name: '1920x1080', width: 1920, height: 1080 },
+        { name: '1280x720', width: 1280, height: 720 },
+        { name: 'half-960', width: 960, height: 1040 },
+      ]
+    : [
+        { name: 'desktop', width: 1440, height: 900 },
+        { name: 'phone', width: 390, height: 844 },
+      ];
 const browser = await chromium.launch();
 let failures = 0;
 for (const size of sizes) {
@@ -44,7 +57,7 @@ for (const size of sizes) {
   page.on('pageerror', (e) => errors.push(String(e)));
   for (const v of views) {
     errors.length = 0;
-    await page.goto(`http://localhost:5199/#/${v}`);
+    await page.goto(`http://localhost:${PORT}/#/${v}`);
     await page.waitForTimeout(700);
     const text = (await page.locator('body').innerText()).trim();
     const file = join(outDir, `${v}-${size.name}.png`);
