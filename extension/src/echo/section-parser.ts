@@ -119,6 +119,76 @@ export function findRows(root: ParentNode): Element[] {
   });
 }
 
+const NOT_VIEWED = /^(?:not[\s_-]*viewed|unviewed|un-viewed|not[\s_-]*watched|unwatched)$/i;
+const VIEWED = /^(?:viewed|watched)$/i;
+const NOT_VIEWED_CLASS = /(?:^|[\s_-])(?:not[_-]?viewed|unviewed|unwatched)(?:$|[\s_-])/i;
+const VIEWED_CLASS = /(?:^|[\s_-])(?:viewed|watched)(?:$|[\s_-])/i;
+const PCT_ATTRS = [
+  'data-test-progress', 'data-test-percent', 'data-test-percentage', 'data-test-viewed-percent', 'data-test-watched-percent',
+  'data-progress', 'data-percent', 'data-percentage', 'data-viewed-percent', 'data-watched-percent', 'data-percent-viewed',
+];
+
+function validPercent(raw: string | null | undefined): number | undefined {
+  if (raw === null || raw === undefined) return undefined;
+  const t = raw.trim().replace(/%$/, '');
+  if (!/^\d{1,3}(?:\.\d+)?$/.test(t)) return undefined;
+  const n = Number(t);
+  return Number.isFinite(n) && n >= 0 && n <= 100 ? n : undefined;
+}
+
+/**
+ * Read the row's own Viewed / Not viewed marker and, if the list exposes one, a viewing percentage.
+ * Reads the already-rendered class list only; never opens a recording (which would flip the marker).
+ * The real Echo360 markup is not known from fixtures, so this accepts several plausible shapes:
+ * a label element or aria-label/title/data attribute reading "Viewed" / "Not viewed", a
+ * viewed/unviewed class, or a progressbar / data attribute holding a 0..100 value.
+ * A value that is missing or outside 0..100 is dropped. No marker found = both fields absent.
+ */
+export function readViewed(row: Element): { viewed?: boolean; viewedPercent?: number } {
+  let viewed: boolean | undefined;
+  let percent: number | undefined;
+  const mark = (text: string | null | undefined): boolean => {
+    const t = (text ?? '').replace(/\s+/g, ' ').trim();
+    if (!t || t.length > 40) return false;
+    if (NOT_VIEWED.test(t)) { viewed = false; return true; }
+    if (VIEWED.test(t)) { viewed ??= true; return true; }
+    const m = t.match(/^(\d{1,3}(?:\.\d+)?)\s*%\s*(?:viewed|watched)$/i);
+    if (m) { percent ??= validPercent(m[1]); return percent !== undefined; }
+    return false;
+  };
+  try {
+    const els = [row, ...Array.from(row.querySelectorAll('*'))];
+    for (const el of els) {
+      if (el.closest('.lc-pill') ) continue;
+      // Not-viewed wins over viewed when both appear (e.g. a hidden twin label).
+      if (el.children.length === 0) mark(el.textContent);
+      for (const a of ['aria-label', 'title', 'data-test-viewed', 'data-viewed', 'data-test-viewed-status', 'data-status']) mark(el.getAttribute(a));
+      for (const a of ['data-test-viewed', 'data-viewed']) {
+        const v = el.getAttribute(a)?.trim().toLowerCase();
+        if (v === 'true') viewed ??= true;
+        else if (v === 'false') viewed = false;
+      }
+      const cls = typeof el.getAttribute('class') === 'string' ? el.getAttribute('class')! : '';
+      if (cls) {
+        if (NOT_VIEWED_CLASS.test(cls)) viewed = false;
+        else if (VIEWED_CLASS.test(cls)) viewed ??= true;
+      }
+      for (const a of PCT_ATTRS) percent ??= validPercent(el.getAttribute(a));
+      if (el.getAttribute('role') === 'progressbar') {
+        const now = Number(el.getAttribute('aria-valuenow'));
+        const max = el.hasAttribute('aria-valuemax') ? Number(el.getAttribute('aria-valuemax')) : 100;
+        if (el.hasAttribute('aria-valuenow') && Number.isFinite(now) && max === 100) percent ??= validPercent(String(now));
+      }
+    }
+  } catch { /* unreadable row: no marker */ }
+  const out: { viewed?: boolean; viewedPercent?: number } = {};
+  if (percent !== undefined) {
+    out.viewedPercent = percent;
+    out.viewed = viewed ?? percent > 0;
+  } else if (viewed !== undefined) out.viewed = viewed;
+  return out;
+}
+
 export function isFutureRow(row: Element): boolean {
   const cls = row.classList;
   if (cls.contains('future') || cls.contains('live')) return true;
@@ -155,6 +225,7 @@ export function parseSection(doc: Document, url: string, now: Date = new Date())
           future: isFutureRow(row),
           url: `https://${host}/lesson/${lessonId}/classroom`,
           rawTitle: rowTitle(row),
+          ...readViewed(row),
         };
         if (startISO === undefined) delete l.startISO;
         if (endISO === undefined) delete l.endISO;

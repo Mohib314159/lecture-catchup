@@ -19,6 +19,8 @@ import type {
   WatchEvent,
 } from './types';
 import { toISODate } from './dates';
+import { mergeEchoHistory } from './history';
+import { academicYearOf, courseYearScope } from './academic-year';
 import { labelNumber } from './library';
 import { DEFAULT_MODULE_OVERHEAD, isSampleModule, LEGACY_SAMPLE_IDS, MODULE_COLORS } from './sample';
 import { cleanCourseName, isGenericLectureTitle, moduleCodeOf } from './titles';
@@ -202,25 +204,37 @@ const finiteNum = (x: unknown): x is number => typeof x === 'number' && Number.i
  * Why a Moodle course is (or is not) a module:
  * - 'excluded': the user excluded it (prefs.discovery.excludedCourseIds). Wins over everything.
  * - 'included': the user included it (prefs.discovery.includedCourseIds).
+ * - 'other-year': another academic year's course (year tag or Moodle dates, relative to `ref`).
  * - 'module-code': its name carries a Warwick module code (MA258, MA2K4, ST202, CS241).
  * - 'echo360': its page links to Echo360 recordings.
  * - 'not-a-module': none of these (department hubs, skills courses, ...).
  */
-export type CourseDiscoveryReason = 'excluded' | 'included' | 'module-code' | 'echo360' | 'not-a-module';
+export type CourseDiscoveryReason = 'excluded' | 'included' | 'other-year' | 'module-code' | 'echo360' | 'not-a-module';
 
 export interface CourseRelevance {
   included: boolean;
   reason: CourseDiscoveryReason;
+  /** Start year of the course's academic year when it is another year's ('other-year'). */
+  year?: number;
 }
 
-/** Whether a Moodle course (from the in-progress enrolled snapshot) becomes a module. Pure. */
+/**
+ * Whether a Moodle course (from the in-progress enrolled snapshot) becomes a module. Pure.
+ * `ref` (usually the snapshot's scrapedAt) enables the academic-year rule: only the current year's
+ * courses become modules unless the user included one.
+ */
 export function courseRelevance(
-  course: Pick<MoodleCourseSnapshot, 'id' | 'fullname' | 'shortname' | 'echoLinks'>,
+  course: Pick<MoodleCourseSnapshot, 'id' | 'fullname' | 'shortname' | 'echoLinks'> & Partial<Pick<MoodleCourseSnapshot, 'idnumber' | 'startdate' | 'enddate'>>,
   prefs?: Pick<Preferences, 'discovery'> | null,
+  ref?: Date | number | string,
 ): CourseRelevance {
   const d = prefs?.discovery;
   if (Array.isArray(d?.excludedCourseIds) && d!.excludedCourseIds!.includes(course.id)) return { included: false, reason: 'excluded' };
   if (Array.isArray(d?.includedCourseIds) && d!.includedCourseIds!.includes(course.id)) return { included: true, reason: 'included' };
+  if (ref !== undefined && !Number.isNaN(new Date(ref).getTime())) {
+    const ys = courseYearScope(course, ref);
+    if (ys.scope === 'past' || ys.scope === 'future') return { included: false, reason: 'other-year', year: ys.year };
+  }
   if (moduleCodeOf(course.fullname) || moduleCodeOf(course.shortname)) return { included: true, reason: 'module-code' };
   if (Array.isArray(course.echoLinks) && course.echoLinks.length > 0) return { included: true, reason: 'echo360' };
   return { included: false, reason: 'not-a-module' };
@@ -243,7 +257,7 @@ export function discoveredCourses(state: Pick<AppState, 'modules' | 'prefs'>, mo
   const courses = Array.isArray(moodle?.courses) ? moodle!.courses : [];
   return courses
     .map((course) => {
-      const rel = courseRelevance(course, state.prefs);
+      const rel = courseRelevance(course, state.prefs, moodle?.scrapedAt);
       const mod = state.modules.find((m) => m.moodleCourseId === course.id && !isSampleModule(m));
       const code = moduleCodeOf(course.fullname) ?? moduleCodeOf(course.shortname);
       const out: DiscoveredCourse = { course, ...rel, name: cleanCourseName(course.fullname, course.shortname) };
@@ -297,6 +311,13 @@ function isExcluded(s: AppState, courseId: number): boolean {
   return !!s.prefs?.discovery?.excludedCourseIds?.includes(courseId);
 }
 
+/** Excluded by the user, or another academic year's course (per the Moodle snapshot), unless the user included it. */
+function isOutOfScope(s: AppState, moodle: MoodleSnapshot | undefined, courseId: number): boolean {
+  if (isExcluded(s, courseId)) return true;
+  const course = moodle?.courses?.find((c) => c && c.id === courseId);
+  return !!course && courseRelevance(course, s.prefs, moodle!.scrapedAt).reason === 'other-year';
+}
+
 /** Moodle course an Echo360 section was opened from (the service worker's map; keys are lowercase). */
 function courseForSection(ext: ExtensionData, sid: string): number | undefined {
   const map = ext.echoCourseMap;
@@ -338,8 +359,8 @@ const real = (m: Module) => !isSampleModule(m);
 function discoverMoodleModules(s: AppState, ext: ExtensionData, moodle: MoodleSnapshot): void {
   const courses = [...(moodle.courses ?? [])].filter((c) => c && finiteNum(c.id)).sort((a, b) => a.id - b.id);
   for (const course of courses) {
-    const rel = courseRelevance(course, s.prefs);
-    if (rel.reason === 'excluded') continue;
+    const rel = courseRelevance(course, s.prefs, moodle.scrapedAt);
+    if (rel.reason === 'excluded' || rel.reason === 'other-year') continue;
     if (s.modules.some((m) => m.moodleCourseId === course.id && real(m))) continue;
     const unlinked = s.modules.filter((m) => m.moodleCourseId === undefined && real(m));
     let mod =
@@ -358,14 +379,40 @@ function discoverMoodleModules(s: AppState, ext: ExtensionData, moodle: MoodleSn
   }
 }
 
-/** A section whose every recording is this old is a past year's: it may link to a module, never create one. */
-const PAST_SECTION_MS = 300 * 86_400_000;
-
+/** A section whose every recording is from an earlier academic year is a past year's: it may link to a module, never create one. */
 function isPastSection(section: EchoSectionSnapshot): boolean {
   const ref = timeOf(section.scrapedAt);
   if (ref === undefined) return false;
   const starts = (section.lessons ?? []).map((l) => timeOf(l.startISO)).filter((t): t is number => t !== undefined);
-  return starts.length > 0 && starts.every((t) => ref - t > PAST_SECTION_MS);
+  const cur = academicYearOf(ref);
+  return starts.length > 0 && starts.every((t) => academicYearOf(t) < cur);
+}
+
+/**
+ * Archive modules discovery made for another academic year's course or Echo360 section (marked
+ * autoArchived so they come back by themselves if the course is included again). Archiving keeps
+ * every lecture, sheet, note and tick; archived modules are left out of plans, Today and the backlog.
+ * Modules you created yourself are never touched.
+ */
+function archiveOtherYears(s: AppState, ext: ExtensionData): void {
+  const moodle = ext.moodle;
+  for (const m of s.modules) {
+    if (!real(m) || (m.origin !== 'moodle' && m.origin !== 'echo360')) continue;
+    let otherYear: boolean | undefined;
+    if (m.moodleCourseId !== undefined && moodle?.courses?.some((c) => c && c.id === m.moodleCourseId)) {
+      otherYear = isOutOfScope(s, moodle, m.moodleCourseId) && !isExcluded(s, m.moodleCourseId);
+    } else if (m.moodleCourseId === undefined && m.echoSectionId) {
+      const sec = ext.echoSections?.[m.echoSectionId] ?? ext.echoSections?.[m.echoSectionId.toLowerCase()];
+      if (sec) otherYear = isPastSection(sec);
+    }
+    if (otherYear === true && !m.archived) {
+      m.archived = true;
+      m.autoArchived = 'other-year';
+    } else if (otherYear === false && m.archived && m.autoArchived === 'other-year') {
+      m.archived = false;
+      delete m.autoArchived;
+    }
+  }
 }
 
 /** The module an Echo360 section's recordings belong to, linking or creating it. Undefined: skip the section. */
@@ -376,7 +423,7 @@ function moduleForSection(s: AppState, ext: ExtensionData, sid: string, section:
   // Opened from a Moodle course's Echo360 link: that course's module (a course can have several sections).
   const courseId = courseForSection(ext, sid);
   if (courseId !== undefined) {
-    if (isExcluded(s, courseId)) return undefined;
+    if (isOutOfScope(s, ext.moodle, courseId)) return undefined;
     const byCourse = s.modules.find((m) => m.moodleCourseId === courseId && real(m));
     if (byCourse) {
       if (!byCourse.echoSectionId) byCourse.echoSectionId = sid;
@@ -477,6 +524,9 @@ function mergeEcho(s: AppState, ext: ExtensionData): void {
       if (lesson.startISO) lec.recordedAt = lesson.startISO;
       if (titleOk && isGenericLectureTitle(lec.title, context) && lec.title !== lesson.title) lec.title = lesson.title;
     }
+
+    // Echo360's Viewed markers become suggestions on Lecture.history only (never completion or coverage).
+    mergeEchoHistory(s.lectures, moduleId, lessons, section.scrapedAt);
 
     // Renumber: echo-linked lectures chronologically, then manual-only lectures in their old order.
     const own = s.lectures.filter((l) => l.moduleId === moduleId);
@@ -596,7 +646,7 @@ function mergeMoodleSheets(s: AppState, moodle: MoodleSnapshot): void {
   const courses = [...(moodle.courses ?? [])].filter((c) => c && finiteNum(c.id)).sort((a, b) => a.id - b.id);
   const sheetIds = new Set(s.sheets.map((x) => x.id));
   for (const course of courses) {
-    if (isExcluded(s, course.id)) continue;
+    if (isOutOfScope(s, moodle, course.id)) continue;
     const mod = s.modules.find((m) => m.moodleCourseId === course.id && real(m));
     if (!mod) continue;
     mergeMoodleCourse(s, mod, course, moodle, sheetIds);
@@ -725,5 +775,6 @@ export function mergeExtensionData(state: AppState, ext: ExtensionData): AppStat
   mergeEcho(next, ext);
   mergeWatch(next, ext);
   if (ext.moodle) mergeMoodleSheets(next, ext.moodle);
+  archiveOtherYears(next, ext);
   return JSON.stringify(next) === JSON.stringify(state) ? state : next;
 }

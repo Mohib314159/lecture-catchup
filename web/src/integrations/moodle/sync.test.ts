@@ -51,7 +51,7 @@ describe('syncMoodle', () => {
     const res = r.library.resources;
     expect(Object.keys(res).sort()).toEqual(
       [
-        'moodle:4101:201', 'moodle:4101:202:ps1.pdf', 'moodle:4101:203', 'moodle:4101:204', 'moodle:4101:205', 'moodle:4101:206', 'moodle:4101:207',
+        'moodle:4101:201', 'moodle:4101:202:ps1.pdf', 'moodle:4101:203', 'moodle:4101:204', 'moodle:4101:206', 'moodle:4101:207',
         'moodle:4101:208:MA270_PS3.pdf', 'moodle:4101:208:MA270_PS4.pdf', 'moodle:4101:208:Older/MA270_PS3.pdf', 'moodle:4101:209',
         'moodle:4101:210:Sheet1.pdf', 'moodle:4101:210:Sheet2.pdf', 'moodle:4101:212', 'moodle:4101:s4:formula_sheet.pdf', 'moodle:4101:s4:past_paper_2025.pdf',
         'moodle:4102:300', 'moodle:4102:301', 'moodle:4102:302',
@@ -77,6 +77,8 @@ describe('syncMoodle', () => {
     expect(f.calls.some((c) => c.url.includes('/mod/folder/view.php?id=208'))).toBe(true);
     expect(f.calls.some((c) => c.url.includes('/mod/folder/view.php?id=210'))).toBe(false); // shown inline
     expect(f.calls.some((c) => /\/mod\/assign\//.test(c.url))).toBe(false); // never opens hand-in pages
+    expect(Object.values(res).some((x) => x.modType === 'assign')).toBe(false); // nor lists them in the Library
+    expect(r.moodle.courses[0].items.some((i) => i.kind === 'assignment')).toBe(true); // but their due dates still reach the plan
     expect(r.diagnostics.courses[0]).toMatchObject({ ok: true, folders: 2, folderFiles: 5, echoLinks: 1 });
   });
 
@@ -210,5 +212,41 @@ describe('helpers', () => {
     expect(moodleItemKind('assign', 'Assignment 2 submission')).toBe('assignment');
     expect(moodleItemKind('resource', 'Lecture notes week 1')).toBe('resource');
     expect(fileTitle('MA270_PS3.pdf')).toBe('MA270 PS3');
+  });
+});
+
+describe('academic-year scope', () => {
+  const MIXED = JSON.stringify([
+    {
+      error: false,
+      data: {
+        courses: [
+          { id: 4101, fullname: 'MA270 Analysis 3 (2026/27)', shortname: 'MA270-26', viewurl: 'https://moodle.warwick.ac.uk/course/view.php?id=4101' },
+          { id: 3901, fullname: 'MA141 Analysis 1', shortname: 'MA141-25', idnumber: 'MA141-15', startdate: 1759104000, viewurl: 'https://moodle.warwick.ac.uk/course/view.php?id=3901' },
+        ],
+      },
+    },
+  ]);
+
+  it('never reads other-year course pages, keeps them listed without items, and drops their unsaved Library entries', async () => {
+    const f = fakeFetch([...routes({ courses: () => json(MIXED) }), on('/course/view.php', () => html(modern), (q) => q.get('id') === '3901')]);
+    const prevLibrary = {
+      resources: {
+        'moodle:3901:1': { id: 'moodle:3901:1', courseId: 3901, title: 'Old notes', kind: 'notes' as const, modType: 'resource', url: `${ORIGIN}/mod/resource/view.php?id=1`, firstSeenAt: '2025-10-01T00:00:00Z', lastSeenAt: '2025-10-01T00:00:00Z' },
+        'moodle:3901:2': { id: 'moodle:3901:2', courseId: 3901, title: 'Saved sheet', kind: 'sheet' as const, modType: 'resource', url: `${ORIGIN}/mod/resource/view.php?id=2`, firstSeenAt: '2025-10-01T00:00:00Z', lastSeenAt: '2025-10-01T00:00:00Z', cached: { hash: 'h', size: 10, mimeType: 'application/pdf', cachedAt: '2025-10-02T00:00:00Z' } },
+      },
+      courses: [{ id: 3901, fullname: 'MA141 Analysis 1', shortname: 'MA141-25', url: `${ORIGIN}/course/view.php?id=3901` }],
+    };
+    const r = await syncMoodle({
+      client: client(f.fetch), modules, now: () => new Date('2026-12-20T10:00:00Z'), pacingMs: 0, sleepFn: noSleep, prevLibrary,
+      courseScope: (c) => (c.startdate && c.startdate < 1785542400 ? 'other-year' : 'fetch'),
+    });
+    expect(f.calls.some((c) => /course\/view\.php\?id=3901/.test(c.url))).toBe(false);
+    const old = r.moodle.courses.find((c) => c.id === 3901)!;
+    expect(old).toMatchObject({ unfetched: 'other-year', items: [], echoLinks: [], startdate: 1759104000, idnumber: 'MA141-15' });
+    expect(r.library.resources['moodle:3901:1']).toBeUndefined(); // never saved: dropped
+    expect(r.library.resources['moodle:3901:2']).toBeDefined(); // saved offline: kept (hidden by scope)
+    expect(r.library.outOfScopeCourseIds).toEqual([3901]);
+    expect((r.library.courses ?? []).some((c) => c.id === 3901)).toBe(false);
   });
 });

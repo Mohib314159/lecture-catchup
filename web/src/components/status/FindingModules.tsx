@@ -8,6 +8,7 @@ import { actions, isExtension, useExtensionData } from '../../state/store';
 import { useLibraryStatus } from '../../state/library';
 import { signIn } from './SyncStatusPill';
 import { useSyncStatus } from './useSyncStatus';
+import { navigate } from '../../router';
 
 function Count({ n, label }: { n: number; label: string }) {
   return (
@@ -22,7 +23,9 @@ export function FindingModules() {
   const status = useSyncStatus();
   const ext = useExtensionData();
   const lib = useLibraryStatus();
-  const moodleCourses = ext?.moodle?.courses?.length ?? 0;
+  const courses = ext?.moodle?.courses ?? [];
+  const moodleCourses = courses.filter((c) => !c.unfetched).length;
+  const otherYears = courses.filter((c) => c.unfetched === 'other-year').length;
   const echoCourses = ext ? Object.keys(ext.echoSections ?? {}).length : 0;
   const pdfs = lib.usage.count;
   const signedOut = status.moodle?.state === 'signed-out';
@@ -41,7 +44,7 @@ export function FindingModules() {
       {isExtension && (
         <>
           <div className="mt-6 flex divide-x divide-line rounded-lg border border-line bg-raised/40" role="status" aria-label="Discovery progress">
-            <Count n={moodleCourses} label="Moodle courses found" />
+            <Count n={moodleCourses} label="Moodle courses this year" />
             <Count n={echoCourses} label="Echo360 courses checked" />
             <Count n={pdfs} label="PDFs downloaded" />
           </div>
@@ -62,6 +65,14 @@ export function FindingModules() {
               <span>{note ?? 'Waiting for the next sync.'}</span>
             )}
           </div>
+          {otherYears > 0 && (
+            <p className="mt-3 text-xs text-ink-3">
+              {otherYears} {otherYears === 1 ? 'course' : 'courses'} from other academic years left out.{' '}
+              <button type="button" className="text-ink-2 underline-offset-2 hover:text-ink hover:underline" onClick={() => navigate('settings')}>
+                Choose in Settings
+              </button>
+            </p>
+          )}
         </>
       )}
 

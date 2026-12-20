@@ -35,11 +35,13 @@ if (!existsSync(join(dist, 'manifest.json'))) { console.error('extension build m
 
 const MOODLE = 'https://moodle.warwick.ac.uk';
 const SSO = 'https://websignon.warwick.ac.uk';
+const S3 = 'https://uow-main-mdl-prd-sitedata.s3.eu-west-2.amazonaws.com';
+const EVIL = 'https://files.evil.example';
 const PDF = Buffer.from('%PDF-1.4\n' + 'x'.repeat(1_200_000) + '\n%%EOF');
 const srv = { renews: true, hits: [] };
 const dir = mkdtempSync(join(tmpdir(), 'lc-e2e-tls-'));
 execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1', '-subj', '/CN=moodle.warwick.ac.uk',
-  '-addext', 'subjectAltName=DNS:moodle.warwick.ac.uk,DNS:websignon.warwick.ac.uk', '-keyout', join(dir, 'k.pem'), '-out', join(dir, 'c.pem')], { stdio: 'ignore' });
+  '-addext', 'subjectAltName=DNS:moodle.warwick.ac.uk,DNS:websignon.warwick.ac.uk,DNS:uow-main-mdl-prd-sitedata.s3.eu-west-2.amazonaws.com,DNS:files.evil.example', '-keyout', join(dir, 'k.pem'), '-out', join(dir, 'c.pem')], { stdio: 'ignore' });
 const tls = { key: readFileSync(join(dir, 'k.pem')), cert: readFileSync(join(dir, 'c.pem')) };
 rmSync(dir, { recursive: true, force: true });
 const server = https.createServer(tls, (req, res) => {
@@ -48,6 +50,12 @@ const server = https.createServer(tls, (req, res) => {
   srv.hits.push(host + u.pathname);
   const send = (s, body, h = { 'content-type': 'text/html' }) => { res.writeHead(s, h); res.end(body); };
   const hasCookie = /MoodleSession=ok/.test(req.headers.cookie || '');
+  // Stand-ins for Warwick's file storage (signed redirect target) and for an untrusted host. Neither
+  // sends CORS headers, so only a host the extension has permission for is readable.
+  if (host === 'uow-main-mdl-prd-sitedata.s3.eu-west-2.amazonaws.com' || host === 'files.evil.example') {
+    srv.storageCookies = (srv.storageCookies ?? 0) + (req.headers.cookie ? 1 : 0);
+    return send(200, PDF, { 'content-type': 'application/pdf' });
+  }
   if (host === 'websignon.warwick.ac.uk') {
     if (!srv.renews) return send(200, '<!doctype html><title>Sign in</title><form><input type="password"></form>');
     return send(302, '', { location: `${MOODLE}/sso-return` });
@@ -55,6 +63,9 @@ const server = https.createServer(tls, (req, res) => {
   if (u.pathname === '/sso-return') return send(302, '', { location: `${MOODLE}/my/`, 'set-cookie': 'MoodleSession=ok; Path=/; Secure; SameSite=None' });
   if (!hasCookie) return send(302, '', { location: `${SSO}/origin/hs?back=1` });
   if (u.pathname === '/pluginfile.php/1/mod_resource/content/1/a.pdf') return send(200, PDF, { 'content-type': 'application/x-forcedownload' });
+  if (u.pathname === '/pluginfile.php/1/mod_resource/content/2/s3.pdf') return send(303, '', { location: `${S3}/ab/cd/abcdef0123?X-Amz-Expires=300&X-Amz-Signature=deadbeef` });
+  if (u.pathname === '/pluginfile.php/1/mod_resource/content/3/evil.pdf') return send(303, '', { location: `${EVIL}/x.pdf` });
+  if (u.pathname === '/mod/resource/view.php') return send(200, `<!doctype html><title>Resource ${u.searchParams.get('id')}</title><body id="page-mod-resource-view"><h1>Problem Sheet 3</h1></body>`);
   return send(200, '<!doctype html><title>Dashboard</title><body id="page-my-index"><h1>Dashboard</h1></body>');
 });
 await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
@@ -65,7 +76,7 @@ const ctx = await chromium.launchPersistentContext(userDir, {
   headless: true,
   ...(existsSync(CHROME) ? { executablePath: CHROME } : { channel: 'chromium' }),
   args: [`--disable-extensions-except=${dist}`, `--load-extension=${dist}`, '--headless=new', '--no-proxy-server',
-    `--host-resolver-rules=MAP moodle.warwick.ac.uk 127.0.0.1:${port} , MAP websignon.warwick.ac.uk 127.0.0.1:${port} , MAP * ~NOTFOUND , EXCLUDE localhost`, '--ignore-certificate-errors'],
+    `--host-resolver-rules=MAP moodle.warwick.ac.uk 127.0.0.1:${port} , MAP websignon.warwick.ac.uk 127.0.0.1:${port} , MAP uow-main-mdl-prd-sitedata.s3.eu-west-2.amazonaws.com 127.0.0.1:${port} , MAP files.evil.example 127.0.0.1:${port} , MAP * ~NOTFOUND , EXCLUDE localhost`, '--ignore-certificate-errors'],
   ignoreHTTPSErrors: true,
   ignoreDefaultArgs: ['--headless'],
 });
@@ -109,6 +120,38 @@ try {
     });
   }), [s1.tabId, `${MOODLE}/pluginfile.php/1/mod_resource/content/1/a.pdf`]);
   check('bytes stream over a port as chunks and reassemble (x-forcedownload content type)', bytes.reply?.ok === true && bytes.len === PDF.length && bytes.head === '%PDF-' && bytes.chunks >= 3 && bytes.last, JSON.stringify(bytes));
+
+  // Warwick serves files through a signed redirect to its storage host: one real download, end to end.
+  const viaS3 = await dp.evaluate(async (u) => {
+    try {
+      const r = await fetch(u, { credentials: 'include', redirect: 'follow', cache: 'no-store' });
+      const b = new Uint8Array(await r.arrayBuffer());
+      return { ok: r.ok, host: new URL(r.url).hostname, len: b.length, head: String.fromCharCode(...b.slice(0, 5)) };
+    } catch (e) { return { ok: false, err: String(e) }; }
+  }, `${MOODLE}/pluginfile.php/1/mod_resource/content/2/s3.pdf`);
+  check('a PDF redirected to Warwick file storage downloads in full from the extension page', viaS3.ok === true && viaS3.host === 'uow-main-mdl-prd-sitedata.s3.eu-west-2.amazonaws.com' && viaS3.len === PDF.length && viaS3.head === '%PDF-', JSON.stringify(viaS3));
+  check('Moodle cookies are not sent to the storage host', !srv.storageCookies, String(srv.storageCookies ?? 0));
+  const viaEvil = await dp.evaluate(async (u) => {
+    try { const r = await fetch(u, { credentials: 'include', redirect: 'follow', cache: 'no-store' }); await r.arrayBuffer(); return { ok: true, host: new URL(r.url).hostname }; } catch (e) { return { ok: false, err: String(e).slice(0, 80) }; }
+  }, `${MOODLE}/pluginfile.php/1/mod_resource/content/3/evil.pdf`);
+  check('a redirect to any other host is not readable (no host permission)', viaEvil.ok === false, JSON.stringify(viaEvil));
+
+  // "Open on Moodle" opens the resource where you can see it, and a background session check
+  // (which navigates the helper tab to the dashboard) does not replace it.
+  const RES = `${MOODLE}/mod/resource/view.php?id=77`;
+  const opened = await send({ type: 'lc/open-managed', purpose: 'moodle', url: RES });
+  await waitFor(() => dp.evaluate(async (u) => (await chrome.tabs.query({ url: 'https://moodle.warwick.ac.uk/mod/resource/*' })).some((t) => t.url === u && t.status === 'complete'), RES), 8000);
+  await sleep(10500); // past the worker's 10 s "just verified" reuse, so the check really navigates the helper tab
+  const s1b = await send({ type: 'lc/moodle-session' });
+  await sleep(800);
+  const view = await dp.evaluate(async (u) => {
+    const reg = (await chrome.storage.session.get('lc:workspace'))['lc:workspace'] ?? {};
+    const tabs = await chrome.tabs.query({});
+    const t = tabs.find((x) => x.url === u);
+    return { tab: t && { id: t.id, windowId: t.windowId }, helper: reg.tabs?.moodle?.tabId, original: reg.tabs?.original?.tabId, helperUrl: tabs.find((x) => x.id === reg.tabs?.moodle?.tabId)?.url };
+  }, RES);
+  check('Open on Moodle shows the resource itself in the view window, not the background tab', opened?.ok === true && !!view.tab && view.tab.id === view.original && view.tab.id !== view.helper, JSON.stringify({ opened, view }));
+  check('a background session check leaves the opened resource alone', s1b?.state === 'signed-in' && !!view.tab, JSON.stringify({ s1b: s1b?.state, helperUrl: view.helperUrl }));
 
   // A cookie that cannot be renewed: the helper tab stays on the sign-on page (>8 s) -> signed-out.
   await dp.evaluate(() => chrome.cookies?.remove?.({ url: 'https://moodle.warwick.ac.uk/', name: 'MoodleSession' }));

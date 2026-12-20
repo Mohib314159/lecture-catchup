@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Catch-up for Echo360",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Study planner companion: tracks Echo360 lectures, imports Moodle, and unlocks playback speeds up to 4x.",
   "permissions": [
     "storage",
@@ -17,7 +17,8 @@
     "https://*.echo360.org.au/*",
     "https://echo360.com/*",
     "https://*.echo360.com/*",
-    "https://moodle.warwick.ac.uk/*"
+    "https://moodle.warwick.ac.uk/*",
+    "https://uow-main-mdl-prd-sitedata.s3.eu-west-2.amazonaws.com/*"
   ],
   "background": {
     "service_worker": "background/service-worker.js",

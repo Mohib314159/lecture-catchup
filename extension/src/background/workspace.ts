@@ -390,14 +390,11 @@ const WORK_SIZE = { width: 1100, height: 900 };
 /** One reusable tab per purpose: Moodle/Echo360 in the helper window (shown), ChatGPT/original in work popups. */
 export function openManaged(purpose: ManagedPurpose, url: string): Promise<{ ok: boolean; fallback?: 'tab' }> {
   return withRegistry(async (reg) => {
-    if (purpose === 'moodle' || purpose === 'echo') {
-      const ref = await ensureHelperTab(reg, purpose, url, true);
-      await chrome.tabs.update(ref.tabId, { active: true });
-      shownOnPurpose.add(ref.windowId);
-      await chrome.windows.update(ref.windowId, { state: 'maximized', focused: true });
-      return { ok: true };
-    }
-    const ref = reg.tabs[purpose];
+    // Something you asked to see (a Moodle resource, an inbox item, a sign-in page) opens in the
+    // view window, never in the background helper tab: session checks, syncs and Echo360 launches
+    // navigate that tab and would replace your page (e.g. with the Moodle dashboard).
+    const slot: ManagedPurpose = purpose === 'moodle' || purpose === 'echo' ? 'original' : purpose;
+    const ref = reg.tabs[slot];
     if (ref) {
       try {
         await setTabUrl(ref.tabId, url, { active: true });
@@ -405,12 +402,12 @@ export function openManaged(purpose: ManagedPurpose, url: string): Promise<{ ok:
         await chrome.windows.update(ref.windowId, { focused: true, ...(w.state === 'minimized' ? { state: 'normal' as const } : {}) });
         return { ok: true };
       } catch {
-        delete reg.tabs[purpose];
+        delete reg.tabs[slot];
       }
     }
     try {
       const w = await chrome.windows.create({ url, type: 'popup', focused: true, ...WORK_SIZE });
-      reg.tabs[purpose] = firstTab(w);
+      reg.tabs[slot] = firstTab(w);
       return { ok: true };
     } catch {
       await chrome.tabs.create({ url, active: true });

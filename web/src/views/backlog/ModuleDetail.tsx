@@ -7,6 +7,7 @@ import { Segmented, hue } from '../../components/ui';
 import { Confirm, Disclosure, InlineText, Swatches, lectureMin, sheetMin } from './shared';
 import { ThroughModal } from './ThroughModal';
 import LecturesTable from './LecturesTable';
+import EchoHistoryLine from './EchoHistoryLine';
 import SheetsTable from './SheetsTable';
 import ModuleLinks from './ImportPanel';
 import ManualTools from './ManualTools';
@@ -129,6 +130,7 @@ export default function ModuleDetail({ module: m, onDeleted }: { module: Module;
         )}
       </section>
 
+      <EchoHistoryLine module={m} />
       <LecturesTable module={m} onThrough={setThrough} />
       <SheetsTable module={m} />
 

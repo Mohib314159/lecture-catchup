@@ -6,7 +6,7 @@
  * older automatic tracker event can never re-tick a lecture the user unticked.
  * The rules themselves live in core (`withLectureCompletion`), shared with the sync merge.
  */
-import { withLectureCompletion, type CompletionSource, type Lecture } from '@core';
+import { confirmHistory, dismissHistory, undoHistory, withLectureCompletion, type CompletionSource, type HistoryUndoEntry, type Lecture } from '@core';
 import { mutate } from './store';
 
 const nowISO = () => new Date().toISOString();
@@ -63,4 +63,39 @@ export function completeThrough(moduleId: string, n: number): () => void {
       }),
     }));
   };
+}
+
+/* ------------------------- Echo360 history suggestions ------------------------- */
+
+/**
+ * Confirm what Echo360's Viewed markers suggest. Marks done (source 'import', origin 'echo-history'),
+ * skips lectures the user already ticked or unticked, never touches measured watch data.
+ * `ids` omitted = the module's likely-done lectures. Returns how many changed and an exact Undo.
+ */
+export function confirmEchoHistory(moduleId: string, ids?: string[]): { count: number; undo: () => void } {
+  const at = nowISO();
+  let before: HistoryUndoEntry[] = [];
+  mutate((s) => {
+    const r = confirmHistory(s.lectures, moduleId, at, ids);
+    before = r.before;
+    return r.before.length ? { ...s, lectures: r.lectures } : s;
+  });
+  return { count: before.length, undo: () => undoEchoHistory(before) };
+}
+
+/** "Not watched": remember the answer so Catch-up stops suggesting it. Undo brings the suggestion back. */
+export function dismissEchoHistory(moduleId: string, ids: string[]): { count: number; undo: () => void } {
+  const at = nowISO();
+  let before: HistoryUndoEntry[] = [];
+  mutate((s) => {
+    const r = dismissHistory(s.lectures, moduleId, at, ids);
+    before = r.before;
+    return r.before.length ? { ...s, lectures: r.lectures } : s;
+  });
+  return { count: before.length, undo: () => undoEchoHistory(before) };
+}
+
+function undoEchoHistory(before: HistoryUndoEntry[]): void {
+  if (before.length === 0) return;
+  mutate((s) => ({ ...s, lectures: undoHistory(s.lectures, before) }));
 }

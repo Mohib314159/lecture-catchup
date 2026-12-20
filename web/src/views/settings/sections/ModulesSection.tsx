@@ -3,13 +3,14 @@
  * excluded (prefs.discovery); the default rule is shown as the reason. Needs the extension.
  */
 import { useMemo } from 'react';
-import { discoveredCourses, prefsOf, withCourseDiscovery, type CourseDiscoveryReason } from '@core';
+import { academicYearLabel, academicYearOf, discoveredCourses, prefsOf, withCourseDiscovery, type CourseDiscoveryReason } from '@core';
 import { isExtension, mutate, useAppState, useExtensionData } from '../../../state/store';
 import { Section } from '../parts';
 
 const REASON: Record<CourseDiscoveryReason, string> = {
   excluded: 'Excluded by you',
   included: 'Included by you',
+  'other-year': 'Another academic year',
   'module-code': 'Has a module code',
   echo360: 'Has Echo360 recordings',
   'not-a-module': 'No module code or recordings, so it looks like a non-teaching page',
@@ -39,11 +40,11 @@ export default function ModulesSection() {
         <p className="text-sm text-ink-3">No Moodle courses found yet. They show up here as soon as the first sync finishes.</p>
       ) : (
         <ul className="divide-y divide-line">
-          {rows.map(({ course, included, reason, code }) => (
+          {rows.map(({ course, included, reason, code, year }) => (
             <li key={course.id} className="flex items-center gap-4 py-2.5">
               <div className="min-w-0 flex-1">
                 <div className={`truncate text-sm ${included ? 'text-ink' : 'text-ink-3'}`}>{course.fullname}</div>
-                <div className="mt-0.5 truncate text-xs text-ink-3">{reason === 'module-code' && code ? `Module code ${code}` : REASON[reason]}</div>
+                <div className="mt-0.5 truncate text-xs text-ink-3">{reason === 'module-code' && code ? `Module code ${code}` : reason === 'other-year' && year ? `${year < academicYearOf(new Date()) ? 'Previous' : 'Next'} academic year (${academicYearLabel(year)}), so not imported` : REASON[reason]}</div>
               </div>
               <input
                 type="checkbox"

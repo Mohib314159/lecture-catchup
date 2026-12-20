@@ -1,6 +1,8 @@
 /**
  * Authorised PDF download with strict validation. Nothing is cached unless ALL of these hold:
- *  - the request URL and the FINAL (post-redirect) URL are on the Moodle origin,
+ *  - the request URL is on the Moodle origin, and the FINAL (post-redirect) URL is on the Moodle origin
+ *    or on one of Warwick Moodle's exact file-storage hosts (TRUSTED_FILE_HOSTS; Moodle redirects file
+ *    downloads there with a short-lived signed URL, which is never stored or logged),
  *  - the content type is not HTML/XML (otherwise only advisory: Moodle force-downloads use odd types),
  *  - the bytes start with the %PDF- signature (within the first 1024 bytes, as the spec allows),
  *  - the size is under the cap (checked from Content-Length first, then while streaming).
@@ -9,6 +11,23 @@
  */
 import type { LibraryResource } from '@core';
 import { TransportSignedOut } from './transport-error';
+
+/**
+ * Exact hosts Warwick Moodle hands file downloads to (signed S3 redirects from pluginfile.php). Exact
+ * match only, https only: no wildcards, no other bucket, no other host. Must match the extension's
+ * host_permissions so the redirected request is readable.
+ */
+export const TRUSTED_FILE_HOSTS: readonly string[] = ['uow-main-mdl-prd-sitedata.s3.eu-west-2.amazonaws.com'];
+
+/** True for an https URL on an exact trusted file-storage host (default port, no embedded credentials). */
+export function isTrustedFileUrl(url: string): boolean {
+  try {
+    const u = new URL(url);
+    return u.protocol === 'https:' && !u.port && !u.username && !u.password && TRUSTED_FILE_HOSTS.includes(u.hostname.toLowerCase());
+  } catch {
+    return false;
+  }
+}
 
 export type DownloadFailure = 'signed-out' | 'not-pdf' | 'foreign-origin' | 'too-large' | 'http' | 'offline' | 'aborted' | 'not-file' | 'cache-full' | 'timeout';
 
@@ -255,7 +274,10 @@ async function downloadOnce(url: string, o: DownloadOptions, via: string): Promi
   }
 
   const finalUrl = res.url || url;
-  if (!sameOrigin(finalUrl, o.origin)) {
+  // A redirect from Moodle to its own file storage is how Warwick serves files: allowed, but only to the
+  // exact storage hosts. The signed URL itself is never returned, stored or reported (host only).
+  const viaStorage = !sameOrigin(finalUrl, o.origin) && isTrustedFileUrl(finalUrl);
+  if (!sameOrigin(finalUrl, o.origin) && !viaStorage) {
     void res.body?.cancel().catch(() => undefined);
     // Sent to a sign-on host = signed out; sent anywhere else = a file we will not take.
     const host = (() => {
@@ -276,7 +298,7 @@ async function downloadOnce(url: string, o: DownloadOptions, via: string): Promi
   if (res.status === 401) throw new DownloadError('signed-out', FAILURE_TEXT['signed-out'], 401);
   const ct = (res.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
   const host = hostOf(finalUrl);
-  const base: Partial<DownloadReport> = { finalHost: host, finalPath: pathOf(finalUrl), contentType: ct, via };
+  const base: Partial<DownloadReport> = { finalHost: host, finalPath: viaStorage ? undefined : pathOf(finalUrl), contentType: ct, via: viaStorage ? `${via}+storage` : via };
   if (!res.ok) {
     void res.body?.cancel().catch(() => undefined);
     throw new DownloadError('http', FAILURE_TEXT.http, res.status, base);
@@ -336,5 +358,6 @@ async function downloadOnce(url: string, o: DownloadOptions, via: string): Promi
     if (looksLikeLogin(head)) throw new DownloadError('signed-out', FAILURE_TEXT['signed-out'], res.status, base);
     throw new DownloadError('not-pdf', FAILURE_TEXT['not-pdf'], res.status, { ...base, headHex: hexOf(bytes.slice(0, 16)) });
   }
-  return { status: 'ok', bytes, mimeType: 'application/pdf', etag, lastModified, finalUrl };
+  // Report the Moodle URL that was asked for, never the signed storage URL.
+  return { status: 'ok', bytes, mimeType: 'application/pdf', etag, lastModified, finalUrl: viaStorage ? url : finalUrl };
 }

@@ -13,7 +13,7 @@ let timer: number | undefined;
 let watch: Record<string, EchoWatchRecord> = {};
 
 const sig = (s: EchoSectionSnapshot) =>
-  JSON.stringify([s.name, s.lessons.map((l) => [l.lessonId, l.title, l.future, l.startISO, l.endISO])]);
+  JSON.stringify([s.name, s.lessons.map((l) => [l.lessonId, l.title, l.future, l.startISO, l.endISO, l.viewed, l.viewedPercent])]);
 
 async function scrape(): Promise<void> {
   const rows = findRows(document);

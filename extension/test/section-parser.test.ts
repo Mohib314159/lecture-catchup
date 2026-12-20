@@ -5,8 +5,9 @@ import { parseSection, sectionIdFromUrl } from '../src/echo/section-parser';
 import modern from './fixtures/section-modern.html?raw';
 import old from './fixtures/section-old.html?raw';
 import empty from './fixtures/section-empty.html?raw';
+import viewedHtml from './fixtures/section-viewed.html?raw';
 
-const files: Record<string, string> = { 'section-modern.html': modern, 'section-old.html': old, 'section-empty.html': empty };
+const files: Record<string, string> = { 'section-modern.html': modern, 'section-old.html': old, 'section-empty.html': empty, 'section-viewed.html': viewedHtml };
 const load = (n: string) => new DOMParser().parseFromString(files[n], 'text/html');
 const URL_ = 'https://echo360.org.uk/section/abc-123/home';
 
@@ -52,5 +53,29 @@ describe('section parser', () => {
     expect(s.lessons).toEqual([]);
     expect(s.name).toBe('Empty');
     expect(parseSection(load('section-empty.html'), 'https://echo360.org.uk/foo')).toBeNull();
+  });
+});
+
+describe('section parser: Viewed / Not viewed markers', () => {
+  const lessons = () => parseSection(load('section-viewed.html'), URL_)!.lessons;
+  it('reads the Viewed / Not viewed indicator (text and aria-label)', () => {
+    const l = lessons();
+    expect(l.slice(0, 4).map((x) => x.viewed)).toEqual([true, true, false, true]);
+    expect(l.slice(0, 4).every((x) => x.viewedPercent === undefined)).toBe(true);
+  });
+  it('reads a real percentage when exposed, and drops an out-of-range one', () => {
+    const l = lessons();
+    expect(l[4].viewedPercent).toBe(35);
+    expect(l[4].viewed).toBe(true);
+    expect(l[5].viewedPercent).toBeUndefined();
+    expect(l[5].viewed).toBeUndefined();
+  });
+  it('a page with no marker leaves both fields absent (unknown, not "not viewed")', () => {
+    for (const f of ['section-modern.html', 'section-old.html']) {
+      for (const x of parseSection(load(f), URL_)!.lessons) {
+        expect('viewed' in x).toBe(false);
+        expect('viewedPercent' in x).toBe(false);
+      }
+    }
   });
 });

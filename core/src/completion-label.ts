@@ -11,7 +11,7 @@ export interface CompletionLabel {
 }
 
 /** `watchedFraction` (0..1) adds the percentage to coverage completions: "Auto-completed · watched 92%". */
-export function completionLabel(completion: Pick<Completion, 'source'> | undefined, watchedFraction?: number): CompletionLabel | null {
+export function completionLabel(completion: Pick<Completion, 'source' | 'origin'> | undefined, watchedFraction?: number): CompletionLabel | null {
   if (!completion) return null;
   switch (completion.source) {
     case 'final-window':
@@ -26,6 +26,7 @@ export function completionLabel(completion: Pick<Completion, 'source'> | undefin
     case 'bulk':
       return { kind: 'manual', text: 'Marked in bulk' };
     case 'import':
+      if (completion.origin === 'echo-history') return { kind: 'import', text: 'Marked from Echo360 history' };
       return { kind: 'import', text: 'Imported' };
     default:
       return null;

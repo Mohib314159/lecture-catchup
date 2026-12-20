@@ -21,7 +21,7 @@
  * Never stores cookies, tokens or the sesskey.
  */
 import { useSyncExternalStore } from 'react';
-import { MSG_MOODLE_SESSION, prefsOf, STORAGE_KEYS, type MoodleSessionReply, type LibraryCourse, type LibrarySnapshot, type MoodleSnapshot, type ModuleId, type Preferences, type ProblemSheet, type ResourceEdit, type SyncStatus } from '@core';
+import { courseRelevance, MSG_MOODLE_SESSION, prefsOf, STORAGE_KEYS, type MoodleSessionReply, type LibraryCourse, type LibrarySnapshot, type MoodleSnapshot, type ModuleId, type Preferences, type ProblemSheet, type ResourceEdit, type SyncStatus } from '@core';
 import {
   applyAutoLinks,
   autoCacheCandidates,
@@ -40,7 +40,7 @@ import { blobToBytes, idbFileStore, memoryFileStore, requestPersistentStorage, s
 import { MoodleClient, MoodleError, SIGNED_OUT_MESSAGE, type RequestLog } from '../integrations/moodle/client';
 import { moodleAccess } from '../integrations/moodle/access';
 import { syncMoodle, type SyncDiagnostics } from '../integrations/moodle/sync';
-import { downloadPdf, DownloadError, failureDetail, FAILURE_TEXT, resourceDownloadUrl, type DownloadFailure, type DownloadReport } from '../integrations/moodle/download';
+import { downloadPdf, DownloadError, failureDetail, FAILURE_TEXT, isTrustedFileUrl, resourceDownloadUrl, type DownloadFailure, type DownloadReport } from '../integrations/moodle/download';
 import { importPdfBytes, markChecked, orphanHashes, referencedHashes, releaseHashes, saveVersion, withoutCopy, type CacheDeps } from '../integrations/moodle/cache';
 import { downloadReportJSON, libraryDiagnosticsJSON } from '../integrations/moodle/diagnostics';
 import { AbortedError, mapPool, sleep, withIdleTimeout, withRetry } from '../integrations/moodle/pool';
@@ -162,7 +162,7 @@ export interface FailureEntry {
 }
 
 /** Bump when download validation changes in a way that can turn earlier failures into successes. */
-export const DOWNLOADER_VERSION = 2;
+export const DOWNLOADER_VERSION = 3;
 
 export interface DownloadProgress {
   loaded: number;
@@ -273,6 +273,25 @@ function onExternalChange(key: string, value: unknown) {
   }
 }
 
+/**
+ * Assignment hand-in pages are no longer Library items. A sheet linked to one is unlinked, so it can be
+ * linked to its actual question-sheet PDF (auto-linking runs right after). Nothing else changes.
+ */
+function unlinkAssignmentPages(lib: LibrarySnapshot): void {
+  const assign = new Set(Object.values(lib.resources).filter((r) => r.modType === 'assign').map((r) => r.id));
+  if (!assign.size) return;
+  const st = getState();
+  if (st.isSample || !st.sheets.some((sh) => sh.resourceId && assign.has(sh.resourceId))) return;
+  mutate((cur) => ({
+    ...cur,
+    sheets: cur.sheets.map((sh) => {
+      if (!sh.resourceId || !assign.has(sh.resourceId)) return sh;
+      const { resourceId: _r, resourceLink: _l, ...rest } = sh;
+      return rest;
+    }),
+  }));
+}
+
 function ensureLoaded(): Promise<void> {
   if (loading) return loading;
   loading = (async () => {
@@ -282,7 +301,10 @@ function ensureLoaded(): Promise<void> {
         kv.get<SyncStatus>(STORAGE_KEYS.syncStatus),
         kv.get<Meta>(META_KEY),
       ]);
-      if (snap && typeof snap === 'object' && snap.resources) snapshot = snap;
+      if (snap && typeof snap === 'object' && snap.resources) {
+        snapshot = snap;
+        unlinkAssignmentPages(snap);
+      }
       const stale = (s: MachineStatus) =>
         s.state === 'syncing' && (!s.at || Date.now() - Date.parse(s.at) > 10 * 60_000) ? { ...s, state: 'idle' as const, progress: undefined } : s;
       if (st?.moodle) status.moodle = stale({ ...initialStatus(), ...(st.moodle as MachineStatus) });
@@ -389,7 +411,9 @@ let memo: { snap: LibrarySnapshot; edits: unknown; modules: unknown; all: Librar
 function items(): { all: LibraryItem[]; visible: LibraryItem[] } {
   const s = getState();
   if (memo && memo.snap === snapshot && memo.edits === s.resourceEdits && memo.modules === s.modules) return memo;
-  const all = effectiveResources(snapshot, s.resourceEdits, s.modules);
+  // Not shown: assignment hand-in pages (older snapshots) and courses outside this year's scope.
+  const outOfScope = new Set(snapshot.outOfScopeCourseIds ?? []);
+  const all = effectiveResources(snapshot, s.resourceEdits, s.modules).filter((r) => r.modType !== 'assign' && !(outOfScope.has(r.courseId) && !r.id.startsWith('local:')));
   memo = { snap: snapshot, edits: s.resourceEdits, modules: s.modules, all, visible: all.filter((r) => !r.hidden) };
   return memo;
 }
@@ -548,7 +572,9 @@ function recordFailure(id: string, err: DownloadError) {
 
 /** Failures worth skipping in automatic downloads (a retry would give the same answer). */
 function isLasting(f: FailureEntry): boolean {
-  return LASTING.includes(f.failure) || (f.failure === 'http' && (f.report?.status === 404 || f.report?.status === 403));
+  // A 403 from file storage is usually an expired signed link: a fresh attempt gets a new one.
+  const fromStorage = !!f.report?.finalHost && isTrustedFileUrl(`https://${f.report.finalHost}/`);
+  return LASTING.includes(f.failure) || (f.failure === 'http' && !fromStorage && (f.report?.status === 404 || f.report?.status === 403));
 }
 
 function clearSignedOutFailures() {
@@ -1031,6 +1057,11 @@ async function doSync(): Promise<void> {
           prevLibrary: snapshot,
           prevMoodle,
           signal: ctrl.signal,
+          // Only this academic year's courses (and ones you included) are read; excluded ones are skipped.
+          courseScope: (c) => {
+            const rel = courseRelevance({ ...c, fullname: c.fullname ?? '', shortname: c.shortname ?? '', echoLinks: [] }, getState().prefs, new Date());
+            return rel.reason === 'excluded' ? 'excluded' : rel.reason === 'other-year' ? 'other-year' : 'fetch';
+          },
           onProgress: (done, total) => setStatus('moodle', { type: 'progress', now: Date.now(), done, total }),
         }),
       {
@@ -1040,6 +1071,7 @@ async function doSync(): Promise<void> {
       },
     );
     result.diagnostics.requests = log;
+    unlinkAssignmentPages(snapshot);
     await updateSnapshot((cur) => mergeConcurrent(result.library, cur));
     await kv.set({ [STORAGE_KEYS.moodle]: result.moodle, [LEGACY_LAST_SYNC_KEY]: Date.now() });
     meta = { ...meta, lastOkAt: Date.now() };
@@ -1103,12 +1135,41 @@ async function doAutoCache(): Promise<void> {
   const cap = capBytesNow();
   autoCache = { running: true, done: 0, total: todo.length };
   setStatus('library', { type: 'start', now });
-  let stop: 'signed-out' | 'offline' | 'full' | null = null;
+  let stop: 'signed-out' | 'offline' | 'full' | 'canary' | null = null;
   let saved = 0;
   let failed = 0;
   let done = 0;
+  let canaryError: DownloadError | undefined;
+
+  // Prove that one real download works before queueing hundreds: try up to two files one at a time.
+  // If both fail, stop here (one clear message) instead of marking every file as failed.
+  let start = 0;
+  if (todo.length > 2) {
+    for (let k = 0; k < 2 && !stop && !ctrl.signal.aborted; k++) {
+      start = k + 1;
+      try {
+        await cacheResource(todo[k].id, { auto: true, signal: ctrl.signal });
+        saved++;
+        done++;
+        break;
+      } catch (e) {
+        const reason = e instanceof DownloadError ? e.reason : undefined;
+        done++;
+        if (reason === 'signed-out' || reason === 'offline') stop = reason;
+        else if (reason === 'cache-full') stop = 'full';
+        else if (reason !== 'aborted') {
+          failed++;
+          canaryError = e instanceof DownloadError ? e : undefined;
+          if (k === 1) stop = 'canary';
+        }
+      }
+    }
+    autoCache = { ...autoCache, done };
+    setStatus('library', { type: 'progress', now: Date.now(), done, total: todo.length });
+  }
+
   await mapPool(
-    todo,
+    stop ? [] : todo.slice(start),
     AUTO_CONCURRENCY,
     async (r, i) => {
       if (stop || ctrl.signal.aborted) return;
@@ -1145,6 +1206,10 @@ async function doAutoCache(): Promise<void> {
   if (ctrl.signal.aborted) setStatus('library', { type: 'reset' });
   else if (stop === 'signed-out') setStatus('library', { type: 'signedOut', now: t, detail: 'Moodle needs you to sign in before more PDFs can be saved offline.' });
   else if (stop === 'offline') setStatus('library', { type: 'offline', now: t });
+  else if (stop === 'canary') {
+    const why = canaryError ? failureDetail(canaryError.reason, canaryError.report) : 'the first files could not be saved';
+    setStatus('library', { type: 'error', now: t, detail: `Paused automatic downloads: ${why}. Retry from the Library.`, retryable: true, seed: t % 997 });
+  }
   else if (stop === 'full') {
     autoCache = { ...autoCache, full: true };
     setStatus('library', { type: 'success', now: t }, `Offline storage is full (${Math.round(cap / MB)} MB). Saved ${saved} new. Raise the limit in Settings or clear a module.`);

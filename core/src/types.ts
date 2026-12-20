@@ -31,6 +31,8 @@ export interface Module {
   /** Moodle course id, if linked. */
   moodleCourseId?: number;
   archived?: boolean;
+  /** Set when discovery archived it as another academic year's module (it un-archives itself if the course is included again). */
+  autoArchived?: 'other-year';
   /**
    * How the module came to exist. 'moodle' / 'echo360': discovered automatically (no manual setup).
    * 'sample': demo data, never real progress. Missing on older data (treated as 'manual').
@@ -83,6 +85,27 @@ export interface Lecture {
   url?: string;
   /** When the lecture was originally given. */
   recordedAt?: ISODateTime;
+  /**
+   * What Echo360's own Viewed / Not viewed marker suggests about a PAST lecture (see history.ts).
+   * Display and suggestion only: it is kept apart from `watchedFraction` (measured coverage),
+   * `manualFraction` and `done`, never counts toward study time, and changes no plan numbers until
+   * the user confirms it ("Mark as watched"), which is then an ordinary completion with source
+   * 'import' and origin 'echo-history'.
+   */
+  history?: LectureHistory;
+}
+
+/** Historical progress inferred from Echo360 (stored on Lecture.history). */
+export interface LectureHistory {
+  status: 'likely-done' | 'uncertain';
+  /** 0..100: Echo360's real percentage when the page exposed one; never derived from `viewed`. */
+  percent?: number;
+  source: 'echo-viewed';
+  /** When the class list was read (the snapshot's scrapedAt). */
+  seenAt: ISODateTime;
+  /** The user's answer: 'done' = confirmed watched, 'not-done' = "not watched" (never suggested again). */
+  confirmed?: 'done' | 'not-done';
+  confirmedAt?: ISODateTime;
 }
 
 export interface ProblemSheet {
@@ -162,6 +185,8 @@ export interface Completion {
   at: ISODateTime;
   /** Id of the tracker event that caused it, if any. */
   eventId?: string;
+  /** Set when the user confirmed a suggestion from Echo360's Viewed history (source is 'import'). */
+  origin?: 'echo-history';
 }
 
 /** An imported calendar. The ICS text is not stored; only its busy blocks are. */
@@ -426,6 +451,8 @@ export interface LibrarySnapshot {
   syncedAt?: ISODateTime;
   /** Courses seen on the last sync (names for grouping resources of courses not linked to a module). */
   courses?: LibraryCourse[];
+  /** Listed courses that were not read: another academic year's, or excluded. Their saved files stay but are hidden. */
+  outOfScopeCourseIds?: number[];
 }
 
 export interface LibraryCourse {
@@ -663,6 +690,13 @@ export interface EchoLessonSnapshot {
   future: boolean;
   /** https://echo360.org.uk/lesson/<lessonId>/classroom */
   url: string;
+  /**
+   * The class list's Viewed / Not viewed indicator for this row, when the page showed one.
+   * Absent = no indicator found (unknown), NOT "not viewed". Read from the list only; recordings are never opened to find out.
+   */
+  viewed?: boolean;
+  /** 0..100, a per-lesson viewing percentage if the list exposed one (not known to exist). Validated by the parser. */
+  viewedPercent?: number;
 }
 
 export interface EchoSectionSnapshot {
@@ -737,6 +771,15 @@ export interface MoodleCourseSnapshot {
   /** Echo360 section URLs found on the course page (the EchoVideo block). */
   echoLinks: string[];
   items: MoodleItem[];
+  /** Moodle's course id number, start and end dates (unix seconds; 0 = not set), for the academic-year filter. */
+  idnumber?: string;
+  startdate?: number;
+  enddate?: number;
+  /**
+   * Listed but its page was not read: another academic year's course, or one you excluded. Kept in the
+   * snapshot (no items) so its module can be archived and Settings can offer to include it.
+   */
+  unfetched?: 'other-year' | 'excluded';
 }
 
 export interface MoodleSnapshot {

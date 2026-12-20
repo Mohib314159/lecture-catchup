@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.2.2 (this year only, working downloads)
+
+Update in the same folder and click Reload in edge://extensions. Edge may ask you to allow one new site: Warwick's Moodle file storage, which is where Moodle sends every PDF. Your data is kept.
+
+### This academic year only
+- Only 2026/27 courses are read. A course's year comes from a year in its name ("2026/27", "(26/27)") or else its Moodle start date. Last year's courses are left out before any page is opened, so nothing of theirs is downloaded.
+- Modules made earlier from last year's courses are archived, not deleted: their history, ticks and notes stay, and they come back if you include the course in Settings > Modules.
+- Last year's PDFs you never opened leave the Library; any you had saved stay.
+- Assignment hand-in pages are gone from the Library and downloads. Due dates still reach the plan, and an assignment's question sheet PDF is kept.
+
+### Downloads
+- Moodle hands PDFs to Warwick's file storage with a signed, short-lived link. That one host is now allowed, matched exactly. Every file is still checked for the PDF signature, size and HTML sign-in pages; signed links are never stored or reported; any other destination is refused.
+- Remembered failures are cleared, so everything is retried once.
+- Automatic downloads start with two files; if both fail, they pause with the reason instead of failing hundreds.
+
+### Moodle
+- "Open on Moodle" opens the resource in the view window. Background session checks use their own tab and no longer send you to the Dashboard.
+
+### Echo360 history
+- If Echo360 marks recordings as viewed, Catch-up suggests marking them watched: the unbroken run from Lecture 1, with viewed recordings after a gap flagged as uncertain. Nothing changes until you confirm, each change can be undone, and it never adds watch time or overrides your own progress.
+
 ## 0.2.1 (real-world fixes)
 
 Update in the same folder and click Reload in edge://extensions. Your data is kept; the demo sample is removed automatically.

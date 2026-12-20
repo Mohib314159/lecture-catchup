@@ -23,6 +23,12 @@ export interface MoodleSyncOptions {
   /** Pause before each extra page fetch per worker, ms. Default 400. */
   pacingMs?: number;
   maxCourses?: number;
+  /**
+   * Which listed courses to read. 'other-year' / 'excluded' courses are not fetched at all; they are kept
+   * in the Moodle snapshot without items (so their modules can be archived) and their uncached Library
+   * entries are dropped. Default: read every course.
+   */
+  courseScope?: (c: CourseListing) => 'fetch' | 'other-year' | 'excluded';
   maxSectionPages?: number;
   onProgress?: (done: number, total: number, label?: string) => void;
   signal?: AbortSignal;
@@ -70,7 +76,13 @@ interface RawCourse {
   fullname?: string;
   shortname?: string;
   viewurl?: string;
+  idnumber?: string;
+  startdate?: number;
+  enddate?: number;
 }
+
+/** What the course filter sees (no page content yet). */
+export type CourseListing = Pick<RawCourse, 'id' | 'fullname' | 'shortname' | 'idnumber' | 'startdate' | 'enddate'>;
 
 interface RawEvent {
   id?: number;
@@ -125,7 +137,9 @@ export function fileTitle(name: string): string {
 const VAGUE_LINK = /^(here|link|pdf|download|file|this|click here|view|open)$/i;
 
 /** Activity types listed in the Library. Hand-ins and quizzes are listed (open on Moodle) but never downloaded. */
-const LISTED = new Set(['resource', 'folder', 'url', 'page', 'book', 'assign', 'quiz']);
+// Assignment hand-in pages are not listed: their due dates reach the plan through the Moodle snapshot,
+// and the question sheet itself is a file resource next to them.
+const LISTED = new Set(['resource', 'folder', 'url', 'page', 'book', 'quiz']);
 
 function weekOf(sectionName: string | undefined, sectionNumber: number | undefined, format: string | undefined): number | undefined {
   return weekFromSection(sectionName) ?? (format === 'weeks' && sectionNumber && sectionNumber > 0 ? sectionNumber : undefined);
@@ -246,6 +260,32 @@ interface CourseOutcome {
   diag: CourseDiag;
 }
 
+function courseDates(c: RawCourse): Pick<MoodleCourseSnapshot, 'idnumber' | 'startdate' | 'enddate'> {
+  const out: Pick<MoodleCourseSnapshot, 'idnumber' | 'startdate' | 'enddate'> = {};
+  if (typeof c.idnumber === 'string' && c.idnumber) out.idnumber = c.idnumber.slice(0, 100);
+  if (typeof c.startdate === 'number' && Number.isFinite(c.startdate) && c.startdate > 0) out.startdate = c.startdate;
+  if (typeof c.enddate === 'number' && Number.isFinite(c.enddate) && c.enddate > 0) out.enddate = c.enddate;
+  return out;
+}
+
+/**
+ * Drop what should not be in the Library: assignment hand-in pages, and entries of courses outside
+ * this year's scope that were never saved offline. Saved copies are kept (hidden by the course scope).
+ */
+export function pruneLibrary(lib: LibrarySnapshot, outOfScope: Set<number>): LibrarySnapshot {
+  const resources: LibrarySnapshot['resources'] = {};
+  for (const [id, r] of Object.entries(lib.resources)) {
+    if (r.cached || id.startsWith('local:')) resources[id] = r;
+    else if (r.modType === 'assign' || outOfScope.has(r.courseId)) continue;
+    else resources[id] = r;
+  }
+  const out: LibrarySnapshot = { ...lib, resources };
+  if (lib.courses) out.courses = lib.courses.filter((c) => !outOfScope.has(c.id));
+  if (outOfScope.size) out.outOfScopeCourseIds = [...outOfScope].sort((a, b) => a - b);
+  else delete out.outOfScopeCourseIds;
+  return out;
+}
+
 export async function syncMoodle(o: MoodleSyncOptions): Promise<MoodleSyncResult> {
   const client = o.client;
   const origin = client.origin;
@@ -274,7 +314,14 @@ export async function syncMoodle(o: MoodleSyncOptions): Promise<MoodleSyncResult
     data = await client.ajax<CoursesData>(sesskey, 'core_course_get_enrolled_courses_by_timeline_classification', { offset: 0, limit: 0, classification: 'all', sort: 'fullname' });
     raw = (data?.courses ?? []).filter((c) => typeof c?.id === 'number');
   }
-  raw = raw.slice(0, o.maxCourses ?? 25);
+  // Filter BEFORE reading any course page: last year's courses are never fetched or downloaded.
+  const scopeOf = (c: RawCourse) => {
+    const listing: CourseListing = { id: c.id, fullname: c.fullname, shortname: c.shortname, idnumber: c.idnumber, startdate: c.startdate, enddate: c.enddate };
+    return o.courseScope ? o.courseScope(listing) : 'fetch';
+  };
+  const skipped = raw.map((c) => ({ c, scope: scopeOf(c) })).filter((x): x is { c: RawCourse; scope: 'other-year' | 'excluded' } => x.scope !== 'fetch');
+  const skippedIds = new Set(skipped.map((x) => x.c.id));
+  raw = raw.filter((c) => !skippedIds.has(c.id)).slice(0, o.maxCourses ?? 25);
 
   // 3. Upcoming deadlines. A failure here does not stop the sync (previous events are kept).
   let events: MoodleEvent[] = o.prevMoodle?.events ?? [];
@@ -384,6 +431,7 @@ export async function syncMoodle(o: MoodleSyncOptions): Promise<MoodleSyncResult
       url,
       echoLinks: parsed.echoLinks,
       items: courseItems(course.id, parsed, events),
+      ...courseDates(course),
     });
     const found = courseResources(course.id, parsed, origin, linkedModule(o.modules, course.id));
     observed.push(...found);
@@ -391,7 +439,11 @@ export async function syncMoodle(o: MoodleSyncOptions): Promise<MoodleSyncResult
     if (found.length > 0 || !prevCount.get(course.id)) synced.push(course.id);
   }
 
-  const library = mergeLibrary(o.prevLibrary, observed, { now: nowISO, syncedCourseIds: synced, courses: libCourses });
+  for (const { c, scope } of skipped) {
+    courseSnaps.push({ id: c.id, fullname: c.fullname ?? '', shortname: c.shortname ?? '', url: `${origin}/course/view.php?id=${c.id}`, echoLinks: [], items: [], ...courseDates(c), unfetched: scope });
+  }
+
+  const library = pruneLibrary(mergeLibrary(o.prevLibrary, observed, { now: nowISO, syncedCourseIds: synced, courses: libCourses }), skippedIds);
   const moodle: MoodleSnapshot = { host: new URL(origin).host, scrapedAt: nowISO, courses: courseSnaps, events };
 
   diagnostics.ok = true;

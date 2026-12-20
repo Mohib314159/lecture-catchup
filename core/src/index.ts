@@ -23,3 +23,5 @@ export * from './ics';
 export * from './summary';
 export * from './completion-label';
 export * from './titles';
+export * from './history';
+export * from './academic-year';

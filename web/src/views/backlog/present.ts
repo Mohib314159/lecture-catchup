@@ -1,5 +1,5 @@
 /** Display-only helpers for Backlog rows: clean titles and quiet secondary lines. */
-import { completionLabel, displayLectureTitle, type Lecture, type Module } from '@core';
+import { completionLabel, displayLectureTitle, historyRowLabel, type Lecture, type Module } from '@core';
 import { formatDate, formatMin } from '../../lib/format';
 
 /** A clean lecture title (core rule): no glued-on date, no repeated module name or code; generic Echo360 titles become "Lecture N". */
@@ -24,5 +24,6 @@ export function lectureSubtitle(l: Lecture, m: Pick<Module, 'playbackSpeed'>): s
     if (how) parts.push(how.text);
   } else if (l.watchedFraction > 0) parts.push(`${Math.round(l.watchedFraction * 100)}% watched`);
   else if ((l.manualFraction ?? 0) > 0 && !l.done) parts.push(`${Math.round((l.manualFraction ?? 0) * 100)}% marked`);
+  else if (historyRowLabel(l)) parts.push(historyRowLabel(l)!); // suggestion from Echo360, unconfirmed
   return parts.join(' · ');
 }

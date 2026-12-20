@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { cleanFileUrl, downloadPdf, DownloadError, hasPdfSignature, resourceDownloadUrl } from './download';
+import { cleanFileUrl, downloadPdf, DownloadError, hasPdfSignature, isTrustedFileUrl, resourceDownloadUrl, TRUSTED_FILE_HOSTS } from './download';
+import manifestRaw from '../../../../extension/manifest.json?raw';
 import { fakeFetch, fakeResponse, html, on, ORIGIN, pdf } from './fixtures/fake';
 import { LOGIN_HTML, pdfBytes } from './fixtures/pages';
 
@@ -125,5 +126,75 @@ describe('download URLs', () => {
     expect(hasPdfSignature(pdfBytes())).toBe(true);
     expect(hasPdfSignature(new TextEncoder().encode(`\n\n%PDF-1.4`))).toBe(true);
     expect(hasPdfSignature(new TextEncoder().encode(`${' '.repeat(2000)}%PDF-1.4`))).toBe(false);
+  });
+});
+
+describe('Warwick file-storage redirects', () => {
+  const S3 = 'https://uow-main-mdl-prd-sitedata.s3.eu-west-2.amazonaws.com';
+  const SIGNED = `${S3}/ab/cd/abcd1234?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Signature=deadbeef&X-Amz-Expires=300`;
+
+  it('accepts a PDF that Moodle redirects to its exact storage host, and never returns the signed URL', async () => {
+    const f = fakeFetch([on('/mod/resource/view.php', () => fakeResponse(pdfBytes() as unknown as BodyInit, { url: SIGNED, headers: { 'content-type': 'application/x-forcedownload' } }))]);
+    const out = await downloadPdf(URL1, { origin: ORIGIN, maxBytes: MB, fetchFn: f.fetch });
+    expect(out.status).toBe('ok');
+    if (out.status !== 'ok') return;
+    expect(hasPdfSignature(out.bytes)).toBe(true);
+    expect(out.finalUrl).toBe(URL1);
+    expect(out.finalUrl).not.toContain('amazonaws');
+    expect(out.finalUrl).not.toContain('Signature');
+  });
+
+  it('still validates what storage sends: signature, HTML, size', async () => {
+    const notPdf = fakeFetch([on('/mod/resource/view.php', () => fakeResponse('just bytes', { url: SIGNED, headers: { 'content-type': 'application/octet-stream' } }))]);
+    expect(await fails(downloadPdf(URL1, { origin: ORIGIN, maxBytes: MB, fetchFn: notPdf.fetch }))).toBe('not-pdf');
+    const page = fakeFetch([on('/mod/resource/view.php', () => html('<html><body>AccessDenied</body></html>', { url: SIGNED }))]);
+    expect(await fails(downloadPdf(URL1, { origin: ORIGIN, maxBytes: MB, fetchFn: page.fetch }))).toBe('not-pdf');
+    const big = new Uint8Array(2 * MB);
+    big.set(pdfBytes().slice(0, 8));
+    const huge = fakeFetch([on('/mod/resource/view.php', () => fakeResponse(big as unknown as BodyInit, { url: SIGNED, headers: { 'content-type': 'application/pdf' } }))]);
+    expect(await fails(downloadPdf(URL1, { origin: ORIGIN, maxBytes: MB, fetchFn: huge.fetch }))).toBe('too-large');
+  });
+
+  it('reports storage failures by host only (no path, no query)', async () => {
+    const f = fakeFetch([on('/mod/resource/view.php', () => fakeResponse('x', { status: 403, url: SIGNED, headers: { 'content-type': 'application/octet-stream' } }))]);
+    try {
+      await downloadPdf(URL1, { origin: ORIGIN, maxBytes: MB, fetchFn: f.fetch });
+      throw new Error('expected failure');
+    } catch (e) {
+      const r = (e as DownloadError).report!;
+      expect(r.reason).toBe('http');
+      expect(r.finalHost).toBe('uow-main-mdl-prd-sitedata.s3.eu-west-2.amazonaws.com');
+      expect(r.finalPath).toBeUndefined();
+      expect(JSON.stringify(r)).not.toContain('Signature');
+    }
+  });
+
+  it('rejects every other destination, including look-alikes', async () => {
+    const bad = [
+      'https://files.example.com/a.pdf',
+      'https://other-bucket.s3.eu-west-2.amazonaws.com/a.pdf',
+      'https://s3.eu-west-2.amazonaws.com/uow-main-mdl-prd-sitedata/a.pdf',
+      'https://uow-main-mdl-prd-sitedata.s3.eu-west-2.amazonaws.com.evil.example/a.pdf',
+      'https://evil-uow-main-mdl-prd-sitedata.s3.eu-west-2.amazonaws.com/a.pdf',
+      'http://uow-main-mdl-prd-sitedata.s3.eu-west-2.amazonaws.com/a.pdf',
+      'https://uow-main-mdl-prd-sitedata.s3.eu-west-2.amazonaws.com:8443/a.pdf',
+      'https://user:pw@uow-main-mdl-prd-sitedata.s3.eu-west-2.amazonaws.com/a.pdf',
+    ];
+    for (const dest of bad) {
+      expect(isTrustedFileUrl(dest), dest).toBe(false);
+      const f = fakeFetch([on('/mod/resource/view.php', () => pdf(pdfBytes(), { url: dest }))]);
+      expect(await fails(downloadPdf(URL1, { origin: ORIGIN, maxBytes: MB, fetchFn: f.fetch })), dest).toBe('foreign-origin');
+    }
+  });
+
+  it('never starts a download on the storage host itself (only via Moodle)', async () => {
+    const f = fakeFetch([on('/ab/cd/', () => pdf(pdfBytes(), { url: SIGNED }))]);
+    expect(await fails(downloadPdf(SIGNED, { origin: ORIGIN, maxBytes: MB, fetchFn: f.fetch }))).toBe('foreign-origin');
+  });
+
+  it('the trusted host list matches the extension host permission exactly', async () => {
+    const manifest = JSON.parse(manifestRaw) as { host_permissions: string[] };
+    for (const h of TRUSTED_FILE_HOSTS) expect(manifest.host_permissions).toContain(`https://${h}/*`);
+    expect(manifest.host_permissions.filter((p) => /amazonaws/.test(p))).toEqual(TRUSTED_FILE_HOSTS.map((h) => `https://${h}/*`));
   });
 });

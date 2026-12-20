@@ -14,7 +14,7 @@ async function main() {
     origin: location.origin,
     fetchFn: window.fetch.bind(window),
     storage: store,
-    keys: { moodle: STORAGE_KEYS.moodle, diagnostics: STORAGE_KEYS.diagnostics },
+    keys: { moodle: STORAGE_KEYS.moodle, diagnostics: STORAGE_KEYS.diagnostics, state: STORAGE_KEYS.state },
   });
   if (forced && r) {
     showToast(document, `Catch-up: imported ${r.courses} courses, ${r.sheets} sheets, ${r.deadlines} deadlines`);
