@@ -21,7 +21,7 @@ export const DEFAULT_PREFS: Preferences = {
   playback: { defaultSpeed: 2, applyModuleSpeed: true },
   desktop: {
     prepareSitesOnLaunch: true,
-    studyFullscreen: false,
+    studyFullscreen: true,
     autoReturn: true,
     autoReturnSec: 10,
     openOnBrowserStart: false,
@@ -58,7 +58,7 @@ export function emptyState(day: string = today()): AppState {
     availability: { weekly: DEFAULT_WEEKLY(), overrides: {} },
     settings: { ...DEFAULT_SETTINGS(), startDate: day },
     sessions: [],
-    prefs: withDefaultPrefs(undefined),
+    prefs: { ...withDefaultPrefs(undefined), fullscreenDefaultApplied: true },
     bookmarks: [],
     notes: [],
     confusions: [],
@@ -141,6 +141,11 @@ export function migrateState(raw: unknown): AppState {
     resourceEdits: next.resourceEdits ?? {},
     inbox: next.inbox ?? { seen: {}, dismissed: {} },
   };
+  // Lectures open full screen by default (asked for Dec 2026): switch it on once for existing data;
+  // Settings > Desktop can turn it off again and that choice is kept.
+  if (next.prefs && !next.prefs.fullscreenDefaultApplied) {
+    next = { ...next, prefs: { ...next.prefs, desktop: { ...next.prefs.desktop, studyFullscreen: true }, fullscreenDefaultApplied: true } };
+  }
   return next;
 }
 

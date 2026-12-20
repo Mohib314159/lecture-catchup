@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.5 (Echo360 history from the icon class, full-screen lectures)
+
+- Viewed state now comes from the recording icon's `highlight` class first, overriding labels and percentages (0.2.4 let a row label or 0% progress mark every lecture not viewed). The painted colour is used only without the class convention; labels last.
+- Snapshots are rewritten when only the counts change, so 0.2.3/0.2.4 data upgrades on the next read.
+- Each lesson records what decided it; the Backlog line shows icon vs label counts and the deciding label text.
+- "Sync Echo360 now" shows the worker's real reply (pages to read, skipped and why, errors) and live progress.
+- Lectures open full screen every time (switched on once for existing data; Settings > Desktop can turn it off).
+
 ## 0.2.4 (Echo360 history fix)
 
 - Reads a lesson's icon even when Echo360 puts it beside the row's header rather than inside it.

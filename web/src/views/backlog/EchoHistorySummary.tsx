@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { isHistoryPending, MSG_ECHO_REFRESH, pendingHistory, type Module } from '@core';
 import { isExtension, useAppState, useExtensionData } from '../../state/store';
 import { confirmEchoHistoryAll } from '../../state/completion';
-import { sendToWorker } from '../../state/workspace';
+import { sendToWorkerDetailed } from '../../state/workspace';
 import { useSyncStatus } from '../../components/status/useSyncStatus';
 import { toast } from '../../lib/toast';
 
@@ -25,6 +25,7 @@ export default function EchoHistorySummary({ modules, onOpen }: { modules: Modul
   const ext = useExtensionData();
   const status = useSyncStatus();
   const [busy, setBusy] = useState(false);
+  const [reply, setReply] = useState<string>();
 
   const rows = useMemo(
     () => modules.map((m) => ({ m, p: pendingHistory(lectures, m.id) })).filter((x) => x.p.likelyDone.length + x.p.uncertain.length > 0),
@@ -32,7 +33,8 @@ export default function EchoHistorySummary({ modules, onOpen }: { modules: Modul
   );
   const stats = useMemo(() => {
     const sections = ext?.echoSections ?? {};
-    let linked = 0, read = 0, viewed = 0, unviewed = 0, unknown = 0, unmatched = 0, last: string | undefined;
+    let linked = 0, read = 0, viewed = 0, unviewed = 0, unknown = 0, unmatched = 0, byIcon = 0, byLabel = 0, last: string | undefined;
+    let evidence: string | undefined;
     for (const m of modules) {
       const s = m.echoSectionId ? sections[m.echoSectionId] : undefined;
       if (!m.echoSectionId) continue;
@@ -44,12 +46,15 @@ export default function EchoHistorySummary({ modules, onOpen }: { modules: Modul
       viewed += s.markers.viewed;
       unviewed += s.markers.unviewed;
       unknown += s.markers.unknown;
+      byIcon += (s.markers.byIconClass ?? 0) + (s.markers.byColour ?? 0);
+      byLabel += s.markers.byLabel ?? 0;
+      evidence ??= s.markers.labelEvidence;
       const mine = new Set(lectures.filter((l) => l.moduleId === m.id && l.echoLessonId).map((l) => l.echoLessonId));
       unmatched += s.lessons.filter((x) => x.viewed === true && !mine.has(x.lessonId)).length;
     }
     const ids = new Set(modules.map((m) => m.id));
     const suppressed = lectures.filter((l) => ids.has(l.moduleId) && l.history && !l.history.confirmed && !isHistoryPending(l)).length;
-    return { linked, read, viewed, unviewed, unknown, unmatched, suppressed, last };
+    return { linked, read, viewed, unviewed, unknown, unmatched, suppressed, last, byIcon, byLabel, evidence };
   }, [ext, modules, lectures]);
 
   if (!isExtension || stats.linked === 0) return null;
@@ -63,11 +68,20 @@ export default function EchoHistorySummary({ modules, onOpen }: { modules: Modul
   };
   const sync = async () => {
     setBusy(true);
-    try { await sendToWorker({ type: MSG_ECHO_REFRESH, force: true }); } finally { setBusy(false); }
+    setReply(undefined);
+    try {
+      type R = { ok?: boolean; skipped?: boolean; queued?: boolean; reason?: string; total?: number };
+      const { res, error } = await sendToWorkerDetailed<R>({ type: MSG_ECHO_REFRESH, force: true });
+      setReply(error ? `Sync did not start: ${error}`
+        : res?.ok === false ? `Sync did not start: ${res.reason ?? 'refused'}`
+        : res?.skipped ? (res.reason === 'nothing-to-do' ? 'Nothing to read: no Echo360 pages found for your modules' : `Skipped: ${res.reason ?? 'unknown'}`)
+        : res?.queued ? `Added to the running sync (${plural(res.total ?? 0, 'page')} in total)`
+        : `Sync started: ${plural(res?.total ?? 0, 'page')} to read`);
+    } finally { setBusy(false); }
   };
 
   const state = echo?.state === 'syncing' || busy
-    ? 'Reading Echo360…'
+    ? `Reading Echo360${echo?.progress ? ` ${echo.progress.done} of ${echo.progress.total}` : ''}…`
     : echo?.state === 'signed-out' ? 'Echo360 needs you to sign in'
     : echo?.state === 'error' ? `Last sync failed${echo.message ? `: ${echo.message}` : ''}`
     : stats.read === 0 ? 'Not read with this version yet'
@@ -77,6 +91,8 @@ export default function EchoHistorySummary({ modules, onOpen }: { modules: Modul
     ...(stats.unknown ? [`${stats.unknown} unreadable`] : []),
     ...(stats.suppressed ? [`${stats.suppressed} already tracked`] : []),
     ...(stats.unmatched ? [`${stats.unmatched} viewed with no matching lecture`] : []),
+    `${stats.byIcon} read from icons`,
+    ...(stats.byLabel ? [`${stats.byLabel} from labels${stats.evidence ? ` (${stats.evidence})` : ''}`] : []),
   ] : [];
 
   return (
@@ -98,6 +114,7 @@ export default function EchoHistorySummary({ modules, onOpen }: { modules: Modul
         <span>Echo360 history · {state}</span>
         {parts.length > 0 && <span>{parts.join(' · ')}</span>}
         {rows.length === 0 && stats.read > 0 && <span>· no suggestions</span>}
+        {reply && <span className="text-ink-2">· {reply}</span>}
         <button type="button" className="ml-auto text-ink-2 underline-offset-2 hover:text-ink hover:underline disabled:opacity-50" disabled={busy || echo?.state === 'syncing'} onClick={() => void sync()}>
           Sync Echo360 now
         </button>

@@ -29,6 +29,20 @@ import { getState, isExtension } from './store';
 import { ROUTES, navigate, type Route } from '../router';
 
 /** chrome.runtime.sendMessage as a promise that never throws (undefined when nobody answered). */
+/** Like sendToWorker, but keeps the failure: the runtime error text, or a throw, instead of undefined. */
+export function sendToWorkerDetailed<T>(msg: RuntimeMsg): Promise<{ res?: T; error?: string }> {
+  return new Promise((resolve) => {
+    try {
+      chrome.runtime.sendMessage(msg, (res: T | undefined) => {
+        const err = chrome.runtime.lastError?.message;
+        resolve(err ? { error: err } : res === undefined ? { error: 'No answer from the extension' } : { res });
+      });
+    } catch (e) {
+      resolve({ error: e instanceof Error ? e.message : 'Could not reach the extension' });
+    }
+  });
+}
+
 export function sendToWorker<T>(msg: RuntimeMsg): Promise<T | undefined> {
   return new Promise((resolve) => {
     try {

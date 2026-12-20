@@ -122,3 +122,17 @@ describe('only the current academic year becomes modules', () => {
     expect(out.modules[0].archived).toBeUndefined();
   });
 });
+
+import { migrateState as migrateFs } from '../src/migrate';
+describe('lectures open full screen by default', () => {
+  it('switches it on once for existing data, then keeps the user choice', () => {
+    const base = emptyState();
+    const old = { ...base, prefs: { ...base.prefs!, desktop: { ...base.prefs!.desktop, studyFullscreen: false } } } as AppState;
+    delete (old.prefs as { fullscreenDefaultApplied?: boolean }).fullscreenDefaultApplied;
+    const once = migrateFs(old);
+    expect(once.prefs!.desktop.studyFullscreen).toBe(true);
+    expect(once.prefs!.fullscreenDefaultApplied).toBe(true);
+    const off = { ...once, prefs: { ...once.prefs!, desktop: { ...once.prefs!.desktop, studyFullscreen: false } } };
+    expect(migrateFs(JSON.parse(JSON.stringify(off))).prefs!.desktop.studyFullscreen).toBe(false);
+  });
+});

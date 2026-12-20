@@ -109,6 +109,18 @@ async function focusWindow(windowId: number, restore: ShowState = 'maximized'): 
   await chrome.windows.update(windowId, upd);
 }
 
+async function ensureFullscreen(windowId: number): Promise<void> {
+  const w = await chrome.windows.get(windowId).catch(() => undefined);
+  if (!w || w.state === 'fullscreen') return;
+  try {
+    await chrome.windows.update(windowId, { state: 'fullscreen', focused: true });
+  } catch {
+    // Some platforms refuse fullscreen straight from minimised: go through normal first.
+    await chrome.windows.update(windowId, { state: 'normal' }).catch(() => undefined);
+    await chrome.windows.update(windowId, { state: 'fullscreen', focused: true }).catch(() => undefined);
+  }
+}
+
 export async function minimizeWindow(windowId: number): Promise<void> {
   try {
     await chrome.windows.update(windowId, { state: 'minimized' });
@@ -189,12 +201,15 @@ export function openApp(hash?: string): Promise<{ ok: boolean; fallback?: 'tab' 
 /** Load a lecture in THE study window (reused), maximised or fullscreen. Falls back to a normal tab. */
 export async function openStudy(reg: WorkspaceRegistry, url: string, lectureId: string | undefined): Promise<{ ok: boolean; fallback?: 'tab' }> {
   const prefs = await readPrefs();
-  const show: ShowState = prefs.desktop.studyFullscreen ? 'fullscreen' : 'maximized';
+  // Until the app has saved the new default once, treat full screen as on (the default since 0.2.5).
+  const show: ShowState = prefs.desktop.studyFullscreen || !prefs.fullscreenDefaultApplied ? 'fullscreen' : 'maximized';
   if (reg.study) {
     try {
       const tab = await chrome.tabs.get(reg.study.tabId);
       if (!samePage(tab.url || tab.pendingUrl, url)) await chrome.tabs.update(reg.study.tabId, { url, active: true });
       await focusWindow(reg.study.windowId, show);
+      // Full screen every time a lecture is opened, even if the window was taken out of it.
+      if (show === 'fullscreen') await ensureFullscreen(reg.study.windowId);
       reg.study = { ...reg.study, ...(lectureId ? { lectureId } : {}) };
       return { ok: true };
     } catch {

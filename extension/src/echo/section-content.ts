@@ -14,7 +14,7 @@ let timer: number | undefined;
 let watch: Record<string, EchoWatchRecord> = {};
 
 const sig = (s: EchoSectionSnapshot) =>
-  JSON.stringify([s.name, s.lessons.map((l) => [l.lessonId, l.title, l.future, l.startISO, l.endISO, l.viewed, l.viewedPercent, l.noMedia])]);
+  JSON.stringify([s.name, s.lessons.map((l) => [l.lessonId, l.title, l.future, l.startISO, l.endISO, l.viewed, l.viewedPercent, l.noMedia]), s.markers ?? null]);
 
 /** The background refresh closes this tab once a parse is reported, so report only once two parses agree. */
 const STABLE_MS = 1200;

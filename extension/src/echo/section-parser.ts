@@ -188,57 +188,76 @@ export function iconState(icon: Element, tone?: ToneReader): IconTone | undefine
   return painted;
 }
 
-export function readViewed(row: Element, tone?: ToneReader): { viewed?: boolean; viewedPercent?: number } {
+/** What decided a lesson's viewed state (kept in the snapshot for diagnosis). */
+export type ViewedBy = 'icon-class' | 'icon-colour' | 'label';
+
+/**
+ * The row's Viewed / Not viewed state, from (in order):
+ *  1. the recording icon's class (Echo360: `highlight` = not yet opened) whenever the row's icons use
+ *     that convention (`raspberry-icon` / `highlight`); this overrides any label or percentage;
+ *  2. the icon's painted colour, only when the class convention is not there;
+ *  3. only then labels: "Viewed"/"Not viewed" text or attributes, viewed/unviewed classes, percentages.
+ * Reads the rendered class list only; never opens a recording (which would flip the marker).
+ */
+export function readViewed(row: Element, tone?: ToneReader): { viewed?: boolean; viewedPercent?: number; viewedBy?: ViewedBy; viewedEvidence?: string } {
+  const icons = mediaIcons(row);
+  const convention = icons.filter((i) => /(?:^|\s)(?:raspberry-icon|highlight)(?:\s|$)/i.test(i.getAttribute('class') ?? ''));
+  if (convention.length) {
+    const unviewed = convention.some((i) => /(?:^|\s)highlight(?:\s|$)/i.test(i.getAttribute('class') ?? ''));
+    return { viewed: !unviewed, viewedBy: 'icon-class' };
+  }
+  if (icons.length && tone) {
+    const tones = icons.map((i) => { try { return tone(i); } catch { return undefined; } });
+    if (tones.includes('unviewed')) return { viewed: false, viewedBy: 'icon-colour' };
+    if (tones.every((t) => t === 'viewed')) return { viewed: true, viewedBy: 'icon-colour' };
+  }
+  return readLabels(row);
+}
+
+function readLabels(row: Element): { viewed?: boolean; viewedPercent?: number; viewedBy?: ViewedBy; viewedEvidence?: string } {
   let viewed: boolean | undefined;
   let percent: number | undefined;
-  const mark = (text: string | null | undefined): boolean => {
+  let evidence: string | undefined;
+  const note = (e: string) => { evidence ??= e.slice(0, 120); };
+  const mark = (text: string | null | undefined, where: string): boolean => {
     const t = (text ?? '').replace(/\s+/g, ' ').trim();
     if (!t || t.length > 40) return false;
-    if (NOT_VIEWED.test(t)) { viewed = false; return true; }
-    if (VIEWED.test(t)) { viewed ??= true; return true; }
+    if (NOT_VIEWED.test(t)) { viewed = false; note(`${where}="${t}"`); return true; }
+    if (VIEWED.test(t)) { viewed ??= true; note(`${where}="${t}"`); return true; }
     const m = t.match(/^(\d{1,3}(?:\.\d+)?)\s*%\s*(?:viewed|watched)$/i);
-    if (m) { percent ??= validPercent(m[1]); return percent !== undefined; }
+    if (m) { percent ??= validPercent(m[1]); note(`${where}="${t}"`); return percent !== undefined; }
     return false;
   };
   try {
     const els = [row, ...Array.from(row.querySelectorAll('*'))];
     for (const el of els) {
-      if (el.closest('.lc-pill') ) continue;
-      // Not-viewed wins over viewed when both appear (e.g. a hidden twin label).
-      if (el.children.length === 0) mark(el.textContent);
-      for (const a of ['aria-label', 'title', 'data-test-viewed', 'data-viewed', 'data-test-viewed-status', 'data-status']) mark(el.getAttribute(a));
+      if (el.closest('.lc-pill')) continue;
+      if (el.children.length === 0) mark(el.textContent, `text<${el.tagName.toLowerCase()}>`);
+      for (const a of ['aria-label', 'title', 'data-test-viewed', 'data-viewed', 'data-test-viewed-status', 'data-status']) mark(el.getAttribute(a), a);
       for (const a of ['data-test-viewed', 'data-viewed']) {
         const v = el.getAttribute(a)?.trim().toLowerCase();
-        if (v === 'true') viewed ??= true;
-        else if (v === 'false') viewed = false;
+        if (v === 'true') { viewed ??= true; note(`${a}=true`); }
+        else if (v === 'false') { viewed = false; note(`${a}=false`); }
       }
       const cls = typeof el.getAttribute('class') === 'string' ? el.getAttribute('class')! : '';
       if (cls) {
-        if (NOT_VIEWED_CLASS.test(cls)) viewed = false;
-        else if (VIEWED_CLASS.test(cls)) viewed ??= true;
+        if (NOT_VIEWED_CLASS.test(cls)) { viewed = false; note(`class="${cls}"`); }
+        else if (VIEWED_CLASS.test(cls)) { viewed ??= true; note(`class="${cls}"`); }
       }
-      for (const a of PCT_ATTRS) percent ??= validPercent(el.getAttribute(a));
+      for (const a of PCT_ATTRS) { const v = validPercent(el.getAttribute(a)); if (v !== undefined && percent === undefined) { percent = v; note(`${a}=${v}`); } }
       if (el.getAttribute('role') === 'progressbar') {
         const now = Number(el.getAttribute('aria-valuenow'));
         const max = el.hasAttribute('aria-valuemax') ? Number(el.getAttribute('aria-valuemax')) : 100;
-        if (el.hasAttribute('aria-valuenow') && Number.isFinite(now) && max === 100) percent ??= validPercent(String(now));
+        if (el.hasAttribute('aria-valuenow') && Number.isFinite(now) && max === 100 && percent === undefined) { percent = validPercent(String(now)); note(`progressbar aria-valuenow=${now}`); }
       }
     }
   } catch { /* unreadable row: no marker */ }
-  // Echo360's real marker is the media icon (raspberry `highlight` = not yet opened). A written
-  // "Not viewed" still wins; an icon that cannot be read gives no answer.
-  if (viewed !== false) {
-    try {
-      const tones = mediaIcons(row).map((i) => iconState(i, tone));
-      if (tones.includes('unviewed')) viewed = false;
-      else if (tones.length && tones.every((t) => t === 'viewed')) viewed ??= true;
-    } catch { /* no answer */ }
-  }
-  const out: { viewed?: boolean; viewedPercent?: number } = {};
+  const out: { viewed?: boolean; viewedPercent?: number; viewedBy?: ViewedBy; viewedEvidence?: string } = {};
   if (percent !== undefined) {
     out.viewedPercent = percent;
     out.viewed = viewed ?? percent > 0;
   } else if (viewed !== undefined) out.viewed = viewed;
+  if (out.viewed !== undefined) { out.viewedBy = 'label'; if (evidence) out.viewedEvidence = evidence; }
   return out;
 }
 
@@ -312,6 +331,10 @@ export function parseSection(doc: Document, url: string, now: Date = new Date(),
       noMedia: past.filter((l) => l.noMedia).length,
       unknown: past.filter((l) => l.viewed === undefined && !l.noMedia).length,
       icons: (() => { try { return doc.querySelectorAll('.courseMediaIndicator').length; } catch { return 0; } })(),
+      byIconClass: past.filter((l) => l.viewedBy === 'icon-class').length,
+      byColour: past.filter((l) => l.viewedBy === 'icon-colour').length,
+      byLabel: past.filter((l) => l.viewedBy === 'label').length,
+      ...(past.find((l) => l.viewedEvidence) ? { labelEvidence: past.find((l) => l.viewedEvidence)!.viewedEvidence } : {}),
     };
     return { sectionId, host, name: courseName(doc), url, lessons, scrapedAt: now.toISOString(), markers };
   } catch {

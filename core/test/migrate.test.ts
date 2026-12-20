@@ -66,7 +66,7 @@ describe('migrateState from 0.1.0 data', () => {
 
   it('adds the v2 collections and default preferences without touching user data', () => {
     const out = migrateState(v1Fixture());
-    expect(out.prefs).toEqual(DEFAULT_PREFS);
+    expect(out.prefs).toEqual({ ...DEFAULT_PREFS, fullscreenDefaultApplied: true });
     expect(out.bookmarks).toEqual([]);
     expect(out.notes).toEqual([]);
     expect(out.confusions).toEqual([]);

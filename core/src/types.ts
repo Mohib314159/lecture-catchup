@@ -305,6 +305,8 @@ export interface Confusion {
 /* ------------------------------------------------------------------ */
 
 export interface Preferences {
+  /** Set once the full-screen default has been switched on for existing data (then the user's choice stands). */
+  fullscreenDefaultApplied?: boolean;
   /**
    * Overrides for automatic module discovery. By default a Moodle course becomes a module when it
    * looks like a taught module (Warwick module code, or an Echo360 link). These lists win over that.
@@ -344,7 +346,7 @@ export interface Preferences {
   desktop: {
     /** Open/prepare Moodle and Echo360 in a managed background window on launch. Default true. */
     prepareSitesOnLaunch: boolean;
-    /** Open the lecture study window fullscreen. Default false (maximised). */
+    /** Open the lecture study window fullscreen, every time a lecture is opened. Default true. */
     studyFullscreen: boolean;
     /** After completing a lecture, return to the dashboard after a cancelable countdown. Default true. */
     autoReturn: boolean;
@@ -699,6 +701,10 @@ export interface EchoLessonSnapshot {
   viewedPercent?: number;
   /** The class list shows no media icon for this past class: nothing was recorded (not a gap in watching). */
   noMedia?: boolean;
+  /** Which rule decided `viewed` (diagnosis): the recording icon's class, its colour, or a label. */
+  viewedBy?: 'icon-class' | 'icon-colour' | 'label';
+  /** For a label decision, the text or attribute that decided it. */
+  viewedEvidence?: string;
 }
 
 export interface EchoSectionSnapshot {
@@ -711,7 +717,13 @@ export interface EchoSectionSnapshot {
   lessons: EchoLessonSnapshot[];
   scrapedAt: ISODateTime;
   /** What the class-list reader found (past lessons): for the history status line. */
-  markers?: { viewed: number; unviewed: number; noMedia: number; unknown: number; icons: number };
+  markers?: {
+    viewed: number; unviewed: number; noMedia: number; unknown: number; icons: number;
+    /** Which rule decided (past lessons): the recording icon's class, its colour, or a label. */
+    byIconClass?: number; byColour?: number; byLabel?: number;
+    /** The first label that decided a lesson, e.g. `progressbar aria-valuenow=0` (diagnosis only). */
+    labelEvidence?: string;
+  };
 }
 
 /** Viewing record for one Echo360 lesson, written by the extension while you watch. */

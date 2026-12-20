@@ -154,6 +154,32 @@ describe('section parser: lesson id on the header, icon in a sibling', () => {
     const html = `<html><body><h1>MA243 (2026/27)</h1><div>${row('2026-10-23', false)}${row('2026-10-26', false)}${row('2026-11-06', true)}</div></body></html>`;
     const s = parseSection(new DOMParser().parseFromString(html, 'text/html'), URL_, new Date('2026-12-20T12:00:00Z'))!;
     expect(s.lessons.map((l) => l.viewed)).toEqual([true, true, false]);
-    expect(s.markers).toEqual({ viewed: 2, unviewed: 1, noMedia: 0, unknown: 0, icons: 3 });
+    expect(s.markers).toMatchObject({ viewed: 2, unviewed: 1, noMedia: 0, unknown: 0, icons: 3 });
+  });
+});
+
+describe('section parser: the recording icon class beats labels and percentages', () => {
+  // Rows that also carry a hidden "Not viewed" label and a 0% progress bar on every row: the icon decides.
+  const row = (d: string, iconCls: string | null, extra = '<span class="sr-only">Not viewed</span><div role="progressbar" aria-valuenow="0" aria-valuemax="100"></div>') =>
+    `<div class="class-row"><header class="header" data-test-lessonid="G_p_${d}T11:00:00.000_${d}T11:59:00.000" role="button"><span>MA243 - ${d}</span>${extra}</header><div class="details">${iconCls ? `<div class="media-icons centered video"><div class="${iconCls}" role="img" aria-label="Video included"></div></div>` : ''}</div></div>`;
+  const parse = (rows: string, tone?: ToneReader) => parseSection(new DOMParser().parseFromString(`<html><body><h1>MA243 (2026/27)</h1><div>${rows}</div></body></html>`, 'text/html'), URL_, new Date('2026-12-20T12:00:00Z'), tone)!;
+
+  it('uses highlight on the recording icon and drops the label and the percentage', () => {
+    const s = parse(row('2026-10-23', 'courseMediaIndicator capture raspberry-icon') + row('2026-11-06', 'courseMediaIndicator capture highlight raspberry-icon'));
+    expect(s.lessons.map((l) => [l.viewed, l.viewedBy, l.viewedPercent])).toEqual([[true, 'icon-class', undefined], [false, 'icon-class', undefined]]);
+    expect(s.markers).toMatchObject({ viewed: 1, unviewed: 1, byIconClass: 1 + 1, byLabel: 0 });
+  });
+
+  it('falls back to the colour only without the class convention, and to labels last (with evidence)', () => {
+    const tone: ToneReader = (i) => (i.getAttribute('data-paint') === 'pink' ? 'unviewed' : 'viewed');
+    const s = parse(
+      row('2026-10-23', 'courseMediaIndicator capture" data-paint="dark') +
+      row('2026-10-26', 'courseMediaIndicator capture" data-paint="pink') +
+      row('2026-10-27', null),
+      tone,
+    );
+    expect(s.lessons.map((l) => [l.viewed, l.viewedBy])).toEqual([[true, 'icon-colour'], [false, 'icon-colour'], [false, 'label']]);
+    expect(s.lessons[2].viewedEvidence).toMatch(/Not viewed|progressbar/);
+    expect(s.markers?.labelEvidence).toBe(s.lessons[2].viewedEvidence);
   });
 });
