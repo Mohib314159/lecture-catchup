@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.4 (Echo360 history fix)
+
+- Reads a lesson's icon even when Echo360 puts it beside the row's header rather than inside it.
+- The class-list reader can no longer be postponed forever by a page that keeps restyling itself.
+- Updating the extension resets the Echo360 refresh cooldown, so the next launch re-reads every class list.
+- Backlog always shows an Echo360 history line: modules read, viewed / not viewed / unreadable counts, suggestions held back (already tracked), viewed recordings with no matching lecture, sync errors, and "Sync Echo360 now".
+
 ## 0.2.3 (Echo360 viewed history that works)
 
 Update in the same folder and click Reload in edge://extensions. Your data is kept.

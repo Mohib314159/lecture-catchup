@@ -150,9 +150,15 @@ function decorate(rows: Element[]): void {
   }
 }
 
+/** Read at most this long after the first change, even if the page keeps restyling (no starvation). */
+const MAX_WAIT_MS = 3000;
+let pendingSince: number | undefined;
 function schedule(): void {
+  const now = Date.now();
+  pendingSince ??= now;
   window.clearTimeout(timer);
-  timer = window.setTimeout(() => void scrape(), DEBOUNCE_MS);
+  const wait = Math.max(0, Math.min(DEBOUNCE_MS, pendingSince + MAX_WAIT_MS - now));
+  timer = window.setTimeout(() => { pendingSince = undefined; void scrape(); }, wait);
 }
 
 let observer: MutationObserver | null = null;

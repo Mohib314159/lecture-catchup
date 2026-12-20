@@ -149,10 +149,26 @@ export type IconTone = 'unviewed' | 'viewed';
 /** Reads an icon's rendered colour (getComputedStyle in the page; a stub in tests). */
 export type ToneReader = (icon: Element) => IconTone | undefined;
 
+/**
+ * The element holding one lesson's whole row. The lesson id can sit on the row's header while the
+ * media icon sits in a sibling ("details"), so climb while the ancestor still holds only this lesson.
+ */
+export function rowScope(row: Element): Element {
+  const id = row.getAttribute('data-test-lessonid');
+  let el = row;
+  for (let i = 0; i < 6 && el.parentElement && el.parentElement !== el.ownerDocument?.body; i++) {
+    const p = el.parentElement;
+    const ids = new Set(Array.from(p.querySelectorAll('[data-test-lessonid]')).map((x) => x.getAttribute('data-test-lessonid')));
+    if (ids.size !== 1 || !ids.has(id)) break;
+    el = p;
+  }
+  return el;
+}
+
 /** The class list's media icons ("Video included" etc.); the capture/video ones when the row has them. */
 function mediaIcons(row: Element): Element[] {
   let icons: Element[] = [];
-  try { icons = Array.from(row.querySelectorAll('.courseMediaIndicator')); } catch { return []; }
+  try { icons = Array.from(rowScope(row).querySelectorAll('.courseMediaIndicator')); } catch { return []; }
   const primary = icons.filter((i) => /(?:^|\s)(?:capture|video)(?:\s|$)/i.test(i.getAttribute('class') ?? ''));
   return primary.length ? primary : icons;
 }
@@ -241,7 +257,7 @@ export function parseSection(doc: Document, url: string, now: Date = new Date(),
     const raw: Array<Omit<EchoLessonSnapshot, 'title'> & { rawTitle?: string }> = [];
     // When the list draws media icons, a past row without one is a class with no recording.
     let iconsDrawn = false;
-    try { iconsDrawn = !!doc.querySelector('[data-test-lessonid] .courseMediaIndicator'); } catch { /* ignore */ }
+    try { iconsDrawn = !!doc.querySelector('.courseMediaIndicator'); } catch { /* ignore */ }
 
     for (const row of findRows(doc)) {
       try {
@@ -289,7 +305,15 @@ export function parseSection(doc: Document, url: string, now: Date = new Date(),
       return { ...rest, title };
     });
 
-    return { sectionId, host, name: courseName(doc), url, lessons, scrapedAt: now.toISOString() };
+    const past = lessons.filter((l) => !l.future);
+    const markers = {
+      viewed: past.filter((l) => l.viewed === true).length,
+      unviewed: past.filter((l) => l.viewed === false).length,
+      noMedia: past.filter((l) => l.noMedia).length,
+      unknown: past.filter((l) => l.viewed === undefined && !l.noMedia).length,
+      icons: (() => { try { return doc.querySelectorAll('.courseMediaIndicator').length; } catch { return 0; } })(),
+    };
+    return { sectionId, host, name: courseName(doc), url, lessons, scrapedAt: now.toISOString(), markers };
   } catch {
     return null;
   }

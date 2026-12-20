@@ -147,3 +147,13 @@ describe("section parser: Echo360's class-list media icons", () => {
     expect(parseCssColor('rgb(1 2 3 / 50%)')).toEqual({ r: 1, g: 2, b: 3, a: 0.5 });
   });
 });
+
+describe('section parser: lesson id on the header, icon in a sibling', () => {
+  it('finds each row icon and counts markers', () => {
+    const row = (d: string, hl: boolean) => `<div class="class-row"><header class="header" data-test-lessonid="G_h_${d}T11:00:00.000_${d}T11:59:00.000" tabindex="0" role="button"><span>MA243 - ${d}</span></header><div class="details"><div class="media-icons centered video"><div class="menu centered"><button class="menu-opener" type="button"><div class="courseMediaIndicator capture ${hl ? 'highlight ' : ''}raspberry-icon" role="img" aria-label="Video included"></div></button></div></div></div></div>`;
+    const html = `<html><body><h1>MA243 (2026/27)</h1><div>${row('2026-10-23', false)}${row('2026-10-26', false)}${row('2026-11-06', true)}</div></body></html>`;
+    const s = parseSection(new DOMParser().parseFromString(html, 'text/html'), URL_, new Date('2026-12-20T12:00:00Z'))!;
+    expect(s.lessons.map((l) => l.viewed)).toEqual([true, true, false]);
+    expect(s.markers).toEqual({ viewed: 2, unviewed: 1, noMedia: 0, unknown: 0, icons: 3 });
+  });
+});

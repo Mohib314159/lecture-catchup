@@ -28,6 +28,12 @@ let aggregationChain: Promise<void> = Promise.resolve();
 
 // M6: Migrate legacy speed_<hostname> keys to canonical speed_echo360.
 // Runs on both 'install' and 'update' to be idempotent.
+// After an update, forget the Echo refresh cooldown so the next app launch re-reads every class list
+// with the new reader (old snapshots may lack what the update reads).
+chrome.runtime.onInstalled.addListener((d) => {
+  if (d.reason === 'update' || d.reason === 'install') void chrome.storage.local.remove('lc:workspaceMeta').catch(() => undefined);
+});
+
 chrome.runtime.onInstalled.addListener(async (_details: chrome.runtime.InstalledDetails) => {
   try {
     const all = await chrome.storage.sync.get(null);

@@ -710,6 +710,8 @@ export interface EchoSectionSnapshot {
   url: string;
   lessons: EchoLessonSnapshot[];
   scrapedAt: ISODateTime;
+  /** What the class-list reader found (past lessons): for the history status line. */
+  markers?: { viewed: number; unviewed: number; noMedia: number; unknown: number; icons: number };
 }
 
 /** Viewing record for one Echo360 lesson, written by the extension while you watch. */
