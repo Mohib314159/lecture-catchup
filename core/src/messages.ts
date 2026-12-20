@@ -32,6 +32,20 @@ export const MSG_ECHO_REFRESH = 'lc/echo-refresh';
 export const MSG_WINDOW_STATE = 'lc/window-state';
 /** Ask the SW for the lecture context of the current Echo360 tab (module, lecture, next task, prefs). */
 export const MSG_LESSON_CONTEXT = 'lc/lesson-context';
+/**
+ * Extension page -> service worker: make sure a Moodle session exists by loading Moodle in the
+ * managed background helper tab (a real navigation renews an expired Moodle session through Warwick
+ * single sign-on, which fetch() cannot do). `interactive: true` shows that tab so the user can sign in
+ * normally. Reply: MoodleSessionReply. Never handles credentials.
+ */
+export const MSG_MOODLE_SESSION = 'lc/moodle-session';
+/**
+ * Extension -> Moodle content script (chrome.tabs.sendMessage to the helper tab): fetch a same-origin
+ * Moodle URL in the page's own authenticated context. Text replies come back directly; bytes stream
+ * over a port named MOODLE_BYTES_PORT_PREFIX + id as base64 chunks (runtime messages are JSON).
+ */
+export const MSG_MOODLE_FETCH = 'lc/moodle-fetch';
+export const MOODLE_BYTES_PORT_PREFIX = 'lc-moodle-bytes:';
 
 export interface OpenAppMsg {
   type: typeof MSG_OPEN_APP;
@@ -192,4 +206,54 @@ export interface WorkspaceReply {
 /** Reply to MSG_NAV: what the service worker did. */
 export interface NavReply extends WorkspaceReply {
   target?: { kind: 'app' | 'lecture' | 'sheet'; id?: string; title?: string };
+}
+
+/* ---------------- Moodle session and in-page fetch (see MSG_MOODLE_SESSION / MSG_MOODLE_FETCH) ---------------- */
+
+export interface MoodleSessionMsg {
+  type: typeof MSG_MOODLE_SESSION;
+  /** Show the helper tab to the user (focused, normal window) so they can sign in. */
+  interactive?: boolean;
+}
+
+export interface MoodleSessionReply {
+  ok: boolean;
+  state: 'signed-in' | 'signed-out' | 'offline' | 'error';
+  /** The helper tab holding a loaded Moodle page (target for MSG_MOODLE_FETCH). */
+  tabId?: number;
+  detail?: string;
+}
+
+export interface MoodleFetchMsg {
+  type: typeof MSG_MOODLE_FETCH;
+  /** Request id; also names the bytes port. */
+  id: string;
+  /** Absolute https URL on the same Moodle origin as the page. Anything else is refused. */
+  url: string;
+  method: 'GET' | 'POST';
+  /** POST body as a string (Moodle AJAX JSON). */
+  body?: string;
+  /** Only Content-Type and Accept are honoured. */
+  headers?: Record<string, string>;
+  as: 'text' | 'bytes';
+}
+
+export interface MoodleFetchReply {
+  ok: boolean;
+  status: number;
+  /** Final URL after redirects (a sign-on host here means signed out). */
+  url: string;
+  contentType: string;
+  /** For as:'text'. */
+  text?: string;
+  /** For as:'bytes': total byte length; the bytes arrive on the port. */
+  size?: number;
+  error?: string;
+}
+
+/** One chunk on a MOODLE_BYTES_PORT_PREFIX port. */
+export interface MoodleBytesChunk {
+  seq: number;
+  b64: string;
+  last: boolean;
 }

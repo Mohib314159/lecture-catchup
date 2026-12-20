@@ -38,10 +38,10 @@ export function isValidState(s: unknown): s is AppState {
   return (
     !!x &&
     typeof x === 'object' &&
-    // Schema versions 1..2 (core SCHEMA_VERSION); the app migrates on load.
+    // Schema versions 1..3 (core SCHEMA_VERSION); the app migrates on load.
     typeof x.version === 'number' &&
     x.version >= 1 &&
-    x.version <= 2 &&
+    x.version <= 3 &&
     Array.isArray(x.modules) &&
     Array.isArray(x.lectures) &&
     Array.isArray(x.sheets) &&

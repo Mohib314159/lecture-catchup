@@ -31,11 +31,18 @@ export interface Module {
   /** Moodle course id, if linked. */
   moodleCourseId?: number;
   archived?: boolean;
+  /**
+   * How the module came to exist. 'moodle' / 'echo360': discovered automatically (no manual setup).
+   * 'sample': demo data, never real progress. Missing on older data (treated as 'manual').
+   */
+  origin?: 'moodle' | 'echo360' | 'manual' | 'sample';
 }
 
 export type ItemSource = 'manual' | 'echo360' | 'moodle';
 
 export interface Lecture {
+  /** Created by the demo sample (sampleState). Never counts as real progress; removed when real data arrives. */
+  sample?: true;
   id: string;
   moduleId: ModuleId;
   /** 1-based order within the module. Lectures are studied in this order. */
@@ -79,6 +86,8 @@ export interface Lecture {
 }
 
 export interface ProblemSheet {
+  /** Created by the demo sample (sampleState). Never counts as real progress; removed when real data arrives. */
+  sample?: true;
   id: string;
   moduleId: ModuleId;
   title: string;
@@ -204,6 +213,8 @@ export type TaskKind = 'lecture' | 'sheet';
 
 /** A block of actual work done (from the focus timer, the extension, or a checkbox). */
 export interface StudySession {
+  /** Created by the demo sample (sampleState). Never counts as real progress; removed when real data arrives. */
+  sample?: true;
   id: string;
   date: ISODate;
   kind: TaskKind;
@@ -269,6 +280,16 @@ export interface Confusion {
 /* ------------------------------------------------------------------ */
 
 export interface Preferences {
+  /**
+   * Overrides for automatic module discovery. By default a Moodle course becomes a module when it
+   * looks like a taught module (Warwick module code, or an Echo360 link). These lists win over that.
+   */
+  discovery?: {
+    /** Moodle course ids never turned into modules (the user removed or excluded them). */
+    excludedCourseIds?: number[];
+    /** Moodle course ids always turned into modules, even without a module code or Echo360 link. */
+    includedCourseIds?: number[];
+  };
   tracking: {
     /** Unique coverage fraction that auto-completes a lecture. Default 0.9. */
     coverageThreshold: number;
@@ -422,7 +443,7 @@ export interface SyncStatus {
 }
 
 /** Current schema version. Bump together with a migration in core/src/migrate.ts. */
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 export interface AppState {
   /** Schema version; old data is upgraded by migrateState() on load and import. */
@@ -603,6 +624,12 @@ export const STORAGE_KEYS = {
   workspace: 'lc:workspace',
   /** Rolling automatic backups of AppState (BackupEntry[]), newest first. */
   backups: 'lc:backups',
+  /**
+   * Record<echoSectionId (lowercase), moodleCourseId>: written by the service worker when an Echo360
+   * section page parses in a helper tab it opened from that Moodle course's Echo360 link. Lets the
+   * app attach recordings to the right module without name matching.
+   */
+  echoCourseMap: 'lc:echoCourseMap',
 } as const;
 
 /** IndexedDB used for cached files (extension origin). Object store 'files': key = sha256 hex, value = { hash, blob, mimeType, size, storedAt }. */
@@ -734,4 +761,6 @@ export interface ExtensionData {
   watch: Record<string, EchoWatchRecord>;
   moodle?: MoodleSnapshot;
   captures?: CaptureEvent[];
+  /** See STORAGE_KEYS.echoCourseMap. */
+  echoCourseMap?: Record<string, number>;
 }
