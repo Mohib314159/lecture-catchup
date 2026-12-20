@@ -1,16 +1,24 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { deadlineRisks, type DeadlineRisk } from '@core';
 import { formatHours, formatMin } from '../../lib/format';
 import { EmptyState } from '../../components/ui';
+import { QueuePanel, StartStudyingButton } from '../../components/session';
 import { useAppState, useExtensionData, usePlan } from '../../state/store';
 import { timer, useTimer } from '../../state/timer';
 import { toggleRow } from './complete';
 import { useLedger } from './ledger';
 import { buildTodayModel, type Row } from './model';
 import { DayDoneCard, NextUpCard, openRow, startTimerFor } from './NextUpCard';
-import { DaySummary } from './DaySummary';
-import { StatusStrip } from './StatusStrip';
+import { ProgressCard } from './ProgressCard';
+import { StatTiles } from './StatTiles';
+import { MonthCard, RecentActivity } from './ActivityCards';
+import { RiskBanner } from './RiskBanner';
+import { MvdModal, clearShortDay } from './MvdModal';
+import { SummaryCard, dueSummaryDate, rememberPlanned } from './SummaryCard';
+import { ReviewsCard } from './ReviewsCard';
+import { todayStats } from './stats';
 import { TaskGroup } from './TaskList';
-import { TomorrowCard, WeekCard } from './RightRail';
+import { TomorrowCard } from './RightRail';
 import { TodaySkeleton } from './TodaySkeleton';
 
 function isTyping(e: KeyboardEvent) {
@@ -30,15 +38,35 @@ export default function TodayView() {
   const ext = useExtensionData();
   const t = useTimer();
   const entries = useLedger(plan.generatedFor);
-  const timerRef = t.task ? { kind: t.task.kind, refId: t.task.refId } : null;
+  const timerKind = t.task?.kind;
+  const timerRefId = t.task?.refId;
+  const timerRef = useMemo(() => (timerKind && timerRefId ? { kind: timerKind, refId: timerRefId } : null), [timerKind, timerRefId]);
 
-  const model = useMemo(
-    () => buildTodayModel(state, plan, entries, ext, timerRef),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [state, plan, entries, ext, timerRef?.kind, timerRef?.refId],
-  );
+  const model = useMemo(() => buildTodayModel(state, plan, entries, ext, timerRef), [state, plan, entries, ext, timerRef]);
   const modules = useMemo(() => new Map(state.modules.map((m) => [m.id, m])), [state.modules]);
   const flat = useMemo(() => [...model.lectures, ...model.sheets], [model]);
+  const events = ext?.moodle?.events;
+  // Same call as the Inbox, so the result is shared from the risk cache.
+  const risks = useMemo<DeadlineRisk[]>(() => {
+    try {
+      return deadlineRisks(state, model.today, events);
+    } catch {
+      return [];
+    }
+  }, [state, model.today, events]);
+  const stats = useMemo(() => todayStats(state, plan, model.today, ext), [state, plan, model.today, ext]);
+  const moduleInfo = useCallback(
+    (id: string) => ({ name: modules.get(id)?.name ?? 'Unknown module', color: modules.get(id)?.color ?? '#8189A0' }),
+    [modules],
+  );
+  const [mvdOpen, setMvdOpen] = useState(false);
+  const [summaryHidden, setSummaryHidden] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (model.status === 'ready') rememberPlanned(model.today, model.totals.plannedMin);
+  }, [model.status, model.today, model.totals.plannedMin]);
+  const dayDone = model.status === 'ready' && model.rows.length > 0 && !model.next;
+  const summaryDate = dueSummaryDate(state, dayDone);
 
   const [selected, setSelected] = useState(-1);
   const [flash, setFlash] = useState<string | null>(null);
@@ -115,7 +143,7 @@ export default function TodayView() {
           toggle(target);
           break;
         case 'Enter':
-          if (!target?.url) return;
+          if (!target || (target.kind === 'lecture' && !target.url)) return;
           if ((e.target as HTMLElement)?.tagName === 'BUTTON' || (e.target as HTMLElement)?.tagName === 'A') return;
           e.preventDefault();
           openRow(target);
@@ -142,38 +170,7 @@ export default function TodayView() {
     document.querySelector('[data-row-selected]')?.scrollIntoView({ block: 'nearest' });
   }, [selected]);
 
-  const showStatus = model.status === 'ready';
-  const showKeys = showStatus && flat.length > 0;
-  const header =
-    showStatus || showKeys ? (
-      <header className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
-        <div className="min-w-0">{showStatus && <StatusStrip plan={plan} />}</div>
-        {showKeys && (
-          <div className="hidden shrink-0 items-center gap-3 text-xs text-ink-3 lg:flex">
-            <span className="flex items-center gap-1">
-              <span className="kbd">J</span>
-              <span className="kbd">K</span> move
-            </span>
-            <span className="flex items-center gap-1">
-              <span className="kbd">X</span> done
-            </span>
-            <span className="flex items-center gap-1">
-              <span className="kbd">T</span> timer
-            </span>
-            <span className="flex items-center gap-1">
-              <span className="kbd">↵</span> open
-            </span>
-          </div>
-        )}
-      </header>
-    ) : null;
-
-  const wrap = (body: ReactNode) => (
-    <div className="mx-auto w-full max-w-[1240px] px-4 py-6 md:px-8 md:py-8">
-      {header}
-      <div className={header ? 'mt-5' : ''}>{body}</div>
-    </div>
-  );
+  const wrap = (body: ReactNode) => <div className="mx-auto w-full max-w-[1400px] px-4 py-6 md:px-8 md:py-8">{body}</div>;
 
   if (model.status === 'skeleton') return wrap(<TodaySkeleton />);
 
@@ -227,16 +224,33 @@ export default function TodayView() {
     />
   );
 
+  const shortDayMin = state.mvd?.date === model.today ? state.mvd.minutes : undefined;
+  const summary =
+    summaryDate && summaryHidden !== summaryDate ? (
+      <SummaryCard state={state} date={summaryDate} today={model.today} watch={ext?.watch} onClose={() => setSummaryHidden(summaryDate)} />
+    ) : null;
+
   return wrap(
-    <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_288px]">
-      <div className="flex min-w-0 flex-col gap-6">
-        <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_256px]">
+    <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_320px] 2xl:grid-cols-[minmax(0,1fr)_360px]">
+      <div className="flex min-w-0 flex-col gap-5">
+        <StartStudyingButton />
+        <RiskBanner risks={risks} today={model.today} moduleName={(id) => (id ? modules.get(id)?.name : undefined)} />
+        {summary}
+
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_260px]">
           {nextCard}
-          <DaySummary model={model} />
+          <ProgressCard
+            model={model}
+            shortDayMin={shortDayMin}
+            onShortDay={() => setMvdOpen(true)}
+            onUndoShortDay={() => clearShortDay(model.today)}
+          />
         </div>
 
+        <StatTiles s={stats} />
+
         {flat.length > 0 ? (
-          <div className="flex flex-col gap-6">
+          <div className="flex flex-col gap-5">
             <TaskGroup
               title="Lectures"
               rows={model.lectures}
@@ -259,12 +273,28 @@ export default function TodayView() {
             />
           </div>
         ) : null}
+
+        <RecentActivity state={state} today={model.today} />
       </div>
 
-      <aside className="grid content-start gap-3 md:grid-cols-2 xl:grid-cols-1">
+      <aside className="grid min-w-0 content-start gap-4 md:grid-cols-2 xl:grid-cols-1" aria-label="Queue and calendar">
+        <QueuePanel />
+        <ReviewsCard state={state} today={model.today} />
+        <MonthCard state={state} today={model.today} />
         <TomorrowCard day={model.tomorrow} today={model.today} modules={modules} />
-        <WeekCard week={model.week} />
       </aside>
+
+      {mvdOpen && (
+        <MvdModal
+          open
+          onClose={() => setMvdOpen(false)}
+          state={state}
+          today={model.today}
+          events={events}
+          activeRef={timerRef}
+          moduleOf={moduleInfo}
+        />
+      )}
     </div>,
   );
 }

@@ -601,6 +601,37 @@ export function cancelDownload(resourceId: string): void {
   inflight.get(resourceId)?.ctrl.abort();
 }
 
+export interface CacheManyResult {
+  saved: number;
+  failed: number;
+  /** Set when the batch stopped early (Moodle sign-in needed, offline, storage full). */
+  stopped?: DownloadFailure;
+}
+
+/** Download several resources by hand (2 at a time, paced). Stops on sign-in/offline/full storage. */
+export async function cacheMany(ids: string[], opts: { signal?: AbortSignal } = {}): Promise<CacheManyResult> {
+  const out: CacheManyResult = { saved: 0, failed: 0 };
+  await mapPool(
+    ids,
+    2,
+    async (id, i) => {
+      if (out.stopped || opts.signal?.aborted) return;
+      if (i >= 2) await sleep(DOWNLOAD_PACING_MS, opts.signal).catch(() => undefined);
+      if (out.stopped) return;
+      try {
+        await cacheResource(id, { signal: opts.signal });
+        out.saved++;
+      } catch (e) {
+        const reason = e instanceof DownloadError ? e.reason : undefined;
+        if (reason === 'signed-out' || reason === 'offline' || reason === 'cache-full') out.stopped = reason;
+        else if (reason !== 'aborted') out.failed++;
+      }
+    },
+    opts.signal,
+  ).catch(() => undefined);
+  return out;
+}
+
 export interface UpdateCheckResult {
   checked: number;
   updated: number;
@@ -660,11 +691,15 @@ export async function removeCached(resourceId: string): Promise<void> {
   await clearWhere((r) => r.id === resourceId);
 }
 
-/** Clear offline copies for one module (by effective module), or everything. Returns how many were cleared. */
-export async function clearCached(filter: { moduleId?: ModuleId } = {}): Promise<number> {
-  const ids = new Set(items().all.filter((r) => r.cached && (!filter.moduleId || r.moduleId === filter.moduleId)).map((r) => r.id));
+/**
+ * Clear offline copies: for one module (by effective module), for the given ids, or everything when no filter
+ * is given. Returns how many were cleared.
+ */
+export async function clearCached(filter: { moduleId?: ModuleId; ids?: string[] } = {}): Promise<number> {
+  const only = filter.ids ? new Set(filter.ids) : null;
+  const ids = new Set(items().all.filter((r) => r.cached && (!filter.moduleId || r.moduleId === filter.moduleId) && (!only || only.has(r.id))).map((r) => r.id));
   const n = await clearWhere((r) => ids.has(r.id));
-  if (!filter.moduleId) {
+  if (!filter.moduleId && !only) {
     // Clearing everything also removes blobs nothing points to any more.
     try {
       for (const h of await orphanHashes(Object.values(snapshot.resources), files)) await files.delete(h);

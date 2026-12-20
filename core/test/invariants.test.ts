@@ -141,6 +141,8 @@ function checkInvariants(s: AppState, p: Plan, label: string) {
     const newTasks = d.tasks.filter((t) => !isDone(t));
     const newMin = sum(newTasks.map((t) => t.minutes));
     expect(newMin, `${label} ${d.date} over capacity`).toBeLessThanOrEqual(Math.max(0, d.capacityMin - doneMin) + newTasks.length * 0.5 + 0.5);
+    // The shown whole minutes never add up to more than the day has (no "6h 1m / 6h").
+    if (doneMin === 0) expect(d.lectureMin + d.sheetMin, `${label} ${d.date} shown total over capacity`).toBeLessThanOrEqual(Math.floor(d.capacityMin + 1e-9));
     if (d.capacityMin === 0) expect(newTasks, `${label} ${d.date}`).toEqual([]);
     expect(d.lectureMin + d.sheetMin, label).toBe(sum(d.tasks.map((t) => t.minutes)));
   }

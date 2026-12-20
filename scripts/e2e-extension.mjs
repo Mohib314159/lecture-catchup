@@ -5,6 +5,8 @@ import { readdirSync, existsSync, mkdtempSync, readFileSync, statSync, rmSync } 
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { execFileSync } from 'node:child_process';
+import https from 'node:https';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
@@ -42,6 +44,38 @@ const hasApp = existsSync(join(dist, 'app', 'index.html'));
 const video = readFileSync(join(fx, 'lecture.webm'));
 const html = (f) => readFileSync(join(fx, f), 'utf8');
 
+// Tabs the extension opens in the background (inactive) are not seen by Playwright, so its routing
+// never applies to them. A local HTTPS server answers for echo360.org.uk instead (the host resolver
+// maps the name to it); everything else fails DNS. Nothing leaves this machine.
+const localEcho = { signedOut: false, hits: [] };
+const SIGN_IN_HTML = '<!doctype html><title>Sign in</title><h1>Sign in to Echo360</h1>';
+async function startLocalEcho() {
+  try {
+    const dir = mkdtempSync(join(tmpdir(), 'lc-e2e-tls-'));
+    execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1', '-subj', '/CN=echo360.org.uk',
+      '-addext', 'subjectAltName=DNS:echo360.org.uk', '-keyout', join(dir, 'k.pem'), '-out', join(dir, 'c.pem')], { stdio: 'ignore' });
+    const tls = { key: readFileSync(join(dir, 'k.pem')), cert: readFileSync(join(dir, 'c.pem')) };
+    rmSync(dir, { recursive: true, force: true });
+    const server = https.createServer(tls, (req, res) => {
+      const u = new URL(req.url, HOST);
+      localEcho.hits.push(u.pathname);
+      const send = (status, body, headers = { 'content-type': 'text/html' }) => { res.writeHead(status, headers); res.end(body); };
+      if (u.pathname.startsWith('/section/')) return send(200, html('section.html'));
+      if (u.pathname.startsWith('/lesson/')) return send(200, html('lesson.html'));
+      if (localEcho.signedOut && u.pathname === '/') return send(302, '', { location: `${HOST}/directLogin` });
+      if (localEcho.signedOut && u.pathname.startsWith('/directLogin')) return send(200, SIGN_IN_HTML);
+      return send(404, 'not found', { 'content-type': 'text/plain' });
+    });
+    await new Promise((ok, fail) => { server.once('error', fail); server.listen(0, '127.0.0.1', ok); });
+    return server;
+  } catch (e) {
+    console.log('note: no local Echo360 server (' + e.message + '); background-tab checks will fail');
+    return null;
+  }
+}
+const echoServer = await startLocalEcho();
+const resolverRules = (echoServer ? `MAP echo360.org.uk 127.0.0.1:${echoServer.address().port} , ` : '') + 'MAP * ~NOTFOUND , EXCLUDE localhost';
+
 const userDir = mkdtempSync(join(tmpdir(), 'lc-e2e-'));
 let ctx;
 try {
@@ -51,9 +85,10 @@ try {
     args: [
       `--disable-extensions-except=${dist}`, `--load-extension=${dist}`, '--headless=new', '--autoplay-policy=no-user-gesture-required',
       // Hermetic: nothing may reach the real Echo360/Moodle. Requests that Playwright does not fulfil
-      // (e.g. a tab the extension opens before routing attaches) fail DNS instead of going out.
-      '--no-proxy-server', '--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost',
+      // go to the local server above (echo360.org.uk) or fail DNS instead of going out.
+      '--no-proxy-server', `--host-resolver-rules=${resolverRules}`, '--ignore-certificate-errors',
     ],
+    ignoreHTTPSErrors: true,
     ignoreDefaultArgs: ['--headless'],
   });
 } catch (e) {
@@ -343,10 +378,11 @@ async function workspaceChecks(dp) {
   // 4. Prepare sites: reuse the user's Moodle tab, open Echo360 in ONE minimised helper window, detect sign-in page.
   //    Close the test's own earlier Echo360 pages first (they would count as "the user already has Echo360 open").
   for (const p of ctx.pages()) if (/^https:\/\/echo360\.org\.uk\//.test(p.url()) && p !== studyPage) await p.close().catch(() => {});
+  localEcho.signedOut = true;
   await ctx.route(/^https:\/\/echo360\.org\.uk\/(directLogin.*)?$/, (route) => {
     const u = new URL(route.request().url());
     if (u.pathname === '/') return route.fulfill({ status: 302, headers: { location: `${HOST}/directLogin` } });
-    return route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>Sign in</title><h1>Sign in to Echo360</h1>' });
+    return route.fulfill({ status: 200, contentType: 'text/html', body: SIGN_IN_HTML });
   });
   const prep = await extSend({ type: 'lc/prepare-sites', force: true });
   const reg4 = await reg();
@@ -359,13 +395,14 @@ async function workspaceChecks(dp) {
 
   // 5. Echo refresh: every known section opened in the helper window, parsed, then closed. Never a lesson page.
   const before = opened.length;
+  const hitsBefore = localEcho.hits.length;
   const refresh = await extSend({ type: 'lc/echo-refresh', force: true });
   const done = await waitFor(async () => {
     const st = (await sw.evaluate(() => chrome.storage.local.get('lc:syncStatus')))['lc:syncStatus']?.echo;
     return st && st.state !== 'syncing' && st.state !== 'signed-out' ? st : null;
   }, 120000, 1000);
   const reg5 = await reg();
-  const newUrls = opened.slice(before).map((f) => f());
+  const newUrls = [...opened.slice(before).map((f) => f()), ...localEcho.hits.slice(hitsBefore)];
   check('workspace: echo refresh checks every known section and reports ok', refresh?.ok === true && (refresh.total ?? 0) >= 2 && done?.state === 'ok' && done?.progress === undefined,
     JSON.stringify({ refresh, done }));
   check('workspace: echo refresh closes its tabs and opens no lesson pages', (reg5?.refresh ?? []).length === 0 && !newUrls.some((u) => u.includes('/lesson/')),
@@ -385,6 +422,7 @@ async function workspaceChecks(dp) {
     !!ut && ut.windowId === userTab.windowId && ut.url === USER_URL && uw?.state !== 'minimized', JSON.stringify({ ut: ut && { w: ut.windowId, url: ut.url }, was: userTab?.windowId, state: uw?.state }));
 }
 
+echoServer?.close();
 const bad = results.filter((x) => !x).length;
 console.log(`\n${results.length - bad}/${results.length} checks passed`);
 process.exit(bad || failed ? 1 : 0);

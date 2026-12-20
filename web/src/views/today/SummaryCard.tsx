@@ -99,11 +99,19 @@ export function SummaryCard({ state, date, today, watch, onClose }: { state: App
         </button>
       </div>
 
+      {/* Only what happened: no rows of zeros. */}
       <div className="mt-4 grid grid-cols-2 gap-x-4 gap-y-4 sm:grid-cols-4">
-        <Fig value={formatMin(s.studyMin)} label="Study time" sub={studySub || undefined} />
-        <Fig value={lectures} label={lectures === 1 ? 'Lecture' : 'Lectures'} sub={lectureSub || (s.lectures.bulk ? `${s.lectures.bulk} bulk-marked` : undefined)} />
-        <Fig value={s.questions.solved} label="Solved alone" sub={s.questions.attempted ? `${s.questions.attempted} attempted${s.questions.withHelp ? `, ${s.questions.withHelp} with help` : ''}` : undefined} />
-        <Fig value={s.sheetsDone.length} label={s.sheetsDone.length === 1 ? 'Sheet done' : 'Sheets done'} sub={captures ? `${captures} ${captures === 1 ? 'note' : 'notes'} saved` : undefined} />
+        {(s.studyMin > 0 || !!s.videoMin) && (lectures > 0 || s.questions.attempted > 0 || s.sheetsDone.length > 0 || !!s.plannedMin || !!s.videoMin) && <Fig value={formatMin(s.studyMin)} label="Study time" sub={studySub || undefined} />}
+        {lectures > 0 && <Fig value={lectures} label={lectures === 1 ? 'Lecture' : 'Lectures'} sub={lectureSub} />}
+        {s.questions.attempted > 0 && (
+          <Fig
+            value={s.questions.solved}
+            label="Solved alone"
+            sub={`${s.questions.attempted} attempted${s.questions.withHelp ? `, ${s.questions.withHelp} with help` : ''}`}
+          />
+        )}
+        {s.sheetsDone.length > 0 && <Fig value={s.sheetsDone.length} label={s.sheetsDone.length === 1 ? 'Sheet done' : 'Sheets done'} />}
+        {captures > 0 && <Fig value={captures} label={captures === 1 ? 'Note saved' : 'Notes saved'} sub={s.captures.bookmarks ? `${s.captures.bookmarks} bookmarks` : undefined} />}
       </div>
 
       <p className="mt-4 border-t border-line pt-3 text-sm text-ink-3">

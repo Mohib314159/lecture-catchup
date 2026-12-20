@@ -309,3 +309,72 @@ export function hourTicks(maxMin: number, target = 4): number[] {
   const h = niceTicks(maxMin / 60, target);
   return h.map((x) => x * 60);
 }
+
+/* ------------------------------------------------------------------ */
+/* Honest breakdowns: video vs study time, completion by source         */
+/* ------------------------------------------------------------------ */
+
+/** Echo360 active watching minutes between two dates (inclusive), or null without extension data. */
+export function videoMinutes(watch: Record<string, { activeByDate?: Record<ISODate, number> }> | undefined, from: ISODate, to: ISODate): number | null {
+  if (!watch || Object.keys(watch).length === 0) return null;
+  let sec = 0;
+  for (const r of Object.values(watch)) for (const [d, v] of Object.entries(r?.activeByDate ?? {})) if (d >= from && d <= to && v > 0) sec += v;
+  return Math.round(sec / 60);
+}
+
+export interface CompletionBreakdown {
+  total: number;
+  done: number;
+  /** Finished by watching (unique coverage crossed the threshold). */
+  watched: number;
+  /** Marked complete (final-minutes rule, player button, dashboard). */
+  marked: number;
+  /** "Completed through N" and imports: housekeeping, not study. */
+  bulk: number;
+  /** Share of all recording minutes actually watched (measured coverage). */
+  coverage: number;
+}
+
+export function completionBreakdown(state: AppState): CompletionBreakdown {
+  const active = new Set(state.modules.filter((m) => !m.archived).map((m) => m.id));
+  const out: CompletionBreakdown = { total: 0, done: 0, watched: 0, marked: 0, bulk: 0, coverage: 0 };
+  let dur = 0;
+  let seen = 0;
+  for (const l of state.lectures) {
+    if (!active.has(l.moduleId)) continue;
+    out.total++;
+    if (l.durationMin > 0) {
+      dur += l.durationMin;
+      seen += Math.min(1, Math.max(0, l.watchedFraction || 0)) * l.durationMin;
+    }
+    if (!l.done) continue;
+    out.done++;
+    const src = l.completion?.source;
+    if (src === 'coverage') out.watched++;
+    else if (src === 'bulk' || src === 'import') out.bulk++;
+    else out.marked++;
+  }
+  out.coverage = dur > 0 ? seen / dur : 0;
+  return out;
+}
+
+export interface QuestionStats {
+  solved: number;
+  withHelp: number;
+  attempted: number;
+  total: number;
+}
+
+export function questionStats(state: AppState): QuestionStats {
+  const q: QuestionStats = { solved: 0, withHelp: 0, attempted: 0, total: 0 };
+  for (const s of state.sheets) {
+    for (const x of s.questions ?? []) {
+      q.total++;
+      if (x.status === 'not-started') continue;
+      q.attempted++;
+      if (x.status === 'solved') q.solved++;
+      else if (x.status === 'solved-with-help') q.withHelp++;
+    }
+  }
+  return q;
+}

@@ -1,4 +1,213 @@
-/** Placeholder settings section; the owning agent replaces this file. */
+/**
+ * Calendar import. OWNER: planner agent.
+ * An .ics file (e.g. the Warwick timetable export, Outlook or Google Calendar) is read in the browser;
+ * only its busy blocks are kept. Busy minutes inside the study window are taken off each day's study
+ * time by the planner. File import only: fetching a calendar URL would need new extension permissions.
+ */
+import { useMemo, useRef, useState } from 'react';
+import { CalendarDays, Trash2, Upload } from 'lucide-react';
+import { today as todayFn, type AppState, type CalendarFeed } from '@core';
+import { calendarDays, calendarFromIcs, DEFAULT_STUDY_WINDOW, recomputeBusy, studyWindowOf } from '@core/ics';
+import { formatDate, formatMin } from '../../../lib/format';
+import { toast } from '../../../lib/toast';
+import { getState, mutate, useAppState } from '../../../state/store';
+import { Row, Section } from '../parts';
+
+const DAYS = 182;
+const SHOWN = 6;
+
+const hhmm = (min: number) => `${String(Math.floor(min / 60) % 24).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
+const toMin = (v: string) => {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(v);
+  return m ? Number(m[1]) * 60 + Number(m[2]) : NaN;
+};
+
+/** New calendar list, with availability.busy replaced for every date any old or new calendar covers. */
+function withCalendars(s: AppState, next: CalendarFeed[], window = s.calendarWindow): AppState {
+  const ranges = [...(s.calendars ?? []), ...next].filter((c) => c.from && c.to);
+  const keep: Record<string, number> = {};
+  for (const [d, m] of Object.entries(s.availability.busy ?? {})) if (!ranges.some((c) => d >= c.from! && d <= c.to!)) keep[d] = m;
+  const busy = { ...keep, ...recomputeBusy(next, window) };
+  const out: AppState = { ...s, calendars: next, availability: { ...s.availability, busy } };
+  if (window) out.calendarWindow = window;
+  return out;
+}
+
+function restore(prev: Pick<AppState, 'calendars' | 'calendarWindow'> & { busy: AppState['availability']['busy'] }) {
+  mutate((s) => {
+    const out: AppState = { ...s, calendars: prev.calendars, availability: { ...s.availability, busy: prev.busy } };
+    if (prev.calendarWindow) out.calendarWindow = prev.calendarWindow;
+    else delete out.calendarWindow;
+    return out;
+  });
+}
+
+function snapshot() {
+  const s = getState();
+  return { calendars: s.calendars, calendarWindow: s.calendarWindow, busy: s.availability.busy };
+}
+
+function nameOf(text: string, fileName: string): string {
+  const m = /^X-WR-CALNAME:(.+)$/im.exec(text);
+  const n = (m?.[1] ?? fileName.replace(/\.ics$/i, '')).replace(/\\([,;\\])/g, '$1').trim();
+  return n.slice(0, 60) || 'Calendar';
+}
+
 export default function CalendarSection() {
-  return null;
+  const calendars = useAppState((s) => s.calendars);
+  const windowSetting = useAppState((s) => s.calendarWindow);
+  const availability = useAppState((s) => s.availability);
+  const today = todayFn();
+  const fileRef = useRef<HTMLInputElement>(null);
+  const replaceId = useRef<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [showAll, setShowAll] = useState(false);
+
+  const list = calendars ?? [];
+  const win = studyWindowOf(windowSetting);
+  const days = useMemo(
+    () => calendarDays({ availability, calendars: list, calendarWindow: windowSetting }, today, 28),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [availability, calendars, windowSetting, today],
+  );
+
+  const pick = (id: string | null) => {
+    replaceId.current = id;
+    setError(null);
+    fileRef.current?.click();
+  };
+
+  const onFile = async (file: File | undefined) => {
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const id = replaceId.current ?? `cal-${Date.now().toString(36)}`;
+      const old = list.find((c) => c.id === id);
+      const { feed, occurrences, invalid } = calendarFromIcs(text, { id, name: old?.name ?? nameOf(text, file.name), today, days: DAYS });
+      const prev = snapshot();
+      mutate((s) => withCalendars(s, [...(s.calendars ?? []).filter((c) => c.id !== id), feed]));
+      const extra = [invalid ? `${invalid} unreadable` : '', feed.unsupported ? `${feed.unsupported} with repeat rules only partly read` : ''].filter(Boolean).join(', ');
+      toast(`${feed.name}: ${occurrences} events over the next 26 weeks${extra ? ` (${extra})` : ''}`, { label: 'Undo', run: () => restore(prev) }, 6000);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not read that file.');
+    } finally {
+      replaceId.current = null;
+      if (fileRef.current) fileRef.current.value = '';
+    }
+  };
+
+  const remove = (c: CalendarFeed) => {
+    const prev = snapshot();
+    mutate((s) => withCalendars(s, (s.calendars ?? []).filter((x) => x.id !== c.id)));
+    toast(`${c.name} removed. Its busy time no longer counts.`, { label: 'Undo', run: () => restore(prev) }, 6000);
+  };
+
+  const setWindow = (i: 0 | 1, v: string) => {
+    const m = toMin(v);
+    if (!Number.isFinite(m)) return;
+    const next: [number, number] = i === 0 ? [m, win[1]] : [win[0], m];
+    if (next[1] <= next[0]) return;
+    mutate((s) => withCalendars(s, s.calendars ?? [], next));
+  };
+
+  const shown = showAll ? days : days.slice(0, SHOWN);
+  const busyTotal = days.reduce((a, d) => a + Math.min(d.busyMin, d.plannedMin), 0);
+
+  return (
+    <Section title="Calendar" hint="Import your timetable so lectures, shifts and appointments come off your study time.">
+      <input ref={fileRef} type="file" accept=".ics,text/calendar" className="hidden" onChange={(e) => void onFile(e.target.files?.[0])} />
+
+      <Row label="Import a calendar" help="An .ics file from Tabula (My timetable), Outlook or Google Calendar. Only busy times are kept; free and cancelled events are skipped.">
+        <button type="button" className="btn" onClick={() => pick(null)}>
+          <Upload size={14} strokeWidth={1.75} />
+          Choose .ics file
+        </button>
+      </Row>
+      {error && <p className="text-sm text-bad">{error}</p>}
+
+      {list.length > 0 && (
+        <ul className="divide-y divide-line rounded-md border border-line">
+          {list.map((c) => (
+            <li key={c.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-3 py-2.5">
+              <CalendarDays size={15} strokeWidth={1.75} className="shrink-0 text-ink-3" />
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-sm text-ink">{c.name}</div>
+                <div className="num truncate text-xs text-ink-3">
+                  {c.eventCount} events · imported {formatDate(c.importedAt, 'short')}
+                  {c.to ? ` · covers until ${formatDate(c.to, 'short')}` : ''}
+                  {c.unsupported ? ` · ${c.unsupported} repeating ${c.unsupported === 1 ? 'event' : 'events'} only counted once` : ''}
+                </div>
+              </div>
+              <div className="flex shrink-0 items-center gap-1">
+                <button type="button" className="btn-ghost h-7 text-xs" onClick={() => pick(c.id)} title="Import a newer copy of this calendar">
+                  Update
+                </button>
+                <button type="button" className="btn-ghost h-7 w-7 justify-center px-0" onClick={() => remove(c)} aria-label={`Remove ${c.name}`} title="Remove">
+                  <Trash2 size={14} strokeWidth={1.75} />
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <Row label="Study window" help="Only busy time inside these hours is taken off your study time.">
+        <input
+          type="time"
+          className="input num w-[104px] [color-scheme:dark]"
+          value={hhmm(win[0])}
+          step={900}
+          onChange={(e) => setWindow(0, e.target.value)}
+          aria-label="Study window start"
+        />
+        <span className="text-sm text-ink-3">to</span>
+        <input
+          type="time"
+          className="input num w-[104px] [color-scheme:dark]"
+          value={hhmm(win[1])}
+          step={900}
+          onChange={(e) => setWindow(1, e.target.value)}
+          aria-label="Study window end"
+        />
+        {(win[0] !== DEFAULT_STUDY_WINDOW[0] || win[1] !== DEFAULT_STUDY_WINDOW[1]) && (
+          <button type="button" className="btn-ghost h-7 text-xs" onClick={() => mutate((s) => withCalendars(s, s.calendars ?? [], DEFAULT_STUDY_WINDOW))}>
+            Reset
+          </button>
+        )}
+      </Row>
+
+      {list.length > 0 && (
+        <div>
+          <div className="flex items-baseline justify-between gap-3">
+            <div className="text-sm text-ink">Next 4 weeks</div>
+            <div className="num text-xs text-ink-3">{days.length ? `${formatMin(busyTotal)} of study time taken` : 'No clashes with your study time'}</div>
+          </div>
+          {days.length > 0 && (
+            <ul className="mt-2 space-y-1">
+              {shown.map((d) => (
+                <li key={d.date} className="grid grid-cols-[96px_minmax(0,1fr)_auto] items-center gap-3 rounded-sm px-2 py-1.5 text-sm odd:bg-raised/40">
+                  <span className="num text-ink-2">{formatDate(d.date, 'short')}</span>
+                  <span className="num truncate text-xs text-ink-3">
+                    {d.blocks
+                      .slice(0, 3)
+                      .map(([a, b]) => (a === 0 && b >= 1440 ? 'all day' : `${hhmm(a)}–${hhmm(Math.min(b, 1440))}`))
+                      .join(', ')}
+                    {d.blocks.length > 3 ? ` +${d.blocks.length - 3}` : ''}
+                  </span>
+                  <span className={`num text-xs ${d.plannedMin > 0 && d.freeMin === 0 ? 'text-warn' : 'text-ink-3'}`}>
+                    {d.plannedMin === 0 ? 'day off anyway' : `${formatMin(d.freeMin)} of ${formatMin(d.plannedMin)} left`}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {days.length > SHOWN && (
+            <button type="button" className="btn-ghost mt-1 h-7 text-xs" onClick={() => setShowAll((v) => !v)}>
+              {showAll ? 'Show fewer' : `Show all ${days.length} days`}
+            </button>
+          )}
+        </div>
+      )}
+    </Section>
+  );
 }

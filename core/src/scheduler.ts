@@ -799,9 +799,24 @@ function finalizeDay(day: PlanDay) {
       firstSeen.get(`${a.kind}:${a.moduleId}`)! - firstSeen.get(`${b.kind}:${b.moduleId}`)! ||
       pos.get(a)! - pos.get(b)!,
   );
+  const raw = day.tasks.map((t) => t.minutes);
   for (const t of day.tasks) {
     t.minutes = Math.max(1, Math.round(t.minutes));
     t.fraction = Math.min(1, Math.round(t.fraction * 1000) / 1000);
+  }
+  // Whole minutes must not add up to more than the day has (e.g. three 20.4-minute blocks in 61).
+  const cap = Math.floor(day.capacityMin + 1e-9);
+  let excess = day.tasks.reduce((a, t) => a + t.minutes, 0) - cap;
+  if (excess > 0 && raw.reduce((a, b) => a + b, 0) <= day.capacityMin + EPS) {
+    const ups = day.tasks
+      .map((t, i) => ({ t, up: t.minutes - raw[i] }))
+      .filter((x) => x.up > 0 && x.t.minutes > 1)
+      .sort((a, b) => b.up - a.up);
+    for (const x of ups) {
+      if (excess <= 0) break;
+      x.t.minutes -= 1;
+      excess--;
+    }
   }
   day.lectureMin = day.tasks.filter((t) => t.kind === 'lecture').reduce((a, t) => a + t.minutes, 0);
   day.sheetMin = day.tasks.filter((t) => t.kind === 'sheet').reduce((a, t) => a + t.minutes, 0);

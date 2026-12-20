@@ -1,4 +1,5 @@
 import type { MoodleEvent, MoodleItem } from '@core';
+import { classifyResource, labelNumber } from '../../../core/src/library';
 
 const SHEET_RE = /(problem|example|exercise|support|assignment|homework)\s*sheet|sheet\s*\d+|exercises?\s*\d+/i;
 
@@ -18,10 +19,15 @@ export function parseSesskey(doc: Document): string | null {
   return null;
 }
 
+/** Same rule as the app's background sync (web/src/integrations/moodle/sync.ts moodleItemKind): solutions and number-less folders are never sheets. */
 export function classify(type: string, title: string): MoodleItem['kind'] {
   if (type === 'assign') return 'assignment';
   if (type === 'quiz') return 'quiz';
-  if (SHEET_RE.test(title)) return 'sheet';
+  const k = classifyResource(title, type);
+  if (k === 'solutions') return 'resource';
+  const numbered = labelNumber(title) !== undefined;
+  if (type === 'folder' && !numbered) return 'resource';
+  if (SHEET_RE.test(title) || (k === 'sheet' && numbered)) return 'sheet';
   return 'resource';
 }
 

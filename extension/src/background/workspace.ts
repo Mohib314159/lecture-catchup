@@ -195,7 +195,27 @@ async function createHelperWindow(urls: string[]): Promise<chrome.windows.Window
   }
   if (w?.id === undefined) throw new Error('helper window was not created');
   if (w.state !== 'minimized') await minimizeWindow(w.id);
+  keepMinimized(w.id);
   return w;
+}
+
+/**
+ * Some Chromium builds report a window created minimised and unfocused as such, then show and
+ * focus it anyway ~0.4 s later (seen in headless Chromium). Check twice shortly after and minimise
+ * it again, unless we were asked to show it (Sign in) in the meantime.
+ */
+const shownOnPurpose = new Set<number>();
+
+function keepMinimized(windowId: number): void {
+  shownOnPurpose.delete(windowId);
+  for (const ms of [600, 2000]) {
+    setTimeout(() => {
+      if (shownOnPurpose.has(windowId)) return; // the user asked to see it (Sign in)
+      void chrome.windows.get(windowId).then((w) => {
+        if (w.state !== 'minimized') return minimizeWindow(windowId);
+      }).catch(() => undefined);
+    }, ms);
+  }
 }
 
 /** Make sure the helper window exists (an about:blank placeholder keeps it open if it has no tabs yet). */
@@ -304,6 +324,7 @@ export function openManaged(purpose: ManagedPurpose, url: string): Promise<{ ok:
     if (purpose === 'moodle' || purpose === 'echo') {
       const ref = await ensureHelperTab(reg, purpose, url, true);
       await chrome.tabs.update(ref.tabId, { active: true });
+      shownOnPurpose.add(ref.windowId);
       await chrome.windows.update(ref.windowId, { state: 'maximized', focused: true });
       return { ok: true };
     }

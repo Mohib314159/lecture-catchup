@@ -40,7 +40,7 @@ export function DailyBars({
 
   const used = modules.filter((m) => days.some((d) => (d.byModule[m.id] ?? 0) > 0));
   const total = days.reduce((a, d) => a + d.total, 0);
-  const hit = days.filter((d) => goalMin > 0 && d.total >= goalMin).length;
+  const active = days.filter((d) => d.total > 0).length;
   const hd = hover != null ? days[hover] : null;
 
   return (
@@ -49,7 +49,7 @@ export function DailyBars({
         title="Daily minutes"
         sub={
           <>
-            Last {n} days · {formatMin(total)} total · goal met on {hit} {hit === 1 ? 'day' : 'days'}
+            Last {n} days · {formatMin(total)} logged · {active} active {active === 1 ? 'day' : 'days'}
           </>
         }
       />

@@ -187,7 +187,28 @@ async function doPrepare(force: boolean): Promise<WorkspaceReply> {
 
 /* --------------------------------- Echo refresh --------------------------------- */
 
-type Outcome = 'ok' | 'unchanged' | 'signed-out' | 'failed';
+type Outcome = 'ok' | 'signed-out' | 'failed';
+
+/**
+ * When each Echo360 section was last parsed, from storage change events. The section content
+ * script stamps lc:diagnostics.section on every parse (even when nothing changed), but that key is
+ * shared, so with two tabs loading at once one stamp can overwrite the other between polls; the
+ * change events still see both.
+ */
+const parsedAt = new Map<string, number>();
+
+function noteParse(changes: Record<string, chrome.storage.StorageChange>, area: string): void {
+  if (area !== 'local') return;
+  const now = Date.now();
+  const diag = (changes[STORAGE_KEYS.diagnostics]?.newValue as { section?: { url?: unknown } } | undefined)?.section;
+  const id = diag ? echoSectionIdFromUrl(String(diag.url ?? '')) : undefined;
+  if (id) parsedAt.set(id, now);
+  const next = (changes[STORAGE_KEYS.echoSections]?.newValue ?? {}) as Record<string, EchoSectionSnapshot | undefined>;
+  const prev = (changes[STORAGE_KEYS.echoSections]?.oldValue ?? {}) as Record<string, EchoSectionSnapshot | undefined>;
+  for (const [key, snap] of Object.entries(next)) {
+    if (snap && snap.scrapedAt !== prev[key]?.scrapedAt) parsedAt.set(String(snap.sectionId ?? key).toLowerCase(), now);
+  }
+}
 
 interface Job {
   /** Set once the workers have drained the queue; later requests start a new job. */
@@ -230,12 +251,14 @@ async function refreshOnce(target: RefreshTarget, timeoutMs: number): Promise<Ou
       await sleep(1000);
       const now = await readEcho();
       if (target.sectionId) {
+        if ((parsedAt.get(target.sectionId) ?? 0) >= startedAt) return 'ok';
         const snap = now.sections[target.sectionId];
         if (snap && snap.scrapedAt !== before.sections[target.sectionId]?.scrapedAt && t(snap.scrapedAt) >= startedAt) return 'ok';
         // The content script stamps diagnostics on every parse, even when nothing changed.
         if (now.diag && String(now.diag.url ?? '').toLowerCase().includes(target.sectionId) && t(now.diag.scrapedAt) >= startedAt) return 'ok';
       } else {
         const mine = (id: string | undefined) => !!id && !inFlight.has(id);
+        for (const [id, at] of parsedAt) if (at >= startedAt && mine(id)) return 'ok';
         const changed = Object.values(now.sections).some((s) => s && mine(s.sectionId) && t(s.scrapedAt) >= startedAt && s.scrapedAt !== before.sections[s.sectionId]?.scrapedAt);
         if (changed || (now.diag && t(now.diag.scrapedAt) >= startedAt && mine(echoSectionIdFromUrl(now.diag.url)))) return 'ok';
       }
@@ -246,10 +269,8 @@ async function refreshOnce(target: RefreshTarget, timeoutMs: number): Promise<Ou
         if (Date.now() - loginSince > 8000) return 'signed-out';
       } else loginSince = undefined;
     }
-    // Older section scripts write nothing when the course did not change: loaded fine + known section = unchanged.
-    if (target.sectionId && lastTab?.status === 'complete' && echoSectionIdFromUrl(lastTab.url) === target.sectionId && before.sections[target.sectionId]) {
-      return 'unchanged';
-    }
+    // No parse seen: an error page, a page that never finished, or a section the user cannot open.
+    // (A loaded tab is not proof: Chromium keeps the section URL on its own error pages.)
     return 'failed';
   } finally {
     await closeRefreshTab(ref);
@@ -283,7 +304,7 @@ async function worker(j: Job): Promise<void> {
     const r = await refreshTarget(target);
     if (r === 'signed-out') j.signedOut = true;
     if (r === 'failed') j.failed++;
-    if (r === 'ok' || r === 'unchanged') j.succeeded.push(target.url);
+    if (r === 'ok') j.succeeded.push(target.url);
     j.done++;
     await setProgress(j);
   }
@@ -380,6 +401,7 @@ export function echoRefreshIdle(): Promise<void> {
  * "signed out" state (the app shows it as a Sign in prompt).
  */
 export function installSignInWatcher(): void {
+  chrome.storage.onChanged.addListener(noteParse);
   chrome.tabs.onUpdated.addListener((tabId, info, tab) => {
     if (info.status !== 'complete' || !tab.url) return;
     const site: SiteKey | undefined = classifySiteUrl(tab.url, 'moodle') === 'signed-in' ? 'moodle' : classifySiteUrl(tab.url, 'echo') === 'signed-in' ? 'echo' : undefined;

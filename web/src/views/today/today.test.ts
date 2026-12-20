@@ -1,0 +1,89 @@
+import { describe, expect, it } from 'vitest';
+import { toISODate, type AppState, type Lecture } from '@core';
+import { getState, mutate } from '../../state/store';
+import { toggleRow } from './complete';
+import { buildTodayModel } from './model';
+import { recentActivity, timeAgo, todayStats } from './stats';
+import { buildPlan } from '@core';
+
+const TODAY = toISODate(new Date());
+const at = (h: number, date = TODAY) => {
+  const [y, m, d] = date.split('-').map(Number);
+  return new Date(y, m - 1, d, h, 0, 0).toISOString();
+};
+const lec = (i: number, over: Partial<Lecture> = {}): Lecture => ({ id: `l${i}`, moduleId: 'm1', index: i, title: `Lecture ${i}`, durationMin: 60, watchedFraction: 0, done: false, source: 'manual', ...over });
+const base = (over: Partial<AppState> = {}): AppState => ({
+  version: 2,
+  modules: [{ id: 'm1', name: 'Analysis', color: '#8B9CF7', priority: 2, playbackSpeed: 2, overhead: 0.5 }],
+  lectures: [],
+  sheets: [],
+  availability: { weekly: [300, 300, 300, 300, 300, 300, 300], overrides: {} },
+  settings: { startDate: TODAY, targetWeeks: 4, lectureBand: [240, 300], sheetBand: [180, 240], minChunkMin: 30, bufferDays: 1 },
+  sessions: [],
+  ...over,
+});
+
+describe('Today: unticking never resets measured coverage', () => {
+  it('a lecture finished elsewhere keeps its watched fraction when unticked here', () => {
+    mutate(() =>
+      base({
+        lectures: [lec(1, { done: true, doneAt: at(9), watchedFraction: 0.62, completion: { source: 'overlay', at: at(9) } }), lec(2)],
+      }),
+    );
+    const s = getState();
+    const model = buildTodayModel(s, buildPlan(s, TODAY), [], null);
+    const row = model.rows.find((r) => r.refId === 'l1' && r.done)!;
+    expect(row.entry).toBeUndefined(); // not ticked here: no ledger entry to restore from
+    toggleRow(row, TODAY);
+    const l1 = getState().lectures.find((l) => l.id === 'l1')!;
+    expect(l1.done).toBe(false);
+    expect(l1.watchedFraction).toBe(0.62);
+  });
+
+  it('a whole block ticked and unticked restores done state without touching coverage', () => {
+    mutate(() => base({ lectures: [lec(1, { watchedFraction: 0.3 }), lec(2)] }));
+    const s = getState();
+    const row = buildTodayModel(s, buildPlan(s, TODAY), [], null).rows.find((r) => r.refId === 'l1')!;
+    toggleRow(row, TODAY);
+    expect(getState().lectures.find((l) => l.id === 'l1')).toMatchObject({ done: true, watchedFraction: 0.3 });
+    const s2 = getState();
+    const done = buildTodayModel(s2, buildPlan(s2, TODAY), [], null).rows.find((r) => r.refId === 'l1' && r.done)!;
+    toggleRow(done, TODAY);
+    expect(getState().lectures.find((l) => l.id === 'l1')).toMatchObject({ done: false, watchedFraction: 0.3 });
+  });
+});
+
+describe('Today stats', () => {
+  const s = base({
+    lectures: [
+      lec(1, { done: true, doneAt: at(10), completion: { source: 'coverage', at: at(10) } }),
+      lec(2, { done: true, doneAt: at(11), completion: { source: 'app', at: at(11) } }),
+      lec(3, { done: true, doneAt: at(8), completion: { source: 'bulk', at: at(8) } }),
+      lec(4),
+    ],
+    sessions: [
+      { id: 'a', date: TODAY, kind: 'lecture', refId: 'l1', moduleId: 'm1', minutes: 40, startedAt: at(9), endedAt: at(10), source: 'timer' },
+      { id: 'b', date: TODAY, kind: 'lecture', refId: 'l4', moduleId: 'm1', minutes: 20, startedAt: at(12), source: 'timer' },
+    ],
+  });
+
+  it('counts lectures by how they were finished, leaving bulk marking out', () => {
+    const t = todayStats(s, buildPlan(s, TODAY), TODAY, null);
+    expect(t).toMatchObject({ weekLectures: 2, weekWatched: 1, weekMarked: 1, weekStudyMin: 60, weekVideoMin: null, lecturesLeft: 1 });
+  });
+
+  it('recent activity folds a completion into that day\'s session and skips bulk marking', () => {
+    const items = recentActivity(s, 10);
+    expect(items.map((i) => [i.refId, i.minutes, i.completed])).toEqual([
+      ['l4', 20, false],
+      ['l2', null, true],
+      ['l1', 40, true],
+    ]);
+  });
+
+  it('time ago is plain', () => {
+    const now = new Date(Date.parse(at(12)) + 30 * 60_000);
+    expect(timeAgo({ at: Date.parse(at(12)), date: TODAY }, now, TODAY, (d) => d)).toBe('30 min ago');
+    expect(timeAgo({ at: null, date: '2000-01-01' }, now, TODAY, () => 'Sat 1 Jan')).toBe('Sat 1 Jan');
+  });
+});

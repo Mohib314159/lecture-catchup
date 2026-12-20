@@ -1,22 +1,7 @@
 import { Clock3 } from 'lucide-react';
 import { formatMin, pct } from '../../lib/format';
-import { ProgressBar, Ring } from '../../components/ui';
+import { Ring } from '../../components/ui';
 import type { TodayModel } from './model';
-
-function Split({ label, done, total, color }: { label: string; done: number; total: number; color: string }) {
-  if (total <= 0) return null;
-  return (
-    <div>
-      <div className="flex items-baseline justify-between gap-2 text-sm">
-        <span className="text-ink-3">{label}</span>
-        <span className="num text-ink-3">
-          <span className="text-ink-2">{formatMin(done)}</span> / {formatMin(total)}
-        </span>
-      </div>
-      <ProgressBar value={done / total} height={3} color={color} className="mt-1.5" />
-    </div>
-  );
-}
 
 interface Props {
   model: TodayModel;
@@ -51,19 +36,36 @@ export function ProgressCard({ model, shortDayMin, onShortDay, onUndoShortDay }:
         </div>
       </div>
 
-      <div className="mt-5 space-y-3">
-        <Split label="Lectures" done={t.lectureDoneMin} total={t.lectureMin} color="#8B7CF6" />
-        <Split label="Problem sheets" done={t.sheetDoneMin} total={t.sheetMin} color="#5FC4B4" />
+      <div className="num mt-4 space-y-1 text-xs text-ink-3">
+        {t.lectureMin > 0 && (
+          <div className="flex justify-between gap-2">
+            <span>Lectures</span>
+            <span>
+              <span className="text-ink-2">{formatMin(t.lectureDoneMin)}</span> / {formatMin(t.lectureMin)}
+            </span>
+          </div>
+        )}
+        {t.sheetMin > 0 && (
+          <div className="flex justify-between gap-2">
+            <span>Problem sheets</span>
+            <span>
+              <span className="text-ink-2">{formatMin(t.sheetDoneMin)}</span> / {formatMin(t.sheetMin)}
+            </span>
+          </div>
+        )}
+        <div className="flex justify-between gap-2">
+          <span>Logged today</span>
+          <span className="text-ink-2">{formatMin(t.loggedTodayMin)}</span>
+        </div>
       </div>
 
-      <div className="mt-auto pt-4 text-xs text-ink-3">
-        <div className="num">Logged today {formatMin(t.loggedTodayMin)}</div>
+      <div className="mt-auto text-xs text-ink-3">
         {overBy > 5 && t.capacityMin > 0 && (
-          <div className="mt-1 text-warn">
+          <div className="mt-2 text-warn">
             {formatMin(overBy)} more than the {formatMin(t.capacityMin)} you have today
           </div>
         )}
-        {t.capacityMin === 0 && t.plannedMin > 0 && <div className="mt-1 text-warn">Planned on a day off</div>}
+        {t.capacityMin === 0 && t.plannedMin > 0 && <div className="mt-2 text-warn">Planned on a day off</div>}
       </div>
 
       {shortDayMin != null ? (

@@ -11,6 +11,7 @@ import { formatDate, formatMin } from '../../lib/format';
 import { toast } from '../../lib/toast';
 import { Board } from './Board';
 import { FixCallout } from './FixCallout';
+import { PlanNotes } from './PlanNotes';
 import { ForecastSummary, ModuleForecastTable } from './Forecast';
 import { TaskModal } from './TaskModal';
 import { WhatIfPanel } from './WhatIfPanel';
@@ -309,6 +310,10 @@ export default function PlanView() {
             <div className={`mt-5 grid gap-4 ${panelOpen && wide ? 'min-[1640px]:grid-cols-[minmax(300px,380px)_minmax(0,1fr)]' : 'lg:grid-cols-[minmax(300px,380px)_minmax(0,1fr)]'}`}>
               <ForecastSummary plan={shown} state={state} preview={preview} />
               <ModuleForecastTable plan={shown} state={state} />
+            </div>
+
+            <div className="mt-4 empty:hidden">
+              <PlanNotes plan={shown} state={state} />
             </div>
 
             {/* Board */}

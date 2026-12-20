@@ -3,6 +3,8 @@ import { useMemo } from 'react';
 import type { AppState, ModuleForecast, Plan } from '@core';
 import { ModuleDot, ProgressBar } from '../../components/ui';
 import { formatDate, formatHours, pct } from '../../lib/format';
+import { toast } from '../../lib/toast';
+import { actions } from '../../state/store';
 import { Pill } from './controls';
 import { activeModules, plural, slackDays, TOKENS } from './simulate';
 
@@ -68,7 +70,7 @@ export function ForecastSummary({ plan, state, preview }: { plan: Plan; state: A
       </div>
 
       <div className="mt-5 grid grid-cols-3 gap-3 border-t border-line pt-4">
-        <MiniStat label="Lectures left" value={String(lecturesLeft)} sub={plural(sheetsLeft, 'sheet')} />
+        <MiniStat label="Lectures" value={String(lecturesLeft)} sub={`${plural(sheetsLeft, 'sheet')} left`} />
         <MiniStat label="Lecture time" value={formatHours(plan.totals.remainingLectureMin)} sub="at your speeds" />
         <MiniStat label="Sheet time" value={formatHours(plan.totals.remainingSheetMin)} sub="estimated" />
       </div>
@@ -79,9 +81,44 @@ export function ForecastSummary({ plan, state, preview }: { plan: Plan; state: A
 function MiniStat({ label, value, sub }: { label: string; value: string; sub: string }) {
   return (
     <div className="min-w-0">
-      <div className="label truncate">{label}</div>
+      <div className="label leading-tight">{label}</div>
       <div className="num mt-1 truncate text-xl font-semibold text-ink">{value}</div>
       <div className="truncate text-xs text-ink-3">{sub}</div>
+    </div>
+  );
+}
+
+const PRIORITIES = [
+  { value: 1, label: 'Low' },
+  { value: 2, label: 'Med' },
+  { value: 3, label: 'High' },
+] as const;
+
+/** Module priority, changed in place. Only the order of work changes: the target stays as it is. */
+function PriorityToggle({ id, name, value }: { id: string; name: string; value: 1 | 2 | 3 }) {
+  const set = (p: 1 | 2 | 3) => {
+    if (p === value) return;
+    actions.updateModule(id, { priority: p });
+    const label = PRIORITIES.find((x) => x.value === p)!.label.replace('Med', 'normal').toLowerCase();
+    toast(`${name}: ${label} priority`, { label: 'Undo', run: () => actions.updateModule(id, { priority: value }) });
+  };
+  return (
+    <div role="radiogroup" aria-label={`${name} priority`} className="inline-flex h-6 items-center rounded-sm border border-line bg-raised p-0.5">
+      {PRIORITIES.map((p) => {
+        const on = p.value === value;
+        return (
+          <button
+            key={p.value}
+            type="button"
+            role="radio"
+            aria-checked={on}
+            onClick={() => set(p.value)}
+            className={`h-full rounded-[4px] px-1.5 text-2xs font-medium transition-colors duration-150 ${on ? 'bg-overlay text-ink' : 'text-ink-3 hover:text-ink-2'}`}
+          >
+            {p.label}
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -90,12 +127,15 @@ interface Row {
   id: string;
   name: string;
   color: string;
+  priority: 1 | 2 | 3;
   lecturesLeft: number;
   lecturesTotal: number;
   sheetsLeft: number;
   done: number;
   forecast?: ModuleForecast;
 }
+
+const COLS = 'sm:grid-cols-[minmax(110px,1.2fr)_minmax(70px,1fr)_88px_76px_112px_72px]';
 
 export function ModuleForecastTable({ plan, state }: { plan: Plan; state: AppState }) {
   const rows: Row[] = useMemo(() => {
@@ -108,6 +148,7 @@ export function ModuleForecastTable({ plan, state }: { plan: Plan; state: AppSta
         id: m.id,
         name: m.name,
         color: m.color,
+        priority: m.priority ?? 2,
         lecturesLeft,
         lecturesTotal: ls.length,
         sheetsLeft: ss.filter((x) => !x.done).length,
@@ -119,11 +160,12 @@ export function ModuleForecastTable({ plan, state }: { plan: Plan; state: AppSta
 
   return (
     <section className="card flex min-w-0 flex-col" aria-label="Modules">
-      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-x-4 px-5 pb-2 pt-4 sm:grid-cols-[minmax(120px,1.2fr)_minmax(80px,1.4fr)_96px_80px_76px]">
+      <div className={`grid grid-cols-[minmax(0,1fr)_auto] items-end gap-x-4 px-5 pb-2 pt-4 ${COLS}`}>
         <div className="label">By module</div>
-        <div className="label hidden sm:block">Lectures watched</div>
+        <div className="label hidden sm:block">Lectures</div>
         <div className="label hidden sm:block">Left</div>
         <div className="label hidden sm:block">Finish</div>
+        <div className="label hidden sm:block">Priority</div>
         <div className="label hidden text-right sm:block">Status</div>
       </div>
       {rows.length === 0 ? (
@@ -144,7 +186,7 @@ export function ModuleForecastTable({ plan, state }: { plan: Plan; state: AppSta
               <Pill tone="bad">{late ? 'Late' : 'At risk'}</Pill>
             );
             return (
-              <li key={r.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1.5 px-5 py-2.5 sm:grid-cols-[minmax(120px,1.2fr)_minmax(80px,1.4fr)_96px_80px_76px]">
+              <li key={r.id} className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1.5 px-5 py-2.5 ${COLS}`}>
                 <div className="flex min-w-0 items-center gap-2.5">
                   <ModuleDot color={r.color} />
                   <span className="truncate text-sm text-ink">{r.name}</span>
@@ -165,6 +207,9 @@ export function ModuleForecastTable({ plan, state }: { plan: Plan; state: AppSta
                   )}
                 </div>
                 <div className="num hidden text-sm text-ink-2 sm:block">{f?.finishDate ? formatDate(f.finishDate, 'short') : '—'}</div>
+                <div className="hidden sm:block">
+                  <PriorityToggle id={r.id} name={r.name} value={r.priority} />
+                </div>
                 <div className="flex items-center justify-end gap-2">
                   <span className="num text-xs text-ink-3 sm:hidden">
                     {r.lecturesLeft} left{f?.finishDate ? ` · ${formatDate(f.finishDate, 'short')}` : ''}

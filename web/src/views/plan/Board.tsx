@@ -192,13 +192,18 @@ function DayColumn({ day, today, weekLabel, modules, parts, override, onOpenTask
             ]}
           />
         )}
+        {day.busyMin ? (
+          <div className="num mt-1.5 text-2xs text-ink-3" title="Busy time from your imported calendar, already taken out of this day">
+            {formatMin(day.busyMin)} in your calendar
+          </div>
+        ) : null}
       </header>
 
       <div className="flex flex-1 flex-col gap-1.5 px-2 pb-2">
         {off ? (
           <div className="mx-1 flex flex-1 flex-col items-center justify-center rounded-md border border-dashed border-line py-8 text-center">
             <Moon size={15} strokeWidth={1.75} className="text-ink-4" />
-            <div className="mt-2 text-sm text-ink-2">Day off</div>
+            <div className="mt-2 text-sm text-ink-2">{day.busyMin && !markedOff ? 'Calendar is full' : 'Day off'}</div>
             {markedOff && (
               <button type="button" onClick={() => onToggleDayOff(day.date, false)} className="mt-1 text-xs text-ink-3 underline-offset-2 hover:text-ink hover:underline">
                 Restore
