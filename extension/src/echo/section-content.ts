@@ -1,10 +1,13 @@
-import { STORAGE_KEYS } from '@core';
-import type { EchoSectionSnapshot, EchoWatchRecord } from '@core';
-import { findRows, isFutureRow, parseSection } from './section-parser';
+// Relative core import (not @core) so vitest resolves it without an alias; esbuild bundles it either way.
+import { STORAGE_KEYS, type EchoSectionSnapshot, type EchoWatchRecord } from '../../../core/src/types';
+import { findRows, isFutureRow, isLoadedSection, parseSection } from './section-parser';
 import { onRouteChange } from './route';
 import { recordDone } from './watch-tracker';
 
 const DEBOUNCE_MS = 800;
+/** An empty list is only believed once the page has stayed empty this long (the SPA renders lessons late). */
+export const EMPTY_SETTLE_MS = 4000;
+let emptySince: number | undefined;
 let timer: number | undefined;
 let watch: Record<string, EchoWatchRecord> = {};
 
@@ -15,7 +18,14 @@ async function scrape(): Promise<void> {
   const rows = findRows(document);
   decorate(rows);
   const snap = parseSection(document, location.href);
-  if (!snap || !snap.lessons.length) return;
+  if (!snap) return;
+  if (!snap.lessons.length) {
+    // A correctly loaded course with no lectures yet still counts as checked (empty list + fresh
+    // timestamp). Error pages, sign-in redirects and not-yet-rendered pages write nothing.
+    if (!isLoadedSection(document)) { emptySince = undefined; return; }
+    emptySince ??= Date.now();
+    if (Date.now() - emptySince < EMPTY_SETTLE_MS) { schedule(); return; }
+  } else emptySince = undefined;
   try {
     const store = await chrome.storage.local.get([STORAGE_KEYS.echoSections, STORAGE_KEYS.diagnostics]);
     const sections: Record<string, EchoSectionSnapshot> = store[STORAGE_KEYS.echoSections] ?? {};
@@ -28,7 +38,7 @@ async function scrape(): Promise<void> {
       sampleRowsHtml: rows.slice(0, 3).map((r) => r.outerHTML.slice(0, 3000)),
     };
     const patch: Record<string, unknown> = { [STORAGE_KEYS.diagnostics]: diagnostics };
-    if (!prev || sig(prev) !== sig(snap)) {
+    if (!prev || sig(prev) !== sig(snap) || !snap.lessons.length) {
       patch[STORAGE_KEYS.echoSections] = { ...sections, [snap.sectionId]: snap };
     }
     await chrome.storage.local.set(patch);
@@ -101,6 +111,7 @@ async function start(): Promise<void> {
 function stop(): void {
   if (!active) return;
   active = false;
+  emptySince = undefined;
   window.clearTimeout(timer);
   observer?.disconnect();
   observer = null;

@@ -17,6 +17,7 @@ import {
   type PlanTask,
   type ProblemSheet,
   type TaskKind,
+  lectureProgress,
 } from '@core';
 import type { LedgerEntry } from './ledger';
 
@@ -94,9 +95,9 @@ export function capacityFor(state: AppState, date: ISODate): number {
   return coreCapacityFor(date, weekly, overrides ?? {}, busy);
 }
 
-/** Watched fraction for a lecture, taking the larger of stored state and the live extension record. */
+/** Progress behind the user for a lecture: the largest of measured coverage, manual ticks and the live extension record. */
 export function watchedOf(l: Lecture, ext: ExtensionData | null): number {
-  let w = l.watchedFraction || 0;
+  let w = lectureProgress(l);
   const rec = l.echoLessonId ? ext?.watch?.[l.echoLessonId] : undefined;
   if (rec?.durationSec) w = Math.max(w, rec.coveredSec / rec.durationSec);
   return Math.min(1, Math.max(0, w));

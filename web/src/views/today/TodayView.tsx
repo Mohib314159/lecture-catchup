@@ -4,6 +4,7 @@ import { formatHours, formatMin } from '../../lib/format';
 import { EmptyState } from '../../components/ui';
 import { QueuePanel, StartStudyingButton } from '../../components/session';
 import { useAppState, useExtensionData, usePlan } from '../../state/store';
+import { useSession } from '../../state/session';
 import { timer, useTimer } from '../../state/timer';
 import { toggleRow } from './complete';
 import { useLedger } from './ledger';
@@ -37,6 +38,7 @@ export default function TodayView() {
   const plan = usePlan();
   const ext = useExtensionData();
   const t = useTimer();
+  const sessionActive = useSession().phase !== 'idle';
   const entries = useLedger(plan.generatedFor);
   const timerKind = t.task?.kind;
   const timerRefId = t.task?.refId;
@@ -278,7 +280,7 @@ export default function TodayView() {
       </div>
 
       <aside className="grid min-w-0 content-start gap-4 md:grid-cols-2 xl:grid-cols-1" aria-label="Queue and calendar">
-        <QueuePanel />
+        {sessionActive && <QueuePanel />}
         <ReviewsCard state={state} today={model.today} />
         <MonthCard state={state} today={model.today} />
         <TomorrowCard day={model.tomorrow} today={model.today} modules={modules} />

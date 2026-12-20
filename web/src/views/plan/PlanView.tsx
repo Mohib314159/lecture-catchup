@@ -187,17 +187,17 @@ export default function PlanView() {
     if (t.kind === 'lecture') {
       const l = state.lectures.find((x) => x.id === t.refId);
       if (!l) return;
-      const next = whole ? 1 : Math.min(1, l.watchedFraction + t.fraction);
+      const next = whole ? 1 : Math.min(1, (l.manualFraction ?? 0) + t.fraction);
       if (next >= 0.995) {
-        // Completion rules (provenance, completionChangedAt); coverage is never written on tick or undo.
+        // Completion rules (provenance, completionChangedAt); measured coverage is never written on tick or undo.
         const wasDone = l.done;
         actions.setLectureDone(l.id, true);
         notify(`${t.title} done`, () => {
           if (!wasDone) actions.setLectureDone(l.id, false);
         });
       } else {
-        const before = l.watchedFraction;
-        actions.updateLecture(l.id, { watchedFraction: next });
+        const before = l.manualFraction ?? 0;
+        actions.updateLecture(l.id, { manualFraction: next });
         notify(`${t.title}: part done`, () => undoLecturePartial(l.id, next, before));
       }
     } else {

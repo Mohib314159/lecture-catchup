@@ -70,6 +70,7 @@ export async function runSync(d: SyncDeps): Promise<SyncResult | null> {
     const courses: MoodleCourseSnapshot[] = [];
     for (let i = 0; i < rawCourses.length; i++) {
       const c = rawCourses[i];
+      if (!Number.isInteger(c?.id)) continue;
       if (i > 0) await new Promise((r) => setTimeout(r, delay));
       const url = `${d.origin}/course/view.php?id=${c.id}`;
       let items: MoodleCourseSnapshot['items'] = [];

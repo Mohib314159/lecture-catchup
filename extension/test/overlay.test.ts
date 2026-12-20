@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { aheadBehindText, completionLabel, etaMainPart, fmtClock, fmtMin, remainingWallSec, studyEtaText, videoEtaText } from '../src/echo/overlay/format';
 import { MAX_CAPTURES, appendCapture, makeCapture } from '../src/echo/overlay/captures';
 import { commandForKey, isTypingTarget } from '../src/echo/overlay/keys';
-import { isEchoUrl, navigate } from '../src/echo/overlay/nav';
+import { isEchoUrl, navFailureMessage, navigate } from '../src/echo/overlay/nav';
 import { NEUTRAL_COLOR, buildContext, readState } from '../src/echo/overlay/context';
 import { resumeTarget } from '../src/echo/overlay/controller';
 import { sampleState } from '../../core/src/sample';
@@ -195,5 +195,25 @@ describe('resume', () => {
     expect(resumeTarget(3571, 3600, 0)).toBeUndefined(); // within the last 30 s
     expect(resumeTarget(3569, 3600, 0)).toBe(3569);
     expect(resumeTarget(undefined, 3600, 0)).toBeUndefined();
+  });
+
+  it('reports what the worker said, and treats a throw like no reply', async () => {
+    const seen: unknown[] = [];
+    const onDetail = (d: unknown) => seen.push(d);
+    const no = vi.fn().mockResolvedValue({ ok: false, reason: 'no-next' });
+    expect(await navigate('next-lecture', {}, { send: no, assign: vi.fn(), onDetail })).toBe('failed');
+    const thrower = vi.fn(() => {
+      throw new Error('Extension context invalidated.');
+    });
+    expect(await navigate('next-lecture', {}, { send: thrower, assign: vi.fn(), onDetail })).toBe('failed');
+    expect(seen).toEqual([{ reason: 'no-next', noReply: false }, { noReply: true }]);
+  });
+
+  it('has calm wording for each refusal', () => {
+    expect(navFailureMessage('next-lecture', { reason: 'no-next', noReply: false })).toBe('That was the last lecture in this module');
+    expect(navFailureMessage('next-task', { reason: 'no-url', noReply: false })).toBe("Couldn't find a link for the next task");
+    expect(navFailureMessage('next-lecture', { reason: 'no-lecture', noReply: false })).toMatch(/isn't in your dashboard yet/);
+    expect(navFailureMessage('back', { noReply: true })).toBe('Catch-up was updated: reload this page');
+    expect(navFailureMessage('back', { reason: 'bad-payload', noReply: false })).toBeNull();
   });
 });

@@ -82,6 +82,30 @@ function courseName(doc: Document): string {
   return stripped || title || 'Echo360 course';
 }
 
+const NOT_A_COURSE = /\b(sign[ -]?in|log[ -]?in|single sign|not found|404|403|forbidden|access denied|something went wrong|unavailable|error|session (?:has )?expired)\b/i;
+
+/**
+ * True when the document looks like a section page that really loaded (so "zero lessons" is a fact,
+ * not a page that has not rendered yet, an error page or a sign-in page). Needs rendered text, a
+ * course name (h1 or title) and no sign-in / error wording in the headline or a short page.
+ */
+export function isLoadedSection(doc: Document): boolean {
+  try {
+    if (!doc.body || doc.querySelector('input[type="password"]')) return false;
+    const text = (doc.body.textContent ?? '').replace(/\s+/g, ' ').trim();
+    if (!text) return false;
+    const h1 = (doc.querySelector('h1')?.textContent ?? '').replace(/\s+/g, ' ').trim();
+    const title = (doc.title ?? '').replace(/\s+/g, ' ').trim();
+    const name = h1 || title.replace(/\s*[|\-–—]\s*Echo360.*$/i, '').replace(/^Echo360\s*[|\-–—]\s*/i, '').trim();
+    if (!name || /^echo360$/i.test(name)) return false;
+    if (NOT_A_COURSE.test(h1) || NOT_A_COURSE.test(title)) return false;
+    if (text.length < 400 && NOT_A_COURSE.test(text)) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function findRows(root: ParentNode): Element[] {
   let rows: Element[] = [];
   try {

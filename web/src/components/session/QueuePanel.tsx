@@ -126,15 +126,27 @@ export function QueuePanel({ className = '' }: { className?: string }) {
                   <ModuleDot color={m.color} size={8} />
                   <Icon size={14} className="shrink-0 text-ink-3" aria-hidden />
                   <div className="min-w-0 flex-1">
-                    <div className="truncate text-sm text-ink">{item.title}</div>
+                    <div className="truncate text-sm text-ink" title={item.title}>{item.title}</div>
                     <div className="truncate text-xs text-ink-3">
                       {m.name}
                       {item.isPartial ? ` · part, ${Math.round(item.fraction * 100)}%` : ''}
                       {!item.planned ? ' · swapped in' : ''}
                     </div>
                   </div>
-                  <span className="num shrink-0 text-sm text-ink-2">{formatMin(item.minutes)}</span>
-                  <div className="flex shrink-0 items-center opacity-60 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+                  {/* Minutes and actions share one slot, so hidden actions never take width from the title. */}
+                  <div className="relative flex h-7 min-w-[3.25rem] shrink-0 items-center justify-end">
+                    <span
+                      className={`num pr-1 text-sm text-ink-2 transition-opacity group-hover:opacity-0 group-focus-within:opacity-0 [@media(hover:none)]:opacity-100 ${
+                        picking === item.key ? 'opacity-0' : ''
+                      }`}
+                    >
+                      {formatMin(item.minutes)}
+                    </span>
+                    <div
+                      className={`absolute right-0 top-0 flex h-7 items-center rounded-md bg-overlay opacity-0 shadow-sm transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:static [@media(hover:none)]:bg-transparent [@media(hover:none)]:opacity-100 [@media(hover:none)]:shadow-none ${
+                        picking === item.key ? 'opacity-100' : ''
+                      }`}
+                    >
                     <button type="button" className="btn-ghost h-7 px-1.5" title={isCurrent ? 'Doing this now' : 'Do this now'} aria-label="Do this now" onClick={() => session.switchTo(item.key)}>
                       <Play size={13} />
                     </button>
@@ -144,6 +156,7 @@ export function QueuePanel({ className = '' }: { className?: string }) {
                     <button type="button" className="btn-ghost h-7 px-1.5" title="Skip for today" aria-label="Skip for today" onClick={() => mutate((s) => skipForToday(s, date, item.key))}>
                       <EyeOff size={13} />
                     </button>
+                    </div>
                   </div>
                 </div>
                 {picking === item.key && <SubstitutePicker date={date} from={item} onDone={() => setPicking(null)} />}

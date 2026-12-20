@@ -87,6 +87,18 @@ describe('bridge content script', () => {
     expect(t.set).toHaveBeenCalledTimes(1);
   });
 
+  it('accepts schema v2 and refuses future-dated state', async () => {
+    const t = setup();
+    await t.b.ready;
+    t.send({ source: 'lc-page', type: 'state', state: { ...st(new Date(Date.now() + 86_400_000).toISOString()), version: 2 } });
+    t.send({ source: 'lc-page', type: 'state', state: { ...st('2026-01-01T00:00:00Z'), version: 3 } });
+    await t.flush();
+    expect(t.set).not.toHaveBeenCalled();
+    t.send({ source: 'lc-page', type: 'state', state: { ...st('2026-01-01T00:00:00Z'), version: 2 } });
+    await t.flush();
+    expect(t.set).toHaveBeenCalledTimes(1);
+  });
+
   it('opens Moodle sync', async () => {
     const t = setup();
     await t.b.ready;

@@ -9,7 +9,7 @@
  */
 // Relative core imports (not @core) so vitest resolves them without an alias.
 import { STORAGE_KEYS, type EchoSectionSnapshot, type MoodleSnapshot, type SourceStatus, type SyncStatus } from '../../../core/src/types';
-import { initialStatus, reduceSource, type MachineStatus } from '../../../core/src/syncstate';
+import { initialStatus, mergeSourceStatus, reduceSource, statusFromStore, SYNC_STATUS_LOCK, type MachineStatus } from '../../../core/src/syncstate';
 import type { WorkspaceReply } from '@core/messages';
 import { addHelperTabs, closeRefreshTab, openRefreshTab, readPrefs, readState, tidyHelper, withRegistry } from './workspace';
 import { ownedTabIds } from './registry';
@@ -59,16 +59,23 @@ async function patchMeta(fn: (m: Meta) => Meta): Promise<void> {
 
 let statusChain: Promise<unknown> = Promise.resolve();
 
+/** Shares a Web Lock with the app's Moodle library sync, so the two read-merge-writes never interleave. */
+function withStatusLock<T>(fn: () => Promise<T>): Promise<T> {
+  const locks = typeof navigator !== 'undefined' ? (navigator as Navigator & { locks?: LockManager }).locks : undefined;
+  return locks ? (locks.request(SYNC_STATUS_LOCK, fn) as Promise<T>) : fn();
+}
+
 /** Read-modify-write ONE source of lc:syncStatus (other writers' sources are kept). */
 export function updateStatus(key: 'moodle' | 'echo', fn: (prev: MachineStatus) => MachineStatus | null): Promise<void> {
-  const run = async () => {
-    const got = await chrome.storage.local.get(STORAGE_KEYS.syncStatus);
-    const cur = (got[STORAGE_KEYS.syncStatus] && typeof got[STORAGE_KEYS.syncStatus] === 'object' ? got[STORAGE_KEYS.syncStatus] : {}) as SyncStatus;
-    const prev = { ...initialStatus(), ...(cur[key] as Partial<MachineStatus> | undefined) } as MachineStatus;
-    const next = fn(prev);
-    if (!next) return;
-    await chrome.storage.local.set({ [STORAGE_KEYS.syncStatus]: { ...cur, [key]: next as SourceStatus } });
-  };
+  const run = () =>
+    withStatusLock(async () => {
+      const got = await chrome.storage.local.get(STORAGE_KEYS.syncStatus);
+      const cur = statusFromStore(got[STORAGE_KEYS.syncStatus]);
+      const prev = { ...initialStatus(), ...(cur[key] as Partial<MachineStatus> | undefined) } as MachineStatus;
+      const next = fn(prev);
+      if (!next) return;
+      await chrome.storage.local.set({ [STORAGE_KEYS.syncStatus]: mergeSourceStatus(cur, key, next as SourceStatus) });
+    });
   const p = statusChain.then(run, run);
   statusChain = p.catch(() => undefined);
   return p;

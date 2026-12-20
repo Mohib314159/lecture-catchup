@@ -6,10 +6,18 @@ export function lectureBaseMin(l: Lecture, m: Module, speed = m.playbackSpeed): 
   return (l.durationMin / s) * (1 + Math.max(0, m.overhead));
 }
 
+/**
+ * How much of a lecture is behind the user, for planning: the larger of measured coverage and progress
+ * they reported by hand. Measured coverage alone (watchedFraction) is never changed by manual ticks.
+ */
+export function lectureProgress(l: Pick<Lecture, 'watchedFraction' | 'manualFraction'>): number {
+  return clamp01(Math.max(l.watchedFraction ?? 0, l.manualFraction ?? 0));
+}
+
 /** Minutes still needed for a lecture (partially watched lectures need less). */
 export function lectureRemainingMin(l: Lecture, m: Module, v = 1, speed = m.playbackSpeed): number {
   if (l.done) return 0;
-  const left = 1 - clamp01(l.watchedFraction);
+  const left = 1 - lectureProgress(l);
   return lectureBaseMin(l, m, speed) * left * v;
 }
 

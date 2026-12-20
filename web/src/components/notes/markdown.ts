@@ -47,6 +47,6 @@ export function renderMarkdown(src: string): string {
     return m;
   });
   const html = marked.parse(prepared, { async: false, gfm: true, breaks: true }) as string;
-  const clean = DOMPurify.sanitize(html, { ADD_ATTR: ['target'] });
+  const clean = DOMPurify.sanitize(html, { ADD_ATTR: ['target'], FORBID_TAGS: ['style'], FORBID_ATTR: ['style'], ALLOW_DATA_ATTR: false });
   return clean.replace(/zzmathzz(\d+)zz/g, (_m, i: string) => math[Number(i)] ?? '');
 }

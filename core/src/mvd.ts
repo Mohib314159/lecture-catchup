@@ -16,7 +16,7 @@ import type { AppState, ISODate, ModuleId, MoodleEvent, Plan, PlanTask, TaskKind
 import { buildPlan } from './scheduler';
 import { deadlineRisks, shortDay, shortMinutes, type DeadlineRisk } from './risk';
 import { diffDays, toISODate } from './dates';
-import { computeVelocity, lectureRemainingMin, sheetRemainingMin } from './velocity';
+import { computeVelocity, lectureProgress, lectureRemainingMin, sheetRemainingMin } from './velocity';
 
 export type MvdReason = 'deadline' | 'in-progress' | 'priority' | 'plan';
 
@@ -187,7 +187,7 @@ export function minimumViableDay(
   const progressed = (t: { kind: TaskKind; refId: string }) => {
     if (opts.activeRef && opts.activeRef.kind === t.kind && opts.activeRef.refId === t.refId) return true;
     if (t.kind === 'lecture') {
-      const w = lectureById.get(t.refId)?.watchedFraction ?? 0;
+      const w = (() => { const l = lectureById.get(t.refId); return l ? lectureProgress(l) : 0; })();
       return w > 0.02 && w < 0.98;
     }
     const s = sheetById.get(t.refId);

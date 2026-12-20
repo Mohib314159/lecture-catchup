@@ -83,17 +83,6 @@
         "moodle/content.js"
       ],
       "run_at": "document_idle"
-    },
-    {
-      "matches": [
-        "https://*.onrender.com/*",
-        "http://localhost/*",
-        "http://127.0.0.1/*"
-      ],
-      "js": [
-        "bridge/content.js"
-      ],
-      "run_at": "document_start"
     }
   ],
   "action": {

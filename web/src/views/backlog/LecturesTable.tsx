@@ -35,14 +35,19 @@ export default function LecturesTable({ module: m, onThrough }: { module: Module
         <InlineText value={l.title} onCommit={(v) => actions.updateLecture(l.id, { title: v })} className={l.done ? '!text-ink-3' : ''} />
         {l.source !== 'manual' && <SourceBadge source={l.source} />}
       </div>
-      <div className="hidden w-[112px] shrink-0 items-center gap-2 sm:flex" title="Measured watch coverage (unchanged by ticking)">
+      <div className="hidden w-[132px] shrink-0 items-center gap-1.5 sm:flex" title="Measured watch coverage (unchanged by ticking)">
         {l.watchedFraction > 0 ? (
           <>
             <ProgressBar value={l.watchedFraction} color={m.color} height={4} className="w-14" label={`Lecture ${l.index} watched`} />
             <span className="num text-xs text-ink-2">{Math.round(l.watchedFraction * 100)}%</span>
           </>
-        ) : (
+        ) : (l.manualFraction ?? 0) > 0 ? null : (
           <span className="text-xs text-ink-3">not watched</span>
+        )}
+        {(l.manualFraction ?? 0) > l.watchedFraction + 0.005 && (
+          <span className="num text-xs text-ink-3" title="Progress you marked by ticking part of a planned block; not measured coverage">
+            {l.watchedFraction > 0 ? '· ' : ''}{Math.round((l.manualFraction ?? 0) * 100)}% marked
+          </span>
         )}
       </div>
       <div className="shrink-0">

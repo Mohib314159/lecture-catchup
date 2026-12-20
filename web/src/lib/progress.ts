@@ -3,7 +3,7 @@
  * before the scheduler has produced a plan. Forecast dates come from the plan.
  */
 import { useMemo } from 'react';
-import { clamp01, lectureBaseMin, type AppState, type ModuleForecast, type Plan, type PlanTask } from '@core';
+import { clamp01, lectureBaseMin, lectureProgress, type AppState, type ModuleForecast, type Plan, type PlanTask } from '@core';
 import { useAppState, usePlan } from '../state/store';
 
 export interface ModuleProgress {
@@ -52,7 +52,7 @@ export function computeProgress(state: AppState, plan?: Plan): OverallProgress {
         if (l.moduleId !== m.id) continue;
         const base = lectureBaseMin(l, m);
         totalMin += base;
-        doneMin += l.done ? base : base * clamp01(l.watchedFraction);
+        doneMin += l.done ? base : base * lectureProgress(l);
         totalLectures++;
         if (!l.done) lecturesLeft++;
       }
@@ -147,7 +147,7 @@ export function nextTask(state: AppState, plan: Plan, today: string, kind?: 'lec
       .filter((x) => x.moduleId === m.id && !x.done)
       .sort((a, b) => a.index - b.index)[0];
     if (l) {
-      const minutes = lectureBaseMin(l, m) * (1 - clamp01(l.watchedFraction));
+      const minutes = lectureBaseMin(l, m) * (1 - lectureProgress(l));
       return {
         id: `lecture:${l.id}:${today}`,
         date: today,
@@ -156,7 +156,7 @@ export function nextTask(state: AppState, plan: Plan, today: string, kind?: 'lec
         moduleId: m.id,
         title: l.title,
         minutes,
-        fraction: 1 - clamp01(l.watchedFraction),
+        fraction: 1 - lectureProgress(l),
         isPartial: false,
         url: l.url,
       };

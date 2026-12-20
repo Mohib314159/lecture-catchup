@@ -45,6 +45,12 @@ export interface Lecture {
   durationMin: number;
   /** 0..1, UNIQUE coverage of the recording (union of played intervals / duration). Never inflated by completion. */
   watchedFraction: number;
+  /**
+   * 0..1, progress the user reported by ticking part of a planned block in the app ("Lecture 5, part 1 of 2").
+   * The tracker never writes it and it never counts as measured coverage; planning uses
+   * max(watchedFraction, manualFraction) via lectureProgress().
+   */
+  manualFraction?: number;
   /** Completion status. Completion is NOT proof of coverage: see `completion.source`. */
   done: boolean;
   doneAt?: ISODateTime;

@@ -46,6 +46,22 @@ for (const [out, format] of Object.entries(ENTRIES)) {
 // Manifest: drop content scripts whose entry was skipped.
 const manifest = JSON.parse(readFileSync(join(root, 'manifest.json'), 'utf8'));
 manifest.content_scripts = manifest.content_scripts.filter((cs) => cs.js.every((f) => built.includes(f)));
+// The website bridge is off in the shipped build: injecting it on a wildcard host (e.g. *.onrender.com) would hand the
+// user's data to any site there. To pair a hosted copy of the dashboard, build with its exact origin(s), e.g.
+//   LC_BRIDGE_ORIGINS=https://my-catch-up.onrender.com node build.mjs
+const bridgeOrigins = (process.env.LC_BRIDGE_ORIGINS ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+if (bridgeOrigins.length && built.includes('bridge/content.js')) {
+  const matches = bridgeOrigins.map((o) => {
+    const u = new URL(o);
+    const local = u.hostname === 'localhost' || u.hostname === '127.0.0.1';
+    if (u.hostname.includes('*') || (u.protocol !== 'https:' && !(local && u.protocol === 'http:'))) {
+      throw new Error(`LC_BRIDGE_ORIGINS: ${o} must be an exact https origin (or http://localhost)`);
+    }
+    return `${u.protocol}//${u.hostname}/*`;
+  });
+  manifest.content_scripts.push({ matches, js: ['bridge/content.js'], run_at: 'document_start' });
+  console.log(`  bridge : ${matches.join(', ')}`);
+}
 writeFileSync(join(dist, 'manifest.json'), JSON.stringify(manifest, null, 2));
 
 // Static files.

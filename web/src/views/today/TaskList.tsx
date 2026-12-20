@@ -125,7 +125,7 @@ function TaskRow({ row, selected, running, elapsedSec, onSelect, onToggle, onSto
           {showWatched && (
             <>
               <span aria-hidden className="text-ink-4">·</span>
-              <span className="num shrink-0">{Math.round(row.watchedFraction * 100)}% watched</span>
+              <span className="num shrink-0">{Math.round(row.watchedFraction * 100)}% done</span>
             </>
           )}
         </div>

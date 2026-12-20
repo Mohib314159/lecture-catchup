@@ -63,15 +63,31 @@ describe('Today: unticking never resets measured coverage', () => {
     expect(l1.completionChangedAt).toBeTruthy();
   });
 
-  it('undoing a partial block never overwrites newer measured coverage', () => {
-    // A 3h recording at 1x splits into blocks over several days.
-    mutate(() => base({ modules: [{ id: 'm1', name: 'Analysis', color: '#8B9CF7', priority: 2, playbackSpeed: 1, overhead: 0.5 }], lectures: [lec(1, { durationMin: 300 })] }));
+  it('a partial tick and its undo change only manualFraction, never measured coverage', () => {
+    ledger.removeRef(TODAY, 'lecture', 'l1'); // entries from earlier tests share storage
+    // A 5h recording at 1x splits into blocks over several days.
+    mutate(() => base({ modules: [{ id: 'm1', name: 'Analysis', color: '#8B9CF7', priority: 2, playbackSpeed: 1, overhead: 0.5 }], lectures: [lec(1, { durationMin: 300, watchedFraction: 0.1 })] }));
     const s = getState();
     const partial = buildTodayModel(s, buildPlan(s, TODAY), [], null).rows.find((r) => r.refId === 'l1' && r.isPartial)!;
     expect(partial).toBeTruthy();
     toggleRow(partial, TODAY);
-    const ticked = getState().lectures.find((l) => l.id === 'l1')!.watchedFraction;
-    expect(ticked).toBeCloseTo(partial.fraction, 3);
+    const ticked = getState().lectures.find((l) => l.id === 'l1')!;
+    expect(ticked.watchedFraction).toBe(0.1);
+    expect(ticked.manualFraction).toBeCloseTo(partial.fraction, 3);
+    const s2 = getState();
+    const doneRow = buildTodayModel(s2, buildPlan(s2, TODAY), ledgerEntries(), null).rows.find((r) => r.refId === 'l1' && r.done)!;
+    toggleRow(doneRow, TODAY);
+    const undone = getState().lectures.find((l) => l.id === 'l1')!;
+    expect(undone.watchedFraction).toBe(0.1);
+    expect(undone.manualFraction ?? 0).toBe(0);
+  });
+
+  it('undoing a partial block leaves newer measured coverage alone', () => {
+    ledger.removeRef(TODAY, 'lecture', 'l1');
+    mutate(() => base({ modules: [{ id: 'm1', name: 'Analysis', color: '#8B9CF7', priority: 2, playbackSpeed: 1, overhead: 0.5 }], lectures: [lec(1, { durationMin: 300 })] }));
+    const s = getState();
+    const partial = buildTodayModel(s, buildPlan(s, TODAY), [], null).rows.find((r) => r.refId === 'l1' && r.isPartial)!;
+    toggleRow(partial, TODAY);
     // The extension then measures more coverage; the undo must leave it alone.
     mutate((st) => ({ ...st, lectures: st.lectures.map((l) => (l.id === 'l1' ? { ...l, watchedFraction: 0.9 } : l)) }));
     const s2 = getState();

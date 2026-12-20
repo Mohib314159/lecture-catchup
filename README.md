@@ -46,7 +46,7 @@ Export a backup first (Settings, Data). Then in the same folder run `git pull`, 
 Install the extension, reload it in `chrome://extensions`, then open your Render site. It connects by itself: your Echo360 and Moodle data and your plan sync both ways, and the newest edit wins. Without the extension the site still works and keeps your data in that browser.
 
 - "Sync Moodle now" in Settings opens Moodle with `#lc-sync`, which imports sheets and deadlines.
-- The bridge runs on `*.onrender.com`, `localhost` and `127.0.0.1`. If you use a custom domain, add it to the bridge entry in `extension/manifest.json`.
+- The website bridge is off in the shipped extension (a wildcard host would let any site on it read your data). To pair a hosted copy, build the extension with its exact origin: `LC_BRIDGE_ORIGINS=https://your-site.onrender.com npm --prefix extension run build`.
 - The first time you use it on your real Warwick account, if lectures or sheets don't import, Settings has "Download diagnostics": send that file and the readers can be fixed for Warwick's pages.
 
 ## Deploy to Render

@@ -9,6 +9,7 @@ import {
   type Plan,
   type StudySession,
   type Velocity,
+  lectureProgress,
 } from '@core';
 
 export const STREAK_MIN = 30;
@@ -138,7 +139,7 @@ export function estimateRemaining(state: AppState, velocity: Record<string, Velo
     const m = mods.get(l.moduleId);
     if (!m || l.done) continue;
     const v = velocity[m.id]?.lecture ?? 1;
-    t += ((1 - l.watchedFraction) * l.durationMin * (1 + m.overhead) * v) / Math.max(0.25, m.playbackSpeed);
+    t += ((1 - lectureProgress(l)) * l.durationMin * (1 + m.overhead) * v) / Math.max(0.25, m.playbackSpeed);
   }
   for (const s of state.sheets) {
     const m = mods.get(s.moduleId);

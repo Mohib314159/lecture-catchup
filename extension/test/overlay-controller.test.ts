@@ -287,6 +287,35 @@ describe('overlay controller', () => {
     h.ctl.destroy();
   });
 
+  it('shows a calm message for each failed nav reply, then it goes away', async () => {
+    vi.useFakeTimers();
+    try {
+      const h = setup(linkedState());
+      h.ctl.tick();
+      const text = () => q(h, '.banner:not([hidden]) .bt')?.textContent ?? null;
+      const click = async (act: string) => {
+        q(h, `[data-act="${act}"]`)!.click();
+        await vi.advanceTimersByTimeAsync(10);
+      };
+      h.send.mockResolvedValue({ ok: false, reason: 'no-next' });
+      await click('next-lecture');
+      expect(text()).toBe('That was the last lecture in this module');
+      h.send.mockResolvedValue({ ok: false, reason: 'no-lecture' });
+      await click('next-lecture');
+      expect(text()).toMatch(/isn't in your dashboard yet/);
+      h.send.mockImplementation(() => {
+        throw new Error('Extension context invalidated.');
+      });
+      await click('back');
+      expect(text()).toBe('Catch-up was updated: reload this page');
+      await vi.advanceTimersByTimeAsync(9000);
+      expect(text()).toBeNull();
+      h.ctl.destroy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('minimise keeps the green ETA visible and is remembered', () => {
     const h = setup(linkedState());
     h.st.paused = false;

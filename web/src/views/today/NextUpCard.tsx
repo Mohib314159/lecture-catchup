@@ -23,7 +23,7 @@ export function detailLine(row: Row): string {
     const speed = row.module?.playbackSpeed ?? 1;
     const parts = [`Recording ${formatMin(row.lecture.durationMin)} at ${speedLabel(speed)}`];
     const w = row.watchedFraction;
-    if (w > 0.01 && w < 0.99) parts.push(`${pct(w)} watched`, `~${formatMin(row.minutes)} left with notes`);
+    if (w > 0.01 && w < 0.99) parts.push(`${pct(w)} done`, `~${formatMin(row.minutes)} left with notes`);
     else parts.push(`~${formatMin(row.minutes)} with notes`);
     return parts.join(' · ');
   }

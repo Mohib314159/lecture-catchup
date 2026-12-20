@@ -33,7 +33,7 @@ import {
   suggestResourcesForSheet,
   type LibraryItem,
 } from '@core/library';
-import { canRetryNow, initialStatus, reduceSource, type MachineStatus, type SourceEvent } from '@core/syncstate';
+import { canRetryNow, initialStatus, mergeSourceStatus, reduceSource, SYNC_STATUS_LOCK, type MachineStatus, type SourceEvent } from '@core/syncstate';
 import { getState, isExtension, mutate, subscribe as subscribeApp } from './store';
 import { navigate } from '../router';
 import { blobToBytes, idbFileStore, memoryFileStore, requestPersistentStorage, sha256Hex, type FileStore } from '../lib/idb';
@@ -329,10 +329,13 @@ function setStatus(source: 'moodle' | 'library', ev: SourceEvent, message?: stri
   if (ev.type === 'progress' && Date.now() - lastStatusWrite < 2000) return;
   lastStatusWrite = Date.now();
   statusChain = statusChain
-    .then(async () => {
-      const cur = ((await kv.get<SyncStatus>(STORAGE_KEYS.syncStatus)) ?? {}) as SyncStatus;
-      await kv.set({ [STORAGE_KEYS.syncStatus]: { ...cur, moodle: status.moodle, library: status.library } });
-    })
+    .then(() =>
+      // Only this source's entry: Echo (and the other of moodle/library) belong to other writers.
+      withLock(SYNC_STATUS_LOCK, async () => {
+        const cur = await kv.get<SyncStatus>(STORAGE_KEYS.syncStatus);
+        await kv.set({ [STORAGE_KEYS.syncStatus]: mergeSourceStatus(cur, source, status[source]) });
+      }),
+    )
     .catch(() => undefined);
 }
 

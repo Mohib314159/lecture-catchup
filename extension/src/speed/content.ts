@@ -185,17 +185,19 @@ import { parseSavedSpeed, startSpeed } from './module-speed';
   window.addEventListener('message', (event) => {
     if (event.source !== window) return;
 
-    if (event.data.type === 'SPEED_CHANGED') {
-      // Save the new speed to storage
+    if (event.data?.type === 'SPEED_CHANGED') {
+      // Page script can post anything: store only a finite speed in a sane range.
+      const sp = Number(event.data.speed);
+      if (!Number.isFinite(sp) || sp < 0.1 || sp > 16) return;
       const key = getDomainKey();
-      chrome.storage.sync.set({ [key]: event.data.speed });
+      chrome.storage.sync.set({ [key]: sp });
 
       // Notify the popup if it's open
       chrome.runtime.sendMessage({
         action: 'speedChanged',
-        speed: event.data.speed
+        speed: sp
       });
-    } else if (event.data.type === 'HIDE_SLOW_SPEEDS_CHANGED') {
+    } else if (event.data?.type === 'HIDE_SLOW_SPEEDS_CHANGED') {
       chrome.storage.sync.set({ hideSlowSpeeds: event.data.hideSlowSpeeds === true });
     } else if (event.data.type === 'TIME_SAVED_DELTA') {
       // Page-exposed channel: validate before forwarding (D3, M1).

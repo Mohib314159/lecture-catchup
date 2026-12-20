@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
-import type { ItemSource, Lecture, Module, ProblemSheet } from '@core';
+import { lectureProgress, type ItemSource, type Lecture, type Module, type ProblemSheet } from '@core';
 import { Modal } from '../../components/ui';
 
 /** Hours-left maths shared by list and detail. */
 export function lectureMin(l: Lecture, m: Module): number {
-  return l.done ? 0 : ((l.durationMin * (1 - l.watchedFraction)) / m.playbackSpeed) * (1 + m.overhead);
+  return l.done ? 0 : ((l.durationMin * (1 - lectureProgress(l))) / m.playbackSpeed) * (1 + m.overhead);
 }
 export function sheetMin(s: ProblemSheet): number {
   return s.done ? 0 : s.estMin * (1 - s.progress);

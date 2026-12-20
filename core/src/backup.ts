@@ -427,6 +427,7 @@ function mergeLecture(a: Lecture, b: Lecture): Lecture {
   out.durationVerified = a.durationVerified || b.durationVerified || undefined;
   // Measured coverage never goes down.
   out.watchedFraction = Math.max(a.watchedFraction ?? 0, b.watchedFraction ?? 0);
+  if (a.manualFraction !== undefined || b.manualFraction !== undefined) out.manualFraction = Math.max(a.manualFraction ?? 0, b.manualFraction ?? 0);
   const maxOf = (x?: number, y?: number) => (x === undefined && y === undefined ? undefined : Math.max(x ?? 0, y ?? 0));
   out.actualMin = maxOf(a.actualMin, b.actualMin);
   out.watchActiveMin = maxOf(a.watchActiveMin, b.watchActiveMin);
@@ -583,10 +584,10 @@ export function buildCsvTables(state: AppState): CsvTable[] {
   const sheet = new Map(state.sheets.map((s) => [s.id, s]));
   const lectures: CsvTable = {
     name: 'lectures',
-    header: ['module', 'code', 'index', 'title', 'duration_min', 'watched_pct', 'done', 'done_at', 'completion_source', 'completion_changed_at', 'actual_min', 'source', 'url'],
+    header: ['module', 'code', 'index', 'title', 'duration_min', 'watched_pct', 'manual_pct', 'done', 'done_at', 'completion_source', 'completion_changed_at', 'actual_min', 'source', 'url'],
     rows: [...state.lectures]
       .sort((a, b) => modName(a.moduleId).localeCompare(modName(b.moduleId)) || a.index - b.index)
-      .map((l) => [modName(l.moduleId), modCode(l.moduleId), l.index, l.title, l.durationMin, pct1(l.watchedFraction), l.done ? 'yes' : 'no', l.doneAt, l.completion?.source, l.completionChangedAt, l.actualMin, l.source, l.url]),
+      .map((l) => [modName(l.moduleId), modCode(l.moduleId), l.index, l.title, l.durationMin, pct1(l.watchedFraction), l.manualFraction === undefined ? undefined : pct1(l.manualFraction), l.done ? 'yes' : 'no', l.doneAt, l.completion?.source, l.completionChangedAt, l.actualMin, l.source, l.url]),
   };
   const sheets: CsvTable = {
     name: 'sheets',

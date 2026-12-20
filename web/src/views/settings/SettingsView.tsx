@@ -6,6 +6,7 @@ import { Segmented } from '../../components/ui';
 import { Section, Row } from './parts';
 import { ExtraSettings } from './sections';
 import { downloadDiagnostics } from '../../state/diagnostics';
+import { openExternal } from '../../state/workspace';
 
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 /** Display order Mon..Sun mapped to weekly[] indices (0 = Sunday). */
@@ -262,7 +263,7 @@ function ExtensionSection() {
         ))}
       </ol>
       <div className="flex flex-wrap gap-2">
-        <button className="btn" onClick={() => window.open('https://moodle.warwick.ac.uk/my/#lc-sync', '_blank')}>
+        <button className="btn" onClick={() => openExternal('https://moodle.warwick.ac.uk/my/#lc-sync', 'moodle')}>
           Sync Moodle now
         </button>
         {isExtension && (

@@ -1,7 +1,7 @@
 /** Details for one planned block, with Mark done and Open recording. */
 import { openTask } from '../../state/workspace';
 import { Check, ExternalLink } from 'lucide-react';
-import type { AppState, ISODate, PlanTask } from '@core';
+import { lectureProgress, type AppState, type ISODate, type PlanTask } from '@core';
 import { Modal, ModuleDot, ProgressBar } from '../../components/ui';
 import { formatDate, formatMin, pct, relativeDay } from '../../lib/format';
 import { Pill } from './controls';
@@ -23,7 +23,7 @@ export function TaskModal({ task, part, state, today, onClose, onDone }: Props) 
   const lecture = task.kind === 'lecture' ? state.lectures.find((l) => l.id === task.refId) : undefined;
   const sheet = task.kind === 'sheet' ? state.sheets.find((x) => x.id === task.refId) : undefined;
   const pl = partLabel(task, part);
-  const progress = lecture ? lecture.watchedFraction : sheet ? sheet.progress : 0;
+  const progress = lecture ? lectureProgress(lecture) : sheet ? sheet.progress : 0;
   const url = task.url ?? lecture?.url ?? sheet?.url;
   const dateRel = relativeDay(task.date, today);
   const kindLabel = task.kind === 'lecture' ? 'Lecture' : 'Problem sheet';

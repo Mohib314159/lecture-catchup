@@ -41,7 +41,15 @@ export function sendToWorker<T>(msg: RuntimeMsg): Promise<T | undefined> {
   });
 }
 
-const isWebUrl = (url: string) => /^https?:\/\//i.test(url);
+/** http(s) only, and no user:pass@ prefix (a classic way to disguise the real host). */
+const isWebUrl = (url: string) => {
+  try {
+    const u = new URL(url);
+    return (u.protocol === 'https:' || u.protocol === 'http:') && !u.username && !u.password;
+  } catch {
+    return false;
+  }
+};
 
 /** Plain new tab: the fallback when the immersive path is unavailable. */
 function openPlain(url: string): void {

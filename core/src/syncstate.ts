@@ -177,3 +177,14 @@ export function describeSource(source: SourceKey, s: Partial<MachineStatus> | un
 export function statusFromStore(raw: unknown): SyncStatus {
   return raw && typeof raw === 'object' ? (raw as SyncStatus) : {};
 }
+
+/**
+ * The one way to write lc:syncStatus: replace ONLY `key`, keep every other source's entry.
+ * `cur` is whatever was just read from storage (anything non-object counts as empty); the result
+ * is a new object. Callers should read and write under one lock ("catchup-sync-status").
+ */
+export function mergeSourceStatus(cur: unknown, key: SourceKey, next: SourceStatus): SyncStatus {
+  return { ...statusFromStore(cur), [key]: next };
+}
+
+export const SYNC_STATUS_LOCK = 'catchup-sync-status';

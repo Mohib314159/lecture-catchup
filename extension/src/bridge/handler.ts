@@ -38,7 +38,10 @@ export function isValidState(s: unknown): s is AppState {
   return (
     !!x &&
     typeof x === 'object' &&
-    x.version === 1 &&
+    // Schema versions 1..2 (core SCHEMA_VERSION); the app migrates on load.
+    typeof x.version === 'number' &&
+    x.version >= 1 &&
+    x.version <= 2 &&
     Array.isArray(x.modules) &&
     Array.isArray(x.lectures) &&
     Array.isArray(x.sheets) &&
@@ -72,6 +75,8 @@ export function installBridge(deps: BridgeDeps): { ready: Promise<boolean> } {
 
   async function writeState(incoming: unknown) {
     if (!isValidState(incoming)) return;
+    // A copy dated in the future would win every later "newer" comparison and lock out real saves.
+    if (time(incoming.updatedAt) > Date.now() + 5 * 60_000) return;
     const got = await storage.get([STORAGE_KEYS.state]);
     const stored = got[STORAGE_KEYS.state] as AppState | undefined;
     const storedT = time(stored?.updatedAt);

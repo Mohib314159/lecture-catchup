@@ -22,6 +22,7 @@ import { nextTask } from '../../lib/progress';
 import { toast } from '../../lib/toast';
 import { ui, useOpenPanel } from '../../lib/ui';
 import { navigate } from '../../router';
+import { openLecture } from '../../state/workspace';
 import { openSearchTarget, useSearch } from '../../state/search';
 import { TYPE_META } from '../../views/search/SearchView';
 import { Modal, ModuleDot } from '../ui';
@@ -89,11 +90,11 @@ function completeTask(t: PlanTask) {
   if (t.kind === 'lecture') {
     const l = s.lectures.find((x) => x.id === t.refId);
     if (!l) return;
-    const before = { done: l.done, watchedFraction: l.watchedFraction, doneAt: l.doneAt };
-    const next = t.isPartial ? Math.min(1, l.watchedFraction + t.fraction) : 1;
+    const before = { done: l.done, manualFraction: l.manualFraction, doneAt: l.doneAt };
+    const next = t.isPartial ? Math.min(1, (l.manualFraction ?? 0) + t.fraction) : 1;
     if (next >= 0.999) actions.setLectureDone(l.id, true);
-    else actions.updateLecture(l.id, { watchedFraction: next });
-    toast(next >= 0.999 ? `${taskLabel(s, t)} marked done` : `${taskLabel(s, t)}: ${Math.round(next * 100)}% watched`, {
+    else actions.updateLecture(l.id, { manualFraction: next });
+    toast(next >= 0.999 ? `${taskLabel(s, t)} marked done` : `${taskLabel(s, t)}: ${Math.round(next * 100)}% done`, {
       label: 'Undo',
       run: () => actions.updateLecture(l.id, before),
     });
@@ -150,7 +151,7 @@ function PaletteBody() {
       keywords: 'watch play echo360 recording video',
       disabled: !nextLecture?.url,
       run: () => {
-        if (nextLecture?.url) window.open(nextLecture.url, '_blank', 'noopener');
+        if (nextLecture?.url) openLecture(nextLecture.refId);
       },
     });
     out.push({

@@ -8,6 +8,7 @@
  */
 import { buildPlan } from './scheduler';
 import { lectureEstimateMin } from './next';
+import { lectureProgress } from './velocity';
 import type { AppState, ISODate, Lecture, Plan, PlanTask, ProblemSheet, TaskKind } from './types';
 
 export type QueueAdjustments = NonNullable<AppState['queue']>;
@@ -77,7 +78,7 @@ export function queueItemFor(s: AppState, kind: TaskKind, refId: string): QueueI
   if (!it || it.done) return undefined;
   if (kind === 'lecture') {
     const l = it as Lecture;
-    const left = 1 - Math.min(0.95, Math.max(0, l.watchedFraction || 0));
+    const left = 1 - Math.min(0.95, Math.max(0, lectureProgress(l)));
     return {
       key: taskKey({ kind, refId }),
       kind,

@@ -18,7 +18,7 @@ import { appendCapture, makeCapture } from './captures';
 import { buildContext, type OverlayContext } from './context';
 import { aheadBehindText, completionLabel, fmtClock, fmtMin, studyEtaText, videoEtaText } from './format';
 import { commandForKey, isTypingTarget } from './keys';
-import { navigate, type NavDeps } from './nav';
+import { navFailureMessage, navigate, type NavDeps } from './nav';
 import { OverlayPanel, type PanelVM } from './panel';
 
 /** Resume only from at least this far in, and not within the last RESUME_TAIL_SEC. */
@@ -302,6 +302,7 @@ export class LessonOverlayController {
 
   private async nav(action: NavAction): Promise<void> {
     this.panel.stopCountdown();
+    let detail: { reason?: string; noReply: boolean } = { noReply: false };
     const res = await navigate(
       action,
       {
@@ -309,16 +310,18 @@ export class LessonOverlayController {
         ...(this.ctx.next.lecture?.url ? { nextLectureUrl: this.ctx.next.lecture.url } : {}),
         ...(this.ctx.next.task ? { nextTask: { kind: this.ctx.next.task.kind, ...(this.ctx.next.task.url ? { url: this.ctx.next.task.url } : {}) } } : {}),
       },
-      { send: this.deps.send, assign: this.deps.assign },
+      { send: this.deps.send, assign: this.deps.assign, onDetail: (d) => (detail = d) },
     );
     if (res === 'failed') {
+      const specific = navFailureMessage(action, detail);
       this.panel.showBanner({
         id: 'nav',
         text:
-          action === 'back'
+          specific ??
+          (action === 'back'
             ? 'Could not reach Catch-up. Open it from the toolbar icon.'
-            : 'Could not open it from here. Use Back to Catch-up instead.',
-        timeoutMs: 8000,
+            : 'Could not open it from here. Use Back to Catch-up instead.'),
+        timeoutMs: specific ? 6000 : 8000,
       });
     }
   }

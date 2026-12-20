@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  mergeSourceStatus,
   BACKOFF_CAP_MS, backoffMs, canRetryNow, combineStatus, describeSource, initialStatus, isStale, reduceSource, type MachineStatus,
 } from '../src/syncstate';
 
@@ -99,5 +100,24 @@ describe('combineStatus', () => {
 describe('describeSource', () => {
   it('defaults when missing', () => {
     expect(describeSource('echo', undefined).message).toContain('Echo360');
+  });
+});
+
+describe('mergeSourceStatus', () => {
+  const echo = { state: 'ok', at: '2026-12-20T10:00:00.000Z', message: 'Echo360 is up to date' } as const;
+  const moodle = { state: 'syncing', progress: { done: 1, total: 4 } } as const;
+
+  it('writing moodle keeps an existing echo entry, and vice versa', () => {
+    const a = mergeSourceStatus({ echo }, 'moodle', moodle);
+    expect(a).toEqual({ echo, moodle });
+    const b = mergeSourceStatus(a, 'echo', { state: 'signed-out' });
+    expect(b).toEqual({ echo: { state: 'signed-out' }, moodle });
+  });
+  it('does not touch the input and tolerates junk', () => {
+    const cur = { library: { state: 'ok' } } as const;
+    mergeSourceStatus(cur, 'moodle', moodle);
+    expect(cur).toEqual({ library: { state: 'ok' } });
+    expect(mergeSourceStatus(undefined, 'echo', echo)).toEqual({ echo });
+    expect(mergeSourceStatus('x', 'echo', echo)).toEqual({ echo });
   });
 });
