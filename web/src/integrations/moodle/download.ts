@@ -1,24 +1,61 @@
 /**
  * Authorised PDF download with strict validation. Nothing is cached unless ALL of these hold:
  *  - the request URL and the FINAL (post-redirect) URL are on the Moodle origin,
- *  - the content type is a PDF (or a generic binary type),
+ *  - the content type is not HTML/XML (otherwise only advisory: Moodle force-downloads use odd types),
  *  - the bytes start with the %PDF- signature (within the first 1024 bytes, as the spec allows),
  *  - the size is under the cap (checked from Content-Length first, then while streaming).
  * Login/SSO HTML is recognised and reported as signed-out; anything else is "open the original".
  * Conditional requests (If-None-Match / If-Modified-Since) power "check for updates".
  */
 import type { LibraryResource } from '@core';
+import { TransportSignedOut } from './transport-error';
 
-export type DownloadFailure = 'signed-out' | 'not-pdf' | 'foreign-origin' | 'too-large' | 'http' | 'offline' | 'aborted' | 'not-file' | 'cache-full';
+export type DownloadFailure = 'signed-out' | 'not-pdf' | 'foreign-origin' | 'too-large' | 'http' | 'offline' | 'aborted' | 'not-file' | 'cache-full' | 'timeout';
+
+/** What a failed download looked like, safe to share: no URLs with queries, no cookies, no body text. */
+export interface DownloadReport {
+  reason: DownloadFailure;
+  status?: number;
+  /** Host only (e.g. 'moodle.warwick.ac.uk'); for a cross-host redirect this is where it went. */
+  finalHost?: string;
+  /** Final URL path without query (pluginfile paths contain no secrets once the query is dropped). */
+  finalPath?: string;
+  contentType?: string;
+  /** First bytes of the body as hex (max 16), to tell a PDF from an HTML page. */
+  headHex?: string;
+  /** Which fetch route produced it. */
+  via?: string;
+}
 
 export class DownloadError extends Error {
+  report?: DownloadReport;
   constructor(
     public reason: DownloadFailure,
     message: string,
     public status?: number,
+    report?: Partial<DownloadReport>,
   ) {
     super(message);
     this.name = 'DownloadError';
+    this.report = { reason, status, ...report };
+  }
+}
+
+/** Plain reason shown next to a failed resource (adds the host for a cross-host redirect). */
+export function failureDetail(reason: DownloadFailure, report?: Partial<DownloadReport>): string {
+  switch (reason) {
+    case 'not-pdf':
+      return /html|xml/i.test(report?.contentType ?? '') ? 'Moodle sent a web page instead of a PDF' : 'The file is not a PDF';
+    case 'foreign-origin':
+      return report?.finalHost ? `Moved to another server (${report.finalHost})` : 'Moved to another server';
+    case 'http':
+      return report?.status ? `Moodle answered HTTP ${report.status}` : 'Moodle did not send the file';
+    case 'signed-out':
+      return 'Signed out of Moodle';
+    case 'too-large':
+      return 'Larger than your offline storage limit';
+    default:
+      return FAILURE_TEXT[reason];
   }
 }
 
@@ -32,6 +69,7 @@ export const FAILURE_TEXT: Record<DownloadFailure, string> = {
   offline: 'You are offline. Try again when you are connected.',
   aborted: 'Download cancelled.',
   'not-file': 'This item is a Moodle page, not a file. Open it on Moodle instead.',
+  timeout: 'Moodle took too long to send this file. It will be retried automatically.',
   'cache-full': 'Offline storage is full. Clear some files or raise the limit in Settings.',
 };
 
@@ -51,7 +89,6 @@ export type DownloadResult =
   | { status: 'ok'; bytes: Uint8Array; mimeType: string; etag?: string; lastModified?: string; finalUrl: string }
   | { status: 'not-modified'; etag?: string; lastModified?: string };
 
-const PDF_TYPES = /^(application\/(pdf|x-pdf|acrobat|octet-stream|force-download|download|binary)|binary\/octet-stream)$/;
 const SIG = [0x25, 0x50, 0x44, 0x46, 0x2d]; // %PDF-
 
 /** True if '%PDF-' occurs within the first 1024 bytes. */
@@ -115,6 +152,24 @@ function sameOrigin(url: string, origin: string): boolean {
   }
 }
 
+function hostOf(url: string): string {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return '';
+  }
+}
+function pathOf(url: string): string {
+  try {
+    return new URL(url).pathname;
+  } catch {
+    return '';
+  }
+}
+export function hexOf(b: Uint8Array): string {
+  return Array.from(b.slice(0, 16), (x) => x.toString(16).padStart(2, '0')).join(' ');
+}
+
 function looksLikeLogin(html: string): boolean {
   return /id=["']page-login-|class=["'][^"']*\bnotloggedin\b|name=["']password["']|\/login\/index\.php|type=["']password["']/i.test(html);
 }
@@ -123,7 +178,58 @@ function isAbort(e: unknown): boolean {
   return (e as { name?: string })?.name === 'AbortError';
 }
 
+/** pluginfile.php links on a Moodle resource page (embed pages use <object data>, <iframe src>, <a href>). */
+export function pluginfileLinks(html: string, origin: string): string[] {
+  const out: string[] = [];
+  const re = /(?:href|src|data)\s*=\s*["']([^"']*pluginfile\.php[^"']*)["']/gi;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(html))) {
+    try {
+      const u = new URL(m[1].replace(/&amp;/g, '&'), origin);
+      if (u.origin !== new URL(origin).origin) continue;
+      u.hash = '';
+      if (!out.includes(u.href)) out.push(u.href);
+    } catch {
+      /* skip */
+    }
+  }
+  return out;
+}
+
+/**
+ * Download a file. For a resource's view.php?redirect=1 URL that ends on another host or on an HTML page,
+ * also try the resource page itself (no redirect) and follow a pluginfile link found on it.
+ */
 export async function downloadPdf(url: string, o: DownloadOptions): Promise<DownloadResult> {
+  try {
+    return await downloadOnce(url, o, 'direct');
+  } catch (e) {
+    if (!(e instanceof DownloadError) || (e.reason !== 'foreign-origin' && e.reason !== 'not-pdf' && e.reason !== 'http')) throw e;
+    if (!/\/mod\/resource\/view\.php/.test(url) || !/[?&]redirect=1/.test(url)) throw e;
+    const fetchFn = o.fetchFn ?? ((i: RequestInfo | URL, init?: RequestInit) => fetch(i, init));
+    try {
+      const page = new URL(url);
+      page.searchParams.delete('redirect');
+      const res = await fetchFn(page.href, { credentials: 'include', redirect: 'follow', cache: 'no-store', signal: o.signal });
+      if (!sameOrigin(res.url || page.href, o.origin) || !res.ok) throw e;
+      const ct = (res.headers.get('content-type') ?? '').toLowerCase();
+      if (!/html/.test(ct)) throw e;
+      const links = pluginfileLinks(await res.text(), o.origin);
+      for (const link of links.slice(0, 3)) {
+        try {
+          return await downloadOnce(link, o, 'resource-page');
+        } catch (e2) {
+          if (e2 instanceof DownloadError && (e2.reason === 'aborted' || e2.reason === 'too-large' || e2.reason === 'offline')) throw e2;
+        }
+      }
+    } catch (e3) {
+      if (e3 instanceof DownloadError && e3 !== e && (e3.reason === 'aborted' || e3.reason === 'offline')) throw e3;
+    }
+    throw e;
+  }
+}
+
+async function downloadOnce(url: string, o: DownloadOptions, via: string): Promise<DownloadResult> {
   const fetchFn = o.fetchFn ?? ((i: RequestInfo | URL, init?: RequestInit) => fetch(i, init));
   if (!sameOrigin(url, o.origin)) throw new DownloadError('foreign-origin', FAILURE_TEXT['foreign-origin']);
   if (o.isOnline && !o.isOnline()) throw new DownloadError('offline', FAILURE_TEXT.offline);
@@ -135,9 +241,10 @@ export async function downloadPdf(url: string, o: DownloadOptions): Promise<Down
 
   let res: Response;
   try {
-    res = await fetchFn(url, { credentials: 'include', redirect: 'follow', cache: 'no-store', headers, signal: o.signal });
+    res = await fetchFn(url, { credentials: 'include', redirect: 'follow', cache: 'no-store', headers, signal: o.signal, lcBytes: true, lcMaxBytes: o.maxBytes } as RequestInit);
   } catch (e) {
     if (isAbort(e) || o.signal?.aborted) throw new DownloadError('aborted', FAILURE_TEXT.aborted);
+    if (e instanceof TransportSignedOut) throw new DownloadError('signed-out', FAILURE_TEXT['signed-out']);
     try {
       const probe = await fetchFn(url, { credentials: 'include', redirect: 'manual', cache: 'no-store', signal: o.signal });
       if (probe.type === 'opaqueredirect') throw new DownloadError('signed-out', FAILURE_TEXT['signed-out']);
@@ -159,33 +266,34 @@ export async function downloadPdf(url: string, o: DownloadOptions): Promise<Down
       }
     })();
     if (/(^|\.)(websignon|login|sso|idp|auth|shibboleth|adfs)\./i.test(host) || /login|signon|sso|saml/i.test(finalUrl)) {
-      throw new DownloadError('signed-out', FAILURE_TEXT['signed-out']);
+      throw new DownloadError('signed-out', FAILURE_TEXT['signed-out'], undefined, { finalHost: host, via });
     }
-    throw new DownloadError('foreign-origin', FAILURE_TEXT['foreign-origin']);
+    throw new DownloadError('foreign-origin', FAILURE_TEXT['foreign-origin'], undefined, { finalHost: host, finalPath: pathOf(finalUrl), via });
   }
   const etag = res.headers.get('etag') ?? undefined;
   const lastModified = res.headers.get('last-modified') ?? undefined;
   if (res.status === 304) return { status: 'not-modified', etag: etag ?? o.etag, lastModified: lastModified ?? o.lastModified };
   if (res.status === 401) throw new DownloadError('signed-out', FAILURE_TEXT['signed-out'], 401);
+  const ct = (res.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
+  const host = hostOf(finalUrl);
+  const base: Partial<DownloadReport> = { finalHost: host, finalPath: pathOf(finalUrl), contentType: ct, via };
   if (!res.ok) {
     void res.body?.cancel().catch(() => undefined);
-    throw new DownloadError('http', FAILURE_TEXT.http, res.status);
+    throw new DownloadError('http', FAILURE_TEXT.http, res.status, base);
   }
 
-  const ct = (res.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
+  // The %PDF- signature is authoritative; the content type is advisory (Moodle force-downloads send
+  // application/x-forcedownload and friends). Only HTML/XML is rejected before reading the bytes.
   if (/html|xml/.test(ct)) {
     const text = await res.text().catch(() => '');
-    throw new DownloadError(looksLikeLogin(text) ? 'signed-out' : 'not-pdf', looksLikeLogin(text) ? FAILURE_TEXT['signed-out'] : FAILURE_TEXT['not-pdf']);
-  }
-  if (ct && !PDF_TYPES.test(ct)) {
-    void res.body?.cancel().catch(() => undefined);
-    throw new DownloadError('not-pdf', FAILURE_TEXT['not-pdf']);
+    const login = looksLikeLogin(text);
+    throw new DownloadError(login ? 'signed-out' : 'not-pdf', login ? FAILURE_TEXT['signed-out'] : FAILURE_TEXT['not-pdf'], res.status, { ...base, headHex: hexOf(new TextEncoder().encode(text.slice(0, 16))) });
   }
   const lenHeader = res.headers.get('content-length');
   const total = lenHeader && /^\d+$/.test(lenHeader) ? parseInt(lenHeader, 10) : undefined;
   if (total !== undefined && total > o.maxBytes) {
     void res.body?.cancel().catch(() => undefined);
-    throw new DownloadError('too-large', FAILURE_TEXT['too-large']);
+    throw new DownloadError('too-large', FAILURE_TEXT['too-large'], undefined, base);
   }
 
   let bytes: Uint8Array;
@@ -225,8 +333,8 @@ export async function downloadPdf(url: string, o: DownloadOptions): Promise<Down
 
   if (!hasPdfSignature(bytes)) {
     const head = new TextDecoder().decode(bytes.slice(0, 4096));
-    if (looksLikeLogin(head)) throw new DownloadError('signed-out', FAILURE_TEXT['signed-out']);
-    throw new DownloadError('not-pdf', FAILURE_TEXT['not-pdf']);
+    if (looksLikeLogin(head)) throw new DownloadError('signed-out', FAILURE_TEXT['signed-out'], res.status, base);
+    throw new DownloadError('not-pdf', FAILURE_TEXT['not-pdf'], res.status, { ...base, headHex: hexOf(bytes.slice(0, 16)) });
   }
   return { status: 'ok', bytes, mimeType: 'application/pdf', etag, lastModified, finalUrl };
 }

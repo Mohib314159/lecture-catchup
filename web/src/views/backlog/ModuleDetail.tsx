@@ -1,16 +1,19 @@
 import { useState } from 'react';
-import { Minus, Plus, Trash2 } from 'lucide-react';
+import { Archive, ChevronRight, Minus, Plus, Trash2 } from 'lucide-react';
 import { MODULE_COLORS, type Module } from '@core';
 import { actions, useAppState } from '../../state/store';
 import { formatHours } from '../../lib/format';
 import { Segmented } from '../../components/ui';
-import { Confirm, InlineText, Swatches, lectureMin, sheetMin } from './shared';
+import { Confirm, Disclosure, InlineText, Swatches, lectureMin, sheetMin } from './shared';
 import { ThroughModal } from './ThroughModal';
 import LecturesTable from './LecturesTable';
 import SheetsTable from './SheetsTable';
+import ModuleLinks from './ImportPanel';
+import ManualTools from './ManualTools';
 
 export default function ModuleDetail({ module: m, onDeleted }: { module: Module; onDeleted: () => void }) {
   const [confirmDel, setConfirmDel] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [through, setThrough] = useState<number | null>(null);
   const lectures = useAppState((s) => s.lectures);
   const sheets = useAppState((s) => s.sheets);
@@ -24,18 +27,39 @@ export default function ModuleDetail({ module: m, onDeleted }: { module: Module;
 
   return (
     <>
-      <section className="card p-4 space-y-4">
-        <div className="flex items-center gap-2">
-          <span className="h-3 w-3 rounded-full shrink-0" style={{ background: m.color }} />
-          <InlineText value={m.name} onCommit={(v) => up({ name: v })} className="!text-lg !h-8 font-medium" />
-          <div className="w-24 shrink-0">
-            <InlineText value={m.code ?? ''} placeholder="Code" onCommit={(v) => up({ code: v })} className="font-mono !text-xs text-ink-2" />
+      <section className="card">
+        <div className="flex items-center gap-3 px-4 py-3.5">
+          <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: m.color }} />
+          <div className="min-w-0 flex-1">
+            <h2 className="truncate text-base font-medium text-ink !font-sans">{m.name}</h2>
+            <p className="num mt-0.5 truncate text-xs text-ink-3">
+              {m.code ? `${m.code} · ` : ''}
+              {formatHours(leftMin)} left at {m.playbackSpeed}×
+            </p>
           </div>
-          <button className="btn-ghost shrink-0 hover:!text-bad" onClick={() => setConfirmDel(true)} aria-label="Delete module">
-            <Trash2 size={14} strokeWidth={1.75} />
+          <button
+            type="button"
+            aria-expanded={settingsOpen}
+            onClick={() => setSettingsOpen((v) => !v)}
+            className="flex h-8 shrink-0 items-center gap-1.5 rounded px-2 text-sm text-ink-2 transition-colors duration-150 hover:bg-raised/60 hover:text-ink"
+          >
+            Module settings
+            <ChevronRight size={14} strokeWidth={1.75} className={`transition-transform duration-150 ${settingsOpen ? 'rotate-90' : ''}`} />
           </button>
         </div>
 
+        {settingsOpen && (
+        <div className="space-y-5 border-t border-white/[0.06] px-4 py-4">
+        <div className="grid gap-3 [grid-template-columns:minmax(0,1fr)_120px]">
+          <label className="block">
+            <span className="label">Name</span>
+            <InlineText value={m.name} onCommit={(v) => up({ name: v })} className="mt-1 !border-line" />
+          </label>
+          <label className="block">
+            <span className="label">Code</span>
+            <InlineText value={m.code ?? ''} placeholder="Code" onCommit={(v) => up({ code: v })} className="mt-1 !border-line font-mono !text-xs text-ink-2" />
+          </label>
+        </div>
         <div className="grid gap-x-5 gap-y-4 [grid-template-columns:repeat(auto-fit,minmax(170px,1fr))]">
           <div>
             <div className="label mb-1.5">Colour</div>
@@ -86,12 +110,25 @@ export default function ModuleDetail({ module: m, onDeleted }: { module: Module;
             />
           </div>
         </div>
+        <ModuleLinks module={m} />
         <p className="text-xs text-ink-3 num">
-          {formatHours(leftMin)} left in {m.name} at these settings. Changing speed, priority or overhead keeps everything you have ticked and all measured watch time.
+          Changing speed, priority or overhead keeps everything you have ticked and all measured watch time.
         </p>
+        <div className="flex flex-wrap items-center gap-2 border-t border-white/[0.06] pt-3">
+          <button className="btn-ghost" onClick={() => up({ archived: true })}>
+            <Archive size={14} strokeWidth={1.75} /> Archive module
+          </button>
+          <button className="btn-ghost hover:!text-bad" onClick={() => setConfirmDel(true)}>
+            <Trash2 size={14} strokeWidth={1.75} /> Delete module
+          </button>
+        </div>
+        <Disclosure label="Manual tools" hint="optional fallback">
+          <ManualTools moduleId={m.id} />
+        </Disclosure>
+        </div>
+        )}
       </section>
 
-      <QuickSetup module={m} onThrough={setThrough} />
       <LecturesTable module={m} onThrough={setThrough} />
       <SheetsTable module={m} />
 
@@ -111,41 +148,3 @@ export default function ModuleDetail({ module: m, onDeleted }: { module: Module;
   );
 }
 
-function QuickSetup({ module: m, onThrough }: { module: Module; onThrough: (n: number) => void }) {
-  const have = useAppState((s) => s.lectures.filter((l) => l.moduleId === m.id).length);
-  const [n, setN] = useState(have > 0 ? 0 : 24);
-  const [dur, setDur] = useState(60);
-  const doneNow = useAppState((s) => s.lectures.filter((l) => l.moduleId === m.id && l.done).length);
-  const [k, setK] = useState(doneNow);
-
-  const apply = () => {
-    if (n > 0) actions.addLectures(m.id, n, dur);
-    // "Watched K" only ever ticks lectures 1..K, after showing exactly what will change (with undo).
-    if (k > doneNow) onThrough(Math.min(k, have + n));
-    setN(0);
-  };
-  const num = (set: (n: number) => void) => (e: React.ChangeEvent<HTMLInputElement>) => set(Math.max(0, Math.floor(+e.target.value || 0)));
-  const field = 'input w-16 text-center num mx-1';
-
-  return (
-    <section className="card px-4 py-3">
-      <div className="flex flex-wrap items-center gap-y-2 text-sm text-ink-2">
-        <span className="label mr-3">Quick setup</span>
-        <span>{have > 0 ? 'Add' : 'I have'}</span>
-        <input className={field} type="number" min={0} value={n} onChange={num(setN)} aria-label="Number of lectures" />
-        <span>lectures of</span>
-        <input className={field} type="number" min={1} value={dur} onChange={(e) => setDur(Math.max(1, +e.target.value || 1))} aria-label="Minutes each" />
-        <span>min, I have completed through lecture</span>
-        <input className={field} type="number" min={0} value={k} onChange={num(setK)} aria-label="Completed through lecture" />
-        <button className="btn-primary ml-3" onClick={apply} disabled={n === 0 && k <= doneNow}>
-          Apply
-        </button>
-      </div>
-      <p className="mt-2 text-xs text-ink-3 num">
-        {have > 0
-          ? `${have} lectures already here; new ones are numbered ${have + 1}+. Completing through a lecture ticks 1 to that number (never unticks, never touches watch data) and asks you first.`
-          : 'Lectures are created numbered 1 to N. You will be asked to confirm before the first K are marked done.'}
-      </p>
-    </section>
-  );
-}

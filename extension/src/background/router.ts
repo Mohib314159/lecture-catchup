@@ -13,6 +13,7 @@ import {
   MSG_APP_HELLO,
   MSG_ECHO_REFRESH,
   MSG_LESSON_CONTEXT,
+  MSG_MOODLE_SESSION,
   MSG_NAV,
   MSG_OPEN_APP,
   MSG_OPEN_DASHBOARD,
@@ -26,8 +27,9 @@ import {
 } from '../../../core/src/messages';
 import { resolveNav, lessonContext } from './nav';
 import { APP_WINDOW_TYPES } from './registry';
-import { closeOrphanRefreshTabs, ensureApp, installRegistryCleanup, minimizeWindow, openApp, openManaged, openStudy, readState, withRegistry } from './workspace';
-import { echoRefresh, installSignInWatcher, prepareSites } from './sites';
+import { closeOrphanRefreshTabs, ensureApp, installRegistryCleanup, openApp, openManaged, openStudy, readState, withRegistry } from './workspace';
+import { echoRefresh, ensureMoodleSession, installSignInWatcher, onSectionSeen, prepareSites } from './sites';
+import { MSG_SECTION_SEEN } from '../echo/seen';
 import { allowedForPurpose, classifySender, isAppHash, isId, isLectureUrl, isPurpose, isResumeSec, type SenderKind } from './validate';
 
 type Sender = chrome.runtime.MessageSender;
@@ -97,19 +99,15 @@ async function onNav(msg: Msg, sender: Sender): Promise<NavReply> {
   const state = action === 'back' ? null : await readState();
   const target = resolveNav(state, action, lessonId, today());
   if (target.kind === 'none') return { ok: false, reason: target.reason };
-  const fromWindow = sender.tab?.windowId;
   return withRegistry(async (reg) => {
-    const inStudy = reg.study !== undefined && fromWindow === reg.study.windowId;
     if (target.kind === 'app') {
-      if (inStudy) await minimizeWindow(reg.study!.windowId);
-      await ensureApp(reg);
+      await ensureApp(reg); // the focused app window covers the study window; it is left untouched
       return { ok: true, target: { kind: 'app' as const } };
     }
     if (target.kind === 'lecture') {
       const r = await openStudy(reg, target.url, target.lectureId);
       return { ...r, target: { kind: 'lecture' as const, id: target.lectureId, title: target.title } };
     }
-    if (inStudy) await minimizeWindow(reg.study!.windowId);
     await ensureApp(reg, `#/sheet/${encodeURIComponent(target.sheetId)}`);
     return { ok: true, target: { kind: 'sheet' as const, id: target.sheetId, title: target.title } };
   });
@@ -130,6 +128,17 @@ async function onEchoRefresh(msg: Msg): Promise<unknown> {
   return echoRefresh(urls as string[] | undefined, msg.force === true);
 }
 
+async function onMoodleSession(msg: Msg): Promise<unknown> {
+  return ensureMoodleSession(msg.interactive === true);
+}
+
+async function onSectionSeenMsg(msg: Msg, sender: Sender): Promise<unknown> {
+  const id = typeof msg.sectionId === 'string' ? msg.sectionId.toLowerCase() : '';
+  if (sender.tab?.id === undefined || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id)) return bad('bad-payload');
+  onSectionSeen(sender.tab.id, id);
+  return { ok: true };
+}
+
 /* ------------------------------------- routing ------------------------------------- */
 
 const ROUTES: Record<string, { from: SenderKind[]; handle: Handler }> = {
@@ -142,6 +151,8 @@ const ROUTES: Record<string, { from: SenderKind[]; handle: Handler }> = {
   [MSG_WINDOW_STATE]: { from: ['extension-page'], handle: onWindowState },
   [MSG_PREPARE_SITES]: { from: ['extension-page'], handle: onPrepare },
   [MSG_ECHO_REFRESH]: { from: ['extension-page'], handle: onEchoRefresh },
+  [MSG_MOODLE_SESSION]: { from: ['extension-page'], handle: onMoodleSession },
+  [MSG_SECTION_SEEN]: { from: ['echo-content'], handle: onSectionSeenMsg },
   [MSG_NAV]: { from: ['echo-content'], handle: onNav },
   [MSG_LESSON_CONTEXT]: { from: ['echo-content', 'extension-page'], handle: onLessonContext },
 };

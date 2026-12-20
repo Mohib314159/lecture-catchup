@@ -11,7 +11,9 @@ import { STORAGE_KEYS, type AppState, type Preferences } from '../../../core/src
 import { migrateState, prefsOf } from '../../../core/src/migrate';
 import type { ManagedPurpose, ManagedRef, WorkspaceRegistry } from '@core/messages';
 import { emptyRegistry, forgetTab, forgetWindow, ownedTabIds, parseRegistry, reconcile, sameRegistry, type Snapshot } from './registry';
-import { samePage } from './validate';
+import { isLoginUrl, samePage } from './validate';
+import { planAppReturn } from './app-return';
+import { MSG_APP_NAVIGATE } from '../../../core/src/messages';
 
 export const APP_PATH = 'app/index.html';
 export const appUrl = (): string => chrome.runtime.getURL(APP_PATH);
@@ -133,16 +135,42 @@ function firstTab(w: chrome.windows.Window | undefined): ManagedRef {
   return { windowId: w.id, tabId };
 }
 
-/** Focus THE app window (restoring it if minimised), or create it. Optionally route it to `hash`. */
+/**
+ * Focus THE app window and tab (restoring it only if minimised), or create it when it is gone.
+ * Optionally show `hash`: the app page is asked to navigate IN PLACE (MSG_APP_NAVIGATE), so it never
+ * reloads; the tab URL is only changed (fragment only) when the page does not answer.
+ */
 export async function ensureApp(reg: WorkspaceRegistry, hash?: string): Promise<ManagedRef> {
   if (reg.app) {
-    await focusWindow(reg.app.windowId);
-    if (hash) await setTabUrl(reg.app.tabId, appUrl() + hash);
-    return reg.app;
+    try {
+      const [win, tab] = await Promise.all([chrome.windows.get(reg.app.windowId), chrome.tabs.get(reg.app.tabId)]);
+      const plan = planAppReturn({ appAlive: true, windowState: win.state, hash, tabUrl: tab.url || tab.pendingUrl, appBase: appUrl() });
+      const upd: chrome.windows.UpdateInfo = { focused: true };
+      if (plan.restore) upd.state = 'maximized';
+      await chrome.windows.update(reg.app.windowId, upd);
+      if (!tab.active) await chrome.tabs.update(reg.app.tabId, { active: true });
+      if (plan.routeInPlace && hash !== undefined) {
+        const answered = await routeAppInPlace(reg.app.tabId, hash);
+        if (!answered && plan.fallbackUrl) await setTabUrl(reg.app.tabId, plan.fallbackUrl);
+      }
+      return reg.app;
+    } catch {
+      delete reg.app; // vanished between reconcile and now: create a new one below
+    }
   }
   const w = await chrome.windows.create({ url: appUrl() + (hash ?? ''), type: 'popup', state: 'maximized', focused: true });
   reg.app = firstTab(w);
   return reg.app;
+}
+
+/** Ask the app page to show `hash` without reloading. False when nothing answered (page not loaded yet / older build). */
+async function routeAppInPlace(tabId: number, hash: string): Promise<boolean> {
+  try {
+    const res = (await chrome.tabs.sendMessage(tabId, { type: MSG_APP_NAVIGATE, hash })) as { ok?: boolean } | undefined;
+    return res?.ok === true;
+  } catch {
+    return false;
+  }
 }
 
 /** Open the app window; if a popup cannot be created, fall back to a normal tab. */
@@ -268,6 +296,47 @@ export async function addHelperTabs(reg: WorkspaceRegistry, want: { purpose: 'mo
     return;
   }
   for (const m of missing) await ensureHelperTab(reg, m.purpose, m.url, false);
+}
+
+/**
+ * The managed Moodle helper tab, pointed at `url` for a session warm-up. Reuses the tab; reloads it
+ * only while the helper window is minimised (a page the user is reading is never reloaded) or when it
+ * is not on Moodle any more. `hidden` says whether the helper window is currently minimised.
+ */
+export function openMoodleHelper(url: string): Promise<ManagedRef & { hidden: boolean }> {
+  return withRegistry(async (reg) => {
+    const existing = reg.tabs.moodle;
+    if (existing) {
+      const win = await chrome.windows.get(existing.windowId).catch(() => undefined);
+      const tab = await chrome.tabs.get(existing.tabId).catch(() => undefined);
+      if (win && tab) {
+        const hidden = win.state === 'minimized';
+        const onMoodle = !!tab.url && new URL(tab.url).hostname === new URL(url).hostname && !isLoginUrl(tab.url);
+        if (hidden || !onMoodle) await chrome.tabs.update(existing.tabId, { url });
+        return { ...existing, hidden };
+      }
+      delete reg.tabs.moodle;
+    }
+    const ref = await ensureHelperTab(reg, 'moodle', url, false);
+    return { ...ref, hidden: true };
+  });
+}
+
+/** Show the helper tab to the user (focused, normal window) so they can sign in themselves. */
+export async function showHelperForUser(ref: ManagedRef): Promise<void> {
+  shownOnPurpose.add(ref.windowId);
+  await chrome.tabs.update(ref.tabId, { active: true }).catch(() => undefined);
+  const w = await chrome.windows.get(ref.windowId).catch(() => undefined);
+  if (!w) return;
+  await chrome.windows
+    .update(ref.windowId, { focused: true, ...(w.state === 'minimized' || w.state === 'fullscreen' ? { state: 'normal' as const } : {}) })
+    .catch(() => undefined);
+}
+
+/** Put a helper window we showed for sign-in back to minimised. */
+export async function hideHelper(ref: ManagedRef): Promise<void> {
+  shownOnPurpose.delete(ref.windowId);
+  await minimizeWindow(ref.windowId).catch(() => undefined);
 }
 
 /** Open a temporary inactive tab in the helper window (Echo refresh). */

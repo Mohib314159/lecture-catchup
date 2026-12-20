@@ -21,7 +21,7 @@
  * Never stores cookies, tokens or the sesskey.
  */
 import { useSyncExternalStore } from 'react';
-import { prefsOf, STORAGE_KEYS, type LibraryCourse, type LibrarySnapshot, type MoodleSnapshot, type ModuleId, type Preferences, type ProblemSheet, type ResourceEdit, type SyncStatus } from '@core';
+import { MSG_MOODLE_SESSION, prefsOf, STORAGE_KEYS, type MoodleSessionReply, type LibraryCourse, type LibrarySnapshot, type MoodleSnapshot, type ModuleId, type Preferences, type ProblemSheet, type ResourceEdit, type SyncStatus } from '@core';
 import {
   applyAutoLinks,
   autoCacheCandidates,
@@ -37,12 +37,13 @@ import { canRetryNow, initialStatus, mergeSourceStatus, reduceSource, SYNC_STATU
 import { getState, isExtension, mutate, subscribe as subscribeApp } from './store';
 import { navigate } from '../router';
 import { blobToBytes, idbFileStore, memoryFileStore, requestPersistentStorage, sha256Hex, type FileStore } from '../lib/idb';
-import { MoodleClient, MoodleError, type RequestLog } from '../integrations/moodle/client';
+import { MoodleClient, MoodleError, SIGNED_OUT_MESSAGE, type RequestLog } from '../integrations/moodle/client';
+import { moodleAccess } from '../integrations/moodle/access';
 import { syncMoodle, type SyncDiagnostics } from '../integrations/moodle/sync';
-import { downloadPdf, DownloadError, FAILURE_TEXT, resourceDownloadUrl, type DownloadFailure } from '../integrations/moodle/download';
+import { downloadPdf, DownloadError, failureDetail, FAILURE_TEXT, resourceDownloadUrl, type DownloadFailure, type DownloadReport } from '../integrations/moodle/download';
 import { importPdfBytes, markChecked, orphanHashes, referencedHashes, releaseHashes, saveVersion, withoutCopy, type CacheDeps } from '../integrations/moodle/cache';
-import { libraryDiagnosticsJSON } from '../integrations/moodle/diagnostics';
-import { AbortedError, mapPool, sleep, withRetry } from '../integrations/moodle/pool';
+import { downloadReportJSON, libraryDiagnosticsJSON } from '../integrations/moodle/diagnostics';
+import { AbortedError, mapPool, sleep, withIdleTimeout, withRetry } from '../integrations/moodle/pool';
 
 export type { LibraryItem } from '@core/library';
 
@@ -52,6 +53,9 @@ const RETRY_SIGNED_OUT_MS = 30 * 60_000;
 const CHECK_EVERY_MS = 3 * 86_400_000;
 const FAILURE_RETRY_MS = 7 * 86_400_000;
 const DOWNLOAD_PACING_MS = 400;
+/** A download that makes no progress for this long is abandoned (and retried), so one hung file cannot stall the queue. */
+export const DOWNLOAD_IDLE_MS = 45_000;
+const AUTO_CONCURRENCY = 3;
 const MB = 1_048_576;
 /** The visible-page importer (extension/src/moodle/content.ts) skips its own sync for 6 h after this. */
 const LEGACY_LAST_SYNC_KEY = 'lc:moodleLastSync';
@@ -144,8 +148,21 @@ interface Meta {
   lastAttemptAt?: number;
   lastOkAt?: number;
   /** Resources automatic download skipped for a lasting reason (not a PDF, too big...), retried after a week. */
-  failures: Record<string, { failure: DownloadFailure; at: string }>;
+  failures: Record<string, FailureEntry>;
+  /** Failures are forgotten when the downloader's behaviour changes (so a fix is not shadowed by old results). */
+  downloaderVersion?: number;
 }
+
+export interface FailureEntry {
+  failure: DownloadFailure;
+  at: string;
+  /** Plain sentence shown next to the resource. */
+  detail?: string;
+  report?: Partial<DownloadReport>;
+}
+
+/** Bump when download validation changes in a way that can turn earlier failures into successes. */
+export const DOWNLOADER_VERSION = 2;
 
 export interface DownloadProgress {
   loaded: number;
@@ -171,6 +188,8 @@ export interface LibraryStatusView {
   usage: { count: number; bytes: number };
   downloads: Record<string, DownloadProgress>;
   autoCache: AutoCacheProgress;
+  /** Resource id -> why its last download failed (cleared on success). */
+  failures: Record<string, FailureEntry>;
 }
 
 let snapshot: LibrarySnapshot = { resources: {} };
@@ -181,6 +200,7 @@ let downloads: Record<string, DownloadProgress> = {};
 let autoCache: AutoCacheProgress = { running: false, done: 0, total: 0 };
 let loaded = false;
 let loading: Promise<void> | null = null;
+const staleSignedOut: ('moodle' | 'library')[] = [];
 let syncPromise: Promise<void> | null = null;
 let syncCtrl: AbortController | null = null;
 let autoPromise: Promise<void> | null = null;
@@ -200,6 +220,7 @@ function buildView(): LibraryStatusView {
     usage,
     downloads,
     autoCache,
+    failures: meta.failures,
   };
 }
 
@@ -238,7 +259,10 @@ function onExternalChange(key: string, value: unknown) {
   } else if (key === STORAGE_KEYS.syncStatus) {
     const v = (value ?? {}) as SyncStatus;
     // Another window's progress: adopt it unless this window is the one doing the work.
+    const wasSignedOut = status.moodle.state === 'signed-out';
     if (!syncPromise && v.moodle) status = { ...status, moodle: { ...initialStatus(), ...(v.moodle as MachineStatus) } };
+    // Signed in again (the background tab reached Moodle): sync straight away.
+    if (wasSignedOut && !syncPromise && v.moodle && (v.moodle as MachineStatus).state !== 'signed-out') queueMicrotask(() => void runSync());
     if (!autoPromise && v.library) status = { ...status, library: { ...initialStatus(), ...(v.library as MachineStatus) } };
     emit();
   } else if (key === META_KEY && value && typeof value === 'object') {
@@ -264,11 +288,25 @@ function ensureLoaded(): Promise<void> {
       if (st?.moodle) status.moodle = stale({ ...initialStatus(), ...(st.moodle as MachineStatus) });
       if (st?.library) status.library = stale({ ...initialStatus(), ...(st.library as MachineStatus) });
       if (m && typeof m === 'object') meta = { ...m, failures: m.failures ?? {} };
+      // A "signed out" saved by an older version must not linger: forget it and sync again at once (the
+      // silent renewal decides whether a sign-in is really needed).
+      for (const src of ['moodle', 'library'] as const) {
+        if (status[src].state === 'signed-out') {
+          status = { ...status, [src]: initialStatus() };
+          meta = { ...meta, lastAttemptAt: 0 };
+          staleSignedOut.push(src);
+        }
+      }
+      if (meta.downloaderVersion !== DOWNLOADER_VERSION) {
+        meta = { ...meta, failures: {}, downloaderVersion: DOWNLOADER_VERSION };
+        saveMeta();
+      }
     } finally {
       loaded = true;
       emit();
     }
     kv.watch(onExternalChange);
+    for (const src of staleSignedOut.splice(0)) setStatus(src, { type: 'reset' });
     void refreshUsage();
   })();
   return loading;
@@ -502,8 +540,21 @@ export interface CacheOptions {
 
 const LASTING: DownloadFailure[] = ['not-pdf', 'too-large', 'foreign-origin', 'not-file'];
 
-function recordFailure(id: string, failure: DownloadFailure) {
-  meta = { ...meta, failures: { ...meta.failures, [id]: { failure, at: new Date().toISOString() } } };
+function recordFailure(id: string, err: DownloadError) {
+  const entry: FailureEntry = { failure: err.reason, at: new Date().toISOString(), detail: failureDetail(err.reason, err.report), report: err.report };
+  meta = { ...meta, failures: { ...meta.failures, [id]: entry } };
+  saveMeta();
+}
+
+/** Failures worth skipping in automatic downloads (a retry would give the same answer). */
+function isLasting(f: FailureEntry): boolean {
+  return LASTING.includes(f.failure) || (f.failure === 'http' && (f.report?.status === 404 || f.report?.status === 403));
+}
+
+function clearSignedOutFailures() {
+  const keep = Object.entries(meta.failures).filter(([, f]) => f.failure !== 'signed-out' && f.failure !== 'offline');
+  if (keep.length === Object.keys(meta.failures).length) return;
+  meta = { ...meta, failures: Object.fromEntries(keep) };
   saveMeta();
 }
 
@@ -513,6 +564,36 @@ function clearFailure(id: string) {
   delete failures[id];
   meta = { ...meta, failures };
   saveMeta();
+}
+
+/** Page fetch first; sign-in symptoms go through the session warm-up and the Moodle tab (see access.ts). */
+function downloadAccess<T>(attempt: (fetchFn: typeof fetch | undefined) => Promise<T>): Promise<T> {
+  const acc = moodleAccess();
+  const viaTabOnForeign = async (fetchFn: typeof fetch | undefined) => {
+    try {
+      return await attempt(fetchFn);
+    } catch (e) {
+      // A file that seems to live on another host may be reachable from the signed-in page context.
+      if (!(e instanceof DownloadError) || e.reason !== 'foreign-origin') throw e;
+      try {
+        return await acc.runOnTab(attempt);
+      } catch {
+        throw e;
+      }
+    }
+  };
+  return acc.run(viaTabOnForeign, {
+    isSignInSymptom: (e) => e instanceof DownloadError && e.reason === 'signed-out',
+    fromSession: (st) =>
+      st === 'signed-out' ? new DownloadError('signed-out', FAILURE_TEXT['signed-out']) : st === 'offline' ? new DownloadError('offline', FAILURE_TEXT.offline) : new DownloadError('timeout', FAILURE_TEXT.timeout),
+  });
+}
+
+/** Idle timeout for one download attempt (overridable in tests). */
+let idleOverride: number | undefined;
+const idleMs = () => idleOverride ?? DOWNLOAD_IDLE_MS;
+export function __setIdleMsForTests(ms: number | undefined) {
+  idleOverride = ms;
 }
 
 function asDownloadError(e: unknown): Error {
@@ -556,22 +637,32 @@ export async function cacheResource(resourceId: string, opts?: CacheOptions | ((
     try {
       const res = await withRetry(
         () =>
-          downloadPdf(url, {
-            origin: MOODLE_ORIGIN,
-            maxBytes: capBytesNow(),
-            signal: ctrl.signal,
-            isOnline,
-            onProgress: (loaded, total) => {
-              downloads = { ...downloads, [resourceId]: { loaded, total } };
-              emitSoon();
-              o.onProgress?.(loaded, total);
-            },
-          }),
+          withIdleTimeout(
+            idleMs(),
+            ctrl.signal,
+            (signal, touch) =>
+              downloadAccess((fetchFn) =>
+                downloadPdf(url, {
+                  origin: MOODLE_ORIGIN,
+                  maxBytes: capBytesNow(),
+                  signal,
+                  isOnline,
+                  fetchFn,
+                  onProgress: (loaded, total) => {
+                    touch();
+                    downloads = { ...downloads, [resourceId]: { loaded, total } };
+                    emitSoon();
+                    o.onProgress?.(loaded, total);
+                  },
+                }),
+              ),
+            () => new DownloadError('timeout', FAILURE_TEXT.timeout),
+          ),
         {
           retries: 2,
           baseMs: 800,
           signal: ctrl.signal,
-          shouldRetry: (e) => e instanceof DownloadError && ((e.reason === 'offline' && isOnline()) || (e.reason === 'http' && (e.status ?? 0) >= 500)),
+          shouldRetry: (e) => e instanceof DownloadError && ((e.reason === 'offline' && isOnline()) || e.reason === 'timeout' || (e.reason === 'http' && (e.status ?? 0) >= 500)),
         },
       );
       if (res.status !== 'ok') throw new DownloadError('http', FAILURE_TEXT.http);
@@ -583,9 +674,7 @@ export async function cacheResource(resourceId: string, opts?: CacheOptions | ((
       return saved.blob;
     } catch (e) {
       const err = asDownloadError(e);
-      if (o.auto && err instanceof DownloadError && (LASTING.includes(err.reason) || (err.reason === 'http' && (err.status === 404 || err.status === 403)))) {
-        recordFailure(resourceId, err.reason);
-      }
+      if (err instanceof DownloadError && err.reason !== 'aborted' && err.reason !== 'not-file') recordFailure(resourceId, err);
       throw err;
     } finally {
       const next = { ...downloads };
@@ -659,14 +748,17 @@ export async function checkForUpdates(ids?: string[], opts: { signal?: AbortSign
       const url = resourceDownloadUrl(r, MOODLE_ORIGIN);
       if (!url || !r.cached) return;
       try {
-        const res = await downloadPdf(url, {
-          origin: MOODLE_ORIGIN,
-          maxBytes: capBytesNow(),
-          signal: opts.signal,
-          isOnline,
-          etag: r.cached.etag,
-          lastModified: r.cached.lastModified,
-        });
+        const res = await downloadAccess((fetchFn) =>
+          downloadPdf(url, {
+            origin: MOODLE_ORIGIN,
+            maxBytes: capBytesNow(),
+            signal: opts.signal,
+            isOnline,
+            fetchFn,
+            etag: r.cached!.etag,
+            lastModified: r.cached!.lastModified,
+          }),
+        );
         out.checked++;
         const now = new Date().toISOString();
         if (res.status === 'not-modified') {
@@ -929,22 +1021,30 @@ async function doSync(): Promise<void> {
   syncCtrl = ctrl;
   const log: RequestLog[] = [];
   const startedAt = new Date().toISOString();
-  const client = new MoodleClient({ origin: MOODLE_ORIGIN, signal: ctrl.signal, log: (e) => void (log.length < 400 && log.push(e)) });
   try {
     const prevMoodle = await kv.get<MoodleSnapshot>(STORAGE_KEYS.moodle);
-    const result = await syncMoodle({
-      client,
-      modules: getState().modules,
-      prevLibrary: snapshot,
-      prevMoodle,
-      signal: ctrl.signal,
-      onProgress: (done, total) => setStatus('moodle', { type: 'progress', now: Date.now(), done, total }),
-    });
+    const result = await moodleAccess().run(
+      (fetchFn) =>
+        syncMoodle({
+          client: new MoodleClient({ origin: MOODLE_ORIGIN, signal: ctrl.signal, fetchFn, log: (e) => void (log.length < 400 && log.push(e)) }),
+          modules: getState().modules,
+          prevLibrary: snapshot,
+          prevMoodle,
+          signal: ctrl.signal,
+          onProgress: (done, total) => setStatus('moodle', { type: 'progress', now: Date.now(), done, total }),
+        }),
+      {
+        isSignInSymptom: (e) => e instanceof MoodleError && e.kind === 'signed-out',
+        fromSession: (st) =>
+          st === 'signed-out' ? new MoodleError('signed-out', SIGNED_OUT_MESSAGE) : st === 'offline' ? new MoodleError('offline', 'Moodle could not be reached.') : new MoodleError('http', 'Moodle is not answering right now. Retrying shortly.'),
+      },
+    );
     result.diagnostics.requests = log;
     await updateSnapshot((cur) => mergeConcurrent(result.library, cur));
     await kv.set({ [STORAGE_KEYS.moodle]: result.moodle, [LEGACY_LAST_SYNC_KEY]: Date.now() });
     meta = { ...meta, lastOkAt: Date.now() };
     saveMeta();
+    clearSignedOutFailures();
     const failed = result.failedCourseIds.length;
     const n = Object.values(result.library.resources).filter((r) => !r.removed && !r.id.startsWith('local:')).length;
     setStatus(
@@ -987,7 +1087,7 @@ async function doAutoCache(): Promise<void> {
   const state = getState();
   const prefs = prefsOf(state).library;
   const now = Date.now();
-  const skip = new Set(Object.entries(meta.failures).filter(([, f]) => now - Date.parse(f.at) < FAILURE_RETRY_MS).map(([id]) => id));
+  const skip = new Set(Object.entries(meta.failures).filter(([, f]) => isLasting(f) && now - Date.parse(f.at) < FAILURE_RETRY_MS).map(([id]) => id));
   const all = items().all;
   const todo = autoCacheCandidates(all, prefs, state.modules, skip);
   const mods = autoCacheModuleIds(prefs, state.modules);
@@ -1009,10 +1109,10 @@ async function doAutoCache(): Promise<void> {
   let done = 0;
   await mapPool(
     todo,
-    2,
+    AUTO_CONCURRENCY,
     async (r, i) => {
       if (stop || ctrl.signal.aborted) return;
-      if (i >= 2) await sleep(DOWNLOAD_PACING_MS, ctrl.signal).catch(() => undefined);
+      if (i >= AUTO_CONCURRENCY) await sleep(DOWNLOAD_PACING_MS, ctrl.signal).catch(() => undefined);
       await refreshUsage();
       if (usage.bytes >= cap) {
         stop = 'full';
@@ -1159,6 +1259,71 @@ export async function exportLibraryDiagnostics(): Promise<string> {
     capMB: prefsOf(getState()).library.maxCacheMB,
     failures: meta.failures,
   });
+}
+
+/**
+ * The PDF of a resource, right now: the cached copy, or a download at once (outside the background
+ * queue, so it never waits behind it; an in-progress background download of the same file is joined).
+ */
+export async function ensureResourceBlob(id: string, onProgress?: (fraction: number) => void): Promise<Blob> {
+  const cached = await getResourceBlob(id);
+  if (cached) return cached;
+  return cacheResource(id, onProgress ? (f) => onProgress(f) : undefined);
+}
+
+/** Forget remembered failures and download everything that is still missing. */
+export async function retryFailedDownloads(): Promise<void> {
+  await ensureLoaded();
+  meta = { ...meta, failures: {} };
+  saveMeta();
+  emit();
+  await runAutoCache();
+}
+
+/** Why a resource's last download failed (undefined if it did not fail). */
+export function useDownloadFailure(id: string | undefined): FailureEntry | undefined {
+  const get = () => (id ? view.failures[id] : undefined);
+  return useSyncExternalStore(subscribeLibrary, get, get);
+}
+
+/** Redacted report of failed downloads (reason, HTTP status, final host, content type, first bytes as hex). */
+export async function exportDownloadReport(): Promise<string> {
+  await ensureLoaded();
+  return downloadReportJSON({ generatedAt: new Date().toISOString(), downloaderVersion: DOWNLOADER_VERSION, failures: Object.values(meta.failures) });
+}
+
+/** Copy the download report to the clipboard; resolves to the text. */
+export async function copyDownloadReport(): Promise<string> {
+  const text = await exportDownloadReport();
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    /* clipboard may be unavailable; the caller can show the text */
+  }
+  return text;
+}
+
+/**
+ * Sign in to Moodle: shows the background Moodle tab so you can sign in normally (never reads
+ * credentials), then syncs as soon as it reaches a signed-in page. Resolves to the session state.
+ */
+export async function signInMoodle(): Promise<MoodleSessionReply['state'] | 'unavailable'> {
+  if (!isExtension) return 'unavailable';
+  const reply = await new Promise<MoodleSessionReply | undefined>((resolve) => {
+    try {
+      chrome.runtime.sendMessage({ type: MSG_MOODLE_SESSION, interactive: true }, (r: MoodleSessionReply | undefined) => {
+        void chrome.runtime.lastError;
+        resolve(r);
+      });
+    } catch {
+      resolve(undefined);
+    }
+  });
+  if (reply?.state === 'signed-in') {
+    moodleAccess().reset();
+    void runSync();
+  }
+  return reply?.state ?? 'unavailable';
 }
 
 export async function downloadLibraryDiagnostics(): Promise<void> {

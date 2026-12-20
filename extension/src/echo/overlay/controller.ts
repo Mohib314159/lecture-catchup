@@ -12,7 +12,7 @@ import { STORAGE_KEYS, type AppState, type BookmarkTag, type CaptureEvent, type 
 import type { NavAction } from '../../../../core/src/messages';
 import { effectiveCompletion } from '../../../../core/src/sync';
 import { today as todayISO } from '../../../../core/src/dates';
-import { CompletionRules } from '../completion-rules';
+import { CompletionRules, effectiveDuration } from '../completion-rules';
 import { formatActive, watchFraction, type TrackedWatchRecord } from '../watch-tracker';
 import { appendCapture, makeCapture } from './captures';
 import { buildContext, type OverlayContext } from './context';
@@ -59,7 +59,16 @@ export class LessonOverlayController {
   private capturesChain: Promise<void> = Promise.resolve();
   private boundVideo: HTMLVideoElement | null = null;
   private destroyed = false;
-  private readonly onVideoEvent = () => this.renderNow();
+  private lastEventStep = 0;
+  private readonly onVideoEvent = (e?: Event) => {
+    const t = Date.now();
+    // timeupdate fires ~4x/s: step the rules at most every 400 ms; seeks and duration changes always.
+    if (e?.type !== 'timeupdate' || t - this.lastEventStep >= 400) {
+      this.lastEventStep = t;
+      this.runRules(t);
+    }
+    if (e?.type !== 'timeupdate') this.renderNow(t);
+  };
   private readonly onKey = (e: KeyboardEvent) => this.handleKey(e);
   private readonly onFullscreen = () => this.placeForFullscreen();
 
@@ -101,49 +110,94 @@ export class LessonOverlayController {
   tick(now: number = Date.now()): void {
     if (this.destroyed) return;
     if (!this.panel.host.isConnected) this.placeForFullscreen(); // the SPA replaced <body>
-    const video = this.deps.getVideo();
-    this.bindVideo(video);
-    const view = this.deps.getView();
-    const duration = video && Number.isFinite(video.duration) && video.duration > 0 ? video.duration : undefined;
+    this.bindVideo(this.deps.getVideo());
+    this.runRules(now);
+    this.renderNow(now);
+  }
 
-    if (video && duration !== undefined) {
-      this.maybeResume(video, duration, view);
-      const status = effectiveCompletion(this.ctx.lecture, view ?? undefined);
-      const actions = this.rules.step({
-        now,
-        positionSec: video.currentTime,
-        durationSec: duration,
-        coveredSec: view?.coveredSec ?? 0,
-        coverageCompleted: !!view?.completed,
-        done: status.done,
-        prefs: this.ctx.prefs.tracking,
-      });
-      for (const a of actions) {
-        if (a.kind === 'emit') this.deps.addEvent(a.event, { coverage: a.event.source === 'coverage' });
-        else if (a.kind === 'auto-ticked') {
+  /** Usable duration right now (see effectiveDuration); never cached, so a late durationchange counts. */
+  private durationNow(video: HTMLVideoElement, view: TrackedWatchRecord | null): number | undefined {
+    let seekableEnd: number | undefined;
+    try {
+      const sk = video.seekable;
+      if (sk && sk.length > 0) seekableEnd = sk.end(sk.length - 1);
+    } catch {
+      /* not seekable yet */
+    }
+    return effectiveDuration(video.duration, seekableEnd, view?.durationSec);
+  }
+
+  /**
+   * Completion rules + resume + ended handling. Called every second AND on seeked / timeupdate /
+   * durationchange / loadedmetadata, so seeking straight into the final window (or a duration that
+   * arrives late) is noticed at once instead of up to a second later, at any playback rate.
+   */
+  private runRules(now: number): void {
+    const video = this.deps.getVideo();
+    if (!video) return;
+    const view = this.deps.getView();
+    const duration = this.durationNow(video, view);
+    if (duration === undefined) return;
+    if (Number.isFinite(video.duration) && video.duration > 0) this.maybeResume(video, duration, view);
+    const status = effectiveCompletion(this.ctx.lecture, view ?? undefined);
+    const tracking = this.ctx.prefs.tracking;
+    const actions = this.rules.step({
+      now,
+      positionSec: video.currentTime,
+      durationSec: duration,
+      coveredSec: view?.coveredSec ?? 0,
+      coverageCompleted: !!view?.completed,
+      done: status.done,
+      prefs: tracking,
+    });
+    let done = status.done;
+    for (const a of actions) {
+      if (a.kind === 'emit') {
+        this.deps.addEvent(a.event, { coverage: a.event.source === 'coverage' });
+        if (a.event.type === 'complete') done = true;
+        if (a.event.source === 'coverage') {
+          // Watched enough: say so (this used to complete silently, with no way to undo).
+          this.panel.hideBanner('prompt');
           this.panel.showBanner({
             id: 'auto',
             tone: 'good',
-            text: 'Marked complete (final minutes). Keep watching as long as you like.',
+            text: 'Marked complete (you have watched most of it).',
             actions: [{ label: 'Undo', run: () => this.setComplete(false, false) }],
             timeoutMs: 20_000,
           });
-        } else if (a.kind === 'prompt') {
-          this.panel.showBanner({
-            id: 'prompt',
-            text: 'Final minutes. Mark this lecture complete?',
-            actions: [{ label: 'Mark complete', primary: true, run: () => this.setComplete(true, true) }],
-          });
-        } else if (a.kind === 'leave') this.panel.hideBanner('prompt');
-      }
-
-      const ended = video.ended;
-      if (ended && !this.wasEnded) this.showCard(true);
-      // Never auto-return while the video is playing again (seeked back and pressed play).
-      if (!ended && !video.paused && this.panel.countdownRunning) this.panel.stopCountdown();
-      this.wasEnded = ended;
+        }
+      } else if (a.kind === 'auto-ticked') {
+        this.panel.showBanner({
+          id: 'auto',
+          tone: 'good',
+          text: 'Marked complete (final minutes). Keep watching as long as you like.',
+          actions: [{ label: 'Undo', run: () => this.setComplete(false, false) }],
+          timeoutMs: 20_000,
+        });
+      } else if (a.kind === 'prompt') {
+        this.showPrompt();
+      } else if (a.kind === 'leave') this.panel.hideBanner('prompt');
     }
-    this.renderNow(now);
+    if (done) this.panel.hideBanner('prompt');
+    else if (this.rules.promptWanted(done, tracking) && this.panel.currentBanner === null) {
+      // Another banner (resume, captured...) may have replaced the prompt: bring it back once the slot is free.
+      this.showPrompt();
+    }
+
+    const ended = video.ended;
+    if (ended && !this.wasEnded) this.showCard(true);
+    // Never auto-return while the video is playing again (seeked back and pressed play).
+    if (!ended && !video.paused && this.panel.countdownRunning) this.panel.stopCountdown();
+    this.wasEnded = ended;
+  }
+
+  private showPrompt(): void {
+    this.panel.showBanner({
+      id: 'prompt',
+      text: 'Final minutes. Mark this lecture complete?',
+      actions: [{ label: 'Mark complete', primary: true, run: () => this.setComplete(true, true) }],
+      onDismiss: () => this.rules.dismissPrompt(),
+    });
   }
 
   /* ---------------- rendering ---------------- */
@@ -181,7 +235,7 @@ export class LessonOverlayController {
 
   private bindVideo(v: HTMLVideoElement | null): void {
     if (v === this.boundVideo) return;
-    const events = ['ratechange', 'seeked', 'play', 'pause', 'loadedmetadata'] as const;
+    const events = ['ratechange', 'seeked', 'play', 'pause', 'loadedmetadata', 'durationchange', 'timeupdate'] as const;
     for (const e of events) this.boundVideo?.removeEventListener(e, this.onVideoEvent);
     this.boundVideo = v;
     for (const e of events) v?.addEventListener(e, this.onVideoEvent);

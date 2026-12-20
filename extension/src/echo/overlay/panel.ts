@@ -51,6 +51,8 @@ export interface BannerSpec {
   timeoutMs?: number;
   /** Show a dismiss (×) button. Default true. */
   dismissible?: boolean;
+  /** Called when the user closes it with the x button (not on timeout or replacement). */
+  onDismiss?: () => void;
 }
 
 export interface TransitionSpec {
@@ -264,6 +266,7 @@ export class OverlayPanel {
       const x = h('button', { class: 'icon', type: 'button', 'aria-label': 'Dismiss', text: '×' });
       x.addEventListener('click', (ev) => {
         ev.stopPropagation();
+        spec.onDismiss?.();
         this.hideBanner(spec.id);
       });
       b.append(x);

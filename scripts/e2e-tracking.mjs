@@ -16,6 +16,7 @@ const fx = join(root, 'extension', 'test', 'e2e-fixtures');
 const HOST = 'https://echo360.org.uk';
 const LESSON = 'G_abc_2026-10-06T10:00:00.000_2026-10-06T11:00:00.000';
 const LESSON2 = 'G_abc_2026-10-08T10:00:00.000_2026-10-08T11:00:00.000';
+const LESSON3 = 'G_abc_2026-10-09T10:00:00.000_2026-10-09T11:00:00.000';
 const LESSON_URL = `${HOST}/lesson/${LESSON}/classroom`;
 
 const CHROME = process.env.CHROME_PATH || (() => {
@@ -279,6 +280,75 @@ try {
   check('auto-return countdown runs after ended (cancelable)', /Back to Catch-up in \d s/.test(String(countdown)), String(countdown));
   const gone = await waitFor(async () => ((await ov(`return !root.querySelector('[data-countdown]');`)) ? true : null), 6000);
   check('countdown completes and hands off to Back to Catch-up', gone === true);
+
+  // ---------------------------------------------------------------- final window, end to end (fresh lessons)
+  // Auto-tick on, but only with at least 50% unique coverage. 90 s recording: the window starts at 67.5 s.
+  await ap?.close().catch(() => {});
+  await lp.close().catch(() => {});
+  await setState(seedState({ tracking: { autoTickFinalWindow: true, autoTickMinCoverage: 0.5 }, desktop: { autoReturn: false } }));
+  const watchOf = async (id) => (await store())['lc:watch']?.[id];
+  const completes = async (id) => ((await watchOf(id))?.events ?? []).filter((e) => e.type === 'complete');
+  const openLesson = async (id, beforeLoad) => {
+    const page = await ctx.newPage();
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto(`${HOST}/lesson/${id}/classroom`, { waitUntil: 'load' });
+    if (beforeLoad) await beforeLoad(page);
+    return page;
+  };
+  const ovOf = (page, fn) => page.evaluate((src) => {
+    const root = document.querySelector('[data-lc-overlay]')?.shadowRoot;
+    if (!root) return null;
+    // eslint-disable-next-line no-new-func
+    return new Function('root', src)(root);
+  }, fn);
+  const bannerOf = (page) => ovOf(page, `const b = root.querySelector('.banner:not([hidden])'); return b ? b.getAttribute('data-banner') : '';`);
+
+  // A) the duration arrives late (src attached after the content script is already running), then a
+  //    seek lands in the final window with too little coverage: prompt, no auto-tick.
+  const p2 = await openLesson(LESSON2, async (page) => {
+    await page.evaluate(() => { const v = document.getElementById('v'); window.__src = v.getAttribute('src'); v.removeAttribute('src'); v.load(); });
+  });
+  await waitFor(() => ovOf(p2, `return root.querySelector('.title')?.textContent;`), 10000);
+  await sleep(2500);
+  check('late duration: no prompt and no crash while the duration is unknown (NaN)', (await bannerOf(p2)) === '' && (await p2.evaluate(() => Number.isNaN(document.getElementById('v').duration))));
+  await p2.evaluate(() => {
+    const v = document.getElementById('v');
+    v.addEventListener('loadedmetadata', () => { v.currentTime = 76; }, { once: true });
+    v.setAttribute('src', window.__src);
+    v.load();
+  });
+  const latePrompt = await waitFor(async () => ((await bannerOf(p2)) === 'prompt' ? true : null), 8000);
+  check('late duration: the final window is recognised once the duration arrives (prompt shown)', latePrompt === true, String(await bannerOf(p2)));
+  await sleep(1500);
+  check('auto-tick enabled but coverage 0 < 50%: prompt only, nothing completed', (await completes(LESSON2)).length === 0 && (await bannerOf(p2)) === 'prompt', JSON.stringify((await watchOf(LESSON2))?.events ?? null));
+
+  // B) a prefs change in the app takes effect without reloading the player.
+  const stLive = (await store())['lc:state'];
+  stLive.prefs.tracking.autoTickMinCoverage = 0;
+  stLive.updatedAt = new Date().toISOString();
+  await setState(stLive);
+  const liveTick = await waitFor(async () => ((await completes(LESSON2)).some((e) => e.source === 'final-window') ? true : null), 8000);
+  check('prefs change (min coverage -> position only) applies live: auto-tick fires with no page reload', liveTick === true, JSON.stringify((await watchOf(LESSON2))?.events ?? null));
+  check('...and it shows Undo, the video keeps playing state untouched', (await bannerOf(p2)) === 'auto' && !p2.isClosed());
+  await p2.close();
+
+  // C) enough unique coverage (>= 50%) + entering the final window by seeking: auto-tick fires.
+  await setState(seedState({ tracking: { autoTickFinalWindow: true, autoTickMinCoverage: 0.5 }, desktop: { autoReturn: false } }));
+  const p3 = await openLesson(LESSON3);
+  await p3.waitForFunction(() => document.getElementById('v')?.readyState >= 1, null, { timeout: 15000 });
+  await waitFor(() => ovOf(p3, `return root.querySelector('.title')?.textContent;`), 10000);
+  await p3.evaluate(() => { const v = document.getElementById('v'); v.muted = true; v.currentTime = 4; return v.play(); });
+  await sleep(18500); // ~3x: ~55 s of fresh coverage (> 50% of 90 s), position stays below 67.5 s
+  await p3.evaluate(() => document.getElementById('v').pause());
+  await sleep(1500);
+  const cov = (await watchOf(LESSON3))?.coveredSec ?? 0;
+  check('(setup) unique coverage above 50% before the final window', cov > 45 && cov < 67, `covered=${cov}`);
+  check('(setup) not completed before reaching the window', (await completes(LESSON3)).length === 0);
+  await p3.evaluate(() => { document.getElementById('v').currentTime = 80; });
+  const covTick = await waitFor(async () => ((await completes(LESSON3)).some((e) => e.source === 'final-window') ? true : null), 8000);
+  check('auto-tick with enough coverage: seeking into the final window completes it (final-window event)', covTick === true, JSON.stringify((await watchOf(LESSON3))?.events ?? null));
+  check('...with an Undo on the player', (await bannerOf(p3)) === 'auto', String(await bannerOf(p3)));
+  await p3.close();
 
   check('no page errors on the lesson or app pages', errors.length === 0, errors.join('; '));
 } catch (e) {

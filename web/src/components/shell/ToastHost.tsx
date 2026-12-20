@@ -15,7 +15,7 @@ export function ToastHost() {
         {t.action && (
           <button
             type="button"
-            className="btn-ghost h-7 px-2 font-medium text-ink"
+            className="btn-ghost h-9 px-3 font-medium text-ink"
             onClick={() => {
               t.action!.run();
               dismissToast();

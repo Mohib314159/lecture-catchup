@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { CalendarPlus, CalendarX2, ChevronLeft, ChevronRight, Moon, SlidersHorizontal } from 'lucide-react';
 import { diffDays, targetDateOf, today as todayFn, type ISODate, type PlanTask } from '@core';
 import { actions, useAppState, usePlan } from '../../state/store';
+import { FindingModules } from '../../components/status/FindingModules';
 import { EmptyState, Modal } from '../../components/ui';
 import { formatDate, formatMin } from '../../lib/format';
 import { toast } from '../../lib/toast';
@@ -291,16 +292,8 @@ export default function PlanView() {
         </div>
 
         {!hasModules ? (
-          <div className="card mt-6">
-            <EmptyState
-              title="Nothing to plan yet"
-              body="Add your modules and lectures in Backlog and the plan shows up here."
-              action={
-                <a className="btn-primary" href="#/backlog">
-                  Go to Backlog
-                </a>
-              }
-            />
+          <div className="mt-6">
+            <FindingModules />
           </div>
         ) : (
           <>

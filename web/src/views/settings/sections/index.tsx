@@ -9,8 +9,9 @@ import CalendarSection from './CalendarSection';
 import TutorSection from './TutorSection';
 import DataSection from './DataSection';
 import DiagnosticsSection from './DiagnosticsSection';
+import ModulesSection from './ModulesSection';
 
-export const EXTRA_SECTIONS = [TrackingSection, DesktopSection, LibrarySection, CalendarSection, TutorSection, DataSection, DiagnosticsSection];
+export const EXTRA_SECTIONS = [ModulesSection, TrackingSection, DesktopSection, LibrarySection, CalendarSection, TutorSection, DataSection, DiagnosticsSection];
 
 export function ExtraSettings() {
   return (

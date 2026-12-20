@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { Plus } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { MoreHorizontal } from 'lucide-react';
 import { useAppState, actions } from '../../state/store';
 import { withBackup } from '../../state/backup';
 import { ModuleDot, ProgressBar } from '../../components/ui';
@@ -7,7 +7,7 @@ import { formatHours } from '../../lib/format';
 import { Confirm, lectureMin, sheetMin } from './shared';
 import AddModuleModal from './AddModuleModal';
 import ModuleDetail from './ModuleDetail';
-import ImportPanel from './ImportPanel';
+import { FindingModules } from '../../components/status/FindingModules';
 
 export default function BacklogView() {
   const modules = useAppState((s) => s.modules).filter((m) => !m.archived);
@@ -17,7 +17,19 @@ export default function BacklogView() {
   const [sel, setSel] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [clearing, setClearing] = useState(false);
-  const [dismissed, setDismissed] = useState(false);
+  const [menu, setMenu] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!menu) return;
+    const off = (e: MouseEvent) => !menuRef.current?.contains(e.target as Node) && setMenu(false);
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setMenu(false);
+    document.addEventListener('mousedown', off);
+    document.addEventListener('keydown', esc);
+    return () => {
+      document.removeEventListener('mousedown', off);
+      document.removeEventListener('keydown', esc);
+    };
+  }, [menu]);
 
   const selected = modules.find((m) => m.id === sel) ?? modules[0];
 
@@ -45,24 +57,51 @@ export default function BacklogView() {
 
   return (
     <div className="mx-auto w-full max-w-[1280px] px-4 py-5 md:px-8 md:py-6">
-      <div className="flex items-center justify-between mb-4">
+      {modules.length === 0 ? (
+        <FindingModules />
+      ) : (
+        <>
+      <div className="mb-4 flex items-center justify-between">
         <h2 className="text-lg font-semibold text-ink">Modules</h2>
-        <button className="btn-primary" onClick={() => setAdding(true)}>
-          <Plus size={14} strokeWidth={1.75} /> Add module
-        </button>
-      </div>
-
-      {isSample && !dismissed && (
-        <div className="card px-4 py-3 mb-4 flex flex-wrap items-center gap-3">
-          <p className="text-sm text-ink-2 mr-auto">This is sample data. Start fresh?</p>
-          <button className="btn" onClick={() => setClearing(true)}>
-            Clear everything
+        <div className="relative" ref={menuRef}>
+          <button
+            type="button"
+            className="btn-ghost"
+            aria-label="More options"
+            aria-haspopup="menu"
+            aria-expanded={menu}
+            onClick={() => setMenu((v) => !v)}
+          >
+            <MoreHorizontal size={16} strokeWidth={1.75} />
           </button>
-          <button className="btn-ghost" onClick={() => setDismissed(true)}>
-            Keep editing
-          </button>
+          {menu && (
+            <div role="menu" className="absolute right-0 top-full z-20 mt-1 w-52 rounded-lg border border-line-strong bg-overlay p-1 shadow-lg">
+              <button
+                role="menuitem"
+                className="flex h-8 w-full items-center rounded px-2.5 text-left text-sm text-ink-2 hover:bg-raised hover:text-ink"
+                onClick={() => {
+                  setMenu(false);
+                  setAdding(true);
+                }}
+              >
+                Add module manually
+              </button>
+              {isSample && (
+                <button
+                  role="menuitem"
+                  className="flex h-8 w-full items-center rounded px-2.5 text-left text-sm text-ink-2 hover:bg-raised hover:text-ink"
+                  onClick={() => {
+                    setMenu(false);
+                    setClearing(true);
+                  }}
+                >
+                  Clear sample data
+                </button>
+              )}
+            </div>
+          )}
         </div>
-      )}
+      </div>
 
       <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:gap-5">
         <aside className="lg:w-[208px] 2xl:w-[248px] shrink-0">
@@ -97,28 +136,19 @@ export default function BacklogView() {
           </div>
         </aside>
 
-        <main className="flex-1 min-w-0 space-y-6">
-          {selected ? (
-            <ModuleDetail key={selected.id} module={selected} onDeleted={() => setSel(null)} />
-          ) : (
-            <div className="card p-8 text-center">
-              <p className="text-sm text-ink">No modules yet</p>
-              <p className="text-sm text-ink-3 mt-1">Add one, then enter how many lectures you have and how many you've watched.</p>
-              <button className="btn-primary mt-4" onClick={() => setAdding(true)}>
-                <Plus size={14} strokeWidth={1.75} /> Add module
-              </button>
-            </div>
-          )}
-          <ImportPanel />
+        <main className="flex-1 min-w-0 space-y-4">
+          {selected && <ModuleDetail key={selected.id} module={selected} onDeleted={() => setSel(null)} />}
         </main>
       </div>
+        </>
+      )}
 
       <AddModuleModal open={adding} onClose={() => setAdding(false)} onAdded={(id) => setSel(id)} />
       <Confirm
         open={clearing}
-        title="Clear everything?"
+        title="Clear sample data?"
         body="This removes all modules, lectures, sheets and logged sessions. Availability and plan settings stay."
-        confirmLabel="Clear everything"
+        confirmLabel="Clear"
         onConfirm={() => withBackup('before-clear', () => actions.clearAll())}
         onClose={() => setClearing(false)}
       />

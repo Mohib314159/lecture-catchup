@@ -42,7 +42,7 @@ export function stateText(s: SourceStatus): string {
   }
 }
 
-function signIn(source: Source) {
+export function signIn(source: Source) {
   openExternal(SIGN_IN_URL[source], source);
 }
 

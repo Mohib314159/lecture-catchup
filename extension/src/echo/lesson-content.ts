@@ -210,7 +210,7 @@ async function loadStored(): Promise<void> {
   try {
     const got = await chrome.storage.local.get([STORAGE_KEYS.watch, STORAGE_KEYS.state]);
     storedMap = (got[STORAGE_KEYS.watch] as WatchMap | undefined) ?? {};
-    appState = readState(got[STORAGE_KEYS.state]);
+    appState = readState(got[STORAGE_KEYS.state]) ?? appState;
     overlay?.refreshContext();
   } catch {
     /* context invalidated */
@@ -405,7 +405,8 @@ function onStorageChanged(changes: Record<string, chrome.storage.StorageChange>,
     // The app writes lc:state on every edit; parse at most every STATE_REFRESH_MS.
     clearTimeout(stateTimer);
     stateTimer = setTimeout(() => {
-      appState = readState(raw);
+      // A momentarily unreadable copy must not silently reset the user's settings to defaults.
+      appState = (raw ? readState(raw) : undefined) ?? (raw ? appState : undefined);
       overlay?.refreshContext();
     }, STATE_REFRESH_MS);
   }

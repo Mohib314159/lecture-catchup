@@ -39,10 +39,10 @@ export default {
     fontSize: {
       // tight scale: label, small, body, title, heading, display
       '2xs': ['12px', { lineHeight: '16px', letterSpacing: '0.01em' }],
-      xs: ['12px', { lineHeight: '16px' }],
-      sm: ['13px', { lineHeight: '18px' }],
-      base: ['14px', { lineHeight: '20px' }],
-      lg: ['16px', { lineHeight: '22px', letterSpacing: '-0.01em' }],
+      xs: ['13px', { lineHeight: '18px' }],
+      sm: ['14px', { lineHeight: '20px' }],
+      base: ['15px', { lineHeight: '22px' }],
+      lg: ['17px', { lineHeight: '24px', letterSpacing: '-0.01em' }],
       xl: ['20px', { lineHeight: '26px', letterSpacing: '-0.015em' }],
       '2xl': ['26px', { lineHeight: '32px', letterSpacing: '-0.02em' }],
       '3xl': ['34px', { lineHeight: '40px', letterSpacing: '-0.025em' }],

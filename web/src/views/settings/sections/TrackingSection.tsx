@@ -131,7 +131,7 @@ export default function TrackingSection() {
                   </span>
                   <select
                     aria-label={`Playback speed for ${m.name}`}
-                    className="input num h-7"
+                    className="input num"
                     value={String(m.playbackSpeed > 0 ? m.playbackSpeed : pb.defaultSpeed)}
                     onChange={(e) => actions.updateModule(m.id, { playbackSpeed: Number(e.target.value) })}
                   >

@@ -18,7 +18,7 @@ export function Sidebar({ route, progress }: { route: Route; progress: OverallPr
     <aside
       aria-label="Sidebar"
       className={`sticky top-0 hidden h-screen shrink-0 flex-col transition-[width] duration-150 md:flex ${PANE} ${
-        rail ? 'w-[64px]' : 'w-[232px]'
+        rail ? 'w-[68px]' : 'w-[248px]'
       }`}
     >
       <div className={`flex h-14 shrink-0 items-center ${rail ? 'justify-center' : 'gap-2.5 px-5'}`}>
@@ -44,17 +44,17 @@ export function Sidebar({ route, progress }: { route: Route; progress: OverallPr
                 navigate(n.route);
               }}
               className={`group relative flex items-center rounded text-sm transition-colors duration-150 ${
-                rail ? 'h-9 w-9 justify-center' : 'h-9 w-full gap-2.5 px-2.5'
+                rail ? 'h-10 w-10 justify-center' : 'h-10 w-full gap-3 px-3'
               } ${active ? 'bg-raised font-medium text-ink' : 'text-ink-2 hover:bg-raised hover:text-ink'}`}
             >
               {active && <span aria-hidden className="absolute -left-3 top-2 h-5 w-[3px] rounded-r bg-accent" style={rail ? { left: -8 } : undefined} />}
-              <Icon size={16} strokeWidth={1.75} className={active ? 'text-ink' : 'text-ink-3 group-hover:text-ink-2'} />
+              <Icon size={18} strokeWidth={1.75} className={active ? 'text-ink' : 'text-ink-3 group-hover:text-ink-2'} />
               {!rail && <span className="flex-1">{n.label}</span>}
               {count > 0 &&
                 (rail ? (
                   <span aria-hidden className="absolute right-1 top-1 h-2 w-2 rounded-full bg-accent" />
                 ) : (
-                  <span className="num inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-accent px-1 text-2xs font-semibold text-white">
+                  <span className="num inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-accent px-1 text-2xs font-semibold text-white">
                     {countText}
                   </span>
                 ))}
@@ -82,7 +82,7 @@ export function Sidebar({ route, progress }: { route: Route; progress: OverallPr
                   type="button"
                   onClick={() => navigate('backlog')}
                   className={`flex items-center rounded text-left text-sm text-ink-2 transition-colors duration-150 hover:bg-raised hover:text-ink ${
-                    rail ? 'h-8 w-9 justify-center' : 'h-8 w-full gap-2.5 px-2.5'
+                    rail ? 'h-9 w-10 justify-center' : 'h-9 w-full gap-3 px-3'
                   }`}
                   title={`${m.name}: ${m.lecturesLeft} lectures left`}
                   aria-label={`${m.name}: ${m.lecturesLeft} lectures left`}
@@ -114,7 +114,7 @@ export function Sidebar({ route, progress }: { route: Route; progress: OverallPr
           <button
             type="button"
             onClick={ui.openShortcuts}
-            className="flex h-8 w-full items-center justify-between rounded px-2.5 text-xs text-ink-3 transition-colors duration-150 hover:bg-raised hover:text-ink-2"
+            className="flex h-9 w-full items-center justify-between rounded px-3 text-xs text-ink-3 transition-colors duration-150 hover:bg-raised hover:text-ink-2"
           >
             <span>Keyboard shortcuts</span>
             <span className="kbd">?</span>
@@ -126,16 +126,16 @@ export function Sidebar({ route, progress }: { route: Route; progress: OverallPr
           aria-label={rail ? 'Expand sidebar' : 'Collapse sidebar'}
           aria-keyshortcuts="["
           title={rail ? 'Expand sidebar ([)' : 'Collapse sidebar ([)'}
-          className={`flex h-8 items-center rounded text-xs text-ink-3 transition-colors duration-150 hover:bg-raised hover:text-ink-2 ${
+          className={`flex h-9 items-center rounded text-xs text-ink-3 transition-colors duration-150 hover:bg-raised hover:text-ink-2 ${
             rail ? 'w-9 justify-center' : 'w-full justify-between px-2.5'
           }`}
         >
           {rail ? (
-            <PanelLeftOpen size={15} strokeWidth={1.75} />
+            <PanelLeftOpen size={18} strokeWidth={1.75} />
           ) : (
             <>
               <span className="flex items-center gap-2">
-                <PanelLeftClose size={14} strokeWidth={1.75} /> Collapse
+                <PanelLeftClose size={18} strokeWidth={1.75} /> Collapse
               </span>
               <span className="kbd">[</span>
             </>
@@ -159,7 +159,7 @@ export function ExtensionStatus({ compact = false }: { compact?: boolean }) {
     <button
       type="button"
       onClick={() => navigate('settings')}
-      className={`flex h-8 items-center gap-2 rounded text-left text-xs transition-colors duration-150 hover:bg-raised ${
+      className={`flex h-9 items-center gap-2 rounded text-left text-xs transition-colors duration-150 hover:bg-raised ${
         compact ? 'w-9 justify-center' : 'w-full px-2.5'
       } ${connected ? 'text-ink-2' : 'text-ink-3 hover:text-ink-2'}`}
       title={connected ? 'Viewing on Echo360 is tracked automatically' : text + ' (Settings)'}

@@ -234,7 +234,7 @@ export function EditModal({ resource, onClose }: { resource: LibraryItem; onClos
           </label>
         </div>
         <label className="flex items-center gap-2 text-sm text-ink-2">
-          <input type="checkbox" className="h-4 w-4 accent-[#8B7CF6]" checked={hidden} onChange={(e) => setHidden(e.target.checked)} />
+          <input type="checkbox" className="h-5 w-5 accent-[#8B7CF6]" checked={hidden} onChange={(e) => setHidden(e.target.checked)} />
           Hide from the library
         </label>
         <div className="flex items-center justify-between gap-2 pt-1">

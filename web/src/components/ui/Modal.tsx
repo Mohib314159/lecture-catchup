@@ -65,7 +65,7 @@ export function Modal({ open, onClose, title, children, width = 520, top = false
         {!bare && (
           <div className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-line pl-5 pr-3">
             <div className="truncate text-base font-medium text-ink">{title}</div>
-            <button type="button" data-modal-close className="btn-ghost h-7 w-7 justify-center px-0" onClick={onClose} aria-label="Close">
+            <button type="button" data-modal-close className="btn-ghost h-9 w-9 justify-center px-0" onClick={onClose} aria-label="Close">
               <X size={15} strokeWidth={1.75} />
             </button>
           </div>

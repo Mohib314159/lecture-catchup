@@ -354,14 +354,26 @@ async function workspaceChecks(dp) {
     const notFromApp = await extSend({ type: 'lc/nav', action: 'back' });
     check('workspace: nav is refused from a non-Echo360 sender', notFromApp?.ok === false && notFromApp.reason === 'sender-not-allowed', JSON.stringify(notFromApp));
 
+    // Mark THE registered app page: a reload or re-create would lose the marker.
+    const appPage = await waitFor(() => ctx.pages().find((p) => p.url().startsWith(APP) && p !== dp && !p.isClosed()), 5000, 200);
+    if (appPage) await appPage.evaluate(() => { window.__lcMark = 'boot-' + Math.random(); window.__lcNavCount = performance.getEntriesByType('navigation').length; });
+    const mark0 = appPage ? await appPage.evaluate(() => window.__lcMark) : null;
+    const studyTab0 = reg2.study.tabId;
     const back = await contentSend(studyPage, { type: 'lc/nav', action: 'back', lessonId: LESSON_Y });
     await sleep(500);
     const sw3 = await win(reg2.study.windowId);
     const aw3 = await win(reg1.app.windowId);
-    // Headless Chromium does not track OS focus, so only the state change is asserted here.
-    check('workspace: nav back returns to the app window and minimises the study window',
-      back?.ok === true && back.target?.kind === 'app' && sw3?.state === 'minimized' && !!aw3 && aw3.state !== 'minimized',
+    const regBack = await reg();
+    // Headless Chromium does not track OS focus, so only state/identity is asserted here.
+    check('workspace: nav back returns to the app window and leaves the study window alone (not minimised)',
+      back?.ok === true && back.target?.kind === 'app' && sw3?.state !== 'minimized' && !!aw3 && aw3.state !== 'minimized',
       JSON.stringify({ back, studyState: sw3?.state, appState: aw3?.state, appFocused: aw3?.focused }));
+    check('workspace: nav back keeps the same app window/tab and the study tab (no re-create)',
+      regBack?.app?.tabId === reg1.app.tabId && regBack?.app?.windowId === reg1.app.windowId && regBack?.study?.tabId === studyTab0, JSON.stringify({ app: regBack?.app, study: regBack?.study }));
+    if (appPage) {
+      const m1 = await appPage.evaluate(() => ({ mark: window.__lcMark, navs: performance.getEntriesByType('navigation').length }));
+      check('workspace: nav back did not reload the app page (boot marker intact)', m1.mark === mark0 && m1.navs === 1, JSON.stringify({ mark0, ...m1 }));
+    } else check('workspace: app page found for the reload marker', false, ctx.pages().map((p) => p.url()).join(', '));
 
     // next-task with a sheet as the next planned task -> app window routed to #/sheet/<id>.
     const d = new Date();
@@ -385,6 +397,12 @@ async function workspaceChecks(dp) {
     }, 5000, 200);
     check('workspace: next-task routes a sheet to the app window #/sheet/<id>', next?.ok === true && next.target?.kind === 'sheet' && !!appUrl,
       JSON.stringify({ next, url: (await tab(reg1.app.tabId))?.url }));
+    if (appPage) {
+      const inPlace = await appPage.evaluate(() => ({ mark: window.__lcMark, hash: location.hash, navs: performance.getEntriesByType('navigation').length }));
+      check('workspace: next-task showed the sheet IN PLACE (same page, no reload, no URL navigation)', inPlace.mark === mark0 && inPlace.hash === '#/sheet/sh-wsp' && inPlace.navs === 1, JSON.stringify({ mark0, ...inPlace }));
+      const regNext = await reg();
+      check('workspace: next-task kept the same app tab id', regNext?.app?.tabId === reg1.app.tabId);
+    }
     const ctxReply = await contentSend(studyPage, { type: 'lc/lesson-context', lessonId: LESSON_Y });
     check('workspace: lesson context from lc:state', ctxReply?.lectureId === 'wsp-l2' && ctxReply?.next?.task?.refId === 'sh-wsp', JSON.stringify(ctxReply));
   }

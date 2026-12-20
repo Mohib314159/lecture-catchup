@@ -28,6 +28,20 @@ export function finalWindowSec(durationSec: number | undefined, finalWindowMin: 
   return Math.min(finalWindowMin * 60, durationSec * FINAL_WINDOW_MAX_SHARE);
 }
 
+/**
+ * The duration the rules should use. HLS/MSE players report NaN before metadata and Infinity until
+ * the stream is fully described; those must never be mistaken for "no final window" forever (nor
+ * cached): fall back to a finite seekable end, then to the duration stored from an earlier visit.
+ * Re-evaluated on every call, so a late `durationchange` is picked up at once.
+ */
+export function effectiveDuration(videoDuration: number, seekableEnd: number | undefined, storedDuration: number | undefined): number | undefined {
+  const ok = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x) && x > 0;
+  if (ok(videoDuration)) return videoDuration;
+  if (videoDuration === Infinity && ok(seekableEnd)) return seekableEnd;
+  if (ok(storedDuration)) return storedDuration;
+  return undefined;
+}
+
 export function inFinalWindow(positionSec: number, durationSec: number | undefined, finalWindowMin: number): boolean {
   const w = finalWindowSec(durationSec, finalWindowMin);
   return w > 0 && Number.isFinite(positionSec) && positionSec >= (durationSec as number) - w;
@@ -68,6 +82,8 @@ export class CompletionRules {
   private autoTicked = false;
   /** Armed when the final window is entered while not done; cleared by firing, a manual action or completion. */
   private armed = false;
+  /** The user dismissed (x) or answered the prompt for the current visit to the window. */
+  private promptDismissed = false;
   private readonly newId: () => string;
 
   constructor(newId: () => string) {
@@ -85,7 +101,18 @@ export class CompletionRules {
    */
   markEvent(done: boolean, nowMs: number): WatchEvent {
     this.armed = false;
+    this.promptDismissed = true; // an explicit choice (including Undo) is never nagged again this visit
     return makeEvent(this.newId(), done ? 'complete' : 'uncomplete', 'overlay', nowMs);
+  }
+
+  /** True while the final-window prompt should be on screen: inside the window, not done, enabled, not dismissed. */
+  promptWanted(done: boolean, prefs: TrackingPrefs): boolean {
+    return this.inside && !done && prefs.finalWindowPrompt && !this.promptDismissed;
+  }
+
+  /** The user closed the prompt: stay quiet until the window is left and entered again. */
+  dismissPrompt(): void {
+    this.promptDismissed = true;
   }
 
   step(i: RuleInput): RuleAction[] {
@@ -106,7 +133,10 @@ export class CompletionRules {
     // 2. Final window.
     const nowInside = inFinalWindow(i.positionSec, dur, p.finalWindowMin);
     const entering = nowInside && !this.inside;
-    if (!nowInside && this.inside) out.push({ kind: 'leave' });
+    if (!nowInside && this.inside) {
+      out.push({ kind: 'leave' });
+      this.promptDismissed = false;
+    }
     this.inside = nowInside;
     if (!nowInside) {
       this.armed = false;

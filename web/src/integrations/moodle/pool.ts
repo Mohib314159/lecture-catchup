@@ -70,3 +70,44 @@ export async function withRetry<T>(fn: (attempt: number) => Promise<T>, o: Retry
     }
   }
 }
+
+/**
+ * Run `fn` with an AbortSignal that fires when `signal` aborts OR when `touch()` has not been called for
+ * `idleMs` (a hung download). `fn` must call `touch()` whenever it makes progress. Rejects with
+ * `onTimeout()` when the idle timer fired; other errors pass through.
+ */
+export async function withIdleTimeout<T>(
+  idleMs: number,
+  signal: AbortSignal | undefined,
+  fn: (signal: AbortSignal, touch: () => void) => Promise<T>,
+  onTimeout: () => Error,
+): Promise<T> {
+  const ctrl = new AbortController();
+  let timedOut = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const arm = () => {
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(() => {
+      timedOut = true;
+      ctrl.abort();
+    }, idleMs);
+  };
+  const onAbort = () => ctrl.abort();
+  if (signal?.aborted) ctrl.abort();
+  else signal?.addEventListener('abort', onAbort, { once: true });
+  if (ctrl.signal.aborted) throw new AbortedError();
+  arm();
+  try {
+    // Race so a fetch that ignores the signal cannot stall the caller.
+    return await Promise.race([
+      fn(ctrl.signal, arm),
+      new Promise<never>((_, reject) => ctrl.signal.addEventListener('abort', () => reject(timedOut ? onTimeout() : new AbortedError()), { once: true })),
+    ]);
+  } catch (e) {
+    if (timedOut) throw onTimeout();
+    throw e;
+  } finally {
+    if (timer) clearTimeout(timer);
+    signal?.removeEventListener('abort', onAbort);
+  }
+}

@@ -47,17 +47,19 @@
   /* Tinted icon square for stat tiles: set --tint to a colour (module colour or token). */
   .tile-icon { @apply inline-flex items-center justify-center w-9 h-9 rounded-md; background: color-mix(in srgb, var(--tint, #8B7CF6) 16%, transparent); color: var(--tint, #8B7CF6); }
   /* Tinted pill for module/course tags: set --tint. */
-  .pill { @apply inline-flex items-center gap-1 h-6 px-2 rounded-sm text-xs font-semibold; background: color-mix(in srgb, var(--tint, #8B7CF6) 18%, transparent); color: color-mix(in srgb, var(--tint, #8B7CF6) 85%, white); }
+  .pill { @apply inline-flex items-center gap-1 h-7 px-2.5 rounded-sm text-xs font-semibold; background: color-mix(in srgb, var(--tint, #8B7CF6) 18%, transparent); color: color-mix(in srgb, var(--tint, #8B7CF6) 85%, white); }
   .heading { @apply font-display text-xl font-bold text-ink; letter-spacing: -0.02em; }
   .display { @apply font-display text-3xl font-bold text-ink; letter-spacing: -0.03em; }
   .label { @apply text-xs uppercase text-ink-3 font-medium; letter-spacing: 0.06em; }
   .num { font-variant-numeric: tabular-nums; }
-  .btn { @apply inline-flex items-center gap-1.5 h-8 px-3 rounded-md text-sm font-medium border border-line bg-raised text-ink hover:bg-overlay hover:border-line-strong transition-colors duration-150; }
-  .btn-primary { @apply inline-flex items-center gap-1.5 h-8 px-3 rounded-md text-sm font-semibold bg-accent text-white hover:brightness-110 transition; }
-  .btn-ghost { @apply inline-flex items-center gap-1.5 h-8 px-2 rounded-md text-sm text-ink-2 hover:text-ink hover:bg-raised transition-colors; }
-  .input { @apply h-8 px-2.5 rounded-md bg-raised border border-line text-sm text-ink placeholder:text-ink-4 focus:border-accent focus:outline-none; }
-  .kbd { @apply inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-sm border border-line-strong bg-raised text-2xs text-ink-3 font-mono; }
-  .chip { @apply inline-flex items-center h-7 px-2.5 rounded-md text-xs font-semibold border border-line text-ink-2 hover:text-ink; }
+  /* Icons in buttons read at 18px regardless of the size prop. */
+  .btn > svg, .btn-primary > svg, .btn-ghost > svg { width: 18px; height: 18px; flex-shrink: 0; }
+  .btn { @apply inline-flex items-center gap-2 h-9 px-3.5 rounded-md text-sm font-medium border border-line bg-raised text-ink hover:bg-overlay hover:border-line-strong transition-colors duration-150; }
+  .btn-primary { @apply inline-flex items-center gap-2 h-10 px-4 rounded-md text-sm font-semibold bg-accent text-white hover:brightness-110 transition; }
+  .btn-ghost { @apply inline-flex items-center gap-2 h-9 px-2.5 rounded-md text-sm text-ink-2 hover:text-ink hover:bg-raised transition-colors; }
+  .input { @apply h-9 px-3 rounded-md bg-raised border border-line text-sm text-ink placeholder:text-ink-4 focus:border-accent focus:outline-none; }
+  .kbd { @apply inline-flex items-center justify-center min-w-[22px] h-[22px] px-1.5 rounded-sm border border-line-strong bg-raised text-xs text-ink-3 font-mono; }
+  .chip { @apply inline-flex items-center h-8 px-3 rounded-md text-xs font-semibold border border-line text-ink-2 hover:text-ink; }
   .chip-on { @apply bg-accent text-white border-accent; }
 }
 

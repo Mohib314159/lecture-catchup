@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react';
-import { CheckCheck, ChevronRight, Play, Plus, Search, X } from 'lucide-react';
+import { ChevronRight, Play, Search, X } from 'lucide-react';
 import type { Lecture, Module } from '@core';
-import { actions, useAppState } from '../../state/store';
+import { useAppState } from '../../state/store';
 import { setLectureComplete } from '../../state/completion';
 import { openLecture } from '../../state/workspace';
-import { ProgressBar } from '../../components/ui';
-import { Checkbox, IconButton, InlineNum, InlineText, SourceBadge } from './shared';
+import { Checkbox } from './shared';
+import { LectureRowMenu } from './RowActions';
+import { cleanLectureTitle, lectureSubtitle } from './present';
 
 export default function LecturesTable({ module: m, onThrough }: { module: Module; onThrough: (n: number) => void }) {
   const all = useAppState((s) => s.lectures);
@@ -14,7 +15,8 @@ export default function LecturesTable({ module: m, onThrough }: { module: Module
   const [showDone, setShowDone] = useState(false);
 
   const query = q.trim().toLowerCase();
-  const match = (l: Lecture) => !query || l.title.toLowerCase().includes(query) || String(l.index) === query || `lecture ${l.index}`.includes(query);
+  const match = (l: Lecture) =>
+    !query || cleanLectureTitle(l, m).toLowerCase().includes(query) || String(l.index) === query || `lecture ${l.index}`.includes(query);
   const doneRows = rows.filter((l) => l.done);
   const todoRows = rows.filter((l) => !l.done && match(l));
   const doneShown = doneRows.filter(match);
@@ -27,80 +29,90 @@ export default function LecturesTable({ module: m, onThrough }: { module: Module
     setLectureComplete(l.id, !l.done);
   };
 
-  const row = (l: Lecture) => (
-    <li key={l.id} className="group flex min-h-[40px] items-center gap-2 border-t border-white/[0.06] px-3 py-0.5 hover:bg-raised/60 sm:px-4">
-      <Checkbox checked={l.done} label={`Lecture ${l.index} done`} onChange={(e) => toggle(l, e)} />
-      <span className="num w-7 shrink-0 text-right text-sm text-ink-3">{l.index}</span>
-      <div className="flex min-w-0 flex-1 items-center gap-2">
-        <InlineText value={l.title} onCommit={(v) => actions.updateLecture(l.id, { title: v })} className={l.done ? '!text-ink-3' : ''} />
-        {l.source !== 'manual' && <SourceBadge source={l.source} />}
-      </div>
-      <div className="hidden w-[132px] shrink-0 items-center gap-1.5 sm:flex" title="Measured watch coverage (unchanged by ticking)">
-        {l.watchedFraction > 0 ? (
-          <>
-            <ProgressBar value={l.watchedFraction} color={m.color} height={4} className="w-14" label={`Lecture ${l.index} watched`} />
-            <span className="num text-xs text-ink-2">{Math.round(l.watchedFraction * 100)}%</span>
-          </>
-        ) : (l.manualFraction ?? 0) > 0 ? null : (
-          <span className="text-xs text-ink-3">not watched</span>
-        )}
-        {(l.manualFraction ?? 0) > l.watchedFraction + 0.005 && (
-          <span className="num text-xs text-ink-3" title="Progress you marked by ticking part of a planned block; not measured coverage">
-            {l.watchedFraction > 0 ? '· ' : ''}{Math.round((l.manualFraction ?? 0) * 100)}% marked
+  const row = (l: Lecture) => {
+    const playable = !!l.url;
+    const next = l.id === firstTodo?.id;
+    const open = () => playable && openLecture(l.id);
+    return (
+      <li
+        key={l.id}
+        onClick={open}
+        className={`group relative flex min-h-[72px] items-center gap-3 border-t border-white/[0.06] px-3 py-2.5 transition-colors duration-150 sm:px-4 ${
+          playable ? 'cursor-pointer hover:bg-raised/60' : ''
+        }`}
+      >
+        <div onClick={(e) => e.stopPropagation()}>
+          <Checkbox checked={l.done} label={`Lecture ${l.index} done`} onChange={(e) => toggle(l, e)} />
+        </div>
+        <button
+          type="button"
+          disabled={!playable}
+          onClick={(e) => {
+            e.stopPropagation();
+            open();
+          }}
+          className="min-w-0 flex-1 rounded text-left disabled:cursor-default"
+          aria-label={playable ? `Open lecture ${l.index}: ${cleanLectureTitle(l, m)}` : undefined}
+        >
+          <span className={`block truncate text-[15px] ${l.done ? 'text-ink-3' : 'text-ink'}`}>{cleanLectureTitle(l, m)}</span>
+          <span className="num mt-0.5 block truncate text-xs text-ink-3">
+            {lectureSubtitle(l, m)}
+            {!playable && ' · no recording link yet'}
           </span>
-        )}
-      </div>
-      <div className="shrink-0">
-        <InlineNum value={l.durationMin} min={1} suffix="min" width="w-10" onCommit={(v) => actions.updateLecture(l.id, { durationMin: v })} />
-      </div>
-      <div className="flex shrink-0 items-center">
-        <IconButton label={l.url ? `Open lecture ${l.index}` : `Lecture ${l.index} has no recording link`} disabled={!l.url} onClick={() => openLecture(l.id)}>
-          <Play size={14} strokeWidth={1.75} />
-        </IconButton>
-        {!l.done ? (
-          <IconButton label={`Mark lectures 1 to ${l.index} done`} onClick={() => onThrough(l.index)}>
-            <CheckCheck size={14} strokeWidth={1.75} />
-          </IconButton>
-        ) : (
-          <span className="h-7 w-7" aria-hidden />
-        )}
-        <IconButton label={`Delete lecture ${l.index}`} danger onClick={() => actions.removeLecture(l.id)}>
-          <X size={14} strokeWidth={1.75} />
-        </IconButton>
-      </div>
-    </li>
-  );
+        </button>
+        <LectureRowMenu lecture={l} title={cleanLectureTitle(l, m)} />
+        <button
+          type="button"
+          disabled={!playable}
+          aria-label={playable ? `Play lecture ${l.index}` : `Lecture ${l.index} has no recording link`}
+          title={playable ? 'Play' : 'No recording link yet'}
+          onClick={(e) => {
+            e.stopPropagation();
+            open();
+          }}
+          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-colors duration-150 disabled:opacity-30 ${
+            next ? 'bg-accent text-accent-ink hover:brightness-110' : 'bg-accent/15 text-accent hover:bg-accent hover:text-accent-ink'
+          }`}
+        >
+          <Play size={16} strokeWidth={0} fill="currentColor" className="ml-0.5" />
+        </button>
+      </li>
+    );
+  };
 
   return (
     <section className="card">
-      <header className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2 sm:px-4">
+      <header className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-3 sm:px-4">
         <h2 className="text-sm font-medium text-ink !font-sans">
           Lectures <span className="num ml-1 text-ink-3">{doneRows.length}/{rows.length}</span>
         </h2>
-        <div className="relative ml-auto min-w-[150px] flex-1 sm:max-w-[240px]">
-          <Search size={13} strokeWidth={1.75} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-3" />
-          <input
-            className="input w-full pl-8 pr-7"
-            placeholder="Filter lectures"
-            aria-label="Filter lectures"
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            onKeyDown={(e) => e.key === 'Escape' && setQ('')}
-          />
-          {q && (
-            <button className="absolute right-1 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded text-ink-3 hover:text-ink" aria-label="Clear filter" onClick={() => setQ('')}>
-              <X size={12} strokeWidth={1.75} />
-            </button>
-          )}
+        {rows.length > 6 && (
+          <div className="relative ml-auto min-w-[150px] flex-1 sm:max-w-[220px]">
+            <Search size={13} strokeWidth={1.75} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-3" />
+            <input
+              className="input w-full pl-8 pr-7"
+              placeholder="Filter"
+              aria-label="Filter lectures"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              onKeyDown={(e) => e.key === 'Escape' && setQ('')}
+            />
+            {q && (
+              <button className="absolute right-1 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded text-ink-3 hover:text-ink" aria-label="Clear filter" onClick={() => setQ('')}>
+                <X size={12} strokeWidth={1.75} />
+              </button>
+            )}
+          </div>
+        )}
+        <div className={rows.length > 6 ? '' : 'ml-auto'}>
+          <ThroughPicker rows={rows} onPick={onThrough} />
         </div>
-        <ThroughPicker rows={rows} onPick={onThrough} />
-        <button className="btn" onClick={() => actions.addLectures(m.id, 1, rows[rows.length - 1]?.durationMin ?? 60)}>
-          <Plus size={13} strokeWidth={1.75} /> Lecture
-        </button>
       </header>
 
       {rows.length === 0 ? (
-        <p className="border-t border-white/[0.06] px-4 py-6 text-sm text-ink-3">No lectures yet. Use quick setup above, or link an Echo360 course below.</p>
+        <p className="border-t border-white/[0.06] px-4 py-6 text-sm text-ink-3">
+          No lectures yet. They appear here once Catch-up has read this module's Echo360 recordings.
+        </p>
       ) : (
         <>
           <ul>
@@ -132,9 +144,6 @@ export default function LecturesTable({ module: m, onThrough }: { module: Module
           )}
         </>
       )}
-      <p className="hidden border-t border-white/[0.06] px-4 py-2 text-xs text-ink-3 sm:block">
-        Shift-click a box to mark everything up to that lecture done. You will see exactly what changes first, and can undo it.
-      </p>
     </section>
   );
 }
@@ -144,10 +153,10 @@ function ThroughPicker({ rows, onPick }: { rows: Lecture[]; onPick: (n: number) 
   if (todo.length === 0) return null;
   const firstTodo = todo[0].index;
   return (
-    <label className="flex items-center gap-1.5 text-sm text-ink-2">
+    <label className="flex items-center gap-1.5 text-xs text-ink-3">
       <span className="whitespace-nowrap">Done through</span>
       <select
-        className="input w-[104px] num"
+        className="input w-[108px] num"
         aria-label="Mark lectures done through lecture number"
         value=""
         onChange={(e) => e.target.value && onPick(+e.target.value)}

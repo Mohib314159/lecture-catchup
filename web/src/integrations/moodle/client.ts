@@ -10,6 +10,7 @@
  */
 import { AbortedError, withRetry } from './pool';
 import { isLoginPage } from './parse';
+import { TransportSignedOut } from './transport-error';
 
 export type MoodleErrorKind = 'signed-out' | 'offline' | 'http' | 'foreign' | 'aborted' | 'parse' | 'ajax';
 
@@ -98,6 +99,7 @@ export class MoodleClient {
           res = await this.fetchFn(url, { credentials: 'include', redirect: 'follow', cache: 'no-store', ...init, signal });
         } catch (e) {
           if (isAbort(e)) throw new MoodleError('aborted', 'Cancelled');
+          if (e instanceof TransportSignedOut) throw new MoodleError('signed-out', SIGNED_OUT_MESSAGE);
           // A redirect to the sign-on host is blocked (no CORS), so fetch fails. Tell that apart from a real network error.
           if (await this.redirectsAway(url)) {
             this.o.log?.({ path: safePath(url), ms: Date.now() - t0, detail: 'redirected to sign-in' });

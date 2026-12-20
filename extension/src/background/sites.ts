@@ -13,10 +13,12 @@ import { initialStatus, mergeSourceStatus, reduceSource, statusFromStore, SYNC_S
 import type { WorkspaceReply } from '@core/messages';
 import { addHelperTabs, closeRefreshTab, openRefreshTab, readPrefs, readState, tidyHelper, withRegistry } from './workspace';
 import { ownedTabIds } from './registry';
-import { gatherRefreshTargets, type RefreshTarget } from './sections';
+import { courseOfLinks, gatherRefreshTargets, undiscoveredLinks, type RefreshTarget } from './sections';
+import { moodleSession, MOODLE_HOME } from './moodle-session';
+import type { MoodleSessionReply } from '../../../core/src/messages';
 import { classifySiteUrl, echoSectionIdFromUrl, isLoginUrl, refreshableUrl, type SiteKey } from './validate';
 
-export const MOODLE_HOME = 'https://moodle.warwick.ac.uk/my/';
+export { MOODLE_HOME };
 export const ECHO_HOME = 'https://echo360.org.uk/';
 const SITE_PATTERNS: Record<SiteKey, string[]> = {
   moodle: ['https://moodle.warwick.ac.uk/*'],
@@ -95,6 +97,17 @@ function recordSignIn(site: SiteKey, outcome: 'signed-in' | 'signed-out' | 'unkn
     }
     return online() ? null : reduceSource(prev, { type: 'offline', now }, site);
   });
+}
+
+/**
+ * Moodle session warm-up (MSG_MOODLE_SESSION) plus the status bookkeeping: signed-in clears an earlier
+ * "signed out"; signed-out is only recorded when the helper tab really sat on a sign-in page.
+ */
+export async function ensureMoodleSession(interactive: boolean): Promise<MoodleSessionReply> {
+  const r = await moodleSession(interactive);
+  if (r.state === 'signed-in') await recordSignIn('moodle', 'signed-in').catch(() => undefined);
+  else if (r.state === 'signed-out') await recordSignIn('moodle', 'signed-out').catch(() => undefined);
+  return r;
 }
 
 /* --------------------------------- tab settling --------------------------------- */
@@ -232,6 +245,35 @@ function noteParse(changes: Record<string, chrome.storage.StorageChange>, area: 
   }
 }
 
+/** Section ids each helper tab has reported (MSG_SECTION_SEEN), and the Moodle course whose link opened it. */
+const tabSeen = new Map<number, Set<string>>();
+const tabCourse = new Map<number, number>();
+let courseMapChain: Promise<unknown> = Promise.resolve();
+
+/** Service worker only: lc:echoCourseMap[sectionId] = courseId. */
+export function recordCourseMap(sectionId: string, courseId: number): Promise<void> {
+  const run = async () => {
+    const got = await chrome.storage.local.get(STORAGE_KEYS.echoCourseMap);
+    const cur = (got[STORAGE_KEYS.echoCourseMap] && typeof got[STORAGE_KEYS.echoCourseMap] === 'object' ? got[STORAGE_KEYS.echoCourseMap] : {}) as Record<string, number>;
+    const id = sectionId.toLowerCase();
+    if (cur[id] === courseId) return;
+    await chrome.storage.local.set({ [STORAGE_KEYS.echoCourseMap]: { ...cur, [id]: courseId } });
+  };
+  const p = courseMapChain.then(run, run);
+  courseMapChain = p.catch(() => undefined);
+  return p;
+}
+
+/** A section content script reported a parse from this tab. */
+export function onSectionSeen(tabId: number, sectionId: string): void {
+  const id = sectionId.toLowerCase();
+  let set = tabSeen.get(tabId);
+  if (!set) tabSeen.set(tabId, (set = new Set()));
+  set.add(id);
+  const course = tabCourse.get(tabId);
+  if (course !== undefined) void recordCourseMap(id, course).catch(() => undefined);
+}
+
 interface Job {
   /** Set once the workers have drained the queue; later requests start a new job. */
   closed: boolean;
@@ -246,8 +288,6 @@ interface Job {
 
 let job: Job | null = null;
 let jobDone: Promise<void> | null = null;
-/** Moodle LTI pages are attributed to a section by "what got scraped while it was open", so run them one at a time. */
-let ltiLock: Promise<unknown> = Promise.resolve();
 /** Section ids being refreshed directly right now (so an LTI page is not credited with their parse). */
 const inFlight = new Set<string>();
 
@@ -265,6 +305,10 @@ async function refreshOnce(target: RefreshTarget, timeoutMs: number): Promise<Ou
   const before = await readEcho();
   const startedAt = Date.now() - 1000; // clock granularity slack
   const ref = await openRefreshTab(target.url);
+  if (target.courseId !== undefined) {
+    tabCourse.set(ref.tabId, target.courseId);
+    for (const sid of tabSeen.get(ref.tabId) ?? []) void recordCourseMap(sid, target.courseId).catch(() => undefined);
+  }
   let lastTab: chrome.tabs.Tab | undefined;
   let loginSince: number | undefined;
   try {
@@ -272,6 +316,9 @@ async function refreshOnce(target: RefreshTarget, timeoutMs: number): Promise<Ou
     while (Date.now() < end) {
       await sleep(1000);
       const now = await readEcho();
+      // Per-tab signal: a section content script in THIS tab (or its LTI iframe) parsed a section.
+      const seen = tabSeen.get(ref.tabId);
+      if (seen && seen.size && (!target.sectionId || seen.has(target.sectionId))) return 'ok';
       if (target.sectionId) {
         if ((parsedAt.get(target.sectionId) ?? 0) >= startedAt) return 'ok';
         const snap = now.sections[target.sectionId];
@@ -295,6 +342,8 @@ async function refreshOnce(target: RefreshTarget, timeoutMs: number): Promise<Ou
     // (A loaded tab is not proof: Chromium keeps the section URL on its own error pages.)
     return 'failed';
   } finally {
+    tabSeen.delete(ref.tabId);
+    tabCourse.delete(ref.tabId);
     await closeRefreshTab(ref);
   }
 }
@@ -310,9 +359,7 @@ async function refreshTarget(target: RefreshTarget): Promise<Outcome> {
     inFlight.add(id);
     return attempt().finally(() => inFlight.delete(id));
   }
-  const p = ltiLock.then(attempt, attempt);
-  ltiLock = p.catch(() => undefined);
-  return p;
+  return attempt();
 }
 
 async function setProgress(j: Job): Promise<void> {
@@ -336,6 +383,16 @@ async function runJob(j: Job, full: boolean): Promise<void> {
   const now = Date.now();
   await updateStatus('echo', (prev) => reduceSource(prev, { type: 'start', now }, 'echo'));
   await setProgress(j);
+  // LTI launches authenticate Echo360 through Moodle: make sure the Moodle session is warm first.
+  if (j.queue.some((x) => !x.sectionId)) {
+    const s = await ensureMoodleSession(false).catch(() => undefined);
+    if (s?.state === 'signed-out') {
+      const dropped = j.queue.filter((x) => !x.sectionId);
+      j.queue = j.queue.filter((x) => x.sectionId);
+      j.failed += dropped.length;
+      j.done += dropped.length;
+    }
+  }
   await Promise.all(Array.from({ length: CONCURRENCY }, () => worker(j)));
   j.closed = true; // synchronously after draining: nothing can be queued into a finished job
   const end = Date.now();
@@ -367,16 +424,18 @@ export async function echoRefresh(sectionUrls: string[] | undefined, force = fal
   if (sectionUrls) {
     const seen = new Set<string>();
     targets = [];
+    const links = courseOfLinks((await chrome.storage.local.get(STORAGE_KEYS.moodle))[STORAGE_KEYS.moodle] as MoodleSnapshot | undefined);
     for (const raw of sectionUrls.slice(0, 200)) {
       const url = refreshableUrl(raw);
       if (!url || seen.has(url)) continue;
       seen.add(url);
-      targets.push({ url, sectionId: echoSectionIdFromUrl(url) });
+      const courseId = links.get(url);
+      targets.push({ url, sectionId: echoSectionIdFromUrl(url), ...(courseId !== undefined ? { courseId } : {}) });
     }
   } else {
     if (!force && meta.fullRefreshAt && now - meta.fullRefreshAt < FULL_REFRESH_EVERY_MS) return { ok: true, skipped: true, reason: 'recent' };
-    const [state, got] = await Promise.all([readState(), chrome.storage.local.get([STORAGE_KEYS.echoSections, STORAGE_KEYS.moodle])]);
-    targets = gatherRefreshTargets(state, got[STORAGE_KEYS.echoSections], got[STORAGE_KEYS.moodle] as MoodleSnapshot | undefined);
+    const [state, got] = await Promise.all([readState(), chrome.storage.local.get([STORAGE_KEYS.echoSections, STORAGE_KEYS.moodle, STORAGE_KEYS.echoCourseMap])]);
+    targets = gatherRefreshTargets(state, got[STORAGE_KEYS.echoSections], got[STORAGE_KEYS.moodle] as MoodleSnapshot | undefined, got[STORAGE_KEYS.echoCourseMap]);
   }
   if (!force) targets = targets.filter((x) => !(meta.recent?.[x.url] && now - meta.recent[x.url] < RECENT_MS));
   if (!targets.length) return { ok: true, skipped: true, reason: 'nothing-to-do', total: 0 };
@@ -424,6 +483,7 @@ export function echoRefreshIdle(): Promise<void> {
  */
 export function installSignInWatcher(): void {
   chrome.storage.onChanged.addListener(noteParse);
+  installDiscoveryWatcher();
   chrome.tabs.onUpdated.addListener((tabId, info, tab) => {
     if (info.status !== 'complete' || !tab.url) return;
     const site: SiteKey | undefined = classifySiteUrl(tab.url, 'moodle') === 'signed-in' ? 'moodle' : classifySiteUrl(tab.url, 'echo') === 'signed-in' ? 'echo' : undefined;
@@ -434,5 +494,26 @@ export function installSignInWatcher(): void {
       const owned = await withRegistry(async (reg) => ownedTabIds(reg).has(tabId));
       if (owned) await recordSignIn(site, 'signed-in');
     })().catch(() => undefined);
+  });
+}
+
+/**
+ * After a Moodle sync stores courses with Echo360 links whose sections have not been discovered yet
+ * (no lc:echoCourseMap entry for the course), open those links automatically in the helper window.
+ */
+let discoverTimer: ReturnType<typeof setTimeout> | undefined;
+
+function installDiscoveryWatcher(): void {
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area !== 'local' || !changes[STORAGE_KEYS.moodle]?.newValue) return;
+    if (discoverTimer) clearTimeout(discoverTimer);
+    discoverTimer = setTimeout(() => {
+      discoverTimer = undefined;
+      void (async () => {
+        const got = await chrome.storage.local.get([STORAGE_KEYS.moodle, STORAGE_KEYS.echoCourseMap]);
+        const links = undiscoveredLinks(got[STORAGE_KEYS.moodle], got[STORAGE_KEYS.echoCourseMap]);
+        if (links.length) await echoRefresh(links, false);
+      })().catch(() => undefined);
+    }, 4000);
   });
 }

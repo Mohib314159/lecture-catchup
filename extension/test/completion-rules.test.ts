@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CompletionRules, finalWindowSec, inFinalWindow, type RuleInput } from '../src/echo/completion-rules';
+import { CompletionRules, effectiveDuration, finalWindowSec, inFinalWindow, type RuleInput } from '../src/echo/completion-rules';
 import type { Preferences } from '../../core/src/types';
 
 const PREFS: Preferences['tracking'] = {
@@ -143,5 +143,49 @@ describe('final-window prompt and auto-tick', () => {
     const r = rules();
     const ids = [r.markEvent(true, T0).id, r.markEvent(false, T0).id, r.markEvent(true, T0).id];
     expect(new Set(ids).size).toBe(3);
+  });
+});
+
+describe('effectiveDuration (HLS/MSE report NaN or Infinity before metadata)', () => {
+  it('uses the video duration when finite', () => {
+    expect(effectiveDuration(3600, 3500, 3000)).toBe(3600);
+  });
+  it('falls back to a finite seekable end when the stream reports Infinity', () => {
+    expect(effectiveDuration(Infinity, 3590, undefined)).toBe(3590);
+    expect(effectiveDuration(NaN, 3590, undefined)).toBeUndefined(); // NaN = no metadata yet: not the live edge
+  });
+  it('falls back to the duration stored from an earlier visit, otherwise undefined', () => {
+    expect(effectiveDuration(NaN, undefined, 3000)).toBe(3000);
+    expect(effectiveDuration(Infinity, undefined, 3000)).toBe(3000);
+    expect(effectiveDuration(NaN, undefined, undefined)).toBeUndefined();
+    expect(effectiveDuration(0, 0, 0)).toBeUndefined();
+  });
+  it('a window is never cached from a bad duration: the first good one applies', () => {
+    const r = rules();
+    expect(r.step(input({ durationSec: undefined, positionSec: 3400 }))).toEqual([]);
+    expect(kinds(r.step(input({ durationSec: 3600, positionSec: 3400 })))).toEqual(['prompt']);
+  });
+});
+
+describe('promptWanted / dismissPrompt', () => {
+  it('is wanted while inside the window and not done, until dismissed; resets after leaving', () => {
+    const r = rules();
+    const p = { ...PREFS };
+    expect(r.promptWanted(false, p)).toBe(false);
+    r.step(input({ positionSec: 3400 }));
+    expect(r.promptWanted(false, p)).toBe(true);
+    expect(r.promptWanted(true, p)).toBe(false);
+    expect(r.promptWanted(false, { ...p, finalWindowPrompt: false })).toBe(false);
+    r.dismissPrompt();
+    expect(r.promptWanted(false, p)).toBe(false);
+    r.step(input({ positionSec: 100 }));
+    r.step(input({ positionSec: 3500 }));
+    expect(r.promptWanted(false, p)).toBe(true);
+  });
+  it('an Undo is an explicit choice: no prompt again this visit', () => {
+    const r = rules();
+    r.step(input({ positionSec: 3400 }));
+    r.markEvent(false, T0);
+    expect(r.promptWanted(false, PREFS)).toBe(false);
   });
 });

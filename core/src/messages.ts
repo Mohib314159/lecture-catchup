@@ -33,6 +33,17 @@ export const MSG_WINDOW_STATE = 'lc/window-state';
 /** Ask the SW for the lecture context of the current Echo360 tab (module, lecture, next task, prefs). */
 export const MSG_LESSON_CONTEXT = 'lc/lesson-context';
 /**
+ * Service worker -> THE app page (chrome.tabs.sendMessage): show this hash route in place. The app
+ * calls navigate() (a hashchange), so returning to Catch-up never reloads or re-creates its page.
+ * Reply: { ok: true } when the app handled it.
+ */
+export const MSG_APP_NAVIGATE = 'lc/app-navigate';
+export interface AppNavigateMsg {
+  type: typeof MSG_APP_NAVIGATE;
+  /** '#/today', '#/sheet/<id>', ... */
+  hash: string;
+}
+/**
  * Extension page -> service worker: make sure a Moodle session exists by loading Moodle in the
  * managed background helper tab (a real navigation renews an expired Moodle session through Warwick
  * single sign-on, which fetch() cannot do). `interactive: true` shows that tab so the user can sign in
@@ -146,6 +157,8 @@ export type RuntimeMsg =
   | EchoRefreshMsg
   | WindowStateMsg
   | LessonContextMsg
+  | MoodleSessionMsg
+  | MoodleFetchMsg
   | { type: typeof MSG_TAB_URL }
   | { type: typeof MSG_OPEN_DASHBOARD };
 
@@ -236,6 +249,8 @@ export interface MoodleFetchMsg {
   /** Only Content-Type and Accept are honoured. */
   headers?: Record<string, string>;
   as: 'text' | 'bytes';
+  /** For as:'bytes': refuse bodies larger than this (the library's cache cap). */
+  maxBytes?: number;
 }
 
 export interface MoodleFetchReply {

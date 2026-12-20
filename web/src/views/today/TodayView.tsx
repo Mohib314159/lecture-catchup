@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { deadlineRisks, type DeadlineRisk } from '@core';
 import { formatHours, formatMin } from '../../lib/format';
+import { FindingModules } from '../../components/status/FindingModules';
 import { EmptyState } from '../../components/ui';
 import { QueuePanel, StartStudyingButton } from '../../components/session';
 import { useAppState, useExtensionData, usePlan } from '../../state/store';
@@ -178,17 +179,7 @@ export default function TodayView() {
 
   if (model.status === 'no-modules') {
     return wrap(
-      <div className="card">
-        <EmptyState
-          title="No modules yet"
-          body="Add your modules and how many lectures are left in each. Today's plan builds itself from that."
-          action={
-            <button type="button" className="btn-primary" onClick={() => goTo('#/backlog')}>
-              Set up backlog
-            </button>
-          }
-        />
-      </div>,
+      <FindingModules />,
     );
   }
 

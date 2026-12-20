@@ -12,7 +12,7 @@ export interface SegmentedProps {
 }
 
 export function Segmented({ options, value, onChange, className = '', size = 'md' }: SegmentedProps) {
-  const h = size === 'sm' ? 'h-7' : 'h-8';
+  const h = size === 'sm' ? 'h-8' : 'h-9';
   return (
     <div role="tablist" className={`inline-flex ${h} items-center rounded border border-line bg-raised p-0.5 ${className}`}>
       {options.map((o) => {

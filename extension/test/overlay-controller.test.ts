@@ -164,6 +164,121 @@ describe('overlay controller', () => {
     h.ctl.destroy();
   });
 
+  it('seeked is enough: the prompt appears on the event, without waiting for the next tick', () => {
+    const h = setup(linkedState());
+    h.ctl.tick(); // binds the video
+    h.st.currentTime = 3400;
+    h.v.dispatchEvent(new Event('seeked'));
+    expect(banner(h)).toBe('prompt');
+    h.ctl.destroy();
+  });
+
+  it('timeupdate alone notices playback entering the window at 4x', () => {
+    const h = setup(linkedState());
+    h.st.playbackRate = 4;
+    h.st.paused = false;
+    h.ctl.tick();
+    h.st.currentTime = 3299;
+    h.v.dispatchEvent(new Event('timeupdate'));
+    expect(banner(h)).toBeNull();
+    h.st.currentTime = 3304;
+    h.v.dispatchEvent(new Event('timeupdate'));
+    // throttled to 400 ms: the second one may be skipped, the next second tick catches it
+    h.ctl.tick();
+    expect(banner(h)).toBe('prompt');
+    h.ctl.destroy();
+  });
+
+  it('the prompt survives another banner and comes back; closing it with x keeps it away', () => {
+    const h = setup(linkedState());
+    h.ctl.tick();
+    h.st.currentTime = 3400;
+    h.ctl.tick();
+    expect(banner(h)).toBe('prompt');
+    // Something else replaces the one banner slot (e.g. a bookmark confirmation) and times out.
+    (h.ctl as unknown as { panel: { showBanner(s: unknown): void; hideBanner(id?: string): void } }).panel.showBanner({ id: 'captured', text: 'Bookmarked' });
+    expect(banner(h)).toBe('captured');
+    h.ctl.tick();
+    expect(banner(h)).toBe('captured'); // never steals a banner the user is reading
+    (h.ctl as unknown as { panel: { hideBanner(id?: string): void } }).panel.hideBanner('captured');
+    h.ctl.tick();
+    expect(banner(h)).toBe('prompt');
+    (q(h, '.banner .icon') as HTMLButtonElement).click();
+    h.ctl.tick();
+    h.ctl.tick();
+    expect(banner(h)).toBeNull();
+    h.ctl.destroy();
+  });
+
+  it('a duration that is NaN/Infinity at first is picked up when it arrives (durationchange)', () => {
+    const h = setup(linkedState(), { durationSec: undefined });
+    h.st.duration = NaN;
+    h.st.currentTime = 3400;
+    h.ctl.tick();
+    expect(banner(h)).toBeNull();
+    h.st.duration = Infinity;
+    h.ctl.tick();
+    expect(banner(h)).toBeNull();
+    h.st.duration = 3600;
+    h.v.dispatchEvent(new Event('durationchange'));
+    expect(banner(h)).toBe('prompt');
+    h.ctl.destroy();
+  });
+
+  it('with an unknown live duration the stored recording length still defines the window', () => {
+    const h = setup(linkedState(), { durationSec: 3600 });
+    h.st.duration = Infinity;
+    h.st.currentTime = 3400;
+    h.ctl.tick();
+    expect(banner(h)).toBe('prompt');
+    h.ctl.destroy();
+  });
+
+  it('auto-tick needs the unique coverage, not just the position', () => {
+    const prefs = (s: AppState) => Object.assign(s.prefs!.tracking, { autoTickFinalWindow: true, autoTickMinCoverage: 0.5 });
+    const low = setup(linkedState(prefs), { coveredSec: 300 });
+    low.ctl.tick();
+    low.st.currentTime = 3400;
+    low.ctl.tick();
+    expect(low.events).toHaveLength(0);
+    expect(banner(low)).toBe('prompt');
+    low.ctl.destroy();
+    const high = setup(linkedState(prefs), { coveredSec: 1900 });
+    high.ctl.tick();
+    high.st.currentTime = 3400;
+    high.ctl.tick();
+    expect(high.events.map((e) => e.source)).toEqual(['final-window']);
+    expect(banner(high)).toBe('auto');
+    high.ctl.destroy();
+  });
+
+  it('a prefs change takes effect on refreshContext without recreating the controller', () => {
+    const s = linkedState();
+    const h = setup(s);
+    h.ctl.tick();
+    h.st.currentTime = 3400;
+    s.prefs!.tracking.finalWindowPrompt = false;
+    h.ctl.refreshContext();
+    h.ctl.tick();
+    expect(banner(h)).toBeNull();
+    s.prefs!.tracking.finalWindowPrompt = true;
+    h.ctl.refreshContext();
+    h.ctl.tick();
+    expect(banner(h)).toBe('prompt');
+    h.ctl.destroy();
+  });
+
+  it('coverage completion is announced with an Undo (it used to be silent)', () => {
+    const h = setup(linkedState(), { coveredSec: 3300 });
+    h.ctl.tick();
+    expect(banner(h)).toBe('auto');
+    clickText(h, '.banner', 'Undo');
+    expect(h.events.map((e) => e.type)).toEqual(['complete', 'uncomplete']);
+    h.ctl.tick();
+    expect(h.events).toHaveLength(2); // sticky coverage marker: never re-emitted
+    h.ctl.destroy();
+  });
+
   it('coverage crossing the threshold emits exactly one coverage event', () => {
     const h = setup(linkedState(), { coveredSec: 3300 });
     h.ctl.tick();

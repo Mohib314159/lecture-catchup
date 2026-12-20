@@ -139,10 +139,10 @@ export default function CalendarSection() {
                 </div>
               </div>
               <div className="flex shrink-0 items-center gap-1">
-                <button type="button" className="btn-ghost h-7 text-xs" onClick={() => pick(c.id)} title="Import a newer copy of this calendar">
+                <button type="button" className="btn-ghost text-xs" onClick={() => pick(c.id)} title="Import a newer copy of this calendar">
                   Update
                 </button>
-                <button type="button" className="btn-ghost h-7 w-7 justify-center px-0" onClick={() => remove(c)} aria-label={`Remove ${c.name}`} title="Remove">
+                <button type="button" className="btn-ghost h-9 w-9 justify-center px-0" onClick={() => remove(c)} aria-label={`Remove ${c.name}`} title="Remove">
                   <Trash2 size={14} strokeWidth={1.75} />
                 </button>
               </div>
@@ -170,7 +170,7 @@ export default function CalendarSection() {
           aria-label="Study window end"
         />
         {(win[0] !== DEFAULT_STUDY_WINDOW[0] || win[1] !== DEFAULT_STUDY_WINDOW[1]) && (
-          <button type="button" className="btn-ghost h-7 text-xs" onClick={() => mutate((s) => withCalendars(s, s.calendars ?? [], DEFAULT_STUDY_WINDOW))}>
+          <button type="button" className="btn-ghost text-xs" onClick={() => mutate((s) => withCalendars(s, s.calendars ?? [], DEFAULT_STUDY_WINDOW))}>
             Reset
           </button>
         )}

@@ -71,3 +71,33 @@ export function libraryDiagnostics(input: LibraryDiagnosticsInput): Record<strin
 export function libraryDiagnosticsJSON(input: LibraryDiagnosticsInput): string {
   return JSON.stringify(libraryDiagnostics(input), null, 2);
 }
+
+export interface DownloadReportInput {
+  generatedAt: string;
+  downloaderVersion: number;
+  failures: { failure: string; at: string; report?: { status?: number; finalHost?: string; finalPath?: string; contentType?: string; headHex?: string; via?: string } }[];
+}
+
+/**
+ * Report for failed downloads, safe to paste: reason, HTTP status, final host and path (no query),
+ * content type and the first bytes as hex. No titles, cookies, sesskeys or query strings; passes through redact.ts.
+ */
+export function downloadReportJSON(i: DownloadReportInput): string {
+  const body = {
+    generatedAt: i.generatedAt,
+    downloaderVersion: i.downloaderVersion,
+    failed: i.failures.length,
+    byReason: countBy(i.failures, (f) => f.failure),
+    items: i.failures.slice(0, 100).map((f) => ({
+      failure: f.failure,
+      at: f.at,
+      status: f.report?.status,
+      finalHost: f.report?.finalHost,
+      finalPath: f.report?.finalPath ? f.report.finalPath.replace(/[?#].*$/, '').replace(/\/[^/]*$/, '/[file]') : undefined,
+      contentType: f.report?.contentType,
+      headHex: f.report?.headHex,
+      via: f.report?.via,
+    })),
+  };
+  return JSON.stringify(redactForExport(body), null, 2);
+}

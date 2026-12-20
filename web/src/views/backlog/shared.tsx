@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { ChevronRight } from 'lucide-react';
 import { lectureProgress, type ItemSource, type Lecture, type Module, type ProblemSheet } from '@core';
 import { Modal } from '../../components/ui';
 
@@ -119,15 +120,15 @@ export function Checkbox({
       aria-label={label}
       title={label}
       onClick={onChange}
-      className="group/cb flex h-7 w-7 shrink-0 items-center justify-center rounded"
+      className="group/cb flex h-8 w-8 shrink-0 items-center justify-center rounded"
     >
       <span
-        className={`flex h-4 w-4 items-center justify-center rounded-sm border transition-colors duration-150 ${
+        className={`flex h-5 w-5 items-center justify-center rounded-sm border transition-colors duration-150 ${
           checked ? 'bg-accent border-accent' : 'border-line-strong bg-raised group-hover/cb:border-ink-3'
         }`}
       >
         {checked && (
-          <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="#0B0C10" strokeWidth="1.75">
+          <svg width="12" height="12" viewBox="0 0 10 10" fill="none" stroke="#0B0C10" strokeWidth="1.75">
             <path d="M2 5.2 4.2 7.4 8 3" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
         )}
@@ -216,6 +217,36 @@ export function Swatches({ value, onChange, colors }: { value: string; onChange:
           style={{ background: c }}
         />
       ))}
+    </div>
+  );
+}
+
+/** Quiet expandable section, collapsed by default. */
+export function Disclosure({
+  label,
+  hint,
+  defaultOpen = false,
+  children,
+}: {
+  label: string;
+  hint?: string;
+  defaultOpen?: boolean;
+  children: React.ReactNode;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
+  return (
+    <div>
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        className="flex h-8 items-center gap-1.5 rounded px-1.5 text-sm text-ink-2 transition-colors duration-150 hover:bg-raised/60 hover:text-ink"
+      >
+        <ChevronRight size={14} strokeWidth={1.75} className={`transition-transform duration-150 ${open ? 'rotate-90' : ''}`} />
+        {label}
+        {hint && <span className="text-xs text-ink-3">{hint}</span>}
+      </button>
+      {open && <div className="mt-3">{children}</div>}
     </div>
   );
 }

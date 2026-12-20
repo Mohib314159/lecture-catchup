@@ -10,6 +10,7 @@
  */
 import {
   MSG_APP_HELLO,
+  MSG_APP_NAVIGATE,
   MSG_ECHO_REFRESH,
   MSG_OPEN_LECTURE,
   MSG_OPEN_MANAGED,
@@ -25,7 +26,7 @@ import {
   type WorkspaceReply,
 } from '@core';
 import { getState, isExtension } from './store';
-import { navigate } from '../router';
+import { ROUTES, navigate, type Route } from '../router';
 
 /** chrome.runtime.sendMessage as a promise that never throws (undefined when nobody answered). */
 export function sendToWorker<T>(msg: RuntimeMsg): Promise<T | undefined> {
@@ -136,6 +137,51 @@ export async function toggleFullscreen(): Promise<void> {
   }
 }
 
+/* -------------------------------- in-place navigation -------------------------------- */
+
+/** Parse '#/sheet/<id>?x=1' into router arguments; null for anything that is not an app route. */
+export function routeFromHash(hash: unknown): { route: Route; param?: string; query?: Record<string, string> } | null {
+  if (typeof hash !== 'string' || hash.length > 300 || !hash.startsWith('#/')) return null;
+  const [path, qs] = hash.slice(2).split('?');
+  const [name, ...rest] = path.split('/');
+  if (!ROUTES.includes(name as Route)) return null;
+  let param: string | undefined;
+  if (rest.length) {
+    const raw = rest.join('/');
+    try {
+      param = decodeURIComponent(raw);
+    } catch {
+      param = raw;
+    }
+  }
+  const query = qs ? Object.fromEntries(new URLSearchParams(qs)) : undefined;
+  return { route: name as Route, ...(param ? { param } : {}), ...(query && Object.keys(query).length ? { query } : {}) };
+}
+
+/**
+ * The service worker brings this window forward and asks it to show a route (MSG_APP_NAVIGATE,
+ * e.g. Next task -> sheet). We just change the hash: the page never reloads, so nothing re-boots
+ * and no loading flash appears. Returns a cleanup function.
+ */
+export function listenForAppNavigation(): () => void {
+  if (!isExtension || !chrome.runtime?.onMessage) return () => undefined;
+  const onMessage = (msg: unknown, sender: chrome.runtime.MessageSender, sendResponse: (r: unknown) => void) => {
+    const m = msg as { type?: unknown; hash?: unknown } | undefined;
+    if (!m || m.type !== MSG_APP_NAVIGATE) return undefined;
+    if (sender.id !== undefined && sender.id !== chrome.runtime.id) return undefined; // our own worker only
+    const r = routeFromHash(m.hash);
+    if (!r) {
+      sendResponse({ ok: false });
+      return false;
+    }
+    navigate(r.route, r.param, r.query);
+    sendResponse({ ok: true });
+    return false;
+  };
+  chrome.runtime.onMessage.addListener(onMessage);
+  return () => chrome.runtime.onMessage.removeListener(onMessage);
+}
+
 /* -------------------------------- startup effects -------------------------------- */
 
 const MOODLE_DEBOUNCE_MS = 5_000;
@@ -182,6 +228,7 @@ export function newEchoLinks(prev: unknown, next: unknown): string[] {
 export function startWorkspaceEffects(): (() => void) | void {
   if (!isExtension || !chrome.storage?.onChanged) return;
   let alive = true;
+  const stopNav = listenForAppNavigation();
 
   if (!launched) {
     launched = true;
@@ -218,6 +265,7 @@ export function startWorkspaceEffects(): (() => void) | void {
 
   return () => {
     alive = false;
+    stopNav();
     if (timer) clearTimeout(timer);
     chrome.storage.onChanged.removeListener(onChanged);
   };

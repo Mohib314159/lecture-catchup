@@ -3,6 +3,7 @@ import { STORAGE_KEYS, type EchoSectionSnapshot, type EchoWatchRecord } from '..
 import { findRows, isFutureRow, isLoadedSection, parseSection } from './section-parser';
 import { onRouteChange } from './route';
 import { recordDone } from './watch-tracker';
+import { MSG_SECTION_SEEN } from './seen';
 
 const DEBOUNCE_MS = 800;
 /** An empty list is only believed once the page has stayed empty this long (the SPA renders lessons late). */
@@ -42,6 +43,8 @@ async function scrape(): Promise<void> {
       patch[STORAGE_KEYS.echoSections] = { ...sections, [snap.sectionId]: snap };
     }
     await chrome.storage.local.set(patch);
+    // Tell the worker which section this tab showed (it knows which course link it opened here).
+    void chrome.runtime.sendMessage({ type: MSG_SECTION_SEEN, sectionId: snap.sectionId }).catch(() => undefined);
   } catch { /* extension context invalidated etc. */ }
 }
 

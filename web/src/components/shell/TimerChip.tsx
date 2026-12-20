@@ -9,7 +9,7 @@ export function TimerChip() {
   if (!t.running || !t.task) return null;
   const mod = modules.find((m) => m.id === t.task!.moduleId);
   return (
-    <div className="flex h-8 min-w-0 items-center gap-2 rounded border border-line bg-surface pl-2.5 pr-1 text-sm">
+    <div className="flex h-9 min-w-0 items-center gap-2 rounded border border-line bg-surface pl-2.5 pr-1 text-sm">
       <span className="relative flex h-2 w-2 shrink-0">
         <span className="absolute inline-flex h-full w-full animate-ping rounded-full opacity-40" style={{ backgroundColor: mod?.color ?? '#8B9CF7' }} />
         <span className="relative inline-flex h-2 w-2 rounded-full" style={{ backgroundColor: mod?.color ?? '#8B9CF7' }} />

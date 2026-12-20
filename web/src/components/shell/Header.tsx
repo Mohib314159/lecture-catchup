@@ -32,7 +32,7 @@ export function Header({ route, progress, plan }: { route: Route; progress: Over
         aria-label="Search and commands"
         className="hidden h-10 min-w-0 flex-1 max-w-[400px] items-center gap-2.5 rounded-full border border-white/10 bg-white/[0.04] px-4 text-sm text-ink-2 backdrop-blur transition-colors duration-150 hover:border-white/20 hover:bg-white/[0.07] hover:text-ink md:flex"
       >
-        <Search size={15} strokeWidth={1.75} />
+        <Search size={18} strokeWidth={1.75} />
         <span className="min-w-0 flex-1 truncate text-left">Search lectures, sheets, notes</span>
         <span className="kbd whitespace-nowrap">{modKey === '⌘' ? '⌘K' : 'Ctrl K'}</span>
       </button>
@@ -43,9 +43,9 @@ export function Header({ route, progress, plan }: { route: Route; progress: Over
             onClick={() => ui.toggleFullWidth(route)}
             aria-pressed={wide}
             title={wide ? 'Back to centred layout' : 'Use the full window width'}
-            className="btn-ghost hidden h-8 px-2 lg:inline-flex"
+            className="btn-ghost hidden px-2.5 lg:inline-flex"
           >
-            {wide ? <Minimize2 size={14} strokeWidth={1.75} /> : <Maximize2 size={14} strokeWidth={1.75} />}
+            {wide ? <Minimize2 size={18} strokeWidth={1.75} /> : <Maximize2 size={18} strokeWidth={1.75} />}
             <span className="hidden whitespace-nowrap 2xl:inline">{wide ? 'Centred' : 'Full width'}</span>
           </button>
         )}
