@@ -100,7 +100,7 @@ export function SummaryCard({ state, date, today, watch, onClose }: { state: App
       </div>
 
       {/* Only what happened: no rows of zeros. */}
-      <div className="mt-4 grid grid-cols-2 gap-x-4 gap-y-4 sm:grid-cols-4">
+      <div className="mt-4 grid grid-cols-2 gap-x-4 gap-y-4 empty:hidden sm:grid-cols-4">
         {(s.studyMin > 0 || !!s.videoMin) && (lectures > 0 || s.questions.attempted > 0 || s.sheetsDone.length > 0 || !!s.plannedMin || !!s.videoMin) && <Fig value={formatMin(s.studyMin)} label="Study time" sub={studySub || undefined} />}
         {lectures > 0 && <Fig value={lectures} label={lectures === 1 ? 'Lecture' : 'Lectures'} sub={lectureSub} />}
         {s.questions.attempted > 0 && (

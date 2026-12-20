@@ -87,6 +87,17 @@ The helper window is closed once only our own tabs are left in it and it has not
 you open your own tab in it, it becomes your window: the extension stops using it and never
 touches it again; a new helper window is made when needed.
 
+## Permissions
+
+| Permission | Why |
+|---|---|
+| `storage` | Plan, settings, lecture progress and sync status in `chrome.storage`. |
+| `unlimitedStorage` | Offline PDFs (IndexedDB on the extension origin) are not evicted or capped by the default quota. No install warning, no extra data access. |
+| `tabs` | Read tab URLs to find, reuse and tidy the windows above (and to spot sign-in pages). |
+| Host access: Echo360 hosts, `moodle.warwick.ac.uk` | Content scripts on those sites only. |
+
+Extension pages allow `'wasm-unsafe-eval'` (PDF.js needs WASM for some scanned-PDF images); no `eval`.
+
 ## Limitations
 
 - Not verified on real Windows, real Edge, or real Warwick/Echo360 sign-in.

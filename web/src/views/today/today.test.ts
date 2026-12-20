@@ -2,11 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { toISODate, type AppState, type Lecture } from '@core';
 import { getState, mutate } from '../../state/store';
 import { toggleRow } from './complete';
+import { ledger } from './ledger';
 import { buildTodayModel } from './model';
 import { recentActivity, timeAgo, todayStats } from './stats';
 import { buildPlan } from '@core';
 
 const TODAY = toISODate(new Date());
+const ledgerEntries = () => ledger.entries(TODAY);
 const at = (h: number, date = TODAY) => {
   const [y, m, d] = date.split('-').map(Number);
   return new Date(y, m - 1, d, h, 0, 0).toISOString();
@@ -50,6 +52,32 @@ describe('Today: unticking never resets measured coverage', () => {
     const done = buildTodayModel(s2, buildPlan(s2, TODAY), [], null).rows.find((r) => r.refId === 'l1' && r.done)!;
     toggleRow(done, TODAY);
     expect(getState().lectures.find((l) => l.id === 'l1')).toMatchObject({ done: false, watchedFraction: 0.3 });
+  });
+
+  it('ticking goes through the completion rules (provenance and completionChangedAt)', () => {
+    mutate(() => base({ lectures: [lec(1), lec(2)] }));
+    const s = getState();
+    toggleRow(buildTodayModel(s, buildPlan(s, TODAY), [], null).rows.find((r) => r.refId === 'l1')!, TODAY);
+    const l1 = getState().lectures.find((l) => l.id === 'l1')!;
+    expect(l1.completion?.source).toBe('app');
+    expect(l1.completionChangedAt).toBeTruthy();
+  });
+
+  it('undoing a partial block never overwrites newer measured coverage', () => {
+    // A 3h recording at 1x splits into blocks over several days.
+    mutate(() => base({ modules: [{ id: 'm1', name: 'Analysis', color: '#8B9CF7', priority: 2, playbackSpeed: 1, overhead: 0.5 }], lectures: [lec(1, { durationMin: 300 })] }));
+    const s = getState();
+    const partial = buildTodayModel(s, buildPlan(s, TODAY), [], null).rows.find((r) => r.refId === 'l1' && r.isPartial)!;
+    expect(partial).toBeTruthy();
+    toggleRow(partial, TODAY);
+    const ticked = getState().lectures.find((l) => l.id === 'l1')!.watchedFraction;
+    expect(ticked).toBeCloseTo(partial.fraction, 3);
+    // The extension then measures more coverage; the undo must leave it alone.
+    mutate((st) => ({ ...st, lectures: st.lectures.map((l) => (l.id === 'l1' ? { ...l, watchedFraction: 0.9 } : l)) }));
+    const s2 = getState();
+    const doneRow = buildTodayModel(s2, buildPlan(s2, TODAY), ledgerEntries(), null).rows.find((r) => r.refId === 'l1' && r.done)!;
+    toggleRow(doneRow, TODAY);
+    expect(getState().lectures.find((l) => l.id === 'l1')!.watchedFraction).toBe(0.9);
   });
 });
 

@@ -135,7 +135,8 @@ interface Row {
   forecast?: ModuleForecast;
 }
 
-const COLS = 'sm:grid-cols-[minmax(110px,1.2fr)_minmax(70px,1fr)_88px_76px_112px_72px]';
+// The progress column only appears on wide screens so the row fits at 1280 px.
+const COLS = 'sm:grid-cols-[minmax(96px,1fr)_88px_76px_112px_72px] 2xl:grid-cols-[minmax(110px,1.2fr)_minmax(70px,1fr)_88px_76px_112px_72px]';
 
 export function ModuleForecastTable({ plan, state }: { plan: Plan; state: AppState }) {
   const rows: Row[] = useMemo(() => {
@@ -162,7 +163,7 @@ export function ModuleForecastTable({ plan, state }: { plan: Plan; state: AppSta
     <section className="card flex min-w-0 flex-col" aria-label="Modules">
       <div className={`grid grid-cols-[minmax(0,1fr)_auto] items-end gap-x-4 px-5 pb-2 pt-4 ${COLS}`}>
         <div className="label">By module</div>
-        <div className="label hidden sm:block">Lectures</div>
+        <div className="label hidden 2xl:block">Lectures</div>
         <div className="label hidden sm:block">Left</div>
         <div className="label hidden sm:block">Finish</div>
         <div className="label hidden sm:block">Priority</div>
@@ -191,7 +192,7 @@ export function ModuleForecastTable({ plan, state }: { plan: Plan; state: AppSta
                   <ModuleDot color={r.color} />
                   <span className="truncate text-sm text-ink">{r.name}</span>
                 </div>
-                <div className="order-last col-span-2 flex items-center gap-2.5 sm:order-none sm:col-span-1">
+                <div className="order-last col-span-2 flex items-center gap-2.5 sm:hidden 2xl:order-none 2xl:col-span-1 2xl:flex">
                   <ProgressBar value={r.done} color={r.color} height={4} label={`${r.name} lectures watched`} />
                   <span className="num w-9 shrink-0 text-right text-xs text-ink-3">{pct(r.done)}</span>
                 </div>

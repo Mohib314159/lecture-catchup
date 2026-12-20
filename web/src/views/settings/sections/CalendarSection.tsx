@@ -154,7 +154,7 @@ export default function CalendarSection() {
       <Row label="Study window" help="Only busy time inside these hours is taken off your study time.">
         <input
           type="time"
-          className="input num w-[104px] [color-scheme:dark]"
+          className="input num w-[132px] [color-scheme:dark]"
           value={hhmm(win[0])}
           step={900}
           onChange={(e) => setWindow(0, e.target.value)}
@@ -163,7 +163,7 @@ export default function CalendarSection() {
         <span className="text-sm text-ink-3">to</span>
         <input
           type="time"
-          className="input num w-[104px] [color-scheme:dark]"
+          className="input num w-[132px] [color-scheme:dark]"
           value={hhmm(win[1])}
           step={900}
           onChange={(e) => setWindow(1, e.target.value)}

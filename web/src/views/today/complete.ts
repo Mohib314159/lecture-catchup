@@ -1,10 +1,20 @@
 /** Ticking rows on and off. Partial blocks bump progress; whole blocks mark the item done (lecture coverage is never reset). */
 import type { ISODate } from '@core';
-import { actions } from '../../state/store';
+import { actions, getState } from '../../state/store';
 import { ledger } from './ledger';
 import type { Row } from './model';
 
 const ALMOST = 0.98;
+
+/**
+ * Take back a partial lecture block ticked by hand: restore the watched fraction it replaced, but only
+ * if nothing else changed it since (a newer measured coverage from the extension is never overwritten).
+ * Completion itself always goes through setLectureDone, which never touches coverage.
+ */
+export function undoLecturePartial(id: string, setTo: number, back: number) {
+  const l = getState().lectures.find((x) => x.id === id);
+  if (l && Math.abs((l.watchedFraction ?? 0) - setTo) < 1e-6) actions.updateLecture(id, { watchedFraction: back });
+}
 
 export function toggleRow(row: Row, today: ISODate) {
   if (row.done) undo(row, today);
@@ -12,7 +22,11 @@ export function toggleRow(row: Row, today: ISODate) {
 }
 
 function complete(row: Row, today: ISODate) {
-  const prev = row.kind === 'lecture' ? row.lecture?.watchedFraction ?? 0 : row.sheet?.progress ?? 0;
+  const st = getState();
+  const prev =
+    row.kind === 'lecture'
+      ? st.lectures.find((l) => l.id === row.refId)?.watchedFraction ?? 0
+      : st.sheets.find((x) => x.id === row.refId)?.progress ?? 0;
   const after = row.isPartial ? Math.min(1, prev + row.fraction) : 1;
   const completedItem = !row.isPartial || after >= ALMOST;
 
@@ -48,12 +62,10 @@ function undo(row: Row, today: ISODate) {
   if (row.kind === 'lecture') {
     // Completion and coverage are separate: unticking never touches measured coverage. Only a partial
     // block ticked here (which bumped watchedFraction) has its share taken back off.
-    const lec = row.lecture;
+    const lec = getState().lectures.find((l) => l.id === row.refId);
     const wasCompletion = !e || !e.isPartial || e.completedItem;
     if (lec?.done && wasCompletion) actions.setLectureDone(row.refId, false);
-    if (e?.isPartial && !e.completedItem && lec) {
-      actions.updateLecture(row.refId, { watchedFraction: Math.max(0, (lec.watchedFraction ?? 0) - e.fraction) });
-    }
+    if (e?.isPartial && !e.completedItem) undoLecturePartial(row.refId, Math.min(1, e.prev + e.fraction), e.prev);
     return;
   }
   // Sheets: progress is the app's own record. Partial block: take its share back. Whole block: restore what it was.

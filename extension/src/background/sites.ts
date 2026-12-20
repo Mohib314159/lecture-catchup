@@ -126,11 +126,25 @@ let preparing: Promise<WorkspaceReply> | null = null;
 
 /** Keep Moodle and Echo360 signed in with as little visible clutter as possible. */
 export function prepareSites(force = false): Promise<WorkspaceReply> {
-  if (preparing) return preparing;
-  preparing = doPrepare(force).finally(() => {
-    preparing = null;
+  if (preparing && !force) return preparing;
+  // A forced check ("Check sign-in") runs after any check already under way, so its answer is fresh.
+  const after = preparing ? preparing.then(() => undefined, () => undefined) : Promise.resolve();
+  const p: Promise<WorkspaceReply> = after.then(() => doPrepare(force)).finally(() => {
+    if (preparing === p) preparing = null;
   });
-  return preparing;
+  preparing = p;
+  return p;
+}
+
+/** Point our own helper tab back at the site's home page and wait until the new load has started. */
+async function revisit(tabId: number, url: string): Promise<void> {
+  const ok = await chrome.tabs.update(tabId, { url }).then(() => true, () => false);
+  const end = Date.now() + 3000;
+  while (ok && Date.now() < end) {
+    const t = await chrome.tabs.get(tabId).catch(() => undefined);
+    if (!t || t.status !== 'complete' || t.pendingUrl) return;
+    await sleep(100);
+  }
 }
 
 async function doPrepare(force: boolean): Promise<WorkspaceReply> {
@@ -153,7 +167,8 @@ async function doPrepare(force: boolean): Promise<WorkspaceReply> {
     for (const site of ['moodle', 'echo'] as SiteKey[]) {
       const mine = reg.tabs[site];
       if (mine) {
-        // Reload only while the helper is minimised, so a page the user is reading is never reloaded.
+        // Revisit the home page only while the helper is minimised, so a page the user is reading is
+        // never reloaded; otherwise just read where the tab is.
         out[site] = { tabId: mine.tabId, reload: helperHidden };
         continue;
       }
@@ -176,7 +191,7 @@ async function doPrepare(force: boolean): Promise<WorkspaceReply> {
       const p = plan[site];
       if (!p) return 'unknown' as const;
       if (p.tabId === undefined) return classifySiteUrl(p.userUrl, site);
-      if (p.reload) await chrome.tabs.reload(p.tabId).catch(() => undefined);
+      if (p.reload) await revisit(p.tabId, urls[site]);
       return settleTab(p.tabId, site);
     }),
   );

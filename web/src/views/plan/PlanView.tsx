@@ -14,6 +14,7 @@ import { FixCallout } from './FixCallout';
 import { PlanNotes } from './PlanNotes';
 import { ForecastSummary, ModuleForecastTable } from './Forecast';
 import { TaskModal } from './TaskModal';
+import { undoLecturePartial } from '../today/complete';
 import { WhatIfPanel } from './WhatIfPanel';
 import {
   computeFixes,
@@ -186,11 +187,19 @@ export default function PlanView() {
     if (t.kind === 'lecture') {
       const l = state.lectures.find((x) => x.id === t.refId);
       if (!l) return;
-      const prev = { done: l.done, watchedFraction: l.watchedFraction, doneAt: l.doneAt };
       const next = whole ? 1 : Math.min(1, l.watchedFraction + t.fraction);
-      if (next >= 0.995) actions.setLectureDone(l.id, true);
-      else actions.updateLecture(l.id, { watchedFraction: next });
-      notify(next >= 0.995 ? `${t.title} done` : `${t.title}: part done`, () => actions.updateLecture(l.id, prev));
+      if (next >= 0.995) {
+        // Completion rules (provenance, completionChangedAt); coverage is never written on tick or undo.
+        const wasDone = l.done;
+        actions.setLectureDone(l.id, true);
+        notify(`${t.title} done`, () => {
+          if (!wasDone) actions.setLectureDone(l.id, false);
+        });
+      } else {
+        const before = l.watchedFraction;
+        actions.updateLecture(l.id, { watchedFraction: next });
+        notify(`${t.title}: part done`, () => undoLecturePartial(l.id, next, before));
+      }
     } else {
       const s = state.sheets.find((x) => x.id === t.refId);
       if (!s) return;

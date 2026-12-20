@@ -291,6 +291,20 @@ async function workspaceChecks(dp) {
   const opened = [];
   ctx.on('page', (p) => opened.push(() => p.url()));
 
+  /** Resolve once no Echo refresh/Moodle sync has been running (or starting) for `stableMs`. */
+  async function quiet(stableMs = 6000, maxMs = 120000) {
+    const end = Date.now() + maxMs;
+    let since = Date.now();
+    while (Date.now() < end) {
+      const [r, st] = await Promise.all([reg(), sw.evaluate(() => chrome.storage.local.get('lc:syncStatus').then((g) => g['lc:syncStatus'] ?? {}))]);
+      const busy = (r?.refresh ?? []).length > 0 || st?.echo?.state === 'syncing' || st?.moodle?.state === 'syncing';
+      if (busy) since = Date.now();
+      else if (Date.now() - since >= stableMs) return true;
+      await sleep(300);
+    }
+    return false;
+  }
+
   // A window + tab the user already had open: must never be moved, navigated, minimised or closed.
   const USER_URL = 'https://moodle.warwick.ac.uk/course/view.php?id=4242';
   await sw.evaluate((u) => chrome.windows.create({ url: u, type: 'normal', focused: true }), USER_URL);
@@ -376,8 +390,19 @@ async function workspaceChecks(dp) {
   }
 
   // 4. Prepare sites: reuse the user's Moodle tab, open Echo360 in ONE minimised helper window, detect sign-in page.
-  //    Close the test's own earlier Echo360 pages first (they would count as "the user already has Echo360 open").
-  for (const p of ctx.pages()) if (/^https:\/\/echo360\.org\.uk\//.test(p.url()) && p !== studyPage) await p.close().catch(() => {});
+  //    Wait until nothing runs in the background: the install-time prepare/refresh, or a refresh the app starts
+  //    5 s after the user's Moodle page added course links. Otherwise its final status can overwrite this one.
+  const idle = await quiet();
+  if (!idle) check('workspace: background work settles before the sign-in check', false, 'still busy after 120 s');
+  //    Then close every Moodle/Echo360 tab except the study window and the user's tab: the test's own earlier
+  //    pages would count as "the user already has it open", and helper tabs from the install-time prepare go too,
+  //    so this check always starts from the same place.
+  const r4 = await reg();
+  await sw.evaluate(async (keep) => {
+    const tabs = await chrome.tabs.query({ url: ['https://echo360.org.uk/*', 'https://moodle.warwick.ac.uk/*'] });
+    await Promise.all(tabs.filter((t) => !keep.includes(t.id)).map((t) => chrome.tabs.remove(t.id).catch(() => {})));
+  }, [r4?.study?.tabId, userTab?.id].filter((x) => x !== undefined));
+  await sleep(500);
   localEcho.signedOut = true;
   await ctx.route(/^https:\/\/echo360\.org\.uk\/(directLogin.*)?$/, (route) => {
     const u = new URL(route.request().url());
@@ -386,7 +411,11 @@ async function workspaceChecks(dp) {
   });
   const prep = await extSend({ type: 'lc/prepare-sites', force: true });
   const reg4 = await reg();
-  const helperWin = reg4?.helper ? await win(reg4.helper.windowId) : null;
+  // Headless Chromium shows a window created minimised; the extension re-minimises it within 2 s.
+  const helperWin = reg4?.helper ? await waitFor(async () => {
+    const w = await win(reg4.helper.windowId);
+    return w?.state === 'minimized' ? w : null;
+  }, 4000, 200) ?? await win(reg4.helper.windowId) : null;
   const status4 = (await sw.evaluate(() => chrome.storage.local.get('lc:syncStatus')))['lc:syncStatus'];
   check('workspace: prepare-sites reuses the user\'s Moodle tab and opens Echo360 in a minimised helper window',
     prep?.ok === true && !reg4?.tabs?.moodle && reg4?.tabs?.echo?.windowId === reg4?.helper?.windowId && helperWin?.type === 'normal' && helperWin?.state === 'minimized',
