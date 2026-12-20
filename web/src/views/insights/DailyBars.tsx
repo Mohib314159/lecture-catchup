@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { hue } from '../../components/ui';
 import type { Module } from '@core';
 import { formatDate, formatMin, relativeDay } from '../../lib/format';
 import { AXIS_CLS, CardHeader, ChartTip, TipRow, useWidth } from './chart';
@@ -57,7 +58,7 @@ export function DailyBars({
         <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-ink-2">
           {used.map((m) => (
             <span key={m.id} className="inline-flex items-center gap-1.5">
-              <span className="inline-block h-2 w-2 rounded-[2px]" style={{ backgroundColor: m.color }} aria-hidden />
+              <span className="inline-block h-2 w-2 rounded-[2px]" style={{ backgroundColor: hue(m.color) }} aria-hidden />
               {m.name}
             </span>
           ))}
@@ -91,9 +92,9 @@ export function DailyBars({
                   const x = cx(i) - bw / 2;
                   const isTop = k === segs.length - 1;
                   return isTop ? (
-                    <path key={s.m.id} d={topRounded(x, y1, bw, h, 4)} fill={s.m.color} />
+                    <path key={s.m.id} d={topRounded(x, y1, bw, h, 4)} style={{ fill: hue(s.m.color) }} />
                   ) : (
-                    <rect key={s.m.id} x={x} y={y1} width={bw} height={h} fill={s.m.color} />
+                    <rect key={s.m.id} x={x} y={y1} width={bw} height={h} style={{ fill: hue(s.m.color) }} />
                   );
                 })}
               </g>

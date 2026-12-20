@@ -227,7 +227,7 @@ export function ConfidencePick({ value, onChange }: { value?: number; onChange: 
           role="radio"
           aria-checked={value === n}
           onClick={() => onChange(value === n ? undefined : n)}
-          className={`h-7 w-7 rounded-sm border text-xs font-semibold transition-colors ${value === n ? 'border-accent bg-accent text-white' : 'border-line bg-raised text-ink-2 hover:text-ink'}`}
+          className={`h-7 w-7 rounded-sm border text-xs font-semibold transition-colors ${value === n ? 'border-accent bg-accent text-accent-ink' : 'border-line bg-raised text-ink-2 hover:text-ink'}`}
         >
           {n}
         </button>

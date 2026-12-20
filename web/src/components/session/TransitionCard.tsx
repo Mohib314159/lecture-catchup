@@ -38,7 +38,7 @@ export function TransitionCard({ className = '' }: { className?: string }) {
   const finished = snap.phase === 'finished';
   const m = mod(t.moduleId);
   const ahead = t.aheadMin;
-  const verdict = Math.abs(ahead) < 2 ? { text: 'On estimate', color: '#A9B1C3' } : ahead > 0 ? { text: `${formatMin(ahead)} ahead`, color: '#3DD68C' } : { text: `${formatMin(-ahead)} behind`, color: '#F2B24C' };
+  const verdict = Math.abs(ahead) < 2 ? { text: 'On estimate', color: 'rgb(var(--c-ink-2))' } : ahead > 0 ? { text: `${formatMin(ahead)} ahead`, color: 'rgb(var(--c-good))' } : { text: `${formatMin(-ahead)} behind`, color: 'rgb(var(--c-warn))' };
 
   function primary() {
     if (!t) return;
@@ -72,7 +72,7 @@ export function TransitionCard({ className = '' }: { className?: string }) {
         </div>
         <div className="tile px-2.5 py-2">
           <div className="label">Pace</div>
-          <div className="text-sm font-semibold leading-[28px]" style={{ color: t.estMin > 0 ? verdict.color : '#8189A0' }}>
+          <div className="text-sm font-semibold leading-[28px]" style={{ color: t.estMin > 0 ? verdict.color : 'rgb(var(--c-ink-3))' }}>
             {t.estMin > 0 ? verdict.text : 'No estimate'}
           </div>
         </div>
@@ -126,7 +126,7 @@ export function TransitionCard({ className = '' }: { className?: string }) {
               Start next <ArrowRight size={14} />
             </>
           )}
-          <span className="kbd ml-1 border-white/30 bg-black/20 text-white/80">Enter</span>
+          <span className="kbd ml-1 border-accent-ink/25 bg-accent-ink/10 text-accent-ink/80">Enter</span>
         </button>
         {!finished && (
           <button type="button" className="btn h-9" onClick={() => (t.breakDue ? session.advance() : session.startBreak())}>

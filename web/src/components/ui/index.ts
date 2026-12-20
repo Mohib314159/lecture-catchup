@@ -13,3 +13,8 @@ export { EmptyState } from './EmptyState';
 export type { EmptyStateProps } from './EmptyState';
 export { Tooltip } from './Tooltip';
 export type { TooltipProps } from './Tooltip';
+export { hue, tint, tok } from './hue';
+export type { Token } from './hue';
+export { Menu } from './Menu';
+export type { MenuItem } from './Menu';
+export { Disclosure } from './Disclosure';

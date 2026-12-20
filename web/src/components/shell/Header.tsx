@@ -11,18 +11,21 @@ import { HeaderProgress } from './OverallProgress';
 import { TimerChip } from './TimerChip';
 import { BAR } from './pane';
 import { modKey } from '../../lib/keys';
+import { useAppearanceSync } from './appearance';
+import { tint, hue } from '../ui';
 
 export function Header({ route, progress, plan }: { route: Route; progress: OverallProgress; plan: Plan }) {
   const today = todayFn();
   const wide = useFullWidth(route);
   const canWiden = route === 'backlog' || route === 'plan';
+  useAppearanceSync();
   return (
     <header className={`sticky top-0 z-30 flex h-16 shrink-0 items-center gap-4 px-4 md:px-6 ${BAR}`}>
       <div className="flex min-w-0 flex-1 basis-0 items-baseline gap-2.5">
         <span className="md:hidden">
           <Mark size={16} />
         </span>
-        <h1 className="truncate text-xl font-semibold text-ink">{TITLES[route]}</h1>
+        <h1 className="truncate text-lg font-semibold text-ink">{TITLES[route]}</h1>
         <span className="hidden truncate text-sm text-ink-3 2xl:inline">{formatDate(today, 'long')}</span>
         <span className="truncate text-sm text-ink-3 sm:hidden">{formatDate(today, 'short')}</span>
       </div>
@@ -30,7 +33,7 @@ export function Header({ route, progress, plan }: { route: Route; progress: Over
         type="button"
         onClick={ui.openPalette}
         aria-label="Search and commands"
-        className="hidden h-10 min-w-0 flex-1 max-w-[400px] items-center gap-2.5 rounded-full border border-white/10 bg-white/[0.04] px-4 text-sm text-ink-2 backdrop-blur transition-colors duration-150 hover:border-white/20 hover:bg-white/[0.07] hover:text-ink md:flex"
+        className="hidden h-10 min-w-0 flex-1 max-w-[380px] items-center gap-2.5 rounded-full border border-line bg-raised/40 px-4 text-sm text-ink-3 transition-colors duration-150 hover:border-line-strong hover:bg-raised/70 hover:text-ink-2 md:flex"
       >
         <Search size={18} strokeWidth={1.75} />
         <span className="min-w-0 flex-1 truncate text-left">Search lectures, sheets, notes</span>
@@ -75,8 +78,8 @@ function MobileBar({ progress }: { progress: OverallProgress }) {
       {progress.modules
         .filter((m) => m.totalMin > 0)
         .map((m) => (
-          <div key={m.id} className="h-full" style={{ flexGrow: m.totalMin, flexBasis: 0, backgroundColor: `${m.color}2E` }}>
-            <div className="h-full" style={{ width: `${Math.min(100, m.doneFraction * 100)}%`, backgroundColor: m.color }} />
+          <div key={m.id} className="h-full" style={{ flexGrow: m.totalMin, flexBasis: 0, backgroundColor: tint(m.color, 18) }}>
+            <div className="h-full" style={{ width: `${Math.min(100, m.doneFraction * 100)}%`, backgroundColor: hue(m.color) }} />
           </div>
         ))}
     </div>

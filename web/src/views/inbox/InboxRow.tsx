@@ -41,7 +41,7 @@ export function InboxRow({ item, color, moduleName, now, onOpen, onSeen, onDismi
   const chips = chipsFor(item);
   const date = dateText(item, now);
   const risky = item.urgent && !dismissed;
-  const edge = item.dueStatus === 'overdue' || item.severity === 'urgent' ? '#F0716A' : item.urgent ? '#F2B24C' : 'transparent';
+  const edge = item.dueStatus === 'overdue' || item.severity === 'urgent' ? 'rgb(var(--c-bad))' : item.urgent ? 'rgb(var(--c-warn))' : 'transparent';
   const openable = !!item.url;
 
   return (
@@ -61,7 +61,7 @@ export function InboxRow({ item, color, moduleName, now, onOpen, onSeen, onDismi
             type="button"
             disabled={!openable}
             onClick={() => onOpen(item)}
-            className={`min-w-0 truncate text-left text-base ${unread ? 'font-semibold text-ink' : 'text-ink-2'} ${openable ? 'hover:text-white hover:underline decoration-line-strong underline-offset-2' : 'cursor-default'}`}
+            className={`min-w-0 truncate text-left text-base ${unread ? 'font-semibold text-ink' : 'text-ink-2'} ${openable ? 'hover:text-ink hover:underline decoration-line-strong underline-offset-2' : 'cursor-default'}`}
           >
             {item.title}
           </button>

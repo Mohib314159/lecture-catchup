@@ -10,13 +10,13 @@ import { clearDraft, createAutosave, draftKey, removeBookmark, removeConfusion, 
 import { formatClock, formatDate } from '../../lib/format';
 
 export const TAGS: { value: BookmarkTag; label: string; tint: string }[] = [
-  { value: 'definition', label: 'Definition', tint: '#8B9CF7' },
-  { value: 'theorem', label: 'Theorem', tint: '#B79AF2' },
-  { value: 'proof', label: 'Proof', tint: '#5FC4B4' },
-  { value: 'example', label: 'Example', tint: '#E5B25D' },
-  { value: 'difficult', label: 'Difficult', tint: '#F0716A' },
-  { value: 'unclear', label: 'Unclear', tint: '#F2B24C' },
-  { value: 'other', label: 'Other', tint: '#717A90' },
+  { value: 'definition', label: 'Definition', tint: 'rgb(var(--c-mod1))' },
+  { value: 'theorem', label: 'Theorem', tint: 'rgb(var(--c-mod5))' },
+  { value: 'proof', label: 'Proof', tint: 'rgb(var(--c-mod2))' },
+  { value: 'example', label: 'Example', tint: 'rgb(var(--c-mod3))' },
+  { value: 'difficult', label: 'Difficult', tint: 'rgb(var(--c-bad))' },
+  { value: 'unclear', label: 'Unclear', tint: 'rgb(var(--c-warn))' },
+  { value: 'other', label: 'Other', tint: 'rgb(var(--c-ink-3))' },
 ];
 export const tagInfo = (t?: BookmarkTag) => TAGS.find((x) => x.value === t);
 
@@ -44,7 +44,7 @@ export function BookmarkRow({ b }: { b: Bookmark }) {
           value={b.tag ?? ''}
           onChange={(e) => updateBookmark(b.id, { tag: (e.target.value || undefined) as BookmarkTag | undefined })}
           className="pill h-6 cursor-pointer appearance-none border-0 pr-2 outline-none"
-          style={{ ['--tint' as string]: tag?.tint ?? '#717A90' }}
+          style={{ ['--tint' as string]: tag?.tint ?? 'rgb(var(--c-ink-3))' }}
         >
           <option value="">Untagged</option>
           {TAGS.map((t) => (
@@ -123,7 +123,7 @@ export function NoteRow({ n, state }: { n: Note; state: AppState }) {
     <li className="group px-4 py-3">
       <div className="mb-1.5 flex items-center gap-2">
         <TargetChip target={n.target} state={state} />
-        {n.weak && <span className="pill h-5" style={{ ['--tint' as string]: '#F2B24C' }}>Weak topic</span>}
+        {n.weak && <span className="pill h-5" style={{ ['--tint' as string]: 'rgb(var(--c-warn))' }}>Weak topic</span>}
         <span className="text-2xs text-ink-4">{formatDate(n.updatedAt)}</span>
         <span className="flex-1" />
         <button type="button" className={`${iconBtn} ${n.weak ? 'text-warn' : ''}`} onClick={() => toggleWeak(n.id)} aria-label={n.weak ? 'Unflag weak topic' : 'Flag as weak topic'} aria-pressed={!!n.weak} title={n.weak ? 'Weak topic: click to unflag' : 'Flag as weak topic'}>
@@ -152,9 +152,9 @@ export function ConfusionRow({ c, state }: { c: Confusion; state: AppState }) {
       <div className="mb-1.5 flex flex-wrap items-center gap-2">
         <TargetChip target={c.target} state={state} />
         {c.resolved ? (
-          <span className="pill h-5" style={{ ['--tint' as string]: '#3DD68C' }}>Resolved{c.resolvedAt ? ` ${formatDate(c.resolvedAt)}` : ''}</span>
+          <span className="pill h-5" style={{ ['--tint' as string]: 'rgb(var(--c-good))' }}>Resolved{c.resolvedAt ? ` ${formatDate(c.resolvedAt)}` : ''}</span>
         ) : due ? (
-          <span className="pill h-5" style={{ ['--tint' as string]: '#F2B24C' }}>Review due</span>
+          <span className="pill h-5" style={{ ['--tint' as string]: 'rgb(var(--c-warn))' }}>Review due</span>
         ) : null}
         <span className="text-2xs text-ink-4">Raised {formatDate(c.createdAt)}</span>
         <span className="flex-1" />

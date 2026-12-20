@@ -301,6 +301,14 @@ export interface Preferences {
     autoTickFinalWindow: boolean;
     /** Auto-tick only if at least this much was covered first (0 = position alone is enough). Default 0.5. */
     autoTickMinCoverage: number;
+    /** Skip the first N minutes of a fresh long recording (0 = off). Default 5. */
+    skipIntroMin?: number;
+    /** Intro skipping applies only to recordings longer than this many minutes. Default 15. */
+    skipIntroMinDurationMin?: number;
+    /** After the final-window auto-complete, count down and open the next lecture. Default true. */
+    autoAdvance?: boolean;
+    /** Seconds of that countdown. Default 8. */
+    autoAdvanceDelaySec?: number;
   };
   playback: {
     /** Fallback speed when a module has none. Default 2. */
@@ -338,6 +346,11 @@ export interface Preferences {
     enabled: boolean;
     /** Active minutes on a question before each help level unlocks. Default [10, 20, 40]. */
     unlockMin: [number, number, number];
+  };
+  /** Look of the dashboard. Optional: a missing value means palette 'night'. */
+  appearance?: {
+    /** Colour palette: 'night' (dark violet, default), 'stone' (warm graphite, teal accent), 'paper' (light). */
+    palette?: 'night' | 'stone' | 'paper';
   };
 }
 

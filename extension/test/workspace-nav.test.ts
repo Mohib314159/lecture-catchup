@@ -17,12 +17,13 @@ const lec = (i: number, over: Partial<Lecture> = {}): Lecture => ({
   source: 'echo360',
   echoLessonId: lesson(i),
   url: `https://echo360.org.uk/lesson/${lesson(i)}/classroom`,
+  ...(over.done ? { completion: { source: 'app' as const, at: '2026-12-10T10:00:00.000Z' }, completionChangedAt: '2026-12-10T10:00:00.000Z', doneAt: '2026-12-10T10:00:00.000Z' } : {}),
   ...over,
 });
 
 function state(lectures: Lecture[], sheets: ProblemSheet[] = []): AppState {
   return migrateState({
-    version: 2,
+    version: 3,
     modules: [{ id: 'm1', name: 'Analysis 3', code: 'MA270', color: '#8B9CF7', priority: 2, playbackSpeed: 2.5, overhead: 0.2, echoSectionId: '11111111-2222-3333-4444-555555555555' }],
     lectures,
     sheets,
@@ -97,9 +98,10 @@ describe('gatherRefreshTargets', () => {
     };
     const sections = { [SID3]: { sectionId: SID3, host: 'echo360.org.uk', name: 'C', url: `https://echo360.org.uk/section/${SID3}/home?embed=1`, lessons: [], scrapedAt: '2026-12-01T00:00:00Z' } };
     const t = gatherRefreshTargets(s, sections, moodle);
-    expect(t.map((x) => x.sectionId ?? x.url)).toEqual([SID, SID2, SID3, 'https://moodle.warwick.ac.uk/mod/lti/view.php?id=77']);
+    expect(t.map((x) => x.sectionId ?? x.url)).toEqual(['https://moodle.warwick.ac.uk/mod/lti/view.php?id=77', SID, SID2, SID3]);
     expect(t.every((x) => !x.url.includes('/lesson/'))).toBe(true);
-    expect(t[0].url).toBe(`https://echo360.org.uk/section/${SID}/home`);
+    expect(t[1].url).toBe(`https://echo360.org.uk/section/${SID}/home`);
+    expect(t[0].courseId).toBe(1);
   });
 
   it('copes with missing or damaged inputs', () => {

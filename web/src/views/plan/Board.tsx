@@ -1,8 +1,8 @@
 /** Sunsama-style board: one column per day from today, task cards, capacity bars, week and target dividers. */
 import { forwardRef, Fragment, useMemo } from 'react';
-import { Check, FileText, Moon, PlayCircle, RotateCcw } from 'lucide-react';
+import { Check, Moon, RotateCcw } from 'lucide-react';
 import { diffDays, type AppState, type ISODate, type Module, type Plan, type PlanDay, type PlanTask } from '@core';
-import { ProgressBar, Tooltip } from '../../components/ui';
+import { ModuleDot, ProgressBar, Tooltip } from '../../components/ui';
 import { formatDate, formatMin, pct, relativeDay } from '../../lib/format';
 import { Pill } from './controls';
 import { partNumbers, plural, TOKENS, type PartInfo } from './simulate';
@@ -20,7 +20,7 @@ interface BoardProps {
   onToggleDayOff: (date: ISODate, off: boolean) => void;
 }
 
-const HATCH = 'repeating-linear-gradient(135deg, rgba(255,255,255,0.022) 0 1px, transparent 1px 9px)';
+const HATCH = 'repeating-linear-gradient(135deg, var(--hatch) 0 1px, transparent 1px 9px)';
 
 export const Board = forwardRef<HTMLDivElement, BoardProps>(function Board(
   { plan, state, today, preview, onOpenTask, onQuickDone, onToggleDayOff },
@@ -147,9 +147,9 @@ function DayColumn({ day, today, weekLabel, modules, parts, override, onOpenTask
     <section
       data-day={day.date}
       aria-label={formatDate(day.date, 'long')}
-      className={`group/day relative flex shrink-0 snap-start flex-col rounded-md border ${
-        isToday ? 'border-line-strong bg-surface' : 'border-transparent'
-      } ${day.overTarget ? 'bg-surface/40' : ''}`}
+      className={`group/day relative flex shrink-0 snap-start flex-col rounded-lg ${isToday ? 'bg-raised/40' : ''} ${
+        day.overTarget ? 'bg-raised/20' : ''
+      }`}
       style={{ width: COLUMN_W, backgroundImage: day.overTarget ? HATCH : undefined }}
     >
       {isToday && <div aria-hidden className="absolute inset-x-3 top-0 h-0.5 rounded-b-full bg-accent" />}
@@ -201,7 +201,7 @@ function DayColumn({ day, today, weekLabel, modules, parts, override, onOpenTask
 
       <div className="flex flex-1 flex-col gap-1.5 px-2 pb-2">
         {off ? (
-          <div className="mx-1 flex flex-1 flex-col items-center justify-center rounded-md border border-dashed border-line py-8 text-center">
+          <div className="mx-1 flex flex-1 flex-col items-center justify-center rounded-md border border-dashed border-line/80 py-8 text-center">
             <Moon size={15} strokeWidth={1.75} className="text-ink-4" />
             <div className="mt-2 text-sm text-ink-2">{day.busyMin && !markedOff ? 'Calendar is full' : 'Day off'}</div>
             {markedOff && (
@@ -211,14 +211,14 @@ function DayColumn({ day, today, weekLabel, modules, parts, override, onOpenTask
             )}
           </div>
         ) : day.tasks.length === 0 ? (
-          <div className="mx-1 rounded-md border border-dashed border-line py-6 text-center text-xs text-ink-3">Nothing planned</div>
+          <div className="mx-1 rounded-md border border-dashed border-line/80 py-6 text-center text-sm text-ink-3">Nothing planned</div>
         ) : (
           day.tasks.map((t) => (
             <TaskCard key={t.id} task={t} module={modules.get(t.moduleId)} part={parts.get(t.id)} onOpen={onOpenTask} onQuickDone={onQuickDone} />
           ))
         )}
         {!off && day.tasks.length > 0 && free >= 15 && (
-          <div className="num px-1 pt-0.5 text-2xs text-ink-4">{formatMin(free)} free</div>
+          <div className="num px-1 pt-0.5 text-xs text-ink-3">{formatMin(free)} free</div>
         )}
       </div>
     </section>
@@ -241,7 +241,6 @@ export function partLabel(task: PlanTask, part?: PartInfo): string | null {
 
 function TaskCard({ task, module, part, onOpen, onQuickDone }: TaskCardProps) {
   const color = module?.color ?? TOKENS.ink3;
-  const KindIcon = task.kind === 'lecture' ? PlayCircle : FileText;
   const pl = partLabel(task, part);
   return (
     <div
@@ -254,9 +253,8 @@ function TaskCard({ task, module, part, onOpen, onQuickDone }: TaskCardProps) {
           onOpen(task);
         }
       }}
-      className="group/card relative cursor-pointer overflow-hidden rounded-md border border-line bg-surface py-2 pl-3.5 pr-2.5 transition-colors duration-150 hover:border-line-strong hover:bg-raised"
+      className="group/card relative cursor-pointer rounded-md bg-raised/60 px-3 py-2.5 transition-colors duration-150 hover:bg-raised"
     >
-      <span aria-hidden className="absolute inset-y-0 left-0 w-[3px]" style={{ backgroundColor: color }} />
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1 truncate text-sm font-medium text-ink">{task.title}</div>
         <button
@@ -266,15 +264,15 @@ function TaskCard({ task, module, part, onOpen, onQuickDone }: TaskCardProps) {
             e.stopPropagation();
             onQuickDone(task);
           }}
-          className="-mr-0.5 mt-px flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border border-line-strong text-transparent transition-colors duration-150 hover:border-good hover:text-good focus-visible:text-good"
+          className="-mr-0.5 mt-px flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border border-ink-3/50 text-transparent transition-colors duration-150 hover:border-good hover:text-good focus-visible:text-good"
         >
           <Check size={11} strokeWidth={2.25} />
         </button>
       </div>
       <div className="mt-1 flex min-w-0 items-center gap-1.5 text-xs text-ink-3">
-        <KindIcon size={12} strokeWidth={1.75} className="shrink-0" />
+        <ModuleDot color={color} size={6} />
         <span className="min-w-0 truncate">{module?.name ?? 'Unknown module'}</span>
-        {pl && <span className="shrink-0 text-ink-4">·</span>}
+        {pl && <span className="shrink-0">·</span>}
         {pl && <span className="shrink-0">{pl}</span>}
         <span className="ml-auto flex shrink-0 items-center gap-1.5 pl-1">
           {task.late && <Pill tone="bad">Late</Pill>}

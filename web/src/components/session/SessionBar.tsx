@@ -1,7 +1,7 @@
 import { Coffee, Pause, Play, SkipForward, Square, EyeOff, ExternalLink } from 'lucide-react';
 import { formatMin } from '../../lib/format';
 import { session, useSession } from '../../state/session';
-import { ModuleDot } from '../ui';
+import { ModuleDot, hue } from '../ui';
 import { clock, kindLabel, useModuleInfo } from './shared';
 
 /** Compact bar shown while a session is active. Mounted by SessionHost. */
@@ -11,7 +11,7 @@ export function SessionBar({ className = '' }: { className?: string }) {
   if (!snap.active) return null;
   const cfg = snap.config;
   const c = snap.current;
-  const color = c ? mod(c.moduleId).color : '#8B7CF6';
+  const color = c ? mod(c.moduleId).color : 'rgb(var(--c-accent))';
 
   const shell = (children: React.ReactNode, tint = color) => (
     <div
@@ -19,7 +19,7 @@ export function SessionBar({ className = '' }: { className?: string }) {
       aria-label="Study session"
       className={`card pointer-events-auto relative flex min-h-[52px] w-full max-w-[860px] items-center gap-3 overflow-hidden px-3 py-2 ${className}`}
     >
-      <span aria-hidden className="absolute inset-y-0 left-0 w-1" style={{ backgroundColor: tint }} />
+      <span aria-hidden className="absolute inset-y-0 left-0 w-1" style={{ backgroundColor: hue(tint) }} />
       {children}
     </div>
   );
@@ -39,7 +39,7 @@ export function SessionBar({ className = '' }: { className?: string }) {
           <Square size={14} /> End session
         </button>
       </>,
-      '#8189A0',
+      'rgb(var(--c-ink-3))',
     );
   }
 
@@ -56,7 +56,7 @@ export function SessionBar({ className = '' }: { className?: string }) {
           Close
         </button>
       </>,
-      '#3DD68C',
+      'rgb(var(--c-good))',
     );
   }
 
@@ -94,7 +94,7 @@ export function SessionBar({ className = '' }: { className?: string }) {
           <ModuleDot color={color} size={8} />
           <span className="truncate text-sm font-medium text-ink">{c?.title}</span>
           <span className="shrink-0 text-xs text-ink-3">{c ? kindLabel(c) : ''}</span>
-          {paused && <span className="pill shrink-0" style={{ ['--tint' as string]: '#F2B24C' }}>Paused</span>}
+          {paused && <span className="pill shrink-0" style={{ ['--tint' as string]: 'rgb(var(--c-warn))' }}>Paused</span>}
         </span>
         {snap.breakSuggested ? (
           <span className="flex items-center gap-2 text-xs text-ink-2">
@@ -114,7 +114,7 @@ export function SessionBar({ className = '' }: { className?: string }) {
             </span>
             {snap.estMin > 0 && (
               <span className="h-1 w-24 overflow-hidden rounded-full bg-raised" aria-hidden>
-                <span className="block h-full rounded-full" style={{ width: `${frac * 100}%`, backgroundColor: over ? '#F2B24C' : color }} />
+                <span className="block h-full rounded-full" style={{ width: `${frac * 100}%`, backgroundColor: over ? 'rgb(var(--c-warn))' : hue(color) }} />
               </span>
             )}
             <span className="truncate">{snap.next ? `Next: ${snap.next.title}` : 'Last item'}</span>

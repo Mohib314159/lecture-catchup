@@ -1,5 +1,5 @@
-import { useMemo } from 'react';
-import { X } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { ChevronRight, X } from 'lucide-react';
 import type { AppState, EchoWatchRecord, ISODate } from '@core';
 import { dailySummary, summaryDue } from '@core/summary';
 import { formatDate, formatHours, formatMin, relativeDay } from '../../lib/format';
@@ -56,7 +56,7 @@ function dismiss(date: ISODate, isSample: boolean) {
 function Fig({ value, label, sub }: { value: string | number; label: string; sub?: string }) {
   return (
     <div className="min-w-0">
-      <div className="num font-display text-xl font-bold text-ink">{value}</div>
+      <div className="num text-lg font-semibold text-ink">{value}</div>
       <div className="label mt-0.5 truncate">{label}</div>
       {sub && <div className="mt-0.5 truncate text-xs text-ink-3">{sub}</div>}
     </div>
@@ -79,13 +79,19 @@ export function SummaryCard({ state, date, today, watch, onClose }: { state: App
     .join(' · ');
   const when = relativeDay(date, today);
 
+  const [open, setOpen] = useState(false);
+
   return (
-    <section className="card p-5" aria-label={`${when}'s summary`}>
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <span className="label">{when === 'Today' ? 'Today so far' : `${when}, ${formatDate(date, 'short')}`}</span>
-          <h2 className="mt-1.5 font-display text-xl font-bold text-ink">{s.headline}</h2>
-        </div>
+    <section className="rounded-lg bg-raised/40 px-4 py-3" aria-label={`${when}'s summary`}>
+      <div className="flex items-center gap-3">
+        <p className="min-w-0 flex-1 text-sm text-ink-2">
+          <span className="text-ink-3">{when === 'Today' ? 'Today so far' : `${when}, ${formatDate(date, 'short')}`} · </span>
+          {s.headline}
+        </p>
+        <button type="button" className="btn-ghost h-8 shrink-0 px-2 text-xs" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+          <ChevronRight size={14} strokeWidth={1.75} className={`transition-transform duration-150 ${open ? 'rotate-90' : ''}`} />
+          Details
+        </button>
         <button
           type="button"
           className="btn-ghost h-8 w-8 shrink-0 justify-center px-0"
@@ -99,6 +105,8 @@ export function SummaryCard({ state, date, today, watch, onClose }: { state: App
         </button>
       </div>
 
+      {open && (
+        <>
       {/* Only what happened: no rows of zeros. */}
       <div className="mt-4 grid grid-cols-2 gap-x-4 gap-y-4 empty:hidden sm:grid-cols-4">
         {(s.studyMin > 0 || !!s.videoMin) && (lectures > 0 || s.questions.attempted > 0 || s.sheetsDone.length > 0 || !!s.plannedMin || !!s.videoMin) && <Fig value={formatMin(s.studyMin)} label="Study time" sub={studySub || undefined} />}
@@ -114,7 +122,7 @@ export function SummaryCard({ state, date, today, watch, onClose }: { state: App
         {captures > 0 && <Fig value={captures} label={captures === 1 ? 'Note saved' : 'Notes saved'} sub={s.captures.bookmarks ? `${s.captures.bookmarks} bookmarks` : undefined} />}
       </div>
 
-      <p className="mt-4 border-t border-line pt-3 text-sm text-ink-3">
+      <p className="mt-4 pb-1 text-sm text-ink-3">
         {s.remainingMin > 0 ? (
           <>
             <span className="num text-ink-2">{formatHours(s.remainingMin)}</span> left
@@ -139,6 +147,8 @@ export function SummaryCard({ state, date, today, watch, onClose }: { state: App
           'Everything is done.'
         )}
       </p>
+        </>
+      )}
     </section>
   );
 }

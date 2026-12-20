@@ -1,5 +1,5 @@
 /** web/src/state/library.ts in website mode (no extension): imports, blobs, links, edits, suggestions. */
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import type { ProblemSheet } from '@core';
 import { pdfBytes } from './fixtures/pages';
 import {
@@ -15,11 +15,14 @@ import {
   resourceForSheet,
   suggestionsForSheet,
 } from '../../state/library';
-import { getState } from '../../state/store';
+import { actions, getState } from '../../state/store';
 
 const pdfFile = (name: string, extra: string) => new File([pdfBytes(extra) as BlobPart], name, { type: 'application/pdf' });
 
 describe('library state (website build)', () => {
+  // A fresh install starts empty; these tests use the sample's modules and sheets.
+  beforeAll(() => actions.resetToSample());
+
   it('imports a PDF once (dedupe by content), serves its bytes offline and deletes it', async () => {
     const moduleId = getState().modules[0].id;
     const a = await importLocalPdf(pdfFile('MA270 Problem Sheet 3.pdf', 'A'), { moduleId });

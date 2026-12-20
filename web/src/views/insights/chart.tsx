@@ -1,5 +1,6 @@
 /** Small chart helpers shared by the Insights charts. */
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { hue } from '../../components/ui';
 
 /** Measure an element's content width (charts draw at real pixel size so text stays 11px). */
 export function useWidth<T extends HTMLElement>(fallback = 600) {
@@ -63,7 +64,7 @@ export function TipRow({
   return (
     <div className="flex items-center gap-2 py-0.5">
       <svg width="12" height="2" aria-hidden className="shrink-0">
-        <line x1="0" y1="1" x2="12" y2="1" stroke={color} className={keyClass} strokeWidth="2" strokeDasharray={dashed ? '3 2' : undefined} />
+        <line x1="0" y1="1" x2="12" y2="1" style={color ? { stroke: hue(color) } : undefined} className={keyClass} strokeWidth="2" strokeDasharray={dashed ? '3 2' : undefined} />
       </svg>
       <span className="num font-semibold text-ink">{value}</span>
       <span className="truncate text-ink-3">{name}</span>

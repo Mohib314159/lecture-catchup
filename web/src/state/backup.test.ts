@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { migrateState, sampleState, sampleStateWithHistory, STORAGE_KEYS, type AppState } from '@core';
+import { migrateState, sampleState, sampleStateWithHistory, SCHEMA_VERSION, STORAGE_KEYS, type AppState } from '@core';
 import { MAX_BACKUPS } from '@core/backup';
 
 let current: AppState;
@@ -32,7 +32,7 @@ describe('backupNow', () => {
     const r = await backupNow('manual');
     expect(r.added).toBe(true);
     const [e] = read();
-    expect(e).toMatchObject({ reason: 'manual', schema: 2, appVersion: '0.2.0' });
+    expect(e).toMatchObject({ reason: 'manual', schema: SCHEMA_VERSION, appVersion: '0.2.0' });
     expect(e.bytes).toBeGreaterThan(1000);
     expect(e.state).toEqual(current);
   });

@@ -1,9 +1,12 @@
-import { describe, expect, it } from 'vitest';
-import { getState, mutate } from './store';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { actions, getState, mutate } from './store';
 import { addBookmark, addConfusion, addNote, createAutosave, removeBookmark, resolveConfusion, scheduleReview, toggleWeak, unresolveConfusion } from './notes';
 import { mergeCaptures } from '@core/captures';
 
 describe('notes actions', () => {
+  // A fresh install starts empty; the tombstone test needs the sample's lectures.
+  beforeAll(() => actions.resetToSample());
+
   it('bookmark add/remove with tombstone for captured ids', () => {
     const id = addBookmark({ lectureId: 'x', sec: 61.9, label: ' hi ' });
     expect(getState().bookmarks!.find((b) => b.id === id)).toMatchObject({ sec: 61, label: 'hi' });

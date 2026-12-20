@@ -53,36 +53,29 @@ export default function InsightsView() {
     .join(' · ');
 
   return (
-    <div className="mx-auto w-full max-w-[1200px] space-y-4 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
-      {/* Separate measures, never blended: logged study time, measured video time, completion by source, questions. */}
-      <section className="card grid grid-cols-2 lg:grid-cols-4">
-        <div className="p-4 sm:p-5">
-          <Stat label="Studied this week" value={formatMin(week.thisWeek)} sub={weekSub} />
-        </div>
-        <div className="border-l border-line p-4 sm:p-5">
-          <Stat
-            label="Video watched this week"
-            value={video == null ? 'Not measured' : formatMin(video)}
-            sub={video == null ? 'Needs the extension on Echo360' : `Coverage ${pct(comp.coverage)} of all recordings`}
-          />
-        </div>
-        <div className="border-t border-line p-4 sm:p-5 lg:border-l lg:border-t-0">
-          <Stat label="Lectures done" value={`${comp.done} of ${comp.total}`} sub={compSub || 'None yet'} />
-        </div>
-        <div className="border-l border-t border-line p-4 sm:p-5 lg:border-t-0">
-          <Stat
-            label="Solved on your own"
-            value={qs.attempted ? `${qs.solved} of ${qs.attempted}` : '0'}
-            sub={qs.attempted ? `${qs.attempted} attempted · ${qs.withHelp} with help` : 'No questions tracked yet'}
-          />
-        </div>
+    <div className="mx-auto w-full max-w-[1200px] space-y-6 px-4 py-8 sm:px-6 lg:px-8 lg:py-10">
+      {/* Separate measures, never blended: logged study time, measured video time, completion by source, questions.
+          Plain figures, no boxes: the charts below carry the detail. */}
+      <section aria-label="This week" className="grid grid-cols-2 gap-x-8 gap-y-6 pb-2 lg:grid-cols-4">
+        <Stat label="Studied this week" value={formatMin(week.thisWeek)} sub={weekSub} />
+        <Stat
+          label="Video watched this week"
+          value={video == null ? 'Not measured' : formatMin(video)}
+          sub={video == null ? 'Needs the extension on Echo360' : `Coverage ${pct(comp.coverage)} of all recordings`}
+        />
+        <Stat label="Lectures done" value={`${comp.done} of ${comp.total}`} sub={compSub || 'None yet'} />
+        <Stat
+          label="Solved on your own"
+          value={qs.attempted ? `${qs.solved} of ${qs.attempted}` : '0'}
+          sub={qs.attempted ? `${qs.attempted} attempted · ${qs.withHelp} with help` : 'No questions tracked yet'}
+        />
       </section>
 
       <BurndownChart data={burn} today={today} />
       {/* No "goal met" line: the plan's band is not a daily quota. */}
       <DailyBars days={last28} modules={modules} goalMin={0} today={today} />
 
-      <div className="grid gap-4 xl:grid-cols-12 [&>div>.card]:h-full">
+      <div className="grid gap-6 xl:grid-cols-12 [&>div>.card]:h-full">
         <div className="min-w-0 xl:col-span-7">
           <MonthHeatmap state={state} today={today} planDays={plan.days} />
         </div>

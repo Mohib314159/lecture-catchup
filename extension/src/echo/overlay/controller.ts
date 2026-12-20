@@ -13,6 +13,7 @@ import type { NavAction } from '../../../../core/src/messages';
 import { effectiveCompletion } from '../../../../core/src/sync';
 import { today as todayISO } from '../../../../core/src/dates';
 import { CompletionRules, effectiveDuration } from '../completion-rules';
+import { coveredWithIntro, decideIntroSkip, decideOutro, introSkipSec, skipSettings } from '../skip-rules';
 import { formatActive, watchFraction, type TrackedWatchRecord } from '../watch-tracker';
 import { appendCapture, makeCapture } from './captures';
 import { buildContext, type OverlayContext } from './context';
@@ -40,6 +41,8 @@ export interface ControllerDeps {
   assign(url: string): void;
   /** True once lc:watch and lc:state have been read, so the resume decision sees the stored position. */
   storageReady?(): boolean;
+  /** Position saved by an EARLIER visit (storage only). The merged view can already hold this page's own position 0. */
+  storedPositionSec?(): number | undefined;
 }
 
 /** Where to resume, or undefined. Pure. */
@@ -50,7 +53,25 @@ export function resumeTarget(storedSec: number | undefined, durationSec: number,
   return storedSec;
 }
 
+const NOSKIP_KEY = (lessonId: string) => `lc-noskip:${lessonId}`;
+function introSuppressed(lessonId: string): boolean {
+  try {
+    return localStorage.getItem(NOSKIP_KEY(lessonId)) === '1';
+  } catch {
+    return false;
+  }
+}
+function suppressIntro(lessonId: string): void {
+  try {
+    localStorage.setItem(NOSKIP_KEY(lessonId), '1');
+  } catch {
+    /* private mode: the skip just may repeat on reload */
+  }
+}
+
 export class LessonOverlayController {
+  /** The outro countdown to the next lecture is running (the video keeps playing, so it is not an 'ended' countdown). */
+  private advancing = false;
   private readonly panel: OverlayPanel;
   private readonly rules: CompletionRules;
   private ctx: OverlayContext;
@@ -141,11 +162,12 @@ export class LessonOverlayController {
     if (Number.isFinite(video.duration) && video.duration > 0) this.maybeResume(video, duration, view);
     const status = effectiveCompletion(this.ctx.lecture, view ?? undefined);
     const tracking = this.ctx.prefs.tracking;
+    const intro = introSkipSec(duration, tracking, introSuppressed(this.deps.lessonId));
     const actions = this.rules.step({
       now,
       positionSec: video.currentTime,
       durationSec: duration,
-      coveredSec: view?.coveredSec ?? 0,
+      coveredSec: coveredWithIntro(view?.intervals, view?.coveredSec ?? 0, intro),
       coverageCompleted: !!view?.completed,
       done: status.done,
       prefs: tracking,
@@ -161,19 +183,13 @@ export class LessonOverlayController {
           this.panel.showBanner({
             id: 'auto',
             tone: 'good',
-            text: 'Marked complete (you have watched most of it).',
+            text: 'Auto-completed · you have watched most of it.',
             actions: [{ label: 'Undo', run: () => this.setComplete(false, false) }],
             timeoutMs: 20_000,
           });
         }
       } else if (a.kind === 'auto-ticked') {
-        this.panel.showBanner({
-          id: 'auto',
-          tone: 'good',
-          text: 'Marked complete (final minutes). Keep watching as long as you like.',
-          actions: [{ label: 'Undo', run: () => this.setComplete(false, false) }],
-          timeoutMs: 20_000,
-        });
+        this.onAutoTicked();
       } else if (a.kind === 'prompt') {
         this.showPrompt();
       } else if (a.kind === 'leave') this.panel.hideBanner('prompt');
@@ -187,8 +203,32 @@ export class LessonOverlayController {
     const ended = video.ended;
     if (ended && !this.wasEnded) this.showCard(true);
     // Never auto-return while the video is playing again (seeked back and pressed play).
-    if (!ended && !video.paused && this.panel.countdownRunning) this.panel.stopCountdown();
+    if (!this.panel.countdownRunning) this.advancing = false;
+    if (!ended && !video.paused && this.panel.countdownRunning && !this.advancing) this.panel.stopCountdown();
     this.wasEnded = ended;
+  }
+
+  /** Final-window auto-complete: say so with an Undo, then count down to the next lecture (or offer it). */
+  private onAutoTicked(): void {
+    const set = skipSettings(this.ctx.prefs.tracking);
+    const next = this.ctx.next.lecture;
+    const mode = decideOutro({ hasNextLecture: !!next, autoAdvance: set.autoAdvance });
+    if (mode === 'countdown' && next) {
+      this.panel.hideBanner('prompt');
+      this.advancing = true;
+      this.showCard(false, { advance: { title: next.title, sec: set.delaySec } });
+      return;
+    }
+    this.panel.showBanner({
+      id: 'auto',
+      tone: 'good',
+      text: 'Auto-completed · reached the end. Keep watching as long as you like.',
+      actions: [
+        { label: 'Undo', run: () => this.setComplete(false, false) },
+        ...(mode === 'button' ? [{ label: 'Next lecture', primary: true, run: () => void this.nav('next-lecture') }] : []),
+      ],
+      timeoutMs: 20_000,
+    });
   }
 
   private showPrompt(): void {
@@ -226,7 +266,7 @@ export class LessonOverlayController {
       studyFactor: this.ctx.studyFactor,
       meta: parts.join(' · '),
       done: status.done,
-      completionText: completionLabel(status.done, status.completion?.source),
+      completionText: completionLabel(status.done, status.completion?.source, frac),
       ...(this.ctx.next.lecture ? { nextLectureTitle: this.ctx.next.lecture.title } : {}),
       ...(this.ctx.next.task ? { nextTaskTitle: this.ctx.next.task.title } : {}),
     };
@@ -253,9 +293,12 @@ export class LessonOverlayController {
     if (this.resumeChecked) return;
     if (this.deps.storageReady && !this.deps.storageReady()) return; // decide once the stored position is known
     this.resumeChecked = true;
-    const stored = view?.positionSec ?? this.ctx.lecture?.positionSec;
+    const stored = this.deps.storedPositionSec?.() ?? view?.positionSec ?? this.ctx.lecture?.positionSec;
     const target = resumeTarget(stored, duration, video.currentTime);
-    if (target === undefined) return;
+    if (target === undefined) {
+      this.maybeSkipIntro(video, duration, stored);
+      return;
+    }
     for (const v of Array.from(document.querySelectorAll('video'))) {
       if (Number.isFinite(v.duration) && v.duration > 0) {
         try {
@@ -287,6 +330,46 @@ export class LessonOverlayController {
     });
   }
 
+  /** Fresh start of a long recording: jump past the intro once, with a chip to undo it. */
+  private maybeSkipIntro(video: HTMLVideoElement, duration: number, stored: number | undefined): void {
+    const to = decideIntroSkip({
+      durationSec: duration,
+      positionSec: video.currentTime,
+      ...(stored !== undefined ? { storedPositionSec: stored } : {}),
+      suppressed: introSuppressed(this.deps.lessonId),
+      prefs: this.ctx.prefs.tracking,
+    });
+    if (to === undefined) return;
+    this.seekAll(to);
+    this.panel.showBanner({
+      id: 'intro',
+      text: 'Skipped intro',
+      actions: [
+        {
+          label: 'Watch from start',
+          run: () => {
+            suppressIntro(this.deps.lessonId);
+            this.seekAll(0);
+            this.panel.hideBanner('intro');
+          },
+        },
+      ],
+      timeoutMs: 12_000,
+    });
+  }
+
+  private seekAll(sec: number): void {
+    for (const v of Array.from(document.querySelectorAll('video'))) {
+      if (Number.isFinite(v.duration) && v.duration > 0) {
+        try {
+          v.currentTime = sec;
+        } catch {
+          /* not seekable yet */
+        }
+      }
+    }
+  }
+
   /* ---------------- completion ---------------- */
 
   private toggleComplete(): void {
@@ -310,7 +393,7 @@ export class LessonOverlayController {
   }
 
   /** The completion card: actual vs estimate and what to do next. Auto-return only after 'ended'. */
-  private showCard(ended: boolean): void {
+  private showCard(ended: boolean, opts: { advance?: { title: string; sec: number } } = {}): void {
     const view = this.deps.getView();
     const status = effectiveCompletion(this.ctx.lecture, view ?? undefined);
     const activeMin = (view?.activeSec ?? 0) / 60;
@@ -329,7 +412,9 @@ export class LessonOverlayController {
       stat: est !== undefined ? `Active ${fmtMin(activeMin)} · estimate ${fmtMin(est)}` : `Active ${fmtMin(activeMin)}`,
       ...(delta ? { delta: { text: delta, tone: delta.includes('ahead') ? 'ahead' : delta.includes('behind') ? 'behind' : 'even' } } : {}),
       actions,
-      ...(ended && desk.autoReturn
+      ...(opts.advance
+        ? { countdownSec: opts.advance.sec, countdownLabel: `Next: ${opts.advance.title}`, onCountdownDone: () => void this.nav('next-lecture') }
+        : ended && desk.autoReturn
         ? { countdownSec: desk.autoReturnSec > 0 ? desk.autoReturnSec : 10, countdownLabel: 'Back to Catch-up', onCountdownDone: () => void this.nav('back') }
         : {}),
     });

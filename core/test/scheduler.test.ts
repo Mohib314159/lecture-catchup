@@ -304,7 +304,7 @@ describe('7. what-ifs', () => {
   it('speed override on the sample state', () => {
     const s = sampleState(TODAY);
     const base = buildPlan(s, TODAY);
-    const fast = buildPlan(s, TODAY, { speedOverride: { m1: 3, m2: 3 } });
+    const fast = buildPlan(s, TODAY, { speedOverride: { 'sample-m1': 3, 'sample-m2': 3 } });
     expect(fast.totals.remainingLectureMin).toBeLessThan(base.totals.remainingLectureMin);
     expect(fast.finishDate! <= base.finishDate!).toBe(true);
   });

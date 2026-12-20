@@ -1,7 +1,7 @@
 import { Play } from 'lucide-react';
 import { formatMin } from '../../lib/format';
 import { session, useSession } from '../../state/session';
-import { ModuleDot } from '../ui';
+import { ModuleDot, hue } from '../ui';
 import { clock, kindLabel, useModuleInfo, useTodayQueue } from './shared';
 
 /**
@@ -22,7 +22,7 @@ export function StartStudyingButton({ className = '' }: { className?: string }) 
         className={`group flex w-full items-center gap-3 rounded-md border border-accent/50 bg-accent/10 px-4 py-3 text-left transition-colors hover:bg-accent/15 ${className}`}
         onClick={() => (snap.phase === 'paused' || snap.phase === 'break' ? session.resume() : session.reopenCurrent())}
       >
-        <span className="tile-icon" style={{ ['--tint' as string]: c ? mod(c.moduleId).color : '#8B7CF6' }}>
+        <span className="tile-icon" style={{ ['--tint' as string]: c ? hue(mod(c.moduleId).color) : 'rgb(var(--c-accent))' }}>
           <Play size={16} />
         </span>
         <span className="min-w-0 flex-1">
@@ -39,7 +39,7 @@ export function StartStudyingButton({ className = '' }: { className?: string }) 
   if (!first) {
     return (
       <div className={`flex w-full items-center gap-3 rounded-md border border-line px-4 py-3 text-ink-3 ${className}`}>
-        <span className="tile-icon" style={{ ['--tint' as string]: '#454D63' }}>
+        <span className="tile-icon" style={{ ['--tint' as string]: 'rgb(var(--c-ink-3))' }}>
           <Play size={16} />
         </span>
         <span className="text-sm">Nothing left in today's queue.</span>
@@ -50,16 +50,16 @@ export function StartStudyingButton({ className = '' }: { className?: string }) 
   return (
     <button
       type="button"
-      className={`group flex w-full items-center gap-4 rounded-md bg-accent px-4 py-3 text-left text-white shadow-card transition hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${className}`}
+      className={`group flex w-full items-center gap-4 rounded-md bg-accent px-4 py-3 text-left text-accent-ink shadow-card transition hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${className}`}
       onClick={() => session.start()}
     >
-      <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-black/20">
+      <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-accent-ink/15">
         <Play size={18} fill="currentColor" />
       </span>
       <span className="min-w-0 flex-1">
         <span className="block font-display text-lg font-bold leading-tight">Start studying</span>
-        <span className="mt-0.5 flex items-center gap-1.5 truncate text-sm text-white/80">
-          <ModuleDot color={m.color} size={7} className="ring-1 ring-white/50" />
+        <span className="mt-0.5 flex items-center gap-1.5 truncate text-sm opacity-80">
+          <ModuleDot color={m.color} size={7} className="ring-1 ring-current" />
           <span className="truncate">
             {kindLabel(first)} · {first.title}
           </span>
@@ -67,7 +67,7 @@ export function StartStudyingButton({ className = '' }: { className?: string }) 
       </span>
       <span className="text-right">
         <span className="num block text-lg font-semibold leading-tight">{formatMin(first.minutes)}</span>
-        <span className="block text-xs text-white/70">{queue.items.length > 1 ? `then ${queue.items.length - 1} more` : 'only item'}</span>
+        <span className="block text-xs opacity-70">{queue.items.length > 1 ? `then ${queue.items.length - 1} more` : 'only item'}</span>
       </span>
     </button>
   );

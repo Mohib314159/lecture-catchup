@@ -1,5 +1,20 @@
 import type { AppState, EchoLessonSnapshot, EchoSectionSnapshot, EchoWatchRecord, ExtensionData, MoodleSnapshot, WatchEvent } from '../../src/types';
 import { mkLecture, mkModule, mkState } from './fixtures';
+import { sampleState } from '../../src/sample';
+
+/**
+ * The sample backlog as if the user had typed it in by hand (the pre-discovery workflow): same
+ * modules (m1..m5), lectures (m<k>-l<i>, the first ones ticked done without provenance) and sheets,
+ * but NOT flagged as sample. Placeholders a real recording may take over.
+ */
+export function manualBacklog(today = '2026-12-18'): AppState {
+  const s = JSON.parse(JSON.stringify(sampleState(today)).replace(/"sample-/g, '"')) as AppState;
+  for (const m of s.modules) m.origin = 'manual';
+  for (const l of s.lectures) delete l.sample;
+  for (const x of s.sheets) delete x.sample;
+  s.isSample = false;
+  return s;
+}
 
 export function lesson(n: number, over: Partial<EchoLessonSnapshot> = {}): EchoLessonSnapshot {
   const d = String(n).padStart(2, '0');

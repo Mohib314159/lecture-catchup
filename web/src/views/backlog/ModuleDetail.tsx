@@ -3,7 +3,7 @@ import { Archive, ChevronRight, Minus, Plus, Trash2 } from 'lucide-react';
 import { MODULE_COLORS, type Module } from '@core';
 import { actions, useAppState } from '../../state/store';
 import { formatHours } from '../../lib/format';
-import { Segmented } from '../../components/ui';
+import { Segmented, hue } from '../../components/ui';
 import { Confirm, Disclosure, InlineText, Swatches, lectureMin, sheetMin } from './shared';
 import { ThroughModal } from './ThroughModal';
 import LecturesTable from './LecturesTable';
@@ -29,7 +29,7 @@ export default function ModuleDetail({ module: m, onDeleted }: { module: Module;
     <>
       <section className="card">
         <div className="flex items-center gap-3 px-4 py-3.5">
-          <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: m.color }} />
+          <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: hue(m.color) }} />
           <div className="min-w-0 flex-1">
             <h2 className="truncate text-base font-medium text-ink !font-sans">{m.name}</h2>
             <p className="num mt-0.5 truncate text-xs text-ink-3">
@@ -49,7 +49,7 @@ export default function ModuleDetail({ module: m, onDeleted }: { module: Module;
         </div>
 
         {settingsOpen && (
-        <div className="space-y-5 border-t border-white/[0.06] px-4 py-4">
+        <div className="space-y-5 border-t border-line/70 px-4 py-4">
         <div className="grid gap-3 [grid-template-columns:minmax(0,1fr)_120px]">
           <label className="block">
             <span className="label">Name</span>
@@ -88,7 +88,7 @@ export default function ModuleDetail({ module: m, onDeleted }: { module: Module;
                 value={ohPct}
                 onChange={(e) => up({ overhead: +e.target.value / 100 })}
                 className="h-8 w-24 min-w-0 flex-1"
-                style={{ accentColor: m.color }}
+                style={{ accentColor: hue(m.color) }}
                 aria-label="Overhead percent"
               />
               <span className="text-sm num w-10">{ohPct}%</span>
@@ -114,7 +114,7 @@ export default function ModuleDetail({ module: m, onDeleted }: { module: Module;
         <p className="text-xs text-ink-3 num">
           Changing speed, priority or overhead keeps everything you have ticked and all measured watch time.
         </p>
-        <div className="flex flex-wrap items-center gap-2 border-t border-white/[0.06] pt-3">
+        <div className="flex flex-wrap items-center gap-2 border-t border-line/70 pt-3">
           <button className="btn-ghost" onClick={() => up({ archived: true })}>
             <Archive size={14} strokeWidth={1.75} /> Archive module
           </button>

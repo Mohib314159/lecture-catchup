@@ -3,56 +3,33 @@
  * excluded (prefs.discovery); the default rule is shown as the reason. Needs the extension.
  */
 import { useMemo } from 'react';
-import { prefsOf, type MoodleCourseSnapshot, type Preferences } from '@core';
+import { discoveredCourses, prefsOf, withCourseDiscovery, type CourseDiscoveryReason } from '@core';
 import { isExtension, mutate, useAppState, useExtensionData } from '../../../state/store';
 import { Section } from '../parts';
 
-const MODULE_CODE = /\b[A-Z]{2}[0-9][0-9A-Z][0-9]\b/;
+const REASON: Record<CourseDiscoveryReason, string> = {
+  excluded: 'Excluded by you',
+  included: 'Included by you',
+  'module-code': 'Has a module code',
+  echo360: 'Has Echo360 recordings',
+  'not-a-module': 'No module code or recordings, so it looks like a non-teaching page',
+};
 
-export interface DiscoveredCourse {
-  course: MoodleCourseSnapshot;
-  included: boolean;
-  reason: string;
-}
-
-/** Same rule as automatic module creation. Isolated so it can be swapped for the core helper. */
-export function discoveredCoursesLocal(discovery: Preferences['discovery'], courses: MoodleCourseSnapshot[]): DiscoveredCourse[] {
-  const ex = new Set(discovery?.excludedCourseIds ?? []);
-  const inc = new Set(discovery?.includedCourseIds ?? []);
-  return courses.map((course) => {
-    if (ex.has(course.id)) return { course, included: false, reason: 'Excluded by you' };
-    if (inc.has(course.id)) return { course, included: true, reason: 'Included by you' };
-    const code = MODULE_CODE.exec(`${course.fullname} ${course.shortname}`)?.[0];
-    if (code) return { course, included: true, reason: `Module code ${code}` };
-    if (course.echoLinks?.length) return { course, included: true, reason: 'Has Echo360 recordings' };
-    return { course, included: false, reason: 'No module code or recordings, so it looks like a non-teaching page' };
-  });
-}
-
+/** Include or exclude a course. Including one also brings back its module if it was archived. */
 function setIncluded(id: number, on: boolean) {
   mutate((s) => {
-    const p = prefsOf(s);
-    const ex = new Set(p.discovery?.excludedCourseIds ?? []);
-    const inc = new Set(p.discovery?.includedCourseIds ?? []);
-    if (on) {
-      ex.delete(id);
-      inc.add(id);
-    } else {
-      inc.delete(id);
-      ex.add(id);
-    }
-    return { ...s, prefs: { ...p, discovery: { ...p.discovery, excludedCourseIds: [...ex], includedCourseIds: [...inc] } } };
+    const prefs = withCourseDiscovery(prefsOf(s), id, on ? 'include' : 'exclude');
+    const modules = on ? s.modules.map((m) => (m.moodleCourseId === id && m.archived ? { ...m, archived: false } : m)) : s.modules;
+    return { ...s, prefs, modules };
   });
 }
 
 export default function ModulesSection() {
   const ext = useExtensionData();
   const rawPrefs = useAppState((s) => s.prefs);
-  const courses = ext?.moodle?.courses;
-  const rows = useMemo(
-    () => discoveredCoursesLocal(prefsOf({ prefs: rawPrefs }).discovery, courses ?? []),
-    [rawPrefs, courses],
-  );
+  const modules = useAppState((s) => s.modules);
+  const moodle = ext?.moodle;
+  const rows = useMemo(() => discoveredCourses({ modules, prefs: prefsOf({ prefs: rawPrefs }) }, moodle), [rawPrefs, modules, moodle]);
 
   return (
     <Section title="Modules" hint="Moodle courses Catch-up found, and which of them become modules.">
@@ -62,11 +39,11 @@ export default function ModulesSection() {
         <p className="text-sm text-ink-3">No Moodle courses found yet. They show up here as soon as the first sync finishes.</p>
       ) : (
         <ul className="divide-y divide-line">
-          {rows.map(({ course, included, reason }) => (
+          {rows.map(({ course, included, reason, code }) => (
             <li key={course.id} className="flex items-center gap-4 py-2.5">
               <div className="min-w-0 flex-1">
                 <div className={`truncate text-sm ${included ? 'text-ink' : 'text-ink-3'}`}>{course.fullname}</div>
-                <div className="mt-0.5 truncate text-xs text-ink-3">{reason}</div>
+                <div className="mt-0.5 truncate text-xs text-ink-3">{reason === 'module-code' && code ? `Module code ${code}` : REASON[reason]}</div>
               </div>
               <input
                 type="checkbox"

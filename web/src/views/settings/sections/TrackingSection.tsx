@@ -98,6 +98,28 @@ export default function TrackingSection() {
         </div>
       </Row>
 
+      <Row label="Skip the intro" help="On a fresh start of a recording longer than 15 minutes, jump past this many minutes. A chip on the player undoes it; resuming never skips. The skipped part counts as watched.">
+        <Segmented
+          size="sm"
+          options={withCurrent([0, 2, 5, 8], t.skipIntroMin ?? 5, (v) => (v === 0 ? 'Off' : `${v} min`))}
+          value={String(t.skipIntroMin ?? 5)}
+          onChange={(v) => setTracking({ skipIntroMin: Number(v) })}
+        />
+      </Row>
+      <Row label="Go to the next lecture automatically" help="After the final-window auto-complete, count down on the player and open the next lecture. You can cancel the countdown. Off: just a Next lecture button.">
+        <Segmented size="sm" options={ON_OFF} value={(t.autoAdvance ?? true) ? 'on' : 'off'} onChange={(v) => setTracking({ autoAdvance: v === 'on' })} />
+      </Row>
+      <Row label="Countdown length" help="Seconds before the next lecture opens.">
+        <div className={(t.autoAdvance ?? true) ? '' : 'opacity-50 pointer-events-none'} aria-disabled={!(t.autoAdvance ?? true)}>
+          <Segmented
+            size="sm"
+            options={withCurrent([3, 8, 15], t.autoAdvanceDelaySec ?? 8, (v) => `${v} s`)}
+            value={String(t.autoAdvanceDelaySec ?? 8)}
+            onChange={(v) => setTracking({ autoAdvanceDelaySec: Number(v) })}
+          />
+        </div>
+      </Row>
+
       <div className="border-t border-line pt-5 space-y-5">
         <Row
           label="Use each module's speed"

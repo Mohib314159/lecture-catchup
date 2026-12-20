@@ -30,6 +30,7 @@ function linkedState(over: (s: AppState) => void = () => {}): AppState {
   }
   ls[0].echoLessonId = LESSON;
   ls[1].url = 'https://echo360.org.uk/lesson/LESSON-2/classroom';
+  s.prefs!.tracking.skipIntroMin = 0; // intro skipping has its own tests below
   over(s);
   return s;
 }
@@ -109,6 +110,96 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+describe('intro skip and outro advance', () => {
+  it('fresh start of a long recording seeks to 5:00 with a chip; Watch from start undoes it for the lesson', () => {
+    const h = setup(linkedState((s) => (s.prefs!.tracking.skipIntroMin = 5)));
+    h.ctl.tick();
+    expect(h.st.currentTime).toBe(300);
+    expect(banner(h)).toBe('intro');
+    expect(q(h, '.banner')!.textContent).toContain('Skipped intro');
+    clickText(h, '.banner', 'Watch from start');
+    expect(h.st.currentTime).toBe(0);
+    h.ctl.destroy();
+    const again = setup(linkedState((s) => (s.prefs!.tracking.skipIntroMin = 5)));
+    again.ctl.tick();
+    expect(again.st.currentTime).toBe(0); // suppressed for this lesson
+    again.ctl.destroy();
+  });
+
+  it('resuming never skips', () => {
+    const h = setup(linkedState((s) => (s.prefs!.tracking.skipIntroMin = 5)), { positionSec: 1390 });
+    h.ctl.tick();
+    expect(h.st.currentTime).toBe(1390);
+    expect(banner(h)).toBe('resume');
+    h.ctl.destroy();
+  });
+
+  it('the skipped intro counts as covered (coverage over the content range)', () => {
+    // 3600 s, 90% = 3240: the intro (300 s) plus 2940 s watched is enough.
+    const h = setup(linkedState((s) => (s.prefs!.tracking.skipIntroMin = 5)), { coveredSec: 2940, intervals: [[300, 3240]] });
+    h.ctl.tick();
+    expect(h.events.map((e) => e.source)).toEqual(['coverage']);
+    h.ctl.destroy();
+  });
+
+  const autoOn = (extra: Record<string, unknown> = {}) => (s: AppState) => Object.assign(s.prefs!.tracking, { autoTickFinalWindow: true, autoTickMinCoverage: 0, ...extra });
+
+  it('entering the final window auto-completes and counts down to the next lecture; the countdown survives playback', async () => {
+    vi.useFakeTimers();
+    const h = setup(linkedState(autoOn({ autoAdvanceDelaySec: 3 })));
+    h.ctl.tick();
+    h.st.paused = false;
+    h.st.currentTime = 3400;
+    h.v.dispatchEvent(new Event('seeked'));
+    expect(h.events.map((e) => [e.type, e.source])).toEqual([['complete', 'final-window']]);
+    expect(q(h, '[data-countdown]')!.textContent).toMatch(/^Next: .* in 3 s$/);
+    h.ctl.tick(); // still playing: must NOT cancel
+    expect(q(h, '[data-countdown]')).not.toBeNull();
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(h.send).toHaveBeenCalledWith(expect.objectContaining({ type: 'lc/nav', action: 'next-lecture' }));
+    h.ctl.destroy();
+  });
+
+  it('Cancel stops the countdown; seeking in again does not retrigger', async () => {
+    vi.useFakeTimers();
+    const h = setup(linkedState(autoOn({ autoAdvanceDelaySec: 3 })));
+    h.ctl.tick();
+    h.st.currentTime = 3400;
+    h.v.dispatchEvent(new Event('seeked'));
+    clickText(h, '.count', 'Cancel');
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(h.send).not.toHaveBeenCalled();
+    h.st.currentTime = 10;
+    h.v.dispatchEvent(new Event('seeked'));
+    h.st.currentTime = 3450;
+    h.v.dispatchEvent(new Event('seeked'));
+    expect(h.events).toHaveLength(1);
+    h.ctl.destroy();
+  });
+
+  it('autoAdvance off: completes and offers a Next lecture button, no countdown', () => {
+    const h = setup(linkedState(autoOn({ autoAdvance: false })));
+    h.ctl.tick();
+    h.st.currentTime = 3400;
+    h.v.dispatchEvent(new Event('seeked'));
+    expect(h.events).toHaveLength(1);
+    expect(q(h, '[data-countdown]')).toBeNull();
+    expect(banner(h)).toBe('auto');
+    expect(Array.from(h.shadow.querySelectorAll('.banner button')).map((b) => b.textContent)).toContain('Next lecture');
+    h.ctl.destroy();
+  });
+
+  it('the status line says how it was completed', () => {
+    const h = setup(linkedState(autoOn({ autoAdvance: false })));
+    h.ctl.tick();
+    h.st.currentTime = 3400;
+    h.v.dispatchEvent(new Event('seeked'));
+    expect(q(h, '.meta, [data-act="complete"]')).not.toBeNull();
+    expect(h.shadow.textContent).toContain('Auto-completed · reached the end');
+    h.ctl.destroy();
+  });
+});
+
 describe('overlay controller', () => {
   it('renders the module title, the green ETA and a separately labelled study estimate', () => {
     const s = linkedState();
@@ -144,7 +235,7 @@ describe('overlay controller', () => {
   });
 
   it('auto-tick on: jumping to the end completes with Undo; Undo sticks (no re-tick)', () => {
-    const h = setup(linkedState((s) => Object.assign(s.prefs!.tracking, { autoTickFinalWindow: true, autoTickMinCoverage: 0 })));
+    const h = setup(linkedState((s) => Object.assign(s.prefs!.tracking, { autoTickFinalWindow: true, autoTickMinCoverage: 0, autoAdvance: false })));
     h.ctl.tick();
     h.st.currentTime = 3550;
     h.st.paused = false;
@@ -235,7 +326,7 @@ describe('overlay controller', () => {
   });
 
   it('auto-tick needs the unique coverage, not just the position', () => {
-    const prefs = (s: AppState) => Object.assign(s.prefs!.tracking, { autoTickFinalWindow: true, autoTickMinCoverage: 0.5 });
+    const prefs = (s: AppState) => Object.assign(s.prefs!.tracking, { autoTickFinalWindow: true, autoTickMinCoverage: 0.5, autoAdvance: false });
     const low = setup(linkedState(prefs), { coveredSec: 300 });
     low.ctl.tick();
     low.st.currentTime = 3400;

@@ -5,16 +5,138 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Theme: html[data-theme="sky"] (default) shows an original procedurally generated night-sky
-   backdrop with translucent cards; html[data-theme="plain"] uses solid surfaces. */
+/* ------------------------------------------------------------------------------------------------
+   Palettes. html[data-palette] is set before first paint by public/palette-boot.js (and again by
+   components/shell/appearance.ts when the saved preference changes). Colours are "R G B" channels
+   so Tailwind opacity modifiers work: bg-raised/60 -> rgb(var(--c-raised) / 0.6).
+
+   Contrast (WCAG 2.x), measured for ink / ink-2 / ink-3 on canvas, surface, raised and overlay:
+     night  ink 12.8-16.7  ink-2 6.9-9.0  ink-3 4.9-6.4  accent text 5.0-6.6  accent-ink on accent 6.5
+     stone  ink 11.6-15.3  ink-2 6.5-8.6  ink-3 4.5-6.0  accent text 6.6-8.7  accent-ink on accent 8.5
+     paper  ink 14.6-17.4  ink-2 7.4-8.8  ink-3 4.9-5.9  accent text 5.1-6.1  accent-ink on accent 6.1
+   good / warn / bad are >= 4.5 on every surface of their palette; module hues are >= 4.1 (paper) and
+   >= 5.8 (dark palettes), so dots, bars and tinted text stay legible. ink-4 is decorative only.
+
+   html[data-backdrop='sky'] (Night only) shows an original procedurally generated night-sky
+   backdrop with translucent panels; every other combination uses solid surfaces.
+   ------------------------------------------------------------------------------------------------ */
 
 @layer base {
+  :root,
+  html[data-palette='night'] {
+    --c-canvas: 11 13 20; /* #0B0D14 */
+    --c-surface: 18 21 31; /* #12151F */
+    --c-raised: 26 30 42; /* #1A1E2A */
+    --c-overlay: 34 39 54; /* #222736 */
+    --c-line: 38 43 57; /* #262B39 */
+    --c-line-strong: 52 59 77; /* #343B4D */
+    --c-ink: 236 238 245; /* #ECEEF5 */
+    --c-ink-2: 170 177 194; /* #AAB1C2 */
+    --c-ink-3: 140 148 169; /* #8C94A9 */
+    --c-ink-4: 76 83 104; /* #4C5368 */
+    --c-accent: 148 136 245; /* #9488F5 */
+    --c-accent-ink: 15 12 34; /* #0F0C22 */
+    --c-good: 75 212 149; /* #4BD495 */
+    --c-warn: 240 179 84; /* #F0B354 */
+    --c-bad: 242 125 116; /* #F27D74 */
+    --c-mod1: 139 156 247; /* #8B9CF7 */
+    --c-mod2: 95 196 180; /* #5FC4B4 */
+    --c-mod3: 229 178 93; /* #E5B25D */
+    --c-mod4: 233 138 155; /* #E98A9B */
+    --c-mod5: 183 154 242; /* #B79AF2 */
+    --c-mod6: 125 184 232; /* #7DB8E8 */
+    --c-mod7: 199 211 111; /* #C7D36F */
+    --pane-bg: rgb(var(--c-surface));
+    --card-bg: rgb(var(--c-surface));
+    --card-border: rgb(255 255 255 / 0.06);
+    --shadow-card: 0 1px 0 0 rgb(255 255 255 / 0.03) inset, 0 16px 32px -24px rgb(0 0 0 / 0.6);
+    --shadow-pop: 0 12px 32px -8px rgb(0 0 0 / 0.6), 0 0 0 1px rgb(var(--c-line-strong));
+    --scrim: 0 0 0 / 0.6;
+    --hatch: rgb(255 255 255 / 0.022);
+    --focus: 169 157 255;
+    --pill-mix: 85%;
+    --mod-mix: 0%;
+    color-scheme: dark;
+  }
+
+  html[data-palette='stone'] {
+    --c-canvas: 22 21 19; /* #161513 */
+    --c-surface: 29 28 26; /* #1D1C1A */
+    --c-raised: 38 37 34; /* #262522 */
+    --c-overlay: 46 45 41; /* #2E2D29 */
+    --c-line: 48 46 42; /* #302E2A */
+    --c-line-strong: 63 60 55; /* #3F3C37 */
+    --c-ink: 238 235 229; /* #EEEBE5 */
+    --c-ink-2: 183 177 167; /* #B7B1A7 */
+    --c-ink-3: 153 147 137; /* #999389 */
+    --c-ink-4: 90 86 80; /* #5A5650 */
+    --c-accent: 114 193 178; /* #72C1B2 */
+    --c-accent-ink: 13 26 24; /* #0D1A18 */
+    --c-good: 147 197 127; /* #93C57F */
+    --c-warn: 230 174 90; /* #E6AE5A */
+    --c-bad: 235 132 115; /* #EB8473 */
+    --c-mod1: 151 166 242; /* #97A6F2 */
+    --c-mod2: 108 195 181; /* #6CC3B5 */
+    --c-mod3: 226 180 103; /* #E2B467 */
+    --c-mod4: 230 147 159; /* #E6939F */
+    --c-mod5: 187 162 238; /* #BBA2EE */
+    --c-mod6: 134 188 228; /* #86BCE4 */
+    --c-mod7: 201 211 122; /* #C9D37A */
+    --pane-bg: rgb(26 25 23);
+    --card-bg: rgb(var(--c-surface));
+    --card-border: rgb(255 248 235 / 0.06);
+    --shadow-card: 0 1px 0 0 rgb(255 250 240 / 0.03) inset, 0 16px 32px -24px rgb(0 0 0 / 0.55);
+    --shadow-pop: 0 12px 32px -8px rgb(0 0 0 / 0.55), 0 0 0 1px rgb(var(--c-line-strong));
+    --scrim: 0 0 0 / 0.55;
+    --hatch: rgb(255 248 235 / 0.025);
+    --focus: 140 208 196;
+    --pill-mix: 85%;
+    --mod-mix: 0%;
+    color-scheme: dark;
+  }
+
+  html[data-palette='paper'] {
+    --c-canvas: 245 243 238; /* #F5F3EE */
+    --c-surface: 251 250 247; /* #FBFAF7 */
+    --c-raised: 238 235 228; /* #EEEBE4 */
+    --c-overlay: 255 255 255; /* #FFFFFF */
+    --c-line: 227 223 214; /* #E3DFD6 */
+    --c-line-strong: 207 201 189; /* #CFC9BD */
+    --c-ink: 28 26 23; /* #1C1A17 */
+    --c-ink-2: 78 74 68; /* #4E4A44 */
+    --c-ink-3: 105 100 91; /* #69645B */
+    --c-ink-4: 163 157 146; /* #A39D92 */
+    --c-accent: 47 93 191; /* #2F5DBF */
+    --c-accent-ink: 255 255 255; /* #FFFFFF */
+    --c-good: 27 116 69; /* #1B7445 */
+    --c-warn: 143 88 0; /* #8F5800 */
+    --c-bad: 179 55 47; /* #B3372F */
+    --c-mod1: 74 95 208; /* #4A5FD0 */
+    --c-mod2: 23 128 111; /* #17806F */
+    --c-mod3: 154 100 16; /* #9A6410 */
+    --c-mod4: 184 71 95; /* #B8475F */
+    --c-mod5: 117 80 200; /* #7550C8 */
+    --c-mod6: 36 112 159; /* #24709F */
+    --c-mod7: 95 110 18; /* #5F6E12 */
+    --pane-bg: rgb(239 236 230);
+    --card-bg: rgb(var(--c-surface));
+    --card-border: rgb(var(--c-line));
+    --shadow-card: 0 1px 2px -1px rgb(60 50 30 / 0.08);
+    --shadow-pop: 0 16px 40px -12px rgb(60 50 30 / 0.22), 0 0 0 1px rgb(var(--c-line-strong));
+    --scrim: 40 34 24 / 0.28;
+    --hatch: rgb(60 50 30 / 0.05);
+    --focus: 47 93 191;
+    --pill-mix: 80%;
+    --mod-mix: 30%;
+    color-scheme: light;
+  }
+
   html, body, #root { height: 100%; }
   body {
     @apply bg-canvas text-ink font-sans text-base antialiased;
     font-feature-settings: 'cv11', 'ss01', 'tnum';
   }
-  html[data-theme='sky'] body::before {
+  html[data-backdrop='sky'] body::before {
     content: '';
     position: fixed;
     inset: 0;
@@ -22,45 +144,59 @@
     background: url('../assets/sky.svg') center top / cover no-repeat, #0A1328;
   }
   /* Dim the sky under content so text always reads cleanly. */
-  html[data-theme='sky'] body::after {
+  html[data-backdrop='sky'] body::after {
     content: '';
     position: fixed;
     inset: 0;
     z-index: -1;
-    background: linear-gradient(180deg, rgba(7, 11, 20, 0.35) 0%, rgba(7, 11, 20, 0.55) 60%, rgba(7, 11, 20, 0.7) 100%);
+    background: linear-gradient(180deg, rgb(var(--c-canvas) / 0.45) 0%, rgb(var(--c-canvas) / 0.62) 60%, rgb(var(--c-canvas) / 0.76) 100%);
   }
   h1, h2, h3 { @apply font-display; letter-spacing: -0.02em; }
-  ::selection { background: rgba(139, 124, 246, 0.35); }
-  *:focus-visible { outline: 2px solid #A99DFF; outline-offset: 2px; border-radius: 6px; }
+  ::selection { background: rgb(var(--c-accent) / 0.3); }
+  *:focus-visible { outline: 2px solid rgb(var(--focus)); outline-offset: 2px; border-radius: 6px; }
   input:focus-visible, select:focus-visible, textarea:focus-visible { outline-offset: 0; }
+  /* Native checkboxes, radios and ranges follow the palette, including ones still carrying the old accent-[#8B7CF6] class. */
+  html { accent-color: rgb(var(--c-accent)); }
+  [class*='accent-[#8B7CF6]'] { accent-color: rgb(var(--c-accent)) !important; }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; } }
   ::-webkit-scrollbar { width: 10px; height: 10px; }
-  ::-webkit-scrollbar-thumb { background: #222A3B; border-radius: 10px; border: 3px solid transparent; background-clip: padding-box; }
+  ::-webkit-scrollbar-thumb { background: rgb(var(--c-line-strong)); border-radius: 10px; border: 3px solid transparent; background-clip: padding-box; }
 }
 
 @layer components {
-  /* Cards: frosted over the sky, solid on the plain theme. */
-  .card { @apply rounded-lg border shadow-card; background: rgba(12, 16, 27, 0.78); border-color: rgba(255, 255, 255, 0.07); backdrop-filter: blur(16px) saturate(120%); -webkit-backdrop-filter: blur(16px) saturate(120%); }
-  html[data-theme='plain'] .card { @apply bg-surface border-line; backdrop-filter: none; }
-  /* Nested tile inside a card (stat tiles, selected-day boxes). */
+  /* Cards: solid and quiet; frosted only over the night sky. */
+  .card { @apply rounded-lg border; background: var(--card-bg); border-color: var(--card-border); box-shadow: var(--shadow-card); }
+  html[data-backdrop='sky'] .card { background: rgb(var(--c-surface) / 0.76); backdrop-filter: blur(16px) saturate(120%); -webkit-backdrop-filter: blur(16px) saturate(120%); }
+  /* Shell chrome (see components/shell/pane.ts). */
+  .lc-pane { background: var(--pane-bg); }
+  html[data-backdrop='sky'] .lc-pane { background: rgb(9 13 23 / 0.72); backdrop-filter: blur(16px) saturate(120%); -webkit-backdrop-filter: blur(16px) saturate(120%); }
+  .lc-bar { background: rgb(var(--c-canvas) / 0.86); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+  html[data-backdrop='sky'] .lc-bar { background: rgb(7 11 20 / 0.72); }
+  .lc-hairline { border-color: rgb(var(--c-line)); }
+  html[data-backdrop='sky'] .lc-hairline { border-color: rgb(255 255 255 / 0.07); }
+  .lc-scrim { background: rgb(var(--scrim)); }
+  /* Nested block inside a card. */
   .tile { @apply rounded-md border border-line bg-raised/60; }
-  /* Tinted icon square for stat tiles: set --tint to a colour (module colour or token). */
-  .tile-icon { @apply inline-flex items-center justify-center w-9 h-9 rounded-md; background: color-mix(in srgb, var(--tint, #8B7CF6) 16%, transparent); color: var(--tint, #8B7CF6); }
-  /* Tinted pill for module/course tags: set --tint. */
-  .pill { @apply inline-flex items-center gap-1 h-7 px-2.5 rounded-sm text-xs font-semibold; background: color-mix(in srgb, var(--tint, #8B7CF6) 18%, transparent); color: color-mix(in srgb, var(--tint, #8B7CF6) 85%, white); }
+  /* Tinted icon square: set --tint to a colour (module colour or token). */
+  .tile-icon { @apply inline-flex items-center justify-center w-9 h-9 rounded-md; background: color-mix(in srgb, var(--tint, rgb(var(--c-accent))) 16%, transparent); color: var(--tint, rgb(var(--c-accent))); }
+  /* Tinted pill for tags: set --tint. Text is mixed towards ink so it reads on every palette. */
+  .pill { @apply inline-flex items-center gap-1 h-7 px-2.5 rounded-sm text-xs font-semibold; background: color-mix(in srgb, var(--tint, rgb(var(--c-accent))) 16%, transparent); color: color-mix(in srgb, var(--tint, rgb(var(--c-accent))) var(--pill-mix), rgb(var(--c-ink))); }
   .heading { @apply font-display text-xl font-bold text-ink; letter-spacing: -0.02em; }
   .display { @apply font-display text-3xl font-bold text-ink; letter-spacing: -0.03em; }
-  .label { @apply text-xs uppercase text-ink-3 font-medium; letter-spacing: 0.06em; }
+  .label { @apply text-xs text-ink-3 font-medium; letter-spacing: 0.01em; }
   .num { font-variant-numeric: tabular-nums; }
   /* Icons in buttons read at 18px regardless of the size prop. */
   .btn > svg, .btn-primary > svg, .btn-ghost > svg { width: 18px; height: 18px; flex-shrink: 0; }
   .btn { @apply inline-flex items-center gap-2 h-9 px-3.5 rounded-md text-sm font-medium border border-line bg-raised text-ink hover:bg-overlay hover:border-line-strong transition-colors duration-150; }
-  .btn-primary { @apply inline-flex items-center gap-2 h-10 px-4 rounded-md text-sm font-semibold bg-accent text-white hover:brightness-110 transition; }
+  .btn-primary { @apply inline-flex items-center gap-2 h-10 px-4 rounded-md text-sm font-semibold bg-accent text-accent-ink hover:brightness-110 transition; }
   .btn-ghost { @apply inline-flex items-center gap-2 h-9 px-2.5 rounded-md text-sm text-ink-2 hover:text-ink hover:bg-raised transition-colors; }
-  .input { @apply h-9 px-3 rounded-md bg-raised border border-line text-sm text-ink placeholder:text-ink-4 focus:border-accent focus:outline-none; }
+  .input { @apply h-9 px-3 rounded-md bg-raised border border-line text-sm text-ink placeholder:text-ink-3 focus:border-accent focus:outline-none; }
   .kbd { @apply inline-flex items-center justify-center min-w-[22px] h-[22px] px-1.5 rounded-sm border border-line-strong bg-raised text-xs text-ink-3 font-mono; }
   .chip { @apply inline-flex items-center h-8 px-3 rounded-md text-xs font-semibold border border-line text-ink-2 hover:text-ink; }
-  .chip-on { @apply bg-accent text-white border-accent; }
+  .chip-on { @apply bg-accent text-accent-ink border-accent; }
+  /* Quiet disclosure row ("More", "Forecast and priorities"). */
+  .disclosure { @apply inline-flex items-center gap-2 h-9 -ml-2 px-2 rounded-md text-sm text-ink-3 hover:text-ink hover:bg-raised/70 transition-colors; }
+  html[data-palette='paper'] .btn-primary:hover { filter: brightness(0.92); }
 }
 
 /* Content width. Every view caps itself with its own max-w-[..]; the shell raises that cap to a

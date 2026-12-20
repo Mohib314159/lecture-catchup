@@ -1,36 +1,10 @@
 /** Display-only helpers for Backlog rows: clean titles and quiet secondary lines. */
-import type { Lecture, Module } from '@core';
+import { completionLabel, displayLectureTitle, type Lecture, type Module } from '@core';
 import { formatDate, formatMin } from '../../lib/format';
 
-const DAY = '(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)[a-z]*\\.?,?';
-const MON = '(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\\.?';
-const TIME = '(?:[,\\s]+\\d{1,2}:\\d{2}(?:\\s?[ap]m)?)?';
-const TRAIL_DATES = [
-  new RegExp(`[\\s\\-–—·|,(]*${DAY}\\s*\\d{1,2}(?:st|nd|rd|th)?\\s*${MON}(?:\\s+\\d{4})?${TIME}\\)?\\s*$`, 'i'),
-  new RegExp(`[\\s\\-–—·|,(]*\\d{1,2}(?:st|nd|rd|th)?\\s+${MON}(?:\\s+\\d{4})?${TIME}\\)?\\s*$`, 'i'),
-  /[\s\-–—·|,(]*\d{4}-\d{2}-\d{2}(?:[T ][\d:.]+Z?)?\)?\s*$/,
-];
-
-function esc(s: string) {
-  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
-/** A clean lecture title: no trailing date glued on, no repeated module name or code. Falls back to "Lecture N". */
+/** A clean lecture title (core rule): no glued-on date, no repeated module name or code; generic Echo360 titles become "Lecture N". */
 export function cleanLectureTitle(l: Pick<Lecture, 'title' | 'index'>, m: Pick<Module, 'name' | 'code'>): string {
-  let t = (l.title ?? '').replace(/\s+/g, ' ').trim();
-  for (let i = 0; i < 3; i++) {
-    const before = t;
-    for (const re of TRAIL_DATES) t = t.replace(re, '').trim();
-    if (t === before) break;
-  }
-  for (const own of [m.code, m.name]) {
-    if (!own || !own.trim()) continue;
-    t = t.replace(new RegExp(`^${esc(own.trim())}\\s*[-–—:·|,]*\\s*`, 'i'), '').trim();
-    t = t.replace(new RegExp(`\\s*[-–—:·|,]*\\s*${esc(own.trim())}$`, 'i'), '').trim();
-  }
-  // "Lecture 12Foo" -> "Lecture 12 Foo"
-  t = t.replace(/^(Lecture|Lec)\s*(\d+)(?=[A-Za-z])/i, '$1 $2').replace(/^[\s\-–—:·|,]+|[\s\-–—:·|,]+$/g, '');
-  return t || `Lecture ${l.index}`;
+  return displayLectureTitle(l, m);
 }
 
 /** "Mon 3 Nov", from the recorded date, if known. */
@@ -45,7 +19,10 @@ export function lectureSubtitle(l: Lecture, m: Pick<Module, 'playbackSpeed'>): s
   if (d) parts.push(d);
   const speed = m.playbackSpeed || 1;
   parts.push(speed > 1 ? `${formatMin(l.durationMin / speed)} at ${speed}×` : formatMin(l.durationMin));
-  if (l.watchedFraction > 0 && !l.done) parts.push(`${Math.round(l.watchedFraction * 100)}% watched`);
+  if (l.done) {
+    const how = completionLabel(l.completion, l.watchedFraction);
+    if (how) parts.push(how.text);
+  } else if (l.watchedFraction > 0) parts.push(`${Math.round(l.watchedFraction * 100)}% watched`);
   else if ((l.manualFraction ?? 0) > 0 && !l.done) parts.push(`${Math.round((l.manualFraction ?? 0) * 100)}% marked`);
   return parts.join(' · ');
 }

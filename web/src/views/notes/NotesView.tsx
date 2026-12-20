@@ -70,7 +70,7 @@ export default function NotesView() {
             <Plus size={14} strokeWidth={1.75} /> Confusion <span className="kbd">Shift C</span>
           </button>
           <button type="button" className="btn-primary" onClick={() => openQuickCapture('note')}>
-            <Plus size={14} strokeWidth={2} /> Note <span className="kbd border-white/30 bg-white/15 text-white">Shift N</span>
+            <Plus size={14} strokeWidth={2} /> Note <span className="kbd border-accent-ink/25 bg-accent-ink/10 text-accent-ink">Shift N</span>
           </button>
         </div>
       </div>

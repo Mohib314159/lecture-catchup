@@ -1,6 +1,7 @@
 import { Check, ExternalLink, Play, Square } from 'lucide-react';
+import { completionLabel } from '@core';
 import { formatClock, formatMin } from '../../lib/format';
-import { ProgressBar } from '../../components/ui';
+import { ModuleDot, ProgressBar, hue } from '../../components/ui';
 import type { TimerSnapshot } from '../../state/timer';
 import type { Row } from './model';
 import { openRow, startTimerFor } from './NextUpCard';
@@ -22,13 +23,13 @@ export function TaskGroup({ title, rows, offset, selected, t, onSelect, onToggle
   const left = rows.filter((r) => !r.done).reduce((a, r) => a + r.minutes, 0);
   return (
     <section aria-label={title}>
-      <div className="mb-2 flex items-baseline justify-between gap-3 px-1">
-        <h3 className="text-sm font-medium text-ink-2">{title}</h3>
-        <span className="num text-xs text-ink-3">
+      <div className="mb-1 flex items-baseline justify-between gap-3 px-3">
+        <h3 className="text-sm text-ink-3">{title}</h3>
+        <span className="num text-sm text-ink-3">
           {left > 0 && left < total ? `${formatMin(left)} left of ${formatMin(total)}` : formatMin(total)}
         </span>
       </div>
-      <ul className="space-y-1.5" role="listbox" aria-label={title}>
+      <ul className="space-y-px" role="listbox" aria-label={title}>
         {rows.map((r, i) => (
           <TaskRow
             key={r.key}
@@ -62,6 +63,8 @@ function TaskRow({ row, selected, running, elapsedSec, onSelect, onToggle, onSto
     row.kind === 'lecture' && row.lecture && row.module
       ? `${formatMin(row.lecture.durationMin)} at ${Number(row.module.playbackSpeed.toFixed(2))}×`
       : null;
+  // How a finished lecture was completed (automatic vs ticked), same wording as the Backlog.
+  const how = row.done && row.kind === 'lecture' && row.lecture ? completionLabel(row.lecture.completion, row.lecture.watchedFraction) : null;
 
   return (
     <li
@@ -69,16 +72,10 @@ function TaskRow({ row, selected, running, elapsedSec, onSelect, onToggle, onSto
       aria-selected={selected}
       data-row-selected={selected || undefined}
       onClick={onSelect}
-      className={`group relative flex cursor-default items-center gap-3 overflow-hidden rounded-md border py-2 pl-4 pr-3 transition-colors duration-150 ${
-        selected ? 'border-line-strong bg-raised' : 'border-line bg-surface hover:bg-raised'
+      className={`group relative flex min-h-[60px] cursor-default items-center gap-3.5 rounded-md py-2 pl-3 pr-3 transition-colors duration-150 ${
+        selected ? 'bg-raised' : 'hover:bg-raised/50'
       }`}
     >
-      <span
-        aria-hidden
-        className={`absolute inset-y-0 left-0 w-[3px] ${row.done ? 'opacity-30' : ''}`}
-        style={{ backgroundColor: row.color }}
-      />
-
       <button
         type="button"
         role="checkbox"
@@ -88,12 +85,12 @@ function TaskRow({ row, selected, running, elapsedSec, onSelect, onToggle, onSto
           e.stopPropagation();
           onToggle();
         }}
-        className={`flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border transition-colors duration-150 ${
-          row.done ? 'border-transparent' : 'border-ink-4 hover:border-ink-2'
+        className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-[1.5px] transition-colors duration-150 ${
+          row.done ? 'border-transparent' : 'border-ink-3/70 hover:border-ink-2'
         }`}
-        style={row.done ? { backgroundColor: row.color } : undefined}
+        style={row.done ? { backgroundColor: hue(row.color) } : undefined}
       >
-        {row.done && <Check size={12} strokeWidth={2.5} className="text-canvas" />}
+        {row.done && <Check size={12} strokeWidth={2.75} className="text-canvas" />}
       </button>
 
       <div className="min-w-0 flex-1">
@@ -109,17 +106,24 @@ function TaskRow({ row, selected, running, elapsedSec, onSelect, onToggle, onSto
             </span>
           )}
           {row.late && !row.done && (
-            <span className="shrink-0 rounded-sm border border-bad/30 px-1.5 text-2xs font-medium leading-4 text-bad">
-              late
-            </span>
+            <span className="shrink-0 text-xs font-medium text-bad">Late</span>
           )}
         </div>
-        <div className={`mt-0.5 flex min-w-0 items-center gap-1.5 text-xs ${row.done ? 'text-ink-4' : 'text-ink-3'}`}>
+        <div className={`mt-0.5 flex min-w-0 items-center gap-1.5 text-sm text-ink-3`}>
+          <ModuleDot color={row.color} size={6} className={row.done ? 'opacity-50' : ''} />
           <span className="truncate">{row.moduleName}</span>
           {sub && !row.done && (
             <>
               <span aria-hidden className="hidden text-ink-4 sm:inline">·</span>
               <span className="hidden shrink-0 sm:inline">{sub}</span>
+            </>
+          )}
+          {how && (
+            <>
+              <span aria-hidden className="text-ink-4">·</span>
+              <span className="truncate" title={how.kind === 'auto' ? 'Completed automatically from your viewing' : undefined}>
+                {how.text}
+              </span>
             </>
           )}
           {showWatched && (
@@ -130,11 +134,15 @@ function TaskRow({ row, selected, running, elapsedSec, onSelect, onToggle, onSto
           )}
         </div>
         {showWatched && (
-          <ProgressBar value={row.watchedFraction} color={row.color} height={2} className="mt-1.5 max-w-[220px]" />
+          <ProgressBar value={row.watchedFraction} color={row.color} height={2} className="mt-1.5 max-w-[200px]" />
         )}
       </div>
 
-      <div className="flex shrink-0 items-center gap-0.5">
+      <div
+        className={`flex shrink-0 items-center gap-0.5 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100 ${
+          selected || running ? 'opacity-100' : 'opacity-0'
+        }`}
+      >
         {(row.kind === 'sheet' || row.url) && !row.done && (
           <button
             type="button"
@@ -144,9 +152,9 @@ function TaskRow({ row, selected, running, elapsedSec, onSelect, onToggle, onSto
               e.stopPropagation();
               openRow(row);
             }}
-            className="flex h-7 w-7 items-center justify-center rounded text-ink-4 transition-colors duration-150 hover:bg-overlay hover:text-ink-2 group-hover:text-ink-3"
+            className="flex h-9 w-9 items-center justify-center rounded-md text-ink-3 transition-colors duration-150 hover:bg-overlay hover:text-ink"
           >
-            <ExternalLink size={14} strokeWidth={1.75} />
+            <ExternalLink size={16} strokeWidth={1.75} />
           </button>
         )}
         {!row.done &&
@@ -159,10 +167,10 @@ function TaskRow({ row, selected, running, elapsedSec, onSelect, onToggle, onSto
                 e.stopPropagation();
                 onStop();
               }}
-              className="flex h-7 items-center gap-1.5 rounded px-2 text-accent transition-colors duration-150 hover:bg-overlay"
+              className="flex h-9 items-center gap-1.5 rounded-md px-2.5 text-accent transition-colors duration-150 hover:bg-overlay"
             >
               <Square size={11} strokeWidth={2} className="fill-current" />
-              <span className="num text-xs font-medium">{formatClock(elapsedSec)}</span>
+              <span className="num text-sm font-medium">{formatClock(elapsedSec)}</span>
             </button>
           ) : (
             <button
@@ -173,14 +181,14 @@ function TaskRow({ row, selected, running, elapsedSec, onSelect, onToggle, onSto
                 e.stopPropagation();
                 startTimerFor(row);
               }}
-              className="flex h-7 w-7 items-center justify-center rounded text-ink-4 transition-colors duration-150 hover:bg-overlay hover:text-ink-2 group-hover:text-ink-3"
+              className="flex h-9 w-9 items-center justify-center rounded-md text-ink-3 transition-colors duration-150 hover:bg-overlay hover:text-ink"
             >
-              <Play size={13} strokeWidth={2} className="fill-current" />
+              <Play size={14} strokeWidth={2} className="fill-current" />
             </button>
           ))}
       </div>
 
-      <span className={`num w-14 shrink-0 text-right text-sm ${row.done ? 'text-ink-4' : 'text-ink-2'}`}>
+      <span className={`num w-14 shrink-0 text-right text-sm ${row.done ? 'text-ink-3' : 'text-ink-2'}`}>
         {formatMin(row.minutes)}
       </span>
     </li>

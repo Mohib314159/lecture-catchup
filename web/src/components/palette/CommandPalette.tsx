@@ -354,7 +354,7 @@ function PaletteBody() {
     return (
       <AddLecturesForm
         moduleName={m?.name ?? 'module'}
-        color={m?.color ?? '#8B9CF7'}
+        color={m?.color ?? 'rgb(var(--c-accent))'}
         existing={state.lectures.filter((l) => l.moduleId === mode.moduleId).length}
         onBack={() => setMode({ kind: 'list' })}
         onSubmit={(count, minutes) => {

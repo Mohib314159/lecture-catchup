@@ -1,14 +1,14 @@
 import type { QuestionStatus } from '@core';
 
-/** Tint per status (hex from the design tokens). Unresolved ones are the loud ones. */
+/** Tint per status (palette tokens, so they follow Settings > Appearance). Unresolved ones are the loud ones. */
 export const STATUS_TINT: Record<QuestionStatus, string> = {
-  'not-started': '#717A90',
-  attempting: '#8B7CF6',
-  solved: '#3DD68C',
-  'solved-with-help': '#5FC4B4',
-  stuck: '#F0716A',
-  skipped: '#A9B1C3',
-  'needs-revision': '#F2B24C',
+  'not-started': 'rgb(var(--c-ink-3))',
+  attempting: 'rgb(var(--c-accent))',
+  solved: 'rgb(var(--c-good))',
+  'solved-with-help': 'rgb(var(--c-mod2))',
+  stuck: 'rgb(var(--c-bad))',
+  skipped: 'rgb(var(--c-ink-2))',
+  'needs-revision': 'rgb(var(--c-warn))',
 };
 
 export const STATUS_SHORT: Record<QuestionStatus, string> = {

@@ -4,13 +4,13 @@ import { formatDate, formatHours, formatLeft, formatMin, pct } from '../../lib/f
 import { planStatus, type OverallProgress as Progress, type PlanStatus } from '../../lib/progress';
 import { ui, useOpenPanel } from '../../lib/ui';
 import { navigate } from '../../router';
-import { Modal, ModuleDot, ProgressBar } from '../ui';
+import { Modal, ModuleDot, ProgressBar, hue, tint } from '../ui';
 
 const TONE: Record<PlanStatus['tone'], string> = {
-  good: 'bg-good/10 text-good',
-  warn: 'bg-warn/10 text-warn',
-  bad: 'bg-bad/10 text-bad',
-  neutral: 'bg-raised text-ink-3',
+  good: 'text-good',
+  warn: 'text-warn',
+  bad: 'text-bad',
+  neutral: 'text-ink-3',
 };
 const DOT: Record<PlanStatus['tone'], string> = { good: 'bg-good', warn: 'bg-warn', bad: 'bg-bad', neutral: 'bg-ink-4' };
 
@@ -46,7 +46,7 @@ export function SegmentedProgress({ progress, height = 6, gap = 2 }: { progress:
               flexGrow: m.totalMin,
               flexBasis: 0,
               minWidth: 4,
-              backgroundColor: `${m.color}2E`,
+              backgroundColor: tint(m.color, 18),
               borderTopLeftRadius: i === 0 ? height : 1,
               borderBottomLeftRadius: i === 0 ? height : 1,
               borderTopRightRadius: i === arr.length - 1 ? height : 1,
@@ -56,7 +56,7 @@ export function SegmentedProgress({ progress, height = 6, gap = 2 }: { progress:
           >
             <div
               className="h-full transition-[width] duration-150 ease-snappy"
-              style={{ width: `${Math.min(100, m.doneFraction * 100)}%`, backgroundColor: m.color }}
+              style={{ width: `${Math.min(100, m.doneFraction * 100)}%`, backgroundColor: hue(m.color) }}
             />
           </div>
         ))}
@@ -82,7 +82,7 @@ export function HeaderProgress({ progress, plan }: { progress: Progress; plan: P
       <button
         type="button"
         onClick={ui.openProgress}
-        className="group hidden w-[clamp(260px,34vw,420px)] flex-col gap-1.5 rounded px-2 py-1.5 text-left transition-colors duration-150 hover:bg-surface md:flex"
+        className="group hidden w-[clamp(240px,30vw,380px)] flex-col gap-1.5 rounded-md px-2 py-1.5 text-left transition-colors duration-150 hover:bg-raised/60 md:flex"
         aria-label={`Overall progress: ${text}. ${status.label}. Show breakdown`}
       >
         <div className="flex w-full items-center gap-2">
@@ -96,9 +96,9 @@ export function HeaderProgress({ progress, plan }: { progress: Progress; plan: P
               </>
             )}
           </span>
-          <StatusPill status={status} className="h-5 px-1.5 text-2xs" />
+          <StatusPill status={status} className="h-5 px-0 text-2xs" />
         </div>
-        <SegmentedProgress progress={progress} height={6} />
+        <SegmentedProgress progress={progress} height={4} />
       </button>
 
       {/* < md: compact */}

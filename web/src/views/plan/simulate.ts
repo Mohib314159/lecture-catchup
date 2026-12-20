@@ -13,17 +13,18 @@ import {
 } from '@core';
 
 /** Token hex values for inline styles (bars, edges). Mirrors web/tailwind.config.js. */
+/** Palette tokens for inline styles (CSS variables, so they follow Settings > Appearance). */
 export const TOKENS = {
-  ink: '#E8EAEE',
-  ink2: '#A4AAB6',
-  ink3: '#6C7280',
-  ink4: '#474C57',
-  line: '#22262F',
-  lineStrong: '#2E333D',
-  accent: '#8B9CF7',
-  good: '#5FC4A0',
-  warn: '#E5B25D',
-  bad: '#E8806F',
+  ink: 'rgb(var(--c-ink))',
+  ink2: 'rgb(var(--c-ink-2))',
+  ink3: 'rgb(var(--c-ink-3))',
+  ink4: 'rgb(var(--c-ink-4))',
+  line: 'rgb(var(--c-line))',
+  lineStrong: 'rgb(var(--c-line-strong))',
+  accent: 'rgb(var(--c-accent))',
+  good: 'rgb(var(--c-good))',
+  warn: 'rgb(var(--c-warn))',
+  bad: 'rgb(var(--c-bad))',
 } as const;
 
 /* ------------------------------------------------------------------ */

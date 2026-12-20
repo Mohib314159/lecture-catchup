@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.2.1 (real-world fixes)
+
+Update in the same folder and click Reload in edge://extensions. Your data is kept; the demo sample is removed automatically.
+
+### Your real data, automatically
+- No sample data on a fresh install. Existing installs drop the demo modules, sheets, sessions and the fake progress they lent to real recordings (v3 migration). Your own ticks, notes and bookmarks stay.
+- Moodle courses with a module code or Echo360 recordings become modules on their own, with clean names. Settings > Modules shows each course and lets you include or exclude it.
+- Echo360 recordings land in the right module (via the Moodle link that opened them). Generic titles like "MA270 - 2026-11-02" show as "Lecture N".
+- An assignment and its sheet PDF with the same number become one sheet with the assignment's due date.
+
+### Downloads and Moodle sign-in
+- PDFs that Moodle serves as force-download are accepted (the PDF signature decides). Old remembered failures are cleared.
+- An expired Moodle session is renewed quietly in the background Moodle tab; "Sign in" only appears if that tab really stays on the Warwick sign-on page.
+- Opening a sheet fetches its PDF straight away. The Library shows each failure's reason, "Retry failed downloads" and a redacted "Copy download report".
+
+### Watching
+- Final minutes: checks on seeks and playback up to 4x, works when the stream reports no duration, and auto-completes by default (Settings > Tracking).
+- Intro skip on a fresh start (5 min, recordings over 15 min), with "Watch from start". Outro: a cancelable countdown to the next lecture.
+- Every completion says how it happened: "Auto-completed · reached the end", "Ticked by you", "Imported".
+- Returning to Catch-up focuses the open window and changes page without a reload.
+
+### Design
+- Today is one column around "what to study now"; stats, reviews, tomorrow and recent activity sit under "More". Plan's adjust actions and forecast are tucked into a menu and a section.
+- Three palettes in Settings > Appearance: Night, Stone and Paper (light).
+
 ## 0.2.0 (V2)
 
 Update in the same folder so the extension keeps its ID and your data (see README). Export a backup first.

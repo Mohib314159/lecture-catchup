@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { applyRecordCompletion, effectiveCompletion, mergeExtensionData, sortedWatchEvents, withLectureCompletion } from '../src/sync';
-import { sampleState } from '../src/sample';
+import { manualBacklog } from './helpers/sync-fixtures';
 import type {
   AppState,
   EchoLessonSnapshot,
@@ -58,7 +58,7 @@ function rec(lessonId: string, over: Partial<EchoWatchRecord> = {}): EchoWatchRe
 }
 
 function base(): AppState {
-  const s = sampleState(TODAY);
+  const s = manualBacklog(TODAY);
   s.modules[0].code = 'MA270'; // Analysis 3
   return s;
 }
@@ -75,13 +75,17 @@ describe('echo linking', () => {
     s = mergeExtensionData(base(), ext([section('MA270 Analysis 3 2026/27', [])]));
     expect(s.modules[0].echoSectionId).toBe('S1');
   });
-  it('does not link ambiguous or unknown sections', () => {
+  it('does not link ambiguous or unknown sections to an existing module (it creates its own)', () => {
     const s0 = base();
     s0.modules[1].name = 'Analysis 3';
     const s = mergeExtensionData(s0, ext([section('Analysis III', [])]));
-    expect(s.modules.every((m) => !m.echoSectionId)).toBe(true);
+    expect(s.modules.slice(0, 5).every((m) => !m.echoSectionId)).toBe(true);
+    expect(s.modules[5]).toMatchObject({ name: 'Analysis III', origin: 'echo360', echoSectionId: 'S1' });
     const s2 = mergeExtensionData(base(), ext([section('Quantum Hats', [lesson(1)])]));
-    expect(s2.lectures.length).toBe(base().lectures.length);
+    expect(s2.lectures.filter((l) => base().lectures.some((b) => b.id === l.id)).length).toBe(base().lectures.length);
+    const qh = s2.modules.find((m) => m.echoSectionId === 'S1')!;
+    expect(qh).toMatchObject({ name: 'Quantum Hats', origin: 'echo360' });
+    expect(s2.lectures.filter((l) => l.moduleId === qh.id).map((l) => l.echoLessonId)).toEqual(['L1']);
   });
   it('respects an existing explicit link', () => {
     const s0 = base();
@@ -94,7 +98,7 @@ describe('echo linking', () => {
 });
 
 describe('echo lectures', () => {
-  it('adopts manual lectures in order, preserving done flags, and ignores future lessons', () => {
+  it('adopts manual lectures in order, ignores future lessons, and never inherits placeholder progress', () => {
     const s0 = base();
     const before = lecs(s0, 'm1');
     const lessons = [lesson(3), lesson(1), lesson(2), lesson(9, { future: true })];
@@ -103,7 +107,10 @@ describe('echo lectures', () => {
     expect(after.length).toBe(before.length);
     expect(after.slice(0, 3).map((l) => l.echoLessonId)).toEqual(['L1', 'L2', 'L3']);
     expect(after.slice(0, 3).map((l) => l.id)).toEqual(before.slice(0, 3).map((l) => l.id));
-    expect(after[0]).toMatchObject({ source: 'echo360', url: lesson(1).url, recordedAt: lesson(1).startISO, title: 'Echo title 1', done: true });
+    // The placeholder was ticked done with no provenance and 100% "watched": none of that is the recording's.
+    expect(before[0]).toMatchObject({ done: true, watchedFraction: 1 });
+    expect(after[0]).toMatchObject({ source: 'echo360', url: lesson(1).url, recordedAt: lesson(1).startISO, title: 'Echo title 1', done: false, watchedFraction: 0, durationMin: 60 });
+    expect(after[0].completion).toBeUndefined();
     expect(after[3].echoLessonId).toBeUndefined();
     expect(after.some((l) => l.echoLessonId === 'L9')).toBe(false);
   });
@@ -148,8 +155,11 @@ describe('watch records', () => {
   });
   it('completed marks done, never un-dones, actualMin is max', () => {
     const s0 = base();
-    s0.lectures.find((l) => l.id === 'm1-l1')!.actualMin = 99;
-    let s = mergeExtensionData(s0, ext([sec], [rec('L1', { durationSec: 3000, coveredSec: 1000, activeSec: 600 })]));
+    const l1 = s0.lectures.findIndex((l) => l.id === 'm1-l1');
+    s0.lectures[l1] = withLectureCompletion(s0.lectures[l1], true, 'app', '2026-12-01T10:00:00.000Z'); // user-ticked
+    let s = mergeExtensionData(s0, ext([sec]));
+    s = { ...s, lectures: s.lectures.map((l) => (l.id === 'm1-l1' ? { ...l, actualMin: 99 } : l)) };
+    s = mergeExtensionData(s, ext([sec], [rec('L1', { durationSec: 3000, coveredSec: 1000, activeSec: 600 })]));
     expect(s.lectures.find((x) => x.echoLessonId === 'L1')!.done).toBe(true); // user-ticked
     expect(s.lectures.find((x) => x.echoLessonId === 'L1')!.actualMin).toBe(99);
     s = mergeExtensionData(s, ext([sec], [rec('L14', {})]));
@@ -196,6 +206,7 @@ const MOODLE: MoodleSnapshot = {
 describe('moodle', () => {
   it('links by code/name and imports sheets with afterLecture and due dates', () => {
     const s0 = base();
+    s0.sheets = s0.sheets.filter((x) => x.moduleId !== 'm1'); // no typed-in placeholder sheets
     const s = mergeExtensionData(s0, ext([], [], MOODLE));
     expect(s.modules[0].moodleCourseId).toBe(77);
     const added = s.sheets.filter((x) => x.source === 'moodle');
@@ -334,7 +345,10 @@ describe('completion events (tracker -> app)', () => {
   });
 
   it('legacy flag on an already-done lecture only stamps completionChangedAt', () => {
-    const s0 = base();
+    // Linked and done from a 0.1.0 tick (real time, no completionChangedAt).
+    const s0 = mergeExtensionData(base(), ext([sec]));
+    const i = s0.lectures.findIndex((x) => x.echoLessonId === 'L1');
+    s0.lectures[i] = { ...s0.lectures[i], done: true, doneAt: '2026-12-01T10:00:00.000Z', completion: { source: 'app', at: '2026-12-01T10:00:00.000Z' } };
     const r = rec('L1', { completed: true, updatedAt: T(3) });
     const l = mergeExtensionData(s0, ext([sec], [r])).lectures.find((x) => x.echoLessonId === 'L1')!;
     const before = s0.lectures.find((x) => x.id === l.id)!;

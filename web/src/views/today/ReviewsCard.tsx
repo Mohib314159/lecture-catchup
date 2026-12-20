@@ -14,10 +14,10 @@ export function ReviewsCard({ state, today }: { state: AppState; today: ISODate 
   const sheets = new Map(state.sheets.map((s) => [s.id, s.title]));
 
   return (
-    <section className="card p-4" aria-label="Reviews due">
+    <section aria-label="Reviews due">
       <div className="flex items-baseline justify-between gap-2">
-        <h3 className="heading text-lg">To review</h3>
-        <a href="#/notes" className="num text-xs text-ink-3 transition-colors hover:text-ink">
+        <h3 className="text-sm font-medium text-ink">To review</h3>
+        <a href="#/notes" className="num text-sm text-ink-3 transition-colors hover:text-ink">
           {due.length} due
         </a>
       </div>
@@ -29,7 +29,7 @@ export function ReviewsCard({ state, today }: { state: AppState; today: ISODate 
           return (
             <li key={c.id} className="min-w-0">
               <p className="line-clamp-2 text-sm text-ink">{c.text}</p>
-              <div className="mt-1 flex items-center gap-1 text-xs text-ink-3">
+              <div className="mt-1 flex items-center gap-1 text-sm text-ink-3">
                 {where && open ? (
                   <button type="button" className="min-w-0 truncate text-left hover:text-ink" onClick={open}>
                     {where}
@@ -38,10 +38,10 @@ export function ReviewsCard({ state, today }: { state: AppState; today: ISODate 
                   <span className="min-w-0 truncate">{where ?? 'General'}</span>
                 )}
                 <span className="ml-auto flex shrink-0 gap-1">
-                  <button type="button" className="btn-ghost h-6 px-1.5 text-xs" onClick={() => scheduleReview(c.id, addDays(today, 1))}>
+                  <button type="button" className="btn-ghost h-8 px-2 text-xs" onClick={() => scheduleReview(c.id, addDays(today, 1))}>
                     Tomorrow
                   </button>
-                  <button type="button" className="btn-ghost h-6 px-1.5 text-xs" onClick={() => resolveConfusion(c.id)}>
+                  <button type="button" className="btn-ghost h-8 px-2 text-xs" onClick={() => resolveConfusion(c.id)}>
                     Understood
                   </button>
                 </span>

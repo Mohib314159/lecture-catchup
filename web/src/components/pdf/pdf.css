@@ -1,7 +1,7 @@
 /* PDF viewer: page + text layer styles (adapted from PDF.js's textLayer rules) and search highlights. */
 .lc-pdf-scroll { overflow-anchor: none; }
 
-.lc-pdf-page { position: relative; background: #fff; box-shadow: 0 10px 30px -10px rgba(0,0,0,0.7), 0 0 0 1px #2F3850; flex: none; }
+.lc-pdf-page { position: relative; background: #fff; box-shadow: 0 10px 30px -10px rgb(0 0 0 / 0.45), 0 0 0 1px rgb(var(--c-line-strong)); flex: none; }
 .lc-pdf-page > .lc-pdf-canvas-host { position: absolute; inset: 0; }
 .lc-pdf-page canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 
@@ -26,9 +26,9 @@
 }
 .lc-pdf-text .markedContent { display: contents; }
 .lc-pdf-text span[role="img"] { user-select: none; cursor: default; }
-.lc-pdf-text ::selection { background: rgba(139, 124, 246, 0.4); }
+.lc-pdf-text ::selection { background: rgb(var(--c-accent) / 0.4); }
 
 .lc-pdf-text mark { background: rgba(242, 178, 76, 0.5); color: transparent; padding: 0; border-radius: 2px; }
-.lc-pdf-text mark.lc-hl-cur { background: rgba(139, 124, 246, 0.6); outline: 1px solid rgba(139, 124, 246, 0.95); }
+.lc-pdf-text mark.lc-hl-cur { background: rgb(var(--c-accent) / 0.55); outline: 1px solid rgb(var(--c-accent) / 0.95); }
 
-.lc-pdf-skeleton { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #9aa3b5; font: 12px/16px system-ui, sans-serif; }
+.lc-pdf-skeleton { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: rgb(var(--c-ink-3)); font: 12px/16px system-ui, sans-serif; }

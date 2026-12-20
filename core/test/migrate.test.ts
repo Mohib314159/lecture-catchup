@@ -1,10 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import { MigrationError, SCHEMA_VERSION, migrateState, sampleStateWithHistory, DEFAULT_PREFS, type AppState } from '../src';
 
-/** What 0.1.0 wrote: schema 1, no prefs/bookmarks/notes/confusions, done lectures at 100% with no completion. */
+/**
+ * What 0.1.0 wrote for the user's OWN backlog: schema 1, no prefs/bookmarks/notes/confusions, done
+ * lectures at 100% with no completion (0.1.0's "completed through lecture N" set no time). Built from
+ * the sample's shape with user-style ids, so it is not the demo sample.
+ */
 function v1Fixture(): Record<string, unknown> {
-  const s = JSON.parse(JSON.stringify(sampleStateWithHistory('2026-12-01'))) as Record<string, unknown>;
+  const s = JSON.parse(JSON.stringify(sampleStateWithHistory('2026-12-01')).replace(/"sample-/g, '"u-')) as Record<string, unknown>;
   for (const k of ['prefs', 'bookmarks', 'notes', 'confusions', 'resourceEdits', 'inbox', 'isSample']) delete s[k];
+  for (const key of ['modules', 'lectures', 'sheets', 'sessions']) {
+    for (const x of s[key] as Record<string, unknown>[]) {
+      delete x.sample;
+      delete x.origin;
+    }
+  }
   s.version = 1;
   s.updatedAt = '2026-12-10T09:00:00.000Z';
   s.futureUnknownField = { keep: 'me', n: [1, 2, 3] };

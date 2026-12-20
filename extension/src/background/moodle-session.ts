@@ -15,8 +15,8 @@ import { hideHelper, openMoodleHelper, showHelperForUser } from './workspace';
 import { classifySiteUrl } from './validate';
 
 export const MOODLE_HOME = 'https://moodle.warwick.ac.uk/my/';
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-export const SESSION_FRESH_MS = 90_000;
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+export const SESSION_FRESH_MS = 10_000;
 const SETTLE_MS = 30_000;
 const LOGIN_GRACE_MS = 8_000;
 const INTERACTIVE_MS = 5 * 60_000;

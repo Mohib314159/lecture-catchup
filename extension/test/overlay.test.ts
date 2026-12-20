@@ -48,8 +48,8 @@ describe('format', () => {
     expect(aheadBehindText(41.4, 41)).toBe('right on the estimate');
     expect(aheadBehindText(10, undefined)).toBeNull();
     expect(completionLabel(false)).toBe('Not complete');
-    expect(completionLabel(true, 'final-window')).toBe('Complete · final minutes');
-    expect(completionLabel(true, 'coverage')).toBe('Complete · watched');
+    expect(completionLabel(true, 'final-window')).toBe('Auto-completed · reached the end');
+    expect(completionLabel(true, 'coverage', 0.92)).toBe('Auto-completed · watched 92%');
   });
 });
 

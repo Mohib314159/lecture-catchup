@@ -286,6 +286,7 @@ function ensureOverlay(): void {
     send: (msg) => send(msg),
     assign: (url) => location.assign(url),
     storageReady: () => storageLoaded,
+    storedPositionSec: () => (ctx ? storedMap[ctx.lessonId]?.positionSec : undefined),
   });
 }
 

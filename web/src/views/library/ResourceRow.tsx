@@ -24,7 +24,7 @@ import {
 } from 'lucide-react';
 import type { ProblemSheet, ResourceKind } from '@core';
 import { isDownloadable, offlineStatus, type LibraryItem } from '@core/library';
-import type { DownloadProgress } from '../../state/library';
+import { useDownloadFailure, type DownloadProgress } from '../../state/library';
 import { DownloadBar } from './dialogs';
 import { formatBytes, formatLabel, KIND_LABEL, relativeDay } from './present';
 
@@ -193,6 +193,7 @@ function RowImpl({ r, sheets, progress, isNew, canDownload, now, actions }: Reso
   const downloadable = isDownloadable(r) && !local;
   const hasOriginal = !!r.url && !local;
   const linked = sheets?.[0];
+  const failure = useDownloadFailure(r.cached ? undefined : r.id);
   const meta = [
     KIND_LABEL[r.kind],
     formatLabel(r),
@@ -211,29 +212,34 @@ function RowImpl({ r, sheets, progress, isNew, canDownload, now, actions }: Reso
           <button
             type="button"
             onClick={() => actions.open(r)}
-            className={`min-w-0 truncate text-left text-base hover:text-white hover:underline decoration-line-strong underline-offset-2 ${r.removed ? 'text-ink-3 line-through decoration-ink-4' : 'text-ink'}`}
+            className={`min-w-0 truncate text-left text-base hover:text-ink hover:underline decoration-line-strong underline-offset-2 ${r.removed ? 'text-ink-3 line-through decoration-ink-4' : 'text-ink'}`}
             title={r.fileName && r.fileName !== r.title ? `${r.title} (${r.fileName})` : r.title}
           >
             {r.title}
           </button>
           {isNew && (
-            <span className="pill shrink-0" style={{ ['--tint' as string]: '#8B7CF6' }}>
+            <span className="pill shrink-0" style={{ ['--tint' as string]: 'rgb(var(--c-accent))' }}>
               New
             </span>
           )}
           {r.removed && (
-            <span className="pill shrink-0" style={{ ['--tint' as string]: '#8189A0' }} title="No longer on the Moodle page">
+            <span className="pill shrink-0" style={{ ['--tint' as string]: 'rgb(var(--c-ink-3))' }} title="No longer on the Moodle page">
               Removed from Moodle
             </span>
           )}
           {r.completion === 'complete' && (
-            <span className="pill shrink-0" style={{ ['--tint' as string]: '#3DD68C' }} title="Marked done on Moodle">
+            <span className="pill shrink-0" style={{ ['--tint' as string]: 'rgb(var(--c-good))' }} title="Marked done on Moodle">
               Done
             </span>
           )}
           {r.hidden && <span className="shrink-0 text-xs text-ink-3">Hidden</span>}
         </div>
         <div className="mt-0.5 truncate text-xs text-ink-3">{meta.join(' · ')}</div>
+        {failure && !progress && (
+          <div className="mt-0.5 truncate text-xs text-warn" title={failure.detail}>
+            Couldn't save: {failure.detail || 'download failed'}
+          </div>
+        )}
       </div>
 
       <div className="min-w-0 text-xs">

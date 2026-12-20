@@ -28,6 +28,9 @@ import {
   useLibrary,
   useLibraryCourses,
   useLibraryStatus,
+  retryFailedDownloads,
+  copyDownloadReport,
+  signInMoodle,
   type LibraryStatusView,
 } from '../../state/library';
 import { useAppState } from '../../state/store';
@@ -69,14 +72,15 @@ function statusLine(s: LibraryStatusView, total: number, offline: number, now: n
   const parts: string[] = [];
   parts.push(s.lastSyncedAt ? `Synced ${relativeTime(s.lastSyncedAt, now)}` : 'Not synced yet');
   if (total) parts.push(`${total} item${total === 1 ? '' : 's'}`, `${offline} offline`);
-  if (s.autoCache.running) parts.push(`saving PDFs ${s.autoCache.done} of ${s.autoCache.total}`);
+  if (s.autoCache.running) parts.push(`downloading ${s.autoCache.done} of ${s.autoCache.total} PDFs…`);
   return parts.join(' · ');
 }
 
 function Banner({ tone, children, actions }: { tone: 'warn' | 'bad' | 'info'; children: React.ReactNode; actions?: React.ReactNode }) {
-  const color = tone === 'bad' ? '#F0716A' : tone === 'warn' ? '#F2B24C' : '#8B7CF6';
+  const color = tone === 'bad' ? 'rgb(var(--c-bad))' : tone === 'warn' ? 'rgb(var(--c-warn))' : 'rgb(var(--c-accent))';
   return (
-    <div className="card mb-3 flex flex-wrap items-center gap-3 px-4 py-2.5" style={{ boxShadow: `inset 2px 0 0 ${color}` }}>
+    <div className="mb-3 flex flex-wrap items-center gap-3 rounded-lg bg-raised/50 px-4 py-3">
+      <span aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: color }} />
       <div className="min-w-0 flex-1 text-sm text-ink-2">{children}</div>
       {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
     </div>
@@ -86,6 +90,7 @@ function Banner({ tone, children, actions }: { tone: 'warn' | 'bad' | 'info'; ch
 export default function LibraryView() {
   const all = useLibrary({ includeHidden: true });
   const status = useLibraryStatus();
+  const failedCount = Object.keys(status.failures).length;
   const courses = useLibraryCourses();
   const cap = useCacheCap();
   const modules = useAppState((s) => s.modules);
@@ -291,11 +296,12 @@ export default function LibraryView() {
   const editing = dialog && dialog.type !== 'confirm' ? all.find((r) => r.id === dialog.id) : undefined;
 
   return (
-    <div className="relative mx-auto w-full max-w-[1280px] px-4 py-5 md:px-8 md:py-6" {...dnd}>
-      <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+    <div className="relative mx-auto w-full max-w-[1280px] px-4 py-6 md:px-8 md:py-8" {...dnd}>
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="text-xl text-ink">Library</h1>
-          <p className="mt-0.5 text-sm text-ink-3" aria-live="polite">
+          {/* The app header already shows "Library"; keep the heading for screen readers only. */}
+          <h1 className="sr-only">Library</h1>
+          <p className="text-sm text-ink-3" aria-live="polite">
             {statusLine(s, visible.length, offlineCount, now)}
           </p>
         </div>
@@ -352,8 +358,8 @@ export default function LibraryView() {
           tone="warn"
           actions={
             <>
-              <button type="button" className="btn !h-7" onClick={() => openExternal(`${MOODLE_ORIGIN}/my/`, 'moodle')}>
-                Open Moodle
+              <button type="button" className="btn !h-7" onClick={() => void signInMoodle()}>
+                Sign in to Moodle
               </button>
               <button type="button" className="btn-ghost !h-7" onClick={() => void syncLibraryNow()}>
                 Try again
@@ -374,6 +380,27 @@ export default function LibraryView() {
           }
         >
           {s.moodle.message || 'The last Moodle sync failed.'}
+        </Banner>
+      )}
+      {s.available && failedCount > 0 && !s.autoCache.running && moodleState !== 'signed-out' && (
+        <Banner
+          tone="warn"
+          actions={
+            <>
+              <button type="button" className="btn !h-7" onClick={() => void retryFailedDownloads()}>
+                Retry failed downloads
+              </button>
+              <button
+                type="button"
+                className="btn-ghost !h-7"
+                onClick={() => void copyDownloadReport().then(() => toast('Download report copied. It has no names, links or IDs.'))}
+              >
+                Copy download report
+              </button>
+            </>
+          }
+        >
+          {failedCount} PDF{failedCount === 1 ? '' : 's'} couldn't be saved. The reason is shown on each one.
         </Banner>
       )}
       {s.available && moodleState === 'offline' && <Banner tone="info">You are offline. Saved PDFs still open; Catch-up syncs again when you are back online.</Banner>}
@@ -431,13 +458,13 @@ export default function LibraryView() {
             <div className="ml-auto flex items-center gap-3 text-xs text-ink-3">
               {prefs.hideSolutions && (
                 <label className="flex items-center gap-1.5" title="Solutions are hidden until you ask (Settings, Library)">
-                  <input type="checkbox" className="h-3.5 w-3.5 accent-[#8B7CF6]" checked={f.showSolutions} onChange={(e) => set({ showSolutions: e.target.checked })} />
+                  <input type="checkbox" className="h-3.5 w-3.5 accent-accent" checked={f.showSolutions} onChange={(e) => set({ showSolutions: e.target.checked })} />
                   Show solutions{hiddenSolutions ? ` (${hiddenSolutions})` : ''}
                 </label>
               )}
               {hiddenCount > 0 && (
                 <label className="flex items-center gap-1.5">
-                  <input type="checkbox" className="h-3.5 w-3.5 accent-[#8B7CF6]" checked={f.showHidden} onChange={(e) => set({ showHidden: e.target.checked })} />
+                  <input type="checkbox" className="h-3.5 w-3.5 accent-accent" checked={f.showHidden} onChange={(e) => set({ showHidden: e.target.checked })} />
                   Hidden ({hiddenCount})
                 </label>
               )}
@@ -545,7 +572,7 @@ export default function LibraryView() {
                   <div className="border-t border-line/60">
                     {g.sections.map((sec) => (
                       <div key={sec.key}>
-                        <div className="flex items-center gap-2 bg-white/[0.015] px-4 pb-1 pt-2.5">
+                        <div className="flex items-center gap-2 bg-raised/30 px-4 pb-1 pt-2.5">
                           <span className="label truncate">{sec.title}</span>
                           <span className="text-xs text-ink-4">{sec.items.length}</span>
                         </div>
@@ -603,7 +630,7 @@ export default function LibraryView() {
       )}
 
       {dragging && (
-        <div className="pointer-events-none fixed inset-0 z-40 flex items-center justify-center bg-black/50">
+        <div className="pointer-events-none fixed inset-0 z-40 flex items-center justify-center lc-scrim">
           <div className="rounded-lg border-2 border-dashed border-accent/70 bg-overlay/90 px-10 py-8 text-center">
             <FileUp size={26} strokeWidth={1.5} className="mx-auto mb-2 text-accent" />
             <div className="text-base font-medium text-ink">Drop PDFs to add them to your library</div>

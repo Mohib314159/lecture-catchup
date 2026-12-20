@@ -2,6 +2,7 @@
 import { useRef, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { Minus, Plus } from 'lucide-react';
 import { TOKENS } from './simulate';
+import { hue } from '../../components/ui';
 
 const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x));
 const snap = (x: number, min: number, step: number) => Math.round((x - min) / step) * step + min;
@@ -73,8 +74,8 @@ export function Slider({ value, min, max, step, onChange, label, valueText, colo
       onKeyDown={onKeyDown}
       className={`group relative flex h-5 cursor-pointer touch-none select-none items-center outline-none ${className}`}
     >
-      <div className="relative h-1 w-full rounded-full bg-raised shadow-[inset_0_0_0_1px_#22262F]">
-        <div className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${f * 100}%`, backgroundColor: color, opacity: 0.85 }} />
+      <div className="relative h-1 w-full rounded-full bg-raised shadow-[inset_0_0_0_1px_rgb(var(--c-line))]">
+        <div className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${f * 100}%`, backgroundColor: hue(color), opacity: 0.85 }} />
         {baseline != null && Math.abs(baseline - value) > 1e-9 && (
           <div
             aria-hidden

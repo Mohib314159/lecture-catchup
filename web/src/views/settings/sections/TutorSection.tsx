@@ -29,7 +29,7 @@ export default function TutorSection() {
           aria-label="Offer ChatGPT help"
           checked={tutor.enabled}
           onChange={(e) => setTutor({ enabled: e.target.checked })}
-          className="h-5 w-5 accent-[#8B7CF6]"
+          className="h-5 w-5 accent-accent"
         />
       </Row>
       {NAMES.map((name, i) => (

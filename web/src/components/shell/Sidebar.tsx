@@ -1,4 +1,4 @@
-import { PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { Keyboard, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { navigate, type Route } from '../../router';
 import { isExtension, useExtensionData } from '../../state/store';
 import { ui, useSidebarCollapsed } from '../../lib/ui';
@@ -21,12 +21,12 @@ export function Sidebar({ route, progress }: { route: Route; progress: OverallPr
         rail ? 'w-[68px]' : 'w-[248px]'
       }`}
     >
-      <div className={`flex h-14 shrink-0 items-center ${rail ? 'justify-center' : 'gap-2.5 px-5'}`}>
+      <div className={`flex h-16 shrink-0 items-center ${rail ? 'justify-center' : 'gap-2.5 px-6'}`}>
         <Mark />
         {!rail && <span className="font-display text-base font-bold tracking-tight text-ink">Catch-up</span>}
       </div>
 
-      <nav className={`mt-2 flex shrink-0 flex-col gap-0.5 ${rail ? 'items-center px-2' : 'px-3'}`} aria-label="Main">
+      <nav className={`mt-1 flex shrink-0 flex-col gap-0.5 ${rail ? 'items-center px-2' : 'px-3'}`} aria-label="Main">
         {NAV.map((n) => {
           const active = n.route === route;
           const Icon = n.icon;
@@ -45,22 +45,21 @@ export function Sidebar({ route, progress }: { route: Route; progress: OverallPr
               }}
               className={`group relative flex items-center rounded text-sm transition-colors duration-150 ${
                 rail ? 'h-10 w-10 justify-center' : 'h-10 w-full gap-3 px-3'
-              } ${active ? 'bg-raised font-medium text-ink' : 'text-ink-2 hover:bg-raised hover:text-ink'}`}
+              } ${active ? 'bg-ink/[0.07] font-medium text-ink' : 'text-ink-2 hover:bg-ink/[0.04] hover:text-ink'}`}
             >
-              {active && <span aria-hidden className="absolute -left-3 top-2 h-5 w-[3px] rounded-r bg-accent" style={rail ? { left: -8 } : undefined} />}
               <Icon size={18} strokeWidth={1.75} className={active ? 'text-ink' : 'text-ink-3 group-hover:text-ink-2'} />
               {!rail && <span className="flex-1">{n.label}</span>}
               {count > 0 &&
                 (rail ? (
                   <span aria-hidden className="absolute right-1 top-1 h-2 w-2 rounded-full bg-accent" />
                 ) : (
-                  <span className="num inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-accent px-1 text-2xs font-semibold text-white">
+                  <span className="num inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-accent px-1.5 text-2xs font-semibold text-accent-ink">
                     {countText}
                   </span>
                 ))}
               {/* The count pill takes the key hint's place, so Inbox never shows two badges side by side. */}
               {!rail && count === 0 && (
-                <span className={`kbd transition-opacity duration-150 ${active ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100'}`}>
+                <span className="kbd opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100">
                   {n.key}
                 </span>
               )}
@@ -71,8 +70,8 @@ export function Sidebar({ route, progress }: { route: Route; progress: OverallPr
 
       {/* Modules scroll if the window is short; the footer below always stays visible. */}
       {progress.modules.length > 0 ? (
-        <div className={`mt-4 min-h-0 flex-1 overflow-y-auto ${rail ? 'px-2' : 'px-3'}`}>
-          {!rail && <div className="label mb-1.5 px-2.5">Modules</div>}
+        <div className={`mt-6 min-h-0 flex-1 overflow-y-auto ${rail ? 'px-2' : 'px-3'}`}>
+          {!rail && <div className="label mb-1 px-3">Modules</div>}
           <div className={`flex flex-col gap-px ${rail ? 'items-center border-t pt-3 ' + HAIRLINE : ''}`}>
             {progress.modules.map((m) => {
               const done = m.lecturesLeft === 0 && m.sheetsLeft === 0;
@@ -81,7 +80,7 @@ export function Sidebar({ route, progress }: { route: Route; progress: OverallPr
                   key={m.id}
                   type="button"
                   onClick={() => navigate('backlog')}
-                  className={`flex items-center rounded text-left text-sm text-ink-2 transition-colors duration-150 hover:bg-raised hover:text-ink ${
+                  className={`flex items-center rounded text-left text-sm text-ink-2 transition-colors duration-150 hover:bg-ink/[0.04] hover:text-ink ${
                     rail ? 'h-9 w-10 justify-center' : 'h-9 w-full gap-3 px-3'
                   }`}
                   title={`${m.name}: ${m.lecturesLeft} lectures left`}
@@ -110,37 +109,29 @@ export function Sidebar({ route, progress }: { route: Route; progress: OverallPr
           </div>
         )}
         <ExtensionStatus compact={rail} />
-        {!rail && (
+        <div className={rail ? 'flex flex-col items-center gap-0.5' : 'flex items-center justify-between'}>
+          <button
+            type="button"
+            onClick={ui.toggleSidebar}
+            aria-label={rail ? 'Expand sidebar' : 'Collapse sidebar'}
+            aria-keyshortcuts="["
+            title={rail ? 'Expand sidebar ([)' : 'Collapse sidebar ([)'}
+            className={`flex h-9 items-center gap-2 rounded text-xs text-ink-3 transition-colors duration-150 hover:bg-ink/[0.04] hover:text-ink-2 ${rail ? 'w-9 justify-center' : 'px-2.5'}`}
+          >
+            {rail ? <PanelLeftOpen size={18} strokeWidth={1.75} /> : <PanelLeftClose size={18} strokeWidth={1.75} />}
+            {!rail && 'Collapse'}
+          </button>
           <button
             type="button"
             onClick={ui.openShortcuts}
-            className="flex h-9 w-full items-center justify-between rounded px-3 text-xs text-ink-3 transition-colors duration-150 hover:bg-raised hover:text-ink-2"
+            aria-label="Keyboard shortcuts"
+            aria-keyshortcuts="?"
+            title="Keyboard shortcuts (?)"
+            className="flex h-9 w-9 items-center justify-center rounded text-ink-3 transition-colors duration-150 hover:bg-ink/[0.04] hover:text-ink-2"
           >
-            <span>Keyboard shortcuts</span>
-            <span className="kbd">?</span>
+            <Keyboard size={18} strokeWidth={1.75} />
           </button>
-        )}
-        <button
-          type="button"
-          onClick={ui.toggleSidebar}
-          aria-label={rail ? 'Expand sidebar' : 'Collapse sidebar'}
-          aria-keyshortcuts="["
-          title={rail ? 'Expand sidebar ([)' : 'Collapse sidebar ([)'}
-          className={`flex h-9 items-center rounded text-xs text-ink-3 transition-colors duration-150 hover:bg-raised hover:text-ink-2 ${
-            rail ? 'w-9 justify-center' : 'w-full justify-between px-2.5'
-          }`}
-        >
-          {rail ? (
-            <PanelLeftOpen size={18} strokeWidth={1.75} />
-          ) : (
-            <>
-              <span className="flex items-center gap-2">
-                <PanelLeftClose size={18} strokeWidth={1.75} /> Collapse
-              </span>
-              <span className="kbd">[</span>
-            </>
-          )}
-        </button>
+        </div>
       </div>
     </aside>
   );
@@ -159,7 +150,7 @@ export function ExtensionStatus({ compact = false }: { compact?: boolean }) {
     <button
       type="button"
       onClick={() => navigate('settings')}
-      className={`flex h-9 items-center gap-2 rounded text-left text-xs transition-colors duration-150 hover:bg-raised ${
+      className={`flex h-9 items-center gap-2 rounded text-left text-xs transition-colors duration-150 hover:bg-ink/[0.04] ${
         compact ? 'w-9 justify-center' : 'w-full px-2.5'
       } ${connected ? 'text-ink-2' : 'text-ink-3 hover:text-ink-2'}`}
       title={connected ? 'Viewing on Echo360 is tracked automatically' : text + ' (Settings)'}

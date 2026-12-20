@@ -37,7 +37,7 @@ export default function LecturesTable({ module: m, onThrough }: { module: Module
       <li
         key={l.id}
         onClick={open}
-        className={`group relative flex min-h-[72px] items-center gap-3 border-t border-white/[0.06] px-3 py-2.5 transition-colors duration-150 sm:px-4 ${
+        className={`group relative flex min-h-[72px] items-center gap-3 border-t border-line/70 px-3 py-2.5 transition-colors duration-150 sm:px-4 ${
           playable ? 'cursor-pointer hover:bg-raised/60' : ''
         }`}
       >
@@ -110,7 +110,7 @@ export default function LecturesTable({ module: m, onThrough }: { module: Module
       </header>
 
       {rows.length === 0 ? (
-        <p className="border-t border-white/[0.06] px-4 py-6 text-sm text-ink-3">
+        <p className="border-t border-line/70 px-4 py-6 text-sm text-ink-3">
           No lectures yet. They appear here once Catch-up has read this module's Echo360 recordings.
         </p>
       ) : (
@@ -118,13 +118,13 @@ export default function LecturesTable({ module: m, onThrough }: { module: Module
           <ul>
             {todoRows.map(row)}
             {todoRows.length === 0 && (
-              <li className="border-t border-white/[0.06] px-4 py-4 text-sm text-ink-3">
+              <li className="border-t border-line/70 px-4 py-4 text-sm text-ink-3">
                 {query ? 'No unfinished lectures match.' : firstTodo ? '' : 'Every lecture is done.'}
               </li>
             )}
           </ul>
           {doneRows.length > 0 && (
-            <div className="border-t border-white/[0.06]">
+            <div className="border-t border-line/70">
               <button
                 type="button"
                 aria-expanded={expanded}

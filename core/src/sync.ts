@@ -8,14 +8,20 @@ import type {
   ISODate,
   ISODateTime,
   Lecture,
+  EchoSectionSnapshot,
   Module,
   MoodleCourseSnapshot,
+  MoodleItem,
   MoodleSnapshot,
+  Preferences,
   ProblemSheet,
   StudySession,
   WatchEvent,
 } from './types';
 import { toISODate } from './dates';
+import { labelNumber } from './library';
+import { DEFAULT_MODULE_OVERHEAD, isSampleModule, LEGACY_SAMPLE_IDS, MODULE_COLORS } from './sample';
+import { cleanCourseName, isGenericLectureTitle, moduleCodeOf } from './titles';
 
 /* ------------------------------ completion ------------------------------ */
 
@@ -92,6 +98,38 @@ export function applyRecordCompletion(l: Lecture, rec: Pick<EchoWatchRecord, 'ev
   return cur;
 }
 
+/** Earlier timestamps are placeholders: the 0.1.0 -> 0.2.0 migration dated unknown completions at the epoch. */
+const REAL_TIME_FROM = Date.parse('2001-01-01T00:00:00Z');
+
+/**
+ * True when a lecture's completion is genuine progress, i.e. recorded by the tracker or deliberately
+ * confirmed by the user. Every real completion (app tick, bulk, overlay, auto rules, import) records
+ * its real time in `completion.at`, so:
+ * - `completion.at` is a real timestamp (after 2001): genuine, whatever the source;
+ * - the time is the epoch / missing / unparseable (a 0.1.0 tick the v1 -> v2 step could not date):
+ *   genuine only on a lecture that is not demo data. 0.1.0's "completed through lecture N" set done
+ *   without a time, so on a lecture the user, the importer or the merge created this is still a
+ *   deliberate tick; on a sample lecture (`sample: true` or an old m<k>-l<i> id) it is the sample's
+ *   fake progress.
+ * `completionChangedAt` alone proves nothing: the legacy-record path stamps it on a lecture that was
+ * already done without touching its completion. A done lecture without any completion record is never
+ * genuine (only the sample made those).
+ */
+export function isGenuineCompletion(l: Pick<Lecture, 'id' | 'done' | 'completion' | 'completionChangedAt' | 'sample'>): boolean {
+  if (l.done !== true) return false;
+  const c = l.completion;
+  if (!c || typeof c !== 'object') return false;
+  const at = timeOf(c.at);
+  if (at !== undefined && at >= REAL_TIME_FROM) return true;
+  return l.sample !== true && !LEGACY_SAMPLE_IDS.lecture.test(String(l.id));
+}
+
+/** The lecture marked not done with no completion provenance at all (done, doneAt, completion and completionChangedAt removed). */
+export function withoutCompletion<T extends Lecture>(l: T): T {
+  const { doneAt: _d, completion: _c, completionChangedAt: _t, ...rest } = l;
+  return { ...rest, done: false } as T;
+}
+
 /** Completion as the player should show it: the app's lecture (if linked) plus unmerged record events. */
 export function effectiveCompletion(
   lecture: Lecture | undefined,
@@ -150,15 +188,236 @@ function uniqueId(base: string, taken: Set<string>): string {
   return id;
 }
 
-const GENERIC_TITLE = /^\s*lecture\s*\d*\s*$/i;
-
 function localDate(iso: string): ISODate | undefined {
   if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso;
   const d = new Date(iso);
   return isNaN(d.getTime()) ? undefined : toISODate(d);
 }
 
+const finiteNum = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
+
+/* ------------------------------ discovery ------------------------------ */
+
+/**
+ * Why a Moodle course is (or is not) a module:
+ * - 'excluded': the user excluded it (prefs.discovery.excludedCourseIds). Wins over everything.
+ * - 'included': the user included it (prefs.discovery.includedCourseIds).
+ * - 'module-code': its name carries a Warwick module code (MA258, MA2K4, ST202, CS241).
+ * - 'echo360': its page links to Echo360 recordings.
+ * - 'not-a-module': none of these (department hubs, skills courses, ...).
+ */
+export type CourseDiscoveryReason = 'excluded' | 'included' | 'module-code' | 'echo360' | 'not-a-module';
+
+export interface CourseRelevance {
+  included: boolean;
+  reason: CourseDiscoveryReason;
+}
+
+/** Whether a Moodle course (from the in-progress enrolled snapshot) becomes a module. Pure. */
+export function courseRelevance(
+  course: Pick<MoodleCourseSnapshot, 'id' | 'fullname' | 'shortname' | 'echoLinks'>,
+  prefs?: Pick<Preferences, 'discovery'> | null,
+): CourseRelevance {
+  const d = prefs?.discovery;
+  if (Array.isArray(d?.excludedCourseIds) && d!.excludedCourseIds!.includes(course.id)) return { included: false, reason: 'excluded' };
+  if (Array.isArray(d?.includedCourseIds) && d!.includedCourseIds!.includes(course.id)) return { included: true, reason: 'included' };
+  if (moduleCodeOf(course.fullname) || moduleCodeOf(course.shortname)) return { included: true, reason: 'module-code' };
+  if (Array.isArray(course.echoLinks) && course.echoLinks.length > 0) return { included: true, reason: 'echo360' };
+  return { included: false, reason: 'not-a-module' };
+}
+
+export interface DiscoveredCourse extends CourseRelevance {
+  course: MoodleCourseSnapshot;
+  /** Module linked to this course, if any (created by discovery or linked by the user). */
+  moduleId?: string;
+  /** Module name and code discovery uses (or would use) for it. */
+  name: string;
+  code?: string;
+}
+
+/**
+ * Every course in the Moodle snapshot with its discovery verdict, for a Settings list
+ * ("Modules found on Moodle": include / exclude toggles). Sorted: modules first, then by name.
+ */
+export function discoveredCourses(state: Pick<AppState, 'modules' | 'prefs'>, moodle: MoodleSnapshot | null | undefined): DiscoveredCourse[] {
+  const courses = Array.isArray(moodle?.courses) ? moodle!.courses : [];
+  return courses
+    .map((course) => {
+      const rel = courseRelevance(course, state.prefs);
+      const mod = state.modules.find((m) => m.moodleCourseId === course.id && !isSampleModule(m));
+      const code = moduleCodeOf(course.fullname) ?? moduleCodeOf(course.shortname);
+      const out: DiscoveredCourse = { course, ...rel, name: cleanCourseName(course.fullname, course.shortname) };
+      if (code) out.code = code;
+      if (mod) out.moduleId = mod.id;
+      return out;
+    })
+    .sort((a, b) => Number(b.included) - Number(a.included) || a.name.localeCompare(b.name) || a.course.id - b.course.id);
+}
+
+/**
+ * Preferences with a course's discovery override set: 'include' / 'exclude' put its id in that list
+ * (and take it out of the other), 'auto' removes it from both. Pure; for a Settings toggle.
+ * Excluding a course stops discovery from creating (or re-creating) its module and importing its
+ * sheets; it does not delete a module that already exists.
+ */
+export function withCourseDiscovery(prefs: Preferences, courseId: number, mode: 'include' | 'exclude' | 'auto'): Preferences {
+  const d = prefs.discovery ?? {};
+  const inc = (d.includedCourseIds ?? []).filter((id) => id !== courseId);
+  const exc = (d.excludedCourseIds ?? []).filter((id) => id !== courseId);
+  if (mode === 'include') inc.push(courseId);
+  if (mode === 'exclude') exc.push(courseId);
+  return { ...prefs, discovery: { ...d, includedCourseIds: inc, excludedCourseIds: exc } };
+}
+
+/**
+ * Remove a module so that discovery respects it. A module linked to Moodle or Echo360 (discovered or
+ * linked by hand) is ARCHIVED, keeping its links so the next sync finds it instead of re-creating it,
+ * and its Moodle course is added to the discovery exclusions. Any other module (manual, sample) is
+ * deleted with its lectures and sheets. Pure; same reference if the module does not exist.
+ */
+export function withModuleRemoved(state: AppState, moduleId: string): AppState {
+  const mod = state.modules.find((m) => m.id === moduleId);
+  if (!mod) return state;
+  const linked = !isSampleModule(mod) && (mod.moodleCourseId !== undefined || !!mod.echoSectionId);
+  if (!linked) {
+    return {
+      ...state,
+      modules: state.modules.filter((m) => m.id !== moduleId),
+      lectures: state.lectures.filter((l) => l.moduleId !== moduleId),
+      sheets: state.sheets.filter((x) => x.moduleId !== moduleId),
+    };
+  }
+  const next: AppState = { ...state, modules: state.modules.map((m) => (m.id === moduleId ? { ...m, archived: true } : m)) };
+  if (mod.moodleCourseId !== undefined && state.prefs) next.prefs = withCourseDiscovery(state.prefs, mod.moodleCourseId, 'exclude');
+  else if (mod.moodleCourseId !== undefined) next.prefs = { discovery: { excludedCourseIds: [mod.moodleCourseId] } } as Preferences;
+  return next;
+}
+
+function isExcluded(s: AppState, courseId: number): boolean {
+  return !!s.prefs?.discovery?.excludedCourseIds?.includes(courseId);
+}
+
+/** Moodle course an Echo360 section was opened from (the service worker's map; keys are lowercase). */
+function courseForSection(ext: ExtensionData, sid: string): number | undefined {
+  const map = ext.echoCourseMap;
+  if (!map || typeof map !== 'object') return undefined;
+  const v = map[sid.toLowerCase()] ?? map[sid];
+  return finiteNum(v) ? v : undefined;
+}
+
+function nextColor(modules: Module[]): string {
+  const used = new Set(modules.filter((m) => !isSampleModule(m)).map((m) => String(m.color).toLowerCase()));
+  return MODULE_COLORS.find((c) => !used.has(c.toLowerCase())) ?? MODULE_COLORS[modules.length % MODULE_COLORS.length];
+}
+
+function createModule(s: AppState, idBase: string, name: string, code: string | undefined, origin: 'moodle' | 'echo360'): Module {
+  const speed = s.prefs?.playback?.defaultSpeed;
+  const mod: Module = {
+    id: uniqueId(idBase, new Set(s.modules.map((m) => m.id))),
+    name,
+    color: nextColor(s.modules),
+    priority: 2,
+    playbackSpeed: finiteNum(speed) && speed > 0 ? speed : 2,
+    overhead: DEFAULT_MODULE_OVERHEAD,
+    origin,
+  };
+  if (code) mod.code = code;
+  s.modules.push(mod);
+  return mod;
+}
+
+/** Modules that automatic linking may attach to: real (not sample). */
+const real = (m: Module) => !isSampleModule(m);
+
+/**
+ * Moodle courses -> modules. A course keeps its module (moodleCourseId); else an unlinked real
+ * module whose Echo360 section was opened from this course, or a unique name/code match, is linked;
+ * else, if the course is relevant (courseRelevance), a module is created (origin 'moodle', id
+ * mc-<courseId>). Excluded courses are skipped entirely.
+ */
+function discoverMoodleModules(s: AppState, ext: ExtensionData, moodle: MoodleSnapshot): void {
+  const courses = [...(moodle.courses ?? [])].filter((c) => c && finiteNum(c.id)).sort((a, b) => a.id - b.id);
+  for (const course of courses) {
+    const rel = courseRelevance(course, s.prefs);
+    if (rel.reason === 'excluded') continue;
+    if (s.modules.some((m) => m.moodleCourseId === course.id && real(m))) continue;
+    const unlinked = s.modules.filter((m) => m.moodleCourseId === undefined && real(m));
+    let mod =
+      unlinked.find((m) => m.echoSectionId && courseForSection(ext, m.echoSectionId) === course.id) ??
+      uniqueMatch(unlinked, `${course.fullname} ${course.shortname}`) ??
+      uniqueMatch(unlinked, course.fullname) ??
+      uniqueMatch(unlinked, course.shortname);
+    if (mod) {
+      mod.moodleCourseId = course.id;
+      continue;
+    }
+    if (!rel.included) continue;
+    const code = moduleCodeOf(course.fullname) ?? moduleCodeOf(course.shortname);
+    mod = createModule(s, `mc-${course.id}`, cleanCourseName(course.fullname, code ?? course.shortname), code, 'moodle');
+    mod.moodleCourseId = course.id;
+  }
+}
+
+/** A section whose every recording is this old is a past year's: it may link to a module, never create one. */
+const PAST_SECTION_MS = 300 * 86_400_000;
+
+function isPastSection(section: EchoSectionSnapshot): boolean {
+  const ref = timeOf(section.scrapedAt);
+  if (ref === undefined) return false;
+  const starts = (section.lessons ?? []).map((l) => timeOf(l.startISO)).filter((t): t is number => t !== undefined);
+  return starts.length > 0 && starts.every((t) => ref - t > PAST_SECTION_MS);
+}
+
+/** The module an Echo360 section's recordings belong to, linking or creating it. Undefined: skip the section. */
+function moduleForSection(s: AppState, ext: ExtensionData, sid: string, section: EchoSectionSnapshot): Module | undefined {
+  const linked = s.modules.find((m) => m.echoSectionId === sid && real(m));
+  if (linked) return linked;
+
+  // Opened from a Moodle course's Echo360 link: that course's module (a course can have several sections).
+  const courseId = courseForSection(ext, sid);
+  if (courseId !== undefined) {
+    if (isExcluded(s, courseId)) return undefined;
+    const byCourse = s.modules.find((m) => m.moodleCourseId === courseId && real(m));
+    if (byCourse) {
+      if (!byCourse.echoSectionId) byCourse.echoSectionId = sid;
+      return byCourse;
+    }
+  }
+
+  const name = section.name ?? '';
+  const candidates = s.modules.filter((m) => !m.echoSectionId && real(m) && (courseId === undefined || m.moodleCourseId === undefined));
+  let mod = uniqueMatch(candidates, name);
+  if (!mod) {
+    if (isPastSection(section)) return undefined;
+    const code = moduleCodeOf(name);
+    mod = createModule(s, `me-${hash(sid)}`, cleanCourseName(name, code ?? 'Recordings'), code, 'echo360');
+    if (courseId !== undefined && !s.modules.some((m) => m.moodleCourseId === courseId)) mod.moodleCourseId = courseId;
+  }
+  mod.echoSectionId = sid;
+  return mod;
+}
+
 /* ------------------------------ echo360 ------------------------------ */
+
+/**
+ * A manual placeholder lecture taken over by a real recording. It keeps its id (notes, bookmarks),
+ * index, title, a part the user ticked (manualFraction) and a GENUINE completion only
+ * (isGenuineCompletion). Coverage, position, active time and duration are the recording's own:
+ * coverage 0 and the scheduled length until mergeWatch fills the measured values from lc:watch;
+ * actualMin is the time the user logged on it.
+ */
+function adoptPlaceholder(p: Lecture, lesson: EchoLessonSnapshot, loggedMin: number): Lecture {
+  const { positionSec: _p, watchActiveMin: _w, actualMin: _a, durationVerified: _v, sample: _s, ...rest } = p;
+  let out: Lecture = {
+    ...rest,
+    watchedFraction: 0,
+    durationMin: finiteNum(lesson.scheduledMin) && lesson.scheduledMin > 0 ? lesson.scheduledMin : 50,
+  };
+  if (loggedMin > 0) out.actualMin = loggedMin;
+  // A tick or untick on a placeholder was about "lecture N", not this recording: only a genuine completion carries over.
+  if (!isGenuineCompletion(p)) out = withoutCompletion(out);
+  return out;
+}
 
 function mergeEcho(s: AppState, ext: ExtensionData): void {
   const sections = ext.echoSections ?? {};
@@ -167,17 +426,14 @@ function mergeEcho(s: AppState, ext: ExtensionData): void {
 
   for (const sid of sectionIds) {
     const section = sections[sid];
-    let mod = s.modules.find((m) => m.echoSectionId === sid);
-    if (!mod) {
-      const candidates = s.modules.filter((m) => !m.echoSectionId);
-      mod = uniqueMatch(candidates, section.name);
-      if (!mod) continue;
-      mod.echoSectionId = sid;
-    }
+    if (!section || typeof section !== 'object') continue;
+    const mod = moduleForSection(s, ext, sid, section);
+    if (!mod) continue;
     const moduleId = mod.id;
-    const lessons: EchoLessonSnapshot[] = section.lessons
+    const context = [mod.name, mod.code, section.name, cleanCourseName(section.name)];
+    const lessons: EchoLessonSnapshot[] = (section.lessons ?? [])
       .map((l, i) => ({ l, i }))
-      .filter(({ l }) => !l.future)
+      .filter(({ l }) => l && !l.future && typeof l.lessonId === 'string')
       .sort((a, b) => (a.l.startISO ?? '').localeCompare(b.l.startISO ?? '') || a.i - b.i)
       .map(({ l }) => l);
 
@@ -185,24 +441,28 @@ function mergeEcho(s: AppState, ext: ExtensionData): void {
     for (const lec of s.lectures) {
       if (lec.moduleId === moduleId && lec.echoLessonId) byLesson.set(lec.echoLessonId, lec);
     }
+    // Placeholders a recording may take over: the user's own manual lectures, never sample ones.
     const manual = s.lectures
-      .filter((l) => l.moduleId === moduleId && !l.echoLessonId)
+      .filter((l) => l.moduleId === moduleId && !l.echoLessonId && l.sample !== true)
       .sort((a, b) => a.index - b.index);
     let maxIndex = s.lectures.filter((l) => l.moduleId === moduleId).reduce((x, l) => Math.max(x, l.index), 0);
 
     for (const lesson of lessons) {
+      const titleOk = !!lesson.title && !isGenericLectureTitle(lesson.title, context);
       let lec = byLesson.get(lesson.lessonId);
       if (!lec) {
         const adopt = manual.shift();
         if (adopt) {
-          lec = adopt;
+          lec = adoptPlaceholder(adopt, lesson, loggedMinutes(s, adopt.id));
+          s.lectures[s.lectures.indexOf(adopt)] = lec;
         } else {
+          const index = ++maxIndex;
           lec = {
             id: uniqueId(`${moduleId}-echo-${hash(lesson.lessonId)}`, lectureIds),
             moduleId,
-            index: ++maxIndex,
-            title: lesson.title || 'Lecture',
-            durationMin: lesson.scheduledMin ?? 50,
+            index,
+            title: titleOk ? lesson.title : `Lecture ${index}`,
+            durationMin: finiteNum(lesson.scheduledMin) && lesson.scheduledMin > 0 ? lesson.scheduledMin : 50,
             watchedFraction: 0,
             done: false,
             source: 'echo360',
@@ -213,9 +473,9 @@ function mergeEcho(s: AppState, ext: ExtensionData): void {
       }
       lec.source = 'echo360';
       lec.echoLessonId = lesson.lessonId;
-      lec.url = lesson.url;
+      if (lesson.url) lec.url = lesson.url;
       if (lesson.startISO) lec.recordedAt = lesson.startISO;
-      if (lesson.title && GENERIC_TITLE.test(lec.title) && lec.title !== lesson.title) lec.title = lesson.title;
+      if (titleOk && isGenericLectureTitle(lec.title, context) && lec.title !== lesson.title) lec.title = lesson.title;
     }
 
     // Renumber: echo-linked lectures chronologically, then manual-only lectures in their old order.
@@ -232,11 +492,23 @@ function mergeEcho(s: AppState, ext: ExtensionData): void {
     [...echoL, ...rest].forEach((l, i) => {
       if (l.index !== i + 1) l.index = i + 1;
     });
+    // A recording without a real title is "Lecture {index}" (its date is in recordedAt).
+    for (const l of echoL) {
+      if (isGenericLectureTitle(l.title, context) && l.title !== `Lecture ${l.index}`) l.title = `Lecture ${l.index}`;
+    }
   }
 }
 
+/** Minutes the user logged on a lecture themselves (timer, manual, workspace; not the tracker, not the sample). */
+function loggedMinutes(s: AppState, lectureId: string): number {
+  let total = 0;
+  for (const x of s.sessions) {
+    if (x && x.kind === 'lecture' && x.refId === lectureId && x.source !== 'extension' && x.sample !== true && finiteNum(x.minutes) && x.minutes > 0) total += x.minutes;
+  }
+  return total;
+}
+
 const round1 = (x: number) => Math.round(x * 10) / 10;
-const finiteNum = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
 
 function mergeWatch(s: AppState, ext: ExtensionData): void {
   const watch = ext.watch ?? {};
@@ -311,24 +583,37 @@ function sheetNumber(title: string): number | undefined {
   return m ? parseInt(m[0], 10) : undefined;
 }
 
-function mergeMoodle(s: AppState, moodle: MoodleSnapshot): void {
-  const courses = [...(moodle.courses ?? [])].sort((a, b) => a.id - b.id);
-  const sheetIds = new Set(s.sheets.map((x) => x.id));
+/** The sheet number of a title: "Problem Sheet 3", "MA258 Assignment 3" and "PS03" are all 3 (module codes and years are not numbers). */
+function itemNumber(title: string | undefined): number | undefined {
+  if (typeof title !== 'string') return undefined;
+  return labelNumber(title) ?? sheetNumber(title);
+}
 
+/** A Moodle assignment (hand-in) page. */
+const isAssignUrl = (url: string | undefined) => typeof url === 'string' && /\/mod\/assign\//.test(url);
+
+function mergeMoodleSheets(s: AppState, moodle: MoodleSnapshot): void {
+  const courses = [...(moodle.courses ?? [])].filter((c) => c && finiteNum(c.id)).sort((a, b) => a.id - b.id);
+  const sheetIds = new Set(s.sheets.map((x) => x.id));
   for (const course of courses) {
-    let mod = s.modules.find((m) => m.moodleCourseId === course.id);
-    if (!mod) {
-      const candidates = s.modules.filter((m) => m.moodleCourseId === undefined);
-      mod = uniqueMatch(candidates, `${course.fullname} ${course.shortname}`) ??
-        uniqueMatch(candidates, course.fullname) ??
-        uniqueMatch(candidates, course.shortname);
-      if (!mod) continue;
-      mod.moodleCourseId = course.id;
-    }
+    if (isExcluded(s, course.id)) continue;
+    const mod = s.modules.find((m) => m.moodleCourseId === course.id && real(m));
+    if (!mod) continue;
     mergeMoodleCourse(s, mod, course, moodle, sheetIds);
   }
 }
 
+/**
+ * Sheets of one Moodle course.
+ * - A sheet resource and an assignment with the same number are ONE sheet: the resource's link and
+ *   title, the assignment's due date.
+ * - An assignment never becomes a sheet next to a same-number sheet (in the snapshot, or already in
+ *   the module, the user's own included); it only gives that sheet its due date.
+ * - A sheet resource takes over a same-number sheet made earlier from its assignment (link, and the
+ *   title unless renamed), or a link-less placeholder sheet the user typed in (link only; their title,
+ *   estimate, progress and questions stay).
+ * Existing ids and user edits are kept; nothing is deleted.
+ */
 function mergeMoodleCourse(
   s: AppState,
   mod: Module,
@@ -336,13 +621,14 @@ function mergeMoodleCourse(
   moodle: MoodleSnapshot,
   sheetIds: Set<string>,
 ): void {
-  const items = course.items.filter((i) => i.kind === 'sheet' || i.kind === 'assignment');
-  const nums = items.map((i) => sheetNumber(i.title)).filter((n): n is number => n !== undefined);
+  const items = (course.items ?? []).filter((i) => i && (i.kind === 'sheet' || i.kind === 'assignment') && typeof i.url === 'string');
+  const nums = items.map((i) => itemNumber(i.title)).filter((n): n is number => n !== undefined);
   const maxNum = nums.length ? Math.max(...nums) : 0;
   const totalLectures = s.lectures.filter((l) => l.moduleId === mod.id).length;
   const events = moodle.events ?? [];
 
-  for (const item of items) {
+  const dueOf = (item: MoodleItem | undefined): ISODate | undefined => {
+    if (!item) return undefined;
     const ev =
       events.find((e) => e.url && e.url === item.url) ??
       events.find(
@@ -352,17 +638,60 @@ function mergeMoodleCourse(
           norm(item.title) !== '',
       );
     const dueISO = ev?.dueISO ?? item.dueISO;
-    const due = dueISO ? localDate(dueISO) : undefined;
+    return dueISO ? localDate(dueISO) : undefined;
+  };
 
-    const existing = s.sheets.find((x) => x.url === item.url);
+  // First sheet resource and first assignment per number in this course.
+  const sheetByNum = new Map<number, MoodleItem>();
+  const assignByNum = new Map<number, MoodleItem>();
+  for (const item of items) {
+    const n = itemNumber(item.title);
+    if (n === undefined) continue;
+    const map = item.kind === 'sheet' ? sheetByNum : assignByNum;
+    if (!map.has(n)) map.set(n, item);
+  }
+  const ownSheets = () => s.sheets.filter((x) => x.moduleId === mod.id && x.sample !== true);
+  const byUrl = (url: string | undefined) => (url ? s.sheets.find((x) => x.sample !== true && x.url === url) : undefined);
+
+  for (const item of items) {
+    const n = itemNumber(item.title);
+    // Merged into the same-number sheet resource (handled with it).
+    if (item.kind === 'assignment' && n !== undefined && sheetByNum.has(n)) continue;
+    const partner = item.kind === 'sheet' && n !== undefined && sheetByNum.get(n) === item ? assignByNum.get(n) : undefined;
+    const due = dueOf(partner) ?? dueOf(item);
+
+    let existing = byUrl(item.url);
+    if (!existing) {
+      let takeOver: ProblemSheet | undefined;
+      if (item.kind === 'sheet') {
+        takeOver =
+          byUrl(partner?.url) ??
+          (n === undefined
+            ? undefined
+            : ownSheets().find((x) => x.source === 'moodle' && isAssignUrl(x.url) && itemNumber(x.title) === n) ??
+              ownSheets().find((x) => !x.url && itemNumber(x.title) === n));
+        if (takeOver) {
+          // The resource is the sheet itself: open it, not the hand-in page.
+          const madeFromAssignment = takeOver.source === 'moodle' && (takeOver.url === partner?.url || isAssignUrl(takeOver.url));
+          if (madeFromAssignment && (takeOver.title === partner?.title || (partner === undefined && isAssignUrl(takeOver.url)))) {
+            takeOver.title = item.title;
+          }
+          takeOver.url = item.url;
+        }
+      } else if (n !== undefined) {
+        // A same-number sheet is already there (imported, or the user's own): the assignment only dates it.
+        takeOver = ownSheets().find((x) => itemNumber(x.title) === n);
+      }
+      existing = takeOver;
+    }
     if (existing) {
-      if (existing.source === 'moodle' && existing.dueDate === undefined && due) existing.dueDate = due;
+      if (existing.dueDate === undefined && due) existing.dueDate = due;
       continue;
     }
-    const k = sheetNumber(item.title);
+
     let afterLecture: number | undefined;
-    if (k !== undefined && maxNum > 0 && totalLectures > 0) {
-      afterLecture = Math.min(totalLectures, Math.round((k * totalLectures) / maxNum));
+    if (n !== undefined && maxNum > 0 && totalLectures > 0) {
+      afterLecture = Math.min(totalLectures, Math.round((n * totalLectures) / maxNum));
     }
     const sheet: ProblemSheet = {
       id: uniqueId(`${mod.id}-moodle-${hash(item.url)}`, sheetIds),
@@ -383,13 +712,18 @@ function mergeMoodleCourse(
 /* ------------------------------ entry ------------------------------ */
 
 /**
- * Merge what the extension collected into the app state. Pure and idempotent;
- * returns the same reference when nothing changes.
+ * Merge what the extension collected into the app state. Pure and idempotent; returns the same
+ * reference when nothing changes.
+ *
+ * Order: Moodle courses become (or link to) modules first, so Echo360 sections opened from a course
+ * (ext.echoCourseMap) land in its module; then recordings, then watch records, then sheets (which
+ * need the lecture count). Sample modules and lectures are never linked, adopted or merged into.
  */
 export function mergeExtensionData(state: AppState, ext: ExtensionData): AppState {
   const next: AppState = structuredClone(state);
+  if (ext.moodle) discoverMoodleModules(next, ext, ext.moodle);
   mergeEcho(next, ext);
   mergeWatch(next, ext);
-  if (ext.moodle) mergeMoodle(next, ext.moodle);
+  if (ext.moodle) mergeMoodleSheets(next, ext.moodle);
   return JSON.stringify(next) === JSON.stringify(state) ? state : next;
 }

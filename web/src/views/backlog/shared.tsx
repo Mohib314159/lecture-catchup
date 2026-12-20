@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { lectureProgress, type ItemSource, type Lecture, type Module, type ProblemSheet } from '@core';
-import { Modal } from '../../components/ui';
+import { Modal, hue } from '../../components/ui';
 
 /** Hours-left maths shared by list and detail. */
 export function lectureMin(l: Lecture, m: Module): number {
@@ -128,7 +128,7 @@ export function Checkbox({
         }`}
       >
         {checked && (
-          <svg width="12" height="12" viewBox="0 0 10 10" fill="none" stroke="#0B0C10" strokeWidth="1.75">
+          <svg width="12" height="12" viewBox="0 0 10 10" fill="none" style={{ stroke: 'rgb(var(--c-accent-ink))' }} strokeWidth="1.75">
             <path d="M2 5.2 4.2 7.4 8 3" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
         )}
@@ -214,7 +214,7 @@ export function Swatches({ value, onChange, colors }: { value: string; onChange:
           className={`h-6 w-6 rounded-full border-2 transition-colors duration-150 ${
             value.toLowerCase() === c.toLowerCase() ? 'border-ink' : 'border-transparent hover:border-ink-3'
           }`}
-          style={{ background: c }}
+          style={{ background: hue(c) }}
         />
       ))}
     </div>

@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react';
+import { hue, tok } from './hue';
 
 export interface ProgressSegment {
   /** Width of this segment as a fraction of the whole bar (0..1). */
@@ -24,7 +25,7 @@ const clamp = (x: number) => (Number.isFinite(x) ? Math.min(1, Math.max(0, x)) :
 
 export function ProgressBar({
   value = 0,
-  color = '#8B9CF7',
+  color = tok('accent'),
   height = 6,
   segments,
   track = true,
@@ -52,8 +53,8 @@ export function ProgressBar({
                 className="h-full transition-[width] duration-150 ease-snappy"
                 style={{
                   width: `${clamp(s.value) * 100}%`,
-                  backgroundColor: s.color,
-                  boxShadow: i > 0 ? 'inset 1px 0 0 rgba(11,12,16,0.55)' : undefined,
+                  backgroundColor: hue(s.color),
+                  boxShadow: i > 0 ? `inset 1px 0 0 ${tok('canvas', 0.55)}` : undefined,
                 }}
               />
             ) : null,
@@ -62,7 +63,7 @@ export function ProgressBar({
       ) : (
         <div
           className="h-full transition-[width] duration-150 ease-snappy"
-          style={{ width: `${total * 100}%`, backgroundColor: color, borderRadius: height }}
+          style={{ width: `${total * 100}%`, backgroundColor: hue(color), borderRadius: height }}
         />
       )}
     </div>

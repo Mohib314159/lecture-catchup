@@ -4,7 +4,7 @@ import type { LibraryResource, ProblemSheet } from '@core';
 import PdfViewer from '../../components/pdf/PdfViewer';
 import { EmptyState } from '../../components/ui';
 import * as library from '../../state/library';
-import { cacheResource, getResourceBlob, useLibrary } from '../../state/library';
+import { ensureResourceBlob, getResourceBlob, useDownloadFailure, useLibrary } from '../../state/library';
 import { linkSheetResource, saveLastPage } from '../../state/questions';
 import { openExternal } from '../../state/workspace';
 import { toast } from '../../lib/toast';
@@ -83,21 +83,36 @@ export function PdfPane({ sheet, onSelectText, fullscreen, onToggleFullscreen }:
     };
   }, [resourceId, local, resource?.cached?.hash]);
 
+  const failure = useDownloadFailure(resourceId);
+  const resourceIdRef = useRef(resourceId);
+  resourceIdRef.current = resourceId;
   const download = async () => {
     if (!resourceId) return;
+    const id = resourceId;
     setError(null);
     setDownloading({});
     try {
-      const fn = cacheResource as unknown as (id: string, onProgress?: (p: number) => void) => Promise<Blob>;
-      const blob = await fn(resourceId, (p) => setDownloading({ pct: p <= 1 ? p * 100 : p }));
+      const blob = await ensureResourceBlob(id, (p) => setDownloading({ pct: p <= 1 ? p * 100 : p }));
+      if (id !== resourceIdRef.current) return;
       setLocal(null);
       setSource({ state: 'ready', blob });
     } catch (e) {
+      if (id !== resourceIdRef.current) return;
       setError(e instanceof Error ? e.message : 'Download failed.');
     } finally {
-      setDownloading(null);
+      if (id === resourceIdRef.current) setDownloading(null);
     }
   };
+
+  // Not saved yet: fetch it straight away (once per resource) instead of asking for a click.
+  const autoTried = useRef<string | null>(null);
+  useEffect(() => {
+    if (source.state !== 'uncached' || !resourceId || local || !resource) return;
+    if (autoTried.current === resourceId) return;
+    autoTried.current = resourceId;
+    void download();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [source.state, resourceId, local, resource]);
 
   const importFile = async (file: File) => {
     setError(null);
@@ -199,12 +214,18 @@ export function PdfPane({ sheet, onSelectText, fullscreen, onToggleFullscreen }:
       <div className="flex h-full items-center justify-center p-6">
         <EmptyState
           title={resource ? resource.title : 'This PDF is not saved on this computer'}
-          body="Download it once and it opens instantly next time, offline."
+          body={
+            downloading
+              ? 'Fetching it from Moodle. It opens here as soon as it arrives, and offline next time.'
+              : error
+                ? failure?.detail || error
+                : 'Saved PDFs open instantly, even offline.'
+          }
           action={
             <div className="flex flex-wrap items-center justify-center gap-2">
               <button type="button" className="btn-primary" onClick={download} disabled={!!downloading}>
                 <Download size={14} strokeWidth={2} />
-                {downloading ? (downloading.pct !== undefined ? `Downloading ${Math.round(downloading.pct)}%` : 'Downloading...') : 'Download & open'}
+                {downloading ? (downloading.pct !== undefined ? `Downloading ${Math.round(downloading.pct)}%` : 'Downloading…') : error ? 'Try again' : 'Download & open'}
               </button>
               {original && (
                 <button type="button" className="btn" onClick={() => openExternal(original, 'original')}>
@@ -219,7 +240,6 @@ export function PdfPane({ sheet, onSelectText, fullscreen, onToggleFullscreen }:
             </div>
           }
         />
-        {error && <p className="absolute bottom-6 text-sm text-bad">{error}</p>}
       </div>
     );
   } else {

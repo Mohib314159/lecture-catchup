@@ -25,6 +25,7 @@ import {
   type BackupEntry,
 } from '../src/backup';
 import { MigrationError, SCHEMA_VERSION, migrateState, sampleState, sampleStateWithHistory, type AppState } from '../src';
+import { manualBacklog } from './helpers/sync-fixtures';
 
 const D = '2026-12-01';
 const base = () => migrateState(sampleStateWithHistory(D));
@@ -149,7 +150,8 @@ describe('export file', () => {
   });
 
   it('accepts a legacy plain AppState (0.1.0 export)', () => {
-    const v1 = { ...clone(sampleState(D)), version: 1 } as Record<string, unknown>;
+    // A 0.1.0 export of the user's own backlog (not the sample).
+    const v1 = { ...clone(manualBacklog(D)), version: 1 } as Record<string, unknown>;
     delete v1.isSample;
     const p = parseImport(JSON.stringify(v1));
     expect(p.kind).toBe('legacy');
@@ -420,9 +422,9 @@ describe('prior progress import', () => {
     const s = mkState();
     const rows = parseProgressFile('module,lecture,done,watched\nMA3A6,20,yes,100%\nMA3A6,21,,40%\n');
     const out = applyProgressImport(s, previewProgressImport(s, rows), new Date('2026-12-19T12:00:00Z'));
-    const l20 = out.lectures.find((l) => l.moduleId === 'm1' && l.index === 20)!;
+    const l20 = out.lectures.find((l) => l.moduleId === 'sample-m1' && l.index === 20)!;
     expect(l20).toMatchObject({ done: true, watchedFraction: 1, completion: { source: 'import', at: '2026-12-19T12:00:00.000Z' }, completionChangedAt: '2026-12-19T12:00:00.000Z' });
-    const l21 = out.lectures.find((l) => l.moduleId === 'm1' && l.index === 21)!;
+    const l21 = out.lectures.find((l) => l.moduleId === 'sample-m1' && l.index === 21)!;
     expect(l21).toMatchObject({ done: false, watchedFraction: 0.4 });
     expect(l21.completion).toBeUndefined();
     expect(out.lectures.filter((l) => l.completion?.source === 'import')).toHaveLength(1);
@@ -432,25 +434,25 @@ describe('prior progress import', () => {
 
   it('never lowers coverage and never un-completes', () => {
     const s = mkState();
-    s.lectures = s.lectures.map((l) => (l.moduleId === 'm1' && l.index === 20 ? { ...l, watchedFraction: 0.95 } : l));
+    s.lectures = s.lectures.map((l) => (l.moduleId === 'sample-m1' && l.index === 20 ? { ...l, watchedFraction: 0.95 } : l));
     const rows = parseProgressFile('module,lecture,done,watched\nMA3A6,20,,30%\nMA3A6,5,no,\nMA3A6,6,no,10%\n');
     const p = previewProgressImport(s, rows);
     expect(p.matches[0].outcome).toBe('same');
     expect(p.matches[1].outcome).toBe('conflict');
     expect(p.matches[2].outcome).toBe('conflict'); // l6 is done locally at 100%
     const out = applyProgressImport(s, p);
-    expect(out.lectures.find((l) => l.moduleId === 'm1' && l.index === 20)!.watchedFraction).toBe(0.95);
-    expect(out.lectures.find((l) => l.moduleId === 'm1' && l.index === 5)!.done).toBe(true);
+    expect(out.lectures.find((l) => l.moduleId === 'sample-m1' && l.index === 20)!.watchedFraction).toBe(0.95);
+    expect(out.lectures.find((l) => l.moduleId === 'sample-m1' && l.index === 5)!.done).toBe(true);
   });
 
   it('respects a later manual edit: completionChangedAt newer than the file is skipped', () => {
     const s = mkState();
-    s.lectures = s.lectures.map((l) => (l.moduleId === 'm1' && l.index === 20 ? { ...l, done: false, completionChangedAt: '2026-12-10T00:00:00.000Z' } : l));
+    s.lectures = s.lectures.map((l) => (l.moduleId === 'sample-m1' && l.index === 20 ? { ...l, done: false, completionChangedAt: '2026-12-10T00:00:00.000Z' } : l));
     const rows = parseProgressFile('module,lecture,done\nMA3A6,20,yes\n');
     // file saved before the edit: skip
     let p = previewProgressImport(s, rows, { asOf: '2026-12-01T00:00:00.000Z' });
     expect(p.matches[0].outcome).toBe('skip-manual');
-    expect(applyProgressImport(s, p).lectures.find((l) => l.moduleId === 'm1' && l.index === 20)!.done).toBe(false);
+    expect(applyProgressImport(s, p).lectures.find((l) => l.moduleId === 'sample-m1' && l.index === 20)!.done).toBe(false);
     // file saved after the edit: apply
     p = previewProgressImport(s, rows, { asOf: '2026-12-15T00:00:00.000Z' });
     expect(p.matches[0].outcome).toBe('apply');

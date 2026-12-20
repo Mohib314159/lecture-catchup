@@ -5,6 +5,7 @@
  */
 import { MSG_ECHO_REFRESH, type SourceStatus, type SyncState } from '@core';
 import { isExtension } from '../../state/store';
+import { signInMoodle } from '../../state/library';
 import { openExternal, sendToWorker } from '../../state/workspace';
 import { useSyncStatus } from './useSyncStatus';
 
@@ -34,7 +35,7 @@ export function stateText(s: SourceStatus): string {
     case 'offline':
       return 'Offline';
     case 'error':
-      return 'Sync failed';
+      return 'Retrying soon';
     case 'ok':
       return 'Up to date';
     default:
@@ -42,7 +43,14 @@ export function stateText(s: SourceStatus): string {
   }
 }
 
+/** Moodle: show the managed Moodle tab and sync once it reaches a signed-in page (credentials are never read). */
 export function signIn(source: Source) {
+  if (source === 'moodle') {
+    void signInMoodle().then((state) => {
+      if (state === 'unavailable') openExternal(SIGN_IN_URL.moodle, 'moodle');
+    });
+    return;
+  }
   openExternal(SIGN_IN_URL[source], source);
 }
 

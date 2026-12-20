@@ -16,6 +16,26 @@ function slackCopy(plan: Plan): { text: string; tone: 'good' | 'warn' | 'bad' | 
   return { text: `${plural(-s, 'day')} after target`, tone: 'bad' };
 }
 
+/** One line at the top of Plan: forecast finish against the target. The details sit in a disclosure below. */
+export function PlanHeadline({ plan, preview, dayLabel }: { plan: Plan; preview: boolean; dayLabel: string }) {
+  const slack = slackCopy(plan);
+  const toneClass = { good: 'text-good', warn: 'text-warn', bad: 'text-bad', neutral: 'text-ink-3' }[slack.tone];
+  return (
+    <div className="min-w-0">
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <h2 className="num font-display text-2xl font-semibold text-ink">
+          {plan.finishDate ? `Finish ${formatDate(plan.finishDate, 'short')}` : 'Nothing left to plan'}
+        </h2>
+        {plan.finishDate && <span className={`text-sm font-medium ${toneClass}`}>{slack.text}</span>}
+        {preview && <Pill tone="accent">Preview</Pill>}
+      </div>
+      <div className="num mt-1 text-sm text-ink-3">
+        Target {formatDate(plan.targetDate, 'short')} · {dayLabel} · {Math.round(plan.loadFactor * 100)}% of your available time
+      </div>
+    </div>
+  );
+}
+
 export function loadTone(load: number): string {
   if (load > 1) return TOKENS.bad;
   if (load > 0.92) return TOKENS.warn;
@@ -33,7 +53,7 @@ export function ForecastSummary({ plan, state, preview }: { plan: Plan; state: A
   const toneClass = { good: 'text-good', warn: 'text-warn', bad: 'text-bad', neutral: 'text-ink-3' }[slack.tone];
 
   return (
-    <section className="card p-5" aria-label="Forecast">
+    <section className="rounded-lg bg-raised/40 p-5" aria-label="Forecast">
       <div className="flex items-center justify-between gap-3">
         <div className="label">Forecast finish</div>
         {preview && <Pill tone="accent">Preview</Pill>}
@@ -69,7 +89,7 @@ export function ForecastSummary({ plan, state, preview }: { plan: Plan; state: A
         </div>
       </div>
 
-      <div className="mt-5 grid grid-cols-3 gap-3 border-t border-line pt-4">
+      <div className="mt-6 grid grid-cols-3 gap-3">
         <MiniStat label="Lectures" value={String(lecturesLeft)} sub={`${plural(sheetsLeft, 'sheet')} left`} />
         <MiniStat label="Lecture time" value={formatHours(plan.totals.remainingLectureMin)} sub="at your speeds" />
         <MiniStat label="Sheet time" value={formatHours(plan.totals.remainingSheetMin)} sub="estimated" />
@@ -160,7 +180,7 @@ export function ModuleForecastTable({ plan, state }: { plan: Plan; state: AppSta
   }, [plan.modules, state]);
 
   return (
-    <section className="card flex min-w-0 flex-col" aria-label="Modules">
+    <section className="flex min-w-0 flex-col rounded-lg bg-raised/40" aria-label="Modules">
       <div className={`grid grid-cols-[minmax(0,1fr)_auto] items-end gap-x-4 px-5 pb-2 pt-4 ${COLS}`}>
         <div className="label">By module</div>
         <div className="label hidden 2xl:block">Lectures</div>
@@ -172,7 +192,7 @@ export function ModuleForecastTable({ plan, state }: { plan: Plan; state: AppSta
       {rows.length === 0 ? (
         <div className="px-5 pb-5 text-sm text-ink-3">No modules yet. Add them in Backlog.</div>
       ) : (
-        <ul className="flex-1 divide-y divide-line">
+        <ul className="flex-1 divide-y divide-line/70">
           {rows.map((r) => {
             const f = r.forecast;
             const finished = r.lecturesLeft === 0 && r.sheetsLeft === 0;

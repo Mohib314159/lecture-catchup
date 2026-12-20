@@ -9,7 +9,7 @@ import { STATUS_TINT } from './labels';
 export function SheetHeader({ sheet, module, today, onSelect }: { sheet: ProblemSheet; module?: Module; today: string; onSelect: (id: string) => void }) {
   const qs = sheet.questions ?? [];
   const sum = summarize(qs);
-  const color = module?.color ?? '#8B9CF7';
+  const color = module?.color ?? 'rgb(var(--c-accent))';
   const manual = !!sheet.progressOverride || qs.length === 0;
   const [editing, setEditing] = useState(false);
   const open = qs.filter((q) => isUnresolved(q.status) && q.status !== 'not-started');
@@ -93,7 +93,7 @@ export function SheetHeader({ sheet, module, today, onSelect }: { sheet: Problem
               step={5}
               value={Math.round(sheet.progress * 100)}
               onChange={(e) => questionActions.setManualProgress(sheet.id, Number(e.target.value) / 100)}
-              className="w-40 accent-[#8B7CF6]"
+              className="w-40 accent-accent"
               aria-label="Manual progress"
             />
             <span className="num">{pct(sheet.progress)}</span>
@@ -108,7 +108,7 @@ export function SheetHeader({ sheet, module, today, onSelect }: { sheet: Problem
               step={5}
               value={Math.round(sheet.progress * 100)}
               onChange={(e) => questionActions.setManualProgress(sheet.id, Number(e.target.value) / 100)}
-              className="w-40 accent-[#8B7CF6]"
+              className="w-40 accent-accent"
               aria-label="Manual progress"
             />
             <span className="num">{pct(sheet.progress)}</span>

@@ -25,7 +25,7 @@ export function Segmented({ options, value, onChange, className = '', size = 'md
             aria-selected={active}
             onClick={() => onChange(o.value)}
             className={`h-full rounded-sm px-2.5 text-sm font-medium transition-colors duration-150 ${
-              active ? 'bg-overlay text-ink shadow-[0_0_0_1px_#2E333D]' : 'text-ink-3 hover:text-ink-2'
+              active ? 'bg-overlay text-ink shadow-[0_0_0_1px_rgb(var(--c-line-strong))]' : 'text-ink-3 hover:text-ink-2'
             }`}
           >
             {o.label}

@@ -40,6 +40,22 @@ export function ShortcutsModal() {
       rows: NAV.map((n) => [n.label, ['G', 'then', n.g]] as [string, string[]]),
     },
     {
+      title: 'Today',
+      rows: [
+        ['Move through the list', ['J', 'K']],
+        ['Open the selected task', ['↵']],
+        ['Start or stop its timer', ['T']],
+        ['Mark it done', ['X']],
+      ],
+    },
+    {
+      title: 'Plan',
+      rows: [
+        ['Scroll the board a day', ['←', '→']],
+        ['What if', ['W']],
+      ],
+    },
+    {
       title: 'In the palette',
       rows: [
         ['Move', ['↑', '↓']],

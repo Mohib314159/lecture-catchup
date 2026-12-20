@@ -72,9 +72,9 @@ export function QueuePanel({ className = '' }: { className?: string }) {
       </header>
 
       <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-raised" aria-hidden>
-        <div className="h-full rounded-full" style={{ width: `${frac * 100}%`, backgroundColor: fits ? '#8B7CF6' : '#F2B24C' }} />
+        <div className="h-full rounded-full" style={{ width: `${frac * 100}%`, backgroundColor: fits ? 'rgb(var(--c-accent))' : 'rgb(var(--c-warn))' }} />
       </div>
-      <p className="mt-1.5 text-xs" style={{ color: fits ? '#8189A0' : '#F2B24C' }}>
+      <p className="mt-1.5 text-xs" style={{ color: fits ? 'rgb(var(--c-ink-3))' : 'rgb(var(--c-warn))' }}>
         {queue.availableMin === 0 && queue.totalMin === 0
           ? 'Nothing planned.'
           : fits

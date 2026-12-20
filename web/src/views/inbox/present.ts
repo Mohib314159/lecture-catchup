@@ -43,7 +43,7 @@ export const KIND_LABEL: Record<InboxKind, string> = {
 export const SOURCE_LABEL = { echo: 'Echo360', moodle: 'Moodle', library: 'Moodle library', planner: 'Planner' } as const;
 
 /** Tints are the design tokens (hex), used through the --tint variable of .pill. */
-export const TINT = { accent: '#8B7CF6', good: '#3DD68C', warn: '#F2B24C', bad: '#F0716A', quiet: '#717A90' } as const;
+export const TINT = { accent: 'rgb(var(--c-accent))', good: 'rgb(var(--c-good))', warn: 'rgb(var(--c-warn))', bad: 'rgb(var(--c-bad))', quiet: 'rgb(var(--c-ink-3))' } as const;
 
 export interface Chip {
   label: string;

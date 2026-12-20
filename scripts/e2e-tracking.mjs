@@ -50,7 +50,7 @@ function seedState(prefsOver = {}) {
     watchedFraction: 0, done: false, source: 'echo360', echoLessonId: lessonId, url: `${HOST}/lesson/${lessonId}/classroom`,
   });
   return {
-    version: 2,
+    version: 3,
     modules: [{ id: 'm1', code: 'MA270', name: 'Analysis 3', color: '#7C8CF8', priority: 2, playbackSpeed: 3, overhead: 0.35 }],
     lectures: [lecture(1, LESSON), lecture(2, LESSON2)],
     sheets: [],
@@ -58,7 +58,7 @@ function seedState(prefsOver = {}) {
     settings: { startDate: today, targetWeeks: 3, lectureBand: [240, 300], sheetBand: [180, 240], minChunkMin: 30, bufferDays: 1 },
     sessions: [],
     prefs: {
-      tracking: { coverageThreshold: 0.9, finalWindowMin: 5, finalWindowPrompt: true, autoTickFinalWindow: false, autoTickMinCoverage: 0, ...(prefsOver.tracking ?? {}) },
+      tracking: { coverageThreshold: 0.9, finalWindowMin: 5, finalWindowPrompt: true, autoTickFinalWindow: false, autoTickMinCoverage: 0, autoAdvance: false, ...(prefsOver.tracking ?? {}) },
       playback: { defaultSpeed: 2, applyModuleSpeed: true, ...(prefsOver.playback ?? {}) },
       desktop: { prepareSitesOnLaunch: false, studyFullscreen: false, autoReturn: false, autoReturnSec: 10, openOnBrowserStart: false, ...(prefsOver.desktop ?? {}) },
       library: { autoCacheModules: [], maxCacheMB: 500, hideSolutions: true, autoCacheAll: false },
@@ -285,6 +285,7 @@ try {
   // Auto-tick on, but only with at least 50% unique coverage. 90 s recording: the window starts at 67.5 s.
   await ap?.close().catch(() => {});
   await lp.close().catch(() => {});
+  await sleep(1500); // let the app page settle so it cannot write an older lc:state over the seed
   await setState(seedState({ tracking: { autoTickFinalWindow: true, autoTickMinCoverage: 0.5 }, desktop: { autoReturn: false } }));
   const watchOf = async (id) => (await store())['lc:watch']?.[id];
   const completes = async (id) => ((await watchOf(id))?.events ?? []).filter((e) => e.type === 'complete');
@@ -337,9 +338,9 @@ try {
   const p3 = await openLesson(LESSON3);
   await p3.waitForFunction(() => document.getElementById('v')?.readyState >= 1, null, { timeout: 15000 });
   await waitFor(() => ovOf(p3, `return root.querySelector('.title')?.textContent;`), 10000);
-  await p3.evaluate(() => { const v = document.getElementById('v'); v.muted = true; v.currentTime = 4; return v.play(); });
+  await p3.evaluate(() => { const v = document.getElementById('v'); v.muted = true; v.currentTime = 4; v.playbackRate = 3; return v.play(); });
   await sleep(18500); // ~3x: ~55 s of fresh coverage (> 50% of 90 s), position stays below 67.5 s
-  await p3.evaluate(() => document.getElementById('v').pause());
+  await p3.evaluate(() => { document.getElementById('v').pause(); window.dispatchEvent(new Event('pagehide')); });
   await sleep(1500);
   const cov = (await watchOf(LESSON3))?.coveredSec ?? 0;
   check('(setup) unique coverage above 50% before the final window', cov > 45 && cov < 67, `covered=${cov}`);
@@ -349,6 +350,69 @@ try {
   check('auto-tick with enough coverage: seeking into the final window completes it (final-window event)', covTick === true, JSON.stringify((await watchOf(LESSON3))?.events ?? null));
   check('...with an Undo on the player', (await bannerOf(p3)) === 'auto', String(await bannerOf(p3)));
   await p3.close();
+
+  // ---------------------------------------------------------------- intro skip + outro auto-advance
+  // SIMULATED recording: 90 s. To exercise the rule on it the thresholds are shrunk through prefs:
+  // intro 0.25 min (15 s), "long recording" = longer than 1 min. Defaults (5 min / 15 min) are unit-tested.
+  const LID = (n) => `G_abc_2026-10-1${n}T10:00:00.000_2026-10-1${n}T11:00:00.000`;
+  const ids = [4, 5, 6, 7].map(LID);
+  const seed2 = seedState({ tracking: { autoTickFinalWindow: true, autoTickMinCoverage: 0, skipIntroMin: 0.25, skipIntroMinDurationMin: 1, autoAdvance: true, autoAdvanceDelaySec: 3 }, desktop: { autoReturn: false } });
+  seed2.lectures = ids.map((id, i) => ({ id: `m1-x${i}`, moduleId: 'm1', index: i + 1, title: `Lecture ${i + 1}: Skip test ${i + 1}`, durationMin: 2, watchedFraction: 0, done: false, source: 'echo360', echoLessonId: id, url: `${HOST}/lesson/${id}/classroom` }));
+  await setState(seed2);
+  const t = (page) => page.evaluate(() => document.getElementById('v').currentTime);
+  const ready = async (page) => { await page.waitForFunction(() => document.getElementById('v')?.readyState >= 1, null, { timeout: 15000 }).catch(async (e) => { console.log('  (ready timeout) ' + page.url() + ' ' + await page.evaluate(() => JSON.stringify({ rs: document.getElementById('v')?.readyState, vis: document.visibilityState, src: document.getElementById('v')?.currentSrc })).catch((x) => String(x))); throw e; }); await waitFor(() => ovOf(page, `return root.querySelector('.title')?.textContent;`), 10000); };
+
+  const q4 = await openLesson(ids[0]);
+  await ready(q4);
+  const skipped = await waitFor(async () => { const x = await t(q4); return x >= 14 && x < 25 ? x : null; }, 6000);
+  check('intro skip: a fresh start seeks past the intro (SIMULATED 15 s)', !!skipped, `t=${await t(q4)}`);
+  check('intro skip: "Skipped intro" chip shown', (await bannerOf(q4)) === 'intro', String(await bannerOf(q4)));
+  await ovOf(q4, `Array.from(root.querySelectorAll('.banner button')).find((b) => b.textContent === 'Watch from start').click(); return true;`);
+  await sleep(500);
+  check('intro skip: "Watch from start" seeks to 0', (await t(q4)) < 3, `t=${await t(q4)}`);
+  await q4.reload({ waitUntil: 'load' });
+  await ready(q4);
+  await sleep(3000);
+  check('intro skip: suppressed for that lesson after Watch from start (reload does not skip again)', (await t(q4)) < 5, `t=${await t(q4)}`);
+  await q4.close();
+
+  const q3 = await openLesson(LESSON3); // has a stored position (80 s): resuming, so no intro skip
+  await ready(q3);
+  await sleep(3000);
+  const stored3 = (await watchOf(LESSON3))?.positionSec;
+  check('intro skip: never when resuming (a lesson with saved progress >= 30 s is not skipped)', !(stored3 >= 30) || (await t(q3)) < 5 || (await t(q3)) > 30, `t=${await t(q3)} stored=${(await watchOf(LESSON3))?.positionSec}`);
+  await q3.close();
+
+  const q5 = await openLesson(ids[1]);
+  await ready(q5);
+  await sleep(1500);
+  await q5.evaluate(() => { const v = document.getElementById('v'); v.muted = true; v.currentTime = 80; });
+  const count = await waitFor(() => ovOf(q5, `return root.querySelector('[data-countdown]')?.textContent ?? null;`), 6000);
+  check('outro: entering the final window auto-completes (final-window event)', ((await completes(ids[1])).some((e) => e.source === 'final-window')), JSON.stringify((await watchOf(ids[1]))?.events ?? null));
+  check('outro: a cancelable countdown to the next lecture appears', /^Next: .*Skip test 3 in \d s$/.test(String(count)), String(count));
+  check('outro: the status line says it was auto-completed at the end', ((await ovOf(q5, `return root.textContent;`)) ?? '').includes('Auto-completed · reached the end'));
+  const nextPage = await waitFor(() => ctx.pages().find((p) => p.url().includes(ids[2])), 12000, 300);
+  check('outro: at zero the next lecture opens (existing next-lecture path)', !!nextPage, ctx.pages().map((p) => p.url().slice(0, 70)).join(' | '));
+
+  // Cancel stops it, and a second seek into the window does not trigger it again.
+  if (nextPage) {
+    // A page the extension opens can be loaded before Playwright's route attaches (it then reaches the real
+    // network and bounces to a login page): reload it through the mock.
+    await nextPage.goto(`${HOST}/lesson/${ids[2]}/classroom`, { waitUntil: 'load' });
+    await ready(nextPage);
+    await sleep(1500);
+    await nextPage.evaluate(() => { const v = document.getElementById('v'); v.muted = true; v.currentTime = 80; });
+    await waitFor(() => ovOf(nextPage, `return root.querySelector('[data-countdown]')?.textContent ?? null;`), 6000);
+    await ovOf(nextPage, `root.querySelector('.count button').click(); return true;`);
+    await sleep(5500);
+    check('outro: Cancel stops the countdown (the next lecture is not opened)', !ctx.pages().some((p) => p.url().includes(ids[3])));
+    await nextPage.evaluate(() => { const v = document.getElementById('v'); v.currentTime = 5; });
+    await sleep(1500);
+    await nextPage.evaluate(() => { document.getElementById('v').currentTime = 82; });
+    await sleep(2500);
+    const n = (await completes(ids[2])).length;
+    check('outro: seeking out and into the window again triggers once per lesson only', n === 1 && !ctx.pages().some((p) => p.url().includes(ids[3])), `completes=${n}`);
+  }
 
   check('no page errors on the lesson or app pages', errors.length === 0, errors.join('; '));
 } catch (e) {

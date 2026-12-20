@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { formatMin } from '../../lib/format';
-import { EmptyState } from '../../components/ui';
+import { EmptyState, hue } from '../../components/ui';
 import { AXIS_CLS, CardHeader, ChartTip, useWidth } from './chart';
 import { niceTicks, type VelocityRow } from './data';
 
@@ -76,13 +76,13 @@ export function VelocityChart({ rows }: { rows: VelocityRow[] }) {
             const dim = hover != null && hover !== i;
             return (
               <g key={r.module.id} opacity={dim ? 0.45 : 1} style={{ transition: 'opacity 120ms' }}>
-                <circle cx={6} cy={cy} r={4} fill={r.module.color} />
+                <circle cx={6} cy={cy} r={4} style={{ fill: hue(r.module.color) }} />
                 <text x={16} y={cy} dy="0.32em" fontSize={13} className="fill-ink-2">
                   {r.module.name.length > 14 && labelW < 110 ? `${r.module.name.slice(0, 12)}…` : r.module.name}
                 </text>
-                <line x1={Math.min(a, b)} x2={Math.max(a, b)} y1={cy} y2={cy} stroke={r.module.color} strokeOpacity={0.45} strokeWidth={2} />
+                <line x1={Math.min(a, b)} x2={Math.max(a, b)} y1={cy} y2={cy} style={{ stroke: hue(r.module.color) }} strokeOpacity={0.45} strokeWidth={2} />
                 <circle cx={a} cy={cy} r={4.5} className="fill-surface stroke-ink-3" strokeWidth={1.5} />
-                <circle cx={b} cy={cy} r={5} fill={r.module.color} className="stroke-surface" strokeWidth={2} />
+                <circle cx={b} cy={cy} r={5} style={{ fill: hue(r.module.color) }} className="stroke-surface" strokeWidth={2} />
                 <text x={w} y={cy} dy="0.32em" textAnchor="end" fontSize={13} fontWeight={600} className="num fill-ink">
                   {fmtX(r.multiplier)}
                 </text>

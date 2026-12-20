@@ -24,7 +24,7 @@ export default function SheetsTable({ module: m }: { module: Module }) {
     <li
       key={s.id}
       onClick={() => openSheet(s.id)}
-      className="group relative flex min-h-[64px] cursor-pointer items-center gap-3 border-t border-white/[0.06] px-3 py-2 transition-colors duration-150 hover:bg-raised/60 sm:px-4"
+      className="group relative flex min-h-[64px] cursor-pointer items-center gap-3 border-t border-line/70 px-3 py-2 transition-colors duration-150 hover:bg-raised/60 sm:px-4"
     >
       <div onClick={(e) => e.stopPropagation()}>
         <Checkbox checked={s.done} label={`${s.title} done`} onChange={() => actions.setSheetDone(s.id, !s.done)} />

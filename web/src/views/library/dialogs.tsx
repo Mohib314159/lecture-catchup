@@ -234,7 +234,7 @@ export function EditModal({ resource, onClose }: { resource: LibraryItem; onClos
           </label>
         </div>
         <label className="flex items-center gap-2 text-sm text-ink-2">
-          <input type="checkbox" className="h-5 w-5 accent-[#8B7CF6]" checked={hidden} onChange={(e) => setHidden(e.target.checked)} />
+          <input type="checkbox" className="h-5 w-5 accent-accent" checked={hidden} onChange={(e) => setHidden(e.target.checked)} />
           Hide from the library
         </label>
         <div className="flex items-center justify-between gap-2 pt-1">
@@ -301,7 +301,7 @@ export function LinkModal({ resource, onClose }: { resource: LibraryItem; onClos
         <input className="input flex-1" placeholder="Find a sheet" value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
         {resource.moduleId && (
           <label className="flex shrink-0 items-center gap-1.5 text-xs text-ink-3">
-            <input type="checkbox" className="h-3.5 w-3.5 accent-[#8B7CF6]" checked={all} onChange={(e) => setAll(e.target.checked)} />
+            <input type="checkbox" className="h-3.5 w-3.5 accent-accent" checked={all} onChange={(e) => setAll(e.target.checked)} />
             All modules
           </label>
         )}

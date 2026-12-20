@@ -47,7 +47,7 @@ export function Modal({ open, onClose, title, children, width = 520, top = false
 
   return createPortal(
     <div
-      className={`fixed inset-0 z-50 flex justify-center bg-black/60 px-3 ${top ? 'items-start pt-[12vh]' : 'items-center py-6'}`}
+      className={`fixed inset-0 z-50 flex justify-center lc-scrim px-3 ${top ? 'items-start pt-[12vh]' : 'items-center py-6'}`}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}

@@ -30,6 +30,18 @@ const SPECS: SampleSpec[] = [
   { name: 'Geometry', total: 20, done: 12, durationMin: 50, sheetEvery: 2, sheetMin: 120, speed: 2.25, overhead: 0.3, priority: 1 },
 ];
 
+/**
+ * Ids the sample used before schema 3 (no `sample` flag back then): modules m1..m5, lectures
+ * m<k>-l<i>, sheets m<k>-s<j>, history sessions seed-<n>. Ids the app creates for real data never
+ * look like this (m-<random>, <module>-l-<random>, <module>-echo-<hash>, <module>-moodle-<hash>, ss-<random>).
+ */
+export const LEGACY_SAMPLE_IDS = {
+  module: /^m\d+$/,
+  lecture: /^m\d+-l\d+$/,
+  sheet: /^m\d+-s\d+$/,
+  session: /^seed-\d+$/,
+} as const;
+
 /** Names the sample has always used, by module position (m1..m5 before schema 3). Used to recognise old sample data. */
 export const SAMPLE_MODULE_NAMES: readonly string[] = SPECS.map((s) => s.name);
 

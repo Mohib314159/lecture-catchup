@@ -26,7 +26,7 @@ export function PlanNotes({ plan, state }: { plan: Plan; state: AppState }) {
   if (plan.warnings.length === 0 && groups.length === 0) return null;
 
   return (
-    <section className="card px-5 py-4" aria-label="Plan notes">
+    <section className="rounded-lg bg-raised/40 px-5 py-4" aria-label="Plan notes">
       <div className="label">Plan notes</div>
       {plan.warnings.length > 0 && (
         <ul className="mt-2 space-y-1">
@@ -50,7 +50,7 @@ export function PlanNotes({ plan, state }: { plan: Plan; state: AppState }) {
             <ul className="mt-2 flex flex-wrap gap-1.5">
               {g.items.slice(0, SHOWN).map((u) => (
                 <li key={`${u.kind}:${u.refId}`} className="inline-flex max-w-[220px] items-center gap-1.5 rounded-sm bg-raised/70 px-2 py-1 text-xs text-ink-2">
-                  <ModuleDot color={colors.get(u.moduleId) ?? '#8189A0'} size={6} />
+                  <ModuleDot color={colors.get(u.moduleId) ?? ''} size={6} />
                   <span className="truncate">{u.title}</span>
                   {u.remainingMin > 0 && <span className="num shrink-0 text-ink-3">{formatMin(u.remainingMin)}</span>}
                 </li>

@@ -1,0 +1,87 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+
+export interface MenuItem {
+  label: string;
+  hint?: string;
+  icon?: ReactNode;
+  onSelect: () => void;
+  disabled?: boolean;
+  /** Shown as a tooltip, e.g. why it is disabled. */
+  title?: string;
+}
+
+/** Small dropdown menu. Closes on outside click, Escape, or after a choice. */
+export function Menu({
+  label,
+  trigger,
+  items,
+  align = 'right',
+  className = '',
+  triggerClassName = 'btn',
+}: {
+  label: string;
+  trigger: ReactNode;
+  items: MenuItem[];
+  align?: 'left' | 'right';
+  className?: string;
+  triggerClassName?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const off = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.stopPropagation();
+      setOpen(false);
+    };
+    document.addEventListener('mousedown', off);
+    document.addEventListener('keydown', esc);
+    requestAnimationFrame(() => ref.current?.querySelector<HTMLElement>('[role="menuitem"]:not([disabled])')?.focus());
+    return () => {
+      document.removeEventListener('mousedown', off);
+      document.removeEventListener('keydown', esc);
+    };
+  }, [open]);
+  return (
+    <div ref={ref} className={`relative ${className}`}>
+      <button type="button" aria-label={label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((v) => !v)} className={triggerClassName}>
+        {trigger}
+      </button>
+      {open && (
+        <div
+          role="menu"
+          aria-label={label}
+          className={`absolute top-full z-30 mt-1.5 min-w-[220px] rounded-lg border border-line bg-overlay p-1 shadow-pop ${align === 'right' ? 'right-0' : 'left-0'}`}
+          onKeyDown={(e) => {
+            if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+            e.preventDefault();
+            const els = Array.from(ref.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not([disabled])') ?? []);
+            const i = els.indexOf(document.activeElement as HTMLElement);
+            els[(i + (e.key === 'ArrowDown' ? 1 : -1) + els.length) % els.length]?.focus();
+          }}
+        >
+          {items.map((it) => (
+            <button
+              key={it.label}
+              type="button"
+              role="menuitem"
+              disabled={it.disabled}
+              title={it.title}
+              onClick={() => {
+                setOpen(false);
+                it.onSelect();
+              }}
+              className="flex h-9 w-full items-center gap-2.5 rounded-md px-2.5 text-left text-sm text-ink-2 outline-none transition-colors hover:bg-raised hover:text-ink focus-visible:bg-raised focus-visible:text-ink disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
+            >
+              {it.icon && <span className="flex w-4 shrink-0 justify-center text-ink-3">{it.icon}</span>}
+              <span className="min-w-0 flex-1 truncate">{it.label}</span>
+              {it.hint && <span className="kbd">{it.hint}</span>}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

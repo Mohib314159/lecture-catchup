@@ -53,7 +53,7 @@ export function RiskBanner({ risks, today, moduleName }: { risks: DeadlineRisk[]
   const rest = shown.length - SHOWN;
 
   return (
-    <section className="rounded-lg border border-warn/25 bg-warn/[0.06] px-4 py-3" aria-label="Deadlines at risk">
+    <section className="rounded-lg bg-warn/[0.07] px-4 py-3" aria-label="Deadlines at risk">
       <ul className="space-y-3">
         {shown.slice(0, SHOWN).map((r) => {
           const mod = moduleName(r.moduleId);
@@ -70,7 +70,7 @@ export function RiskBanner({ risks, today, moduleName }: { risks: DeadlineRisk[]
                     {head}
                     {mod && <span className="font-normal text-ink-3"> · {mod}</span>}
                   </div>
-                  <div className="mt-0.5 text-xs text-ink-3">
+                  <div className="mt-0.5 text-sm text-ink-3">
                     {r.detail}
                     {r.level === 'impossible' && r.shortfallMin > 0 ? ` About ${formatMin(r.shortfallMin)} won't fit as things stand.` : ''}
                   </div>
@@ -78,12 +78,12 @@ export function RiskBanner({ risks, today, moduleName }: { risks: DeadlineRisk[]
               </div>
               <div className="flex shrink-0 flex-wrap gap-2 pl-6 sm:pl-0">
                 {r.fix?.prioritiseModuleId && (
-                  <button type="button" className="btn h-7" onClick={() => prioritise(r.fix!.prioritiseModuleId!)}>
+                  <button type="button" className="btn h-8" onClick={() => prioritise(r.fix!.prioritiseModuleId!)}>
                     Prioritise {moduleName(r.fix.prioritiseModuleId) ?? 'module'}
                   </button>
                 )}
                 {r.fix?.extraMinPerDay ? (
-                  <button type="button" className="btn h-7" onClick={() => addTime(today, r.dueDate, r.fix!.extraMinPerDay!)}>
+                  <button type="button" className="btn h-8" onClick={() => addTime(today, r.dueDate, r.fix!.extraMinPerDay!)}>
                     +{formatMin(r.fix.extraMinPerDay)} a day
                   </button>
                 ) : null}
@@ -93,7 +93,7 @@ export function RiskBanner({ risks, today, moduleName }: { risks: DeadlineRisk[]
         })}
       </ul>
       {rest > 0 && (
-        <a href="#/inbox" className="mt-2 inline-block pl-6 text-xs text-ink-3 transition-colors hover:text-ink">
+        <a href="#/inbox" className="mt-2 inline-block pl-6 text-sm text-ink-3 transition-colors hover:text-ink">
           {rest} more in Inbox
         </a>
       )}

@@ -22,7 +22,7 @@ import { Row, Section } from '../parts';
 const TONE: Record<string, string> = { ok: 'text-good', syncing: 'text-accent', idle: 'text-ink-3', 'signed-out': 'text-warn', offline: 'text-warn', error: 'text-bad' };
 
 function Switch({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
-  return <input type="checkbox" role="switch" aria-label={label} checked={checked} onChange={(e) => onChange(e.target.checked)} className="h-5 w-5 accent-[#8B7CF6]" />;
+  return <input type="checkbox" role="switch" aria-label={label} checked={checked} onChange={(e) => onChange(e.target.checked)} className="h-5 w-5 accent-accent" />;
 }
 
 export default function LibrarySection() {

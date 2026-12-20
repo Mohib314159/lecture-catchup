@@ -11,6 +11,7 @@ const STORAGE_KEYS = {
   echoSections: 'lc:echoSections',
   watch: 'lc:watch',
   moodle: 'lc:moodle',
+  echoCourseMap: 'lc:echoCourseMap',
 } as const satisfies Partial<typeof StorageKeys>;
 
 export const PAGE_TAG = 'lc-page';
@@ -30,7 +31,7 @@ export interface BridgeDeps {
   open(url: string): void;
 }
 
-const WATCHED_KEYS: string[] = [STORAGE_KEYS.echoSections, STORAGE_KEYS.watch, STORAGE_KEYS.moodle, STORAGE_KEYS.state];
+const WATCHED_KEYS: string[] = [STORAGE_KEYS.echoSections, STORAGE_KEYS.watch, STORAGE_KEYS.moodle, STORAGE_KEYS.echoCourseMap, STORAGE_KEYS.state];
 
 /** Minimal structural check for an AppState coming from the page. */
 export function isValidState(s: unknown): s is AppState {
@@ -69,6 +70,7 @@ export function installBridge(deps: BridgeDeps): { ready: Promise<boolean> } {
       echoSections: got[STORAGE_KEYS.echoSections] ?? {},
       watch: got[STORAGE_KEYS.watch] ?? {},
       moodle: got[STORAGE_KEYS.moodle],
+      echoCourseMap: got[STORAGE_KEYS.echoCourseMap] ?? {},
     };
     post({ type: 'data', ext, state: got[STORAGE_KEYS.state] ?? null });
   }

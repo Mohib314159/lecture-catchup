@@ -1,4 +1,6 @@
 /** Text for the Echo360 overlay. Pure. */
+import { completionLabel as coreLabel } from '../../../../core/src/completion-label';
+import type { CompletionSource } from '../../../../core/src/types';
 
 /** 1390 -> "23:10", 3723 -> "1:02:03". */
 export function fmtClock(sec: number): string {
@@ -77,18 +79,9 @@ export function aheadBehindText(actualMin: number, estimateMin: number | undefin
   return diff > 0 ? `${Math.round(diff)} min ahead of the estimate` : `${Math.round(-diff)} min behind the estimate`;
 }
 
-const SOURCE_LABEL: Record<string, string> = {
-  coverage: 'watched',
-  'final-window': 'final minutes',
-  overlay: 'marked here',
-  app: 'ticked in Catch-up',
-  bulk: 'completed through',
-  import: 'imported',
-};
-
-/** "Complete · final minutes". */
-export function completionLabel(done: boolean, source?: string): string {
+/** "Auto-completed · reached the end", "Ticked by you", ... (wording shared with the dashboard). */
+export function completionLabel(done: boolean, source?: string, watchedFraction?: number): string {
   if (!done) return 'Not complete';
-  const s = source ? SOURCE_LABEL[source] : undefined;
-  return s ? `Complete · ${s}` : 'Complete';
+  const l = source ? coreLabel({ source: source as CompletionSource }, watchedFraction) : null;
+  return l ? l.text : 'Complete';
 }

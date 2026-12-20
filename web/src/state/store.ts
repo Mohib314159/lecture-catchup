@@ -9,10 +9,15 @@
 import { useMemo, useSyncExternalStore } from 'react';
 import {
   buildPlan,
+  dropSampleForRealData,
+  emptyState,
+  hasSampleEntities,
   mergeExtensionData,
   migrateState,
   sampleStateWithHistory,
+  SCHEMA_VERSION,
   STORAGE_KEYS,
+  withModuleRemoved,
   today as todayFn,
   withLectureCompletion,
   type AppState,
@@ -33,14 +38,26 @@ const LS_KEY = STORAGE_KEYS.state;
 export const isExtension: boolean =
   typeof chrome !== 'undefined' && !!chrome.storage?.local && location.protocol === 'chrome-extension:';
 
-let state: AppState = loadLocal() ?? migrateState(sampleStateWithHistory());
+// A new install starts EMPTY (never the sample): modules appear by automatic discovery.
+let state: AppState = loadLocal() ?? emptyState();
 let extensionData: ExtensionData | null = null;
 const listeners = new Set<() => void>();
 
 function loadLocal(): AppState | null {
   try {
     const raw = localStorage.getItem(LS_KEY);
-    return raw ? migrateState(JSON.parse(raw)) : null;
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    const s = migrateState(parsed);
+    // Upgraded from an older schema (e.g. the v3 sample cleanup): keep the upgraded copy.
+    if (parsed?.version !== SCHEMA_VERSION) {
+      try {
+        localStorage.setItem(LS_KEY, JSON.stringify(s));
+      } catch {
+        /* quota: migrate again next load */
+      }
+    }
+    return s;
   } catch {
     return null;
   }
@@ -66,11 +83,23 @@ function set(next: AppState, { save = true } = {}) {
   emit();
 }
 
-/** Apply an updater to state. All actions go through here. Editing clears the sample flag. */
+/**
+ * Apply an updater to state. All actions go through here. Editing the sample keeps it the sample
+ * while sample entities remain (it stays demo data until real data replaces it or it is cleared).
+ */
 function update(fn: (s: AppState) => AppState) {
   const next = fn(state);
   if (next === state) return;
-  set({ ...next, isSample: false, updatedAt: new Date().toISOString() });
+  set({ ...next, isSample: next.isSample === true && hasSampleEntities(next), updatedAt: new Date().toISOString() });
+}
+
+/**
+ * Extension data into a state: real Echo360/Moodle data first replaces the sample (if the state is
+ * the sample), then discovery and the merge, then overlay captures.
+ */
+function withExtensionData(s: AppState, ext: ExtensionData): AppState {
+  // Lectures first, so bookmarks/notes captured on an Echo360 page can find their lecture.
+  return mergeCaptures(mergeExtensionData(dropSampleForRealData(s, ext), ext), ext.captures);
 }
 
 /**
@@ -117,8 +146,11 @@ async function readExtension() {
     STORAGE_KEYS.watch,
     STORAGE_KEYS.moodle,
     STORAGE_KEYS.captures,
+    STORAGE_KEYS.echoCourseMap,
   ]);
   const stored = got[STORAGE_KEYS.state];
+  // The stored copy is from an older schema: write the upgraded one back (the Echo360 overlay reads it).
+  const storedOld = !!stored && stored.version !== SCHEMA_VERSION;
   if (stored && (!localStorage.getItem(LS_KEY) || isNewer(stored.updatedAt, state.updatedAt))) {
     try {
       state = migrateState(stored);
@@ -131,11 +163,11 @@ async function readExtension() {
     watch: got[STORAGE_KEYS.watch] ?? {},
     moodle: got[STORAGE_KEYS.moodle],
     captures: got[STORAGE_KEYS.captures] ?? [],
+    echoCourseMap: got[STORAGE_KEYS.echoCourseMap] ?? {},
   };
-  // Lectures first, so bookmarks/notes captured on an Echo360 page can find their lecture.
-  const merged = mergeCaptures(mergeExtensionData(state, extensionData), extensionData.captures);
+  const merged = withExtensionData(state, extensionData);
   // Only write back when the merge changed something, so two open app windows do not ping-pong.
-  set(merged, { save: merged !== state || !stored });
+  set(merged, { save: merged !== state || !stored || storedOld });
 }
 
 if (isExtension) {
@@ -146,7 +178,8 @@ if (isExtension) {
       STORAGE_KEYS.echoSections in changes ||
       STORAGE_KEYS.watch in changes ||
       STORAGE_KEYS.moodle in changes ||
-      STORAGE_KEYS.captures in changes
+      STORAGE_KEYS.captures in changes ||
+      STORAGE_KEYS.echoCourseMap in changes
     ) {
       void readExtension();
     }
@@ -175,7 +208,7 @@ if (!isExtension) {
         /* ignore */
       }
     }
-    set(mergeCaptures(mergeExtensionData(state, ext), ext.captures));
+    set(withExtensionData(state, ext));
   });
 }
 
@@ -196,13 +229,13 @@ export const actions = {
   updateModule(id: string, patch: Partial<Module>) {
     update((s) => ({ ...s, modules: s.modules.map((m) => (m.id === id ? { ...m, ...patch } : m)) }));
   },
+  /**
+   * Remove a module. A module linked to Moodle or Echo360 (e.g. discovered automatically) is
+   * archived and its Moodle course excluded from discovery, so it does not come back on the next
+   * sync; any other module is deleted with its lectures and sheets.
+   */
   removeModule(id: string) {
-    update((s) => ({
-      ...s,
-      modules: s.modules.filter((m) => m.id !== id),
-      lectures: s.lectures.filter((l) => l.moduleId !== id),
-      sheets: s.sheets.filter((x) => x.moduleId !== id),
-    }));
+    update((s) => withModuleRemoved(s, id));
   },
 
   /* lectures */
@@ -352,11 +385,13 @@ export const actions = {
     // Throws a readable MigrationError for files that are not Catch-up backups or are from a newer version.
     set(migrateState(JSON.parse(json)));
   },
+  /** Explicit "Try with sample data" only. Real extension data replaces it again (dropSampleForRealData). */
   resetToSample() {
     set(migrateState(sampleStateWithHistory()));
   },
+  /** Everything removed; modules the extension has already found are discovered again straight away. */
   clearAll() {
-    const s = migrateState(sampleStateWithHistory());
-    set({ ...s, modules: [], lectures: [], sheets: [], sessions: [], isSample: false });
+    const empty = emptyState();
+    set(extensionData ? mergeExtensionData(empty, extensionData) : empty);
   },
 };

@@ -2,6 +2,7 @@ import { Square } from 'lucide-react';
 import { useAppState } from '../../state/store';
 import { timer, useTimer } from '../../state/timer';
 import { formatClock } from '../../lib/format';
+import { hue } from '../ui';
 
 export function TimerChip() {
   const t = useTimer();
@@ -9,10 +10,10 @@ export function TimerChip() {
   if (!t.running || !t.task) return null;
   const mod = modules.find((m) => m.id === t.task!.moduleId);
   return (
-    <div className="flex h-9 min-w-0 items-center gap-2 rounded border border-line bg-surface pl-2.5 pr-1 text-sm">
+    <div className="flex h-9 min-w-0 items-center gap-2 rounded-md border border-line bg-surface pl-2.5 pr-1 text-sm">
       <span className="relative flex h-2 w-2 shrink-0">
-        <span className="absolute inline-flex h-full w-full animate-ping rounded-full opacity-40" style={{ backgroundColor: mod?.color ?? '#8B9CF7' }} />
-        <span className="relative inline-flex h-2 w-2 rounded-full" style={{ backgroundColor: mod?.color ?? '#8B9CF7' }} />
+        <span className="absolute inline-flex h-full w-full animate-ping rounded-full opacity-40" style={{ backgroundColor: hue(mod?.color ?? 'rgb(var(--c-accent))') }} />
+        <span className="relative inline-flex h-2 w-2 rounded-full" style={{ backgroundColor: hue(mod?.color ?? 'rgb(var(--c-accent))') }} />
       </span>
       <span className="num font-medium text-ink">{formatClock(t.elapsedSec)}</span>
       <span className="hidden min-w-0 truncate text-ink-3 lg:inline">

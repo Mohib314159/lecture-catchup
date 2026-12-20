@@ -54,7 +54,7 @@ function Scale({ label, value, onChange, hint }: { label: string; value?: number
             aria-checked={value === n}
             onClick={() => onChange(value === n ? undefined : n)}
             className={`num h-8 flex-1 rounded-md text-sm font-medium transition-colors duration-150 ${
-              value === n ? 'bg-accent text-white' : 'bg-raised/70 text-ink-2 hover:bg-overlay hover:text-ink'
+              value === n ? 'bg-accent text-accent-ink' : 'bg-raised/70 text-ink-2 hover:bg-overlay hover:text-ink'
             }`}
           >
             {n}
@@ -97,7 +97,7 @@ export function QuestionDetail({ sheet, question, index, total }: { sheet: Probl
                 className={`flex h-8 items-center gap-1.5 rounded-md px-2 text-left text-xs font-medium transition-colors duration-150 ${
                   on ? 'text-ink' : 'bg-raised/60 text-ink-2 hover:bg-overlay hover:text-ink'
                 } ${s === 'solved-with-help' ? 'col-span-1' : ''}`}
-                style={on ? { backgroundColor: `color-mix(in srgb, ${STATUS_TINT[s]} 24%, transparent)`, boxShadow: `inset 0 0 0 1px ${STATUS_TINT[s]}66` } : undefined}
+                style={on ? { backgroundColor: `color-mix(in srgb, ${STATUS_TINT[s]} 24%, transparent)`, boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${STATUS_TINT[s]} 40%, transparent)` } : undefined}
               >
                 <span className="kbd h-4 min-w-[16px] shrink-0">{i + 1}</span>
                 <span className="truncate">{STATUS_LABEL[s]}</span>
@@ -152,7 +152,7 @@ export function QuestionDetail({ sheet, question, index, total }: { sheet: Probl
         </div>
       )}
 
-      <div className="flex flex-wrap items-center gap-1 border-t border-white/[0.06] pt-3 text-xs text-ink-3">
+      <div className="flex flex-wrap items-center gap-1 border-t border-line/70 pt-3 text-xs text-ink-3">
         {renaming ? (
           <form
             className="flex items-center gap-1"

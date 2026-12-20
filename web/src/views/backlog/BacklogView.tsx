@@ -115,7 +115,7 @@ export default function BacklogView() {
                   aria-pressed={active}
                   onClick={() => setSel(m.id)}
                   className={`text-left rounded-lg border p-3 min-w-[230px] lg:min-w-0 transition-colors duration-150 ${
-                    active ? 'bg-white/[0.07] border-white/15' : 'bg-transparent border-transparent hover:bg-white/[0.04]'
+                    active ? 'bg-raised border-line-strong' : 'bg-transparent border-transparent hover:bg-raised/50'
                   }`}
                 >
                   <div className="flex items-center gap-2">

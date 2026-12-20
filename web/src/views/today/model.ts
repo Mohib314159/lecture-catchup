@@ -79,7 +79,7 @@ export interface TodayModel {
   week: WeekBar[];
 }
 
-const FALLBACK_COLOR = '#6C7280';
+const FALLBACK_COLOR = 'rgb(var(--c-ink-3))';
 
 function localDateOf(iso?: string): ISODate | undefined {
   if (!iso) return undefined;

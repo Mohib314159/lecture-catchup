@@ -17,7 +17,7 @@ export function useModuleInfo(): (id: string) => { color: string; name: string }
   const modules = useAppState((s) => s.modules);
   return useMemo(() => {
     const m = new Map(modules.map((x) => [x.id, x]));
-    return (id: string) => ({ color: m.get(id)?.color ?? '#8189A0', name: m.get(id)?.code ?? m.get(id)?.name ?? '' });
+    return (id: string) => ({ color: m.get(id)?.color ?? 'rgb(var(--c-ink-3))', name: m.get(id)?.code ?? m.get(id)?.name ?? '' });
   }, [modules]);
 }
 
