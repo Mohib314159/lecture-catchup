@@ -139,12 +139,40 @@ function validPercent(raw: string | null | undefined): number | undefined {
 /**
  * Read the row's own Viewed / Not viewed marker and, if the list exposes one, a viewing percentage.
  * Reads the already-rendered class list only; never opens a recording (which would flip the marker).
- * The real Echo360 markup is not known from fixtures, so this accepts several plausible shapes:
+ * Echo360's class list marks it on the media icon (see iconState); this also accepts other shapes:
  * a label element or aria-label/title/data attribute reading "Viewed" / "Not viewed", a
  * viewed/unviewed class, or a progressbar / data attribute holding a 0..100 value.
  * A value that is missing or outside 0..100 is dropped. No marker found = both fields absent.
  */
-export function readViewed(row: Element): { viewed?: boolean; viewedPercent?: number } {
+/** How a class-list media icon looks: Echo360 draws it raspberry until you have opened the class or its media. */
+export type IconTone = 'unviewed' | 'viewed';
+/** Reads an icon's rendered colour (getComputedStyle in the page; a stub in tests). */
+export type ToneReader = (icon: Element) => IconTone | undefined;
+
+/** The class list's media icons ("Video included" etc.); the capture/video ones when the row has them. */
+function mediaIcons(row: Element): Element[] {
+  let icons: Element[] = [];
+  try { icons = Array.from(row.querySelectorAll('.courseMediaIndicator')); } catch { return []; }
+  const primary = icons.filter((i) => /(?:^|\s)(?:capture|video)(?:\s|$)/i.test(i.getAttribute('class') ?? ''));
+  return primary.length ? primary : icons;
+}
+
+/**
+ * One media icon's state. Echo360 adds `highlight` (drawn raspberry) until you have opened the class
+ * or its media; the same icon without it is drawn black. The icon element is empty (CSS draws it), so
+ * the class is the main signal; the painted colour is a backup should the class ever be renamed.
+ */
+export function iconState(icon: Element, tone?: ToneReader): IconTone | undefined {
+  const cls = ` ${(icon.getAttribute('class') ?? '').toLowerCase()} `;
+  if (/\shighlight\s/.test(cls)) return 'unviewed';
+  let painted: IconTone | undefined;
+  try { painted = tone?.(icon); } catch { painted = undefined; }
+  if (painted === 'unviewed') return 'unviewed';
+  if (/\sraspberry-icon\s/.test(cls)) return 'viewed';
+  return painted;
+}
+
+export function readViewed(row: Element, tone?: ToneReader): { viewed?: boolean; viewedPercent?: number } {
   let viewed: boolean | undefined;
   let percent: number | undefined;
   const mark = (text: string | null | undefined): boolean => {
@@ -181,6 +209,15 @@ export function readViewed(row: Element): { viewed?: boolean; viewedPercent?: nu
       }
     }
   } catch { /* unreadable row: no marker */ }
+  // Echo360's real marker is the media icon (raspberry `highlight` = not yet opened). A written
+  // "Not viewed" still wins; an icon that cannot be read gives no answer.
+  if (viewed !== false) {
+    try {
+      const tones = mediaIcons(row).map((i) => iconState(i, tone));
+      if (tones.includes('unviewed')) viewed = false;
+      else if (tones.length && tones.every((t) => t === 'viewed')) viewed ??= true;
+    } catch { /* no answer */ }
+  }
   const out: { viewed?: boolean; viewedPercent?: number } = {};
   if (percent !== undefined) {
     out.viewedPercent = percent;
@@ -195,13 +232,16 @@ export function isFutureRow(row: Element): boolean {
   return false;
 }
 
-export function parseSection(doc: Document, url: string, now: Date = new Date()): EchoSectionSnapshot | null {
+export function parseSection(doc: Document, url: string, now: Date = new Date(), tone?: ToneReader): EchoSectionSnapshot | null {
   try {
     const sectionId = sectionIdFromUrl(url);
     if (!sectionId) return null;
     const host = hostFromUrl(url);
     const seen = new Set<string>();
     const raw: Array<Omit<EchoLessonSnapshot, 'title'> & { rawTitle?: string }> = [];
+    // When the list draws media icons, a past row without one is a class with no recording.
+    let iconsDrawn = false;
+    try { iconsDrawn = !!doc.querySelector('[data-test-lessonid] .courseMediaIndicator'); } catch { /* ignore */ }
 
     for (const row of findRows(doc)) {
       try {
@@ -225,8 +265,9 @@ export function parseSection(doc: Document, url: string, now: Date = new Date())
           future: isFutureRow(row),
           url: `https://${host}/lesson/${lessonId}/classroom`,
           rawTitle: rowTitle(row),
-          ...readViewed(row),
+          ...readViewed(row, tone),
         };
+        if (iconsDrawn && !l.future && !mediaIcons(row).length) l.noMedia = true;
         if (startISO === undefined) delete l.startISO;
         if (endISO === undefined) delete l.endISO;
         if (scheduledMin === undefined) delete l.scheduledMin;

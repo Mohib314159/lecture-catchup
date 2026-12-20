@@ -54,6 +54,24 @@ describe('academic years', () => {
   });
 });
 
+import { echoSectionYear, isPastEchoSection } from '../src/academic-year';
+
+describe('Echo360 section years', () => {
+  it('takes the year from the name, else the latest recording', () => {
+    expect(echoSectionYear({ name: 'MA243 - MA243 (2026/27) MA243 Geometry' })).toBe(2026);
+    expect(echoSectionYear({ name: 'MA141 (2025/26)', lessons: [{ startISO: '2026-10-01T10:00:00.000' }] })).toBe(2025);
+    expect(echoSectionYear({ name: 'Geometry', lessons: [{ startISO: '2025-10-01T10:00:00.000' }, { startISO: '2026-01-12T10:00:00.000' }] })).toBe(2025);
+    expect(echoSectionYear({ name: 'Geometry', lessons: [{ startISO: '2026-10-01T10:00:00.000' }] })).toBe(2026);
+    expect(echoSectionYear({ name: 'Geometry', lessons: [] })).toBeUndefined();
+    expect(echoSectionYear(undefined)).toBeUndefined();
+  });
+  it('calls a section past only on evidence', () => {
+    expect(isPastEchoSection({ name: 'MA141 (2025/26)' }, NOW)).toBe(true);
+    expect(isPastEchoSection({ name: 'MA243 (2026/27)' }, NOW)).toBe(false);
+    expect(isPastEchoSection({ name: 'Geometry' }, NOW)).toBe(false);
+  });
+});
+
 import { emptyState } from '../src/migrate';
 import { courseRelevance, discoveredCourses, mergeExtensionData } from '../src/sync';
 import type { AppState, ExtensionData, MoodleCourseSnapshot } from '../src/types';

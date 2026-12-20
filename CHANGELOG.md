@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.3 (Echo360 viewed history that works)
+
+Update in the same folder and click Reload in edge://extensions. Your data is kept.
+
+- Past lectures you opened on Echo360 are now read from the class list: Echo360 draws the icon raspberry (class `highlight`) until you open a lecture, and black after. The painted colour is a backup should the class change. Nothing is opened to read it, so the markers are not changed.
+- Classes with no recording neither count nor break the run of watched lectures.
+- Backlog shows one line across all modules with "Mark N lectures as watched" (one undo); uncertain ones stay in each module's Review.
+- The background refresh reads a class list only once it has settled, and revisits Echo360 courses only when they come from one of this year's Moodle courses (or an active module).
+
 ## 0.2.2 (this year only, working downloads)
 
 Update in the same folder and click Reload in edge://extensions. Edge may ask you to allow one new site: Warwick's Moodle file storage, which is where Moodle sends every PDF. Your data is kept.

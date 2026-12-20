@@ -1,12 +1,13 @@
 /**
  * Pure: which Echo360 pages an Echo refresh should open. Union of
  *  - Moodle EchoVideo links (lc:moodle courses[].echoLinks): Echo360 section URLs or Moodle LTI links,
- *  - module.echoSectionId (lc:state),
- *  - sections already imported (lc:echoSections),
+ *  - module.echoSectionId of active modules (lc:state),
+ *  - sections already imported (lc:echoSections) that came from one of this year's Moodle courses,
  * deduped by section id (LTI links by activity id). Lesson/video pages are never included.
  */
 import type { AppState, EchoSectionSnapshot, MoodleSnapshot } from '@core';
 import { echoSectionIdFromUrl, echoSectionUrl, isEchoHost, refreshableUrl } from './validate';
+import { isPastEchoSection } from '../../../core/src/academic-year';
 
 export interface RefreshTarget {
   /** Page to open in the helper window. */
@@ -54,6 +55,7 @@ export function gatherRefreshTargets(
   echoSections: Record<string, EchoSectionSnapshot> | undefined,
   moodle: MoodleSnapshot | undefined,
   echoCourseMap?: Record<string, number>,
+  now: Date | number = Date.now(),
 ): RefreshTarget[] {
   const bySection = new Map<string, RefreshTarget>();
   const lti = new Map<string, RefreshTarget>();
@@ -91,10 +93,16 @@ export function gatherRefreshTargets(
       if (!ltiCourses.has(mapOf(id) ?? -1)) addSection(id, hostFor(id), mapOf(id));
     }
   }
-  // 3. Sections imported before.
+  // 3. Sections imported before, only when they came from one of this year's Moodle courses (the
+  //    Moodle list is the filter: last year's and excluded courses are left out of it). A section
+  //    linked to an active module was added in step 2; anything else is not revisited.
+  const current = new Set<number>();
+  for (const c of Array.isArray(moodle?.courses) ? moodle!.courses : []) if (!c?.unfetched && typeof c?.id === 'number') current.add(c.id);
   for (const [id, s] of Object.entries(sections)) {
     const sid = (echoSectionIdFromUrl(s?.url) ?? id).toLowerCase();
-    if (!ltiCourses.has(mapOf(sid) ?? -1)) addSection(sid, hostFor(id), mapOf(sid));
+    const course = mapOf(sid);
+    if (course === undefined || !current.has(course) || isPastEchoSection(s, now)) continue;
+    if (!ltiCourses.has(course)) addSection(sid, hostFor(id), course);
   }
   return [...lti.values(), ...bySection.values()];
 }

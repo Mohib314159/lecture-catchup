@@ -44,7 +44,7 @@ export default function EchoHistoryLine({ module: m }: { module: Module }) {
       )}
       <Modal open={open} onClose={() => setOpen(false)} title="Viewed on Echo360" width={480}>
         <p className="mb-3 text-xs text-ink-3">
-          Echo360 only says whether a recording was viewed, not how much. Nothing here counts as watch time.
+          Echo360 only shows whether you opened a lecture, not how much you watched. Nothing here counts as watch time.
         </p>
         {all.length === 0 ? (
           <p className="text-sm text-ink-2">Nothing left to review.</p>

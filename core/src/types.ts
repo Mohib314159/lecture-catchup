@@ -697,6 +697,8 @@ export interface EchoLessonSnapshot {
   viewed?: boolean;
   /** 0..100, a per-lesson viewing percentage if the list exposed one (not known to exist). Validated by the parser. */
   viewedPercent?: number;
+  /** The class list shows no media icon for this past class: nothing was recorded (not a gap in watching). */
+  noMedia?: boolean;
 }
 
 export interface EchoSectionSnapshot {

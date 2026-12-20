@@ -1,6 +1,7 @@
 // Relative core import (not @core) so vitest resolves it without an alias; esbuild bundles it either way.
 import { STORAGE_KEYS, type EchoSectionSnapshot, type EchoWatchRecord } from '../../../core/src/types';
-import { findRows, isFutureRow, isLoadedSection, parseSection } from './section-parser';
+import { findRows, iconState, isFutureRow, isLoadedSection, parseSection, type IconTone } from './section-parser';
+import { classifyColor, parseCssColor } from './icon-tone';
 import { onRouteChange } from './route';
 import { recordDone } from './watch-tracker';
 import { MSG_SECTION_SEEN } from './seen';
@@ -13,12 +14,48 @@ let timer: number | undefined;
 let watch: Record<string, EchoWatchRecord> = {};
 
 const sig = (s: EchoSectionSnapshot) =>
-  JSON.stringify([s.name, s.lessons.map((l) => [l.lessonId, l.title, l.future, l.startISO, l.endISO, l.viewed, l.viewedPercent])]);
+  JSON.stringify([s.name, s.lessons.map((l) => [l.lessonId, l.title, l.future, l.startISO, l.endISO, l.viewed, l.viewedPercent, l.noMedia])]);
+
+/** The background refresh closes this tab once a parse is reported, so report only once two parses agree. */
+const STABLE_MS = 1200;
+const MAX_UNSTABLE = 6;
+let lastSig: string | undefined;
+let unstable = 0;
+let lastWriteAt = 0;
+let writtenSig: string | undefined;
+
+const shown = (cs: CSSStyleDeclaration) => cs.display !== 'none' && cs.visibility !== 'hidden' && Number(cs.opacity || '1') > 0.1;
+
+/**
+ * Backup to the `highlight` class: the colour the icon is painted in. Evidence comes only from what
+ * draws a shape (SVG fill/stroke, a background colour behind an icon mask, an icon-font glyph), never
+ * from inherited text colour, hidden parts or tooltips, so an icon drawn another way gives no answer.
+ */
+function paintedTone(icon: Element): IconTone | undefined {
+  let viewed = false;
+  const nodes = [icon, ...Array.from(icon.querySelectorAll('*'))].slice(0, 40);
+  for (const n of nodes) {
+    const cs = getComputedStyle(n);
+    if (!shown(cs)) continue;
+    const colours = n instanceof SVGElement ? [cs.fill, cs.stroke] : [cs.backgroundColor];
+    for (const pseudo of ['::before', '::after']) {
+      const ps = getComputedStyle(n, pseudo);
+      const glyph = ps.content && ps.content !== 'none' && ps.content !== 'normal' && !/attr\(/i.test(ps.content) && ps.content.replace(/["']/g, '').trim();
+      if (glyph && shown(ps)) colours.push(ps.color, ps.backgroundColor);
+    }
+    for (const c of colours) {
+      const t = classifyColor(parseCssColor(c));
+      if (t === 'unviewed') return 'unviewed';
+      if (t === 'viewed') viewed = true;
+    }
+  }
+  return viewed ? 'viewed' : undefined;
+}
 
 async function scrape(): Promise<void> {
   const rows = findRows(document);
   decorate(rows);
-  const snap = parseSection(document, location.href);
+  const snap = parseSection(document, location.href, new Date(), paintedTone);
   if (!snap) return;
   if (!snap.lessons.length) {
     // A correctly loaded course with no lectures yet still counts as checked (empty list + fresh
@@ -27,6 +64,23 @@ async function scrape(): Promise<void> {
     emptySince ??= Date.now();
     if (Date.now() - emptySince < EMPTY_SETTLE_MS) { schedule(); return; }
   } else emptySince = undefined;
+  // Echo360 may restyle the icons a moment after drawing the list, and the background refresh closes
+  // this tab as soon as anything is written: write (and report) only once two parses agree.
+  const cur = sig(snap);
+  if (snap.lessons.length && cur !== lastSig && unstable < MAX_UNSTABLE) {
+    lastSig = cur;
+    unstable++;
+    window.clearTimeout(timer);
+    timer = window.setTimeout(() => void scrape(), STABLE_MS);
+    return;
+  }
+  lastSig = cur;
+  unstable = 0;
+  if (cur === writtenSig && Date.now() - lastWriteAt < 30_000) {
+    // Nothing changed since the last write (a hover restyling a row, say): just confirm the section.
+    void chrome.runtime.sendMessage({ type: MSG_SECTION_SEEN, sectionId: snap.sectionId }).catch(() => undefined);
+    return;
+  }
   try {
     const store = await chrome.storage.local.get([STORAGE_KEYS.echoSections, STORAGE_KEYS.diagnostics]);
     const sections: Record<string, EchoSectionSnapshot> = store[STORAGE_KEYS.echoSections] ?? {};
@@ -37,15 +91,33 @@ async function scrape(): Promise<void> {
       scrapedAt: snap.scrapedAt,
       rowCount: rows.length,
       sampleRowsHtml: rows.slice(0, 3).map((r) => r.outerHTML.slice(0, 3000)),
+      // One media icon of each reading, so a wrong reading can be diagnosed from the local report.
+      icons: iconSamples(rows),
     };
     const patch: Record<string, unknown> = { [STORAGE_KEYS.diagnostics]: diagnostics };
     if (!prev || sig(prev) !== sig(snap) || !snap.lessons.length) {
       patch[STORAGE_KEYS.echoSections] = { ...sections, [snap.sectionId]: snap };
     }
     await chrome.storage.local.set(patch);
+    lastWriteAt = Date.now();
+    writtenSig = cur;
     // Tell the worker which section this tab showed (it knows which course link it opened here).
     void chrome.runtime.sendMessage({ type: MSG_SECTION_SEEN, sectionId: snap.sectionId }).catch(() => undefined);
   } catch { /* extension context invalidated etc. */ }
+}
+
+function iconSamples(rows: Element[]): Array<{ state: string; html: string }> {
+  const out: Array<{ state: string; html: string }> = [];
+  const seen = new Set<string>();
+  for (const row of rows.slice(0, 80)) {
+    const icon = row.querySelector('.courseMediaIndicator');
+    if (!icon) continue;
+    const state = iconState(icon, paintedTone) ?? 'unknown';
+    if (seen.has(state)) continue;
+    seen.add(state);
+    out.push({ state, html: icon.outerHTML.slice(0, 1500) });
+  }
+  return out;
 }
 
 function pillText(rec: EchoWatchRecord | undefined): string | null {
@@ -103,11 +175,16 @@ async function start(): Promise<void> {
   chrome.storage.onChanged.addListener(onStorage);
   observer = new MutationObserver((muts) => {
     // Ignore our own pill insertions to avoid loops.
-    if (muts.every((m) => Array.from(m.addedNodes).concat(Array.from(m.removedNodes))
-      .every((n) => n instanceof Element && n.classList.contains('lc-pill')))) return;
+    const ours = (n: Node) => n instanceof Element && (n.classList.contains('lc-pill') || !!n.closest('.lc-pill'));
+    if (muts.every((m) => {
+      if (m.type === 'attributes') return ours(m.target);
+      const nodes = Array.from(m.addedNodes).concat(Array.from(m.removedNodes));
+      return nodes.length > 0 && nodes.every(ours);
+    })) return;
     schedule();
   });
-  observer.observe(document.documentElement, { childList: true, subtree: true });
+  // Class changes too: Echo360 marks a class viewed by restyling its icon, without new nodes.
+  observer.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
   schedule();
 }
 
@@ -115,6 +192,10 @@ function stop(): void {
   if (!active) return;
   active = false;
   emptySince = undefined;
+  lastSig = undefined;
+  unstable = 0;
+  lastWriteAt = 0;
+  writtenSig = undefined;
   window.clearTimeout(timer);
   observer?.disconnect();
   observer = null;

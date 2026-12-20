@@ -20,7 +20,7 @@ import type {
 } from './types';
 import { toISODate } from './dates';
 import { mergeEchoHistory } from './history';
-import { academicYearOf, courseYearScope } from './academic-year';
+import { academicYearOf, courseYearScope, isPastEchoSection } from './academic-year';
 import { labelNumber } from './library';
 import { DEFAULT_MODULE_OVERHEAD, isSampleModule, LEGACY_SAMPLE_IDS, MODULE_COLORS } from './sample';
 import { cleanCourseName, isGenericLectureTitle, moduleCodeOf } from './titles';
@@ -382,10 +382,7 @@ function discoverMoodleModules(s: AppState, ext: ExtensionData, moodle: MoodleSn
 /** A section whose every recording is from an earlier academic year is a past year's: it may link to a module, never create one. */
 function isPastSection(section: EchoSectionSnapshot): boolean {
   const ref = timeOf(section.scrapedAt);
-  if (ref === undefined) return false;
-  const starts = (section.lessons ?? []).map((l) => timeOf(l.startISO)).filter((t): t is number => t !== undefined);
-  const cur = academicYearOf(ref);
-  return starts.length > 0 && starts.every((t) => academicYearOf(t) < cur);
+  return ref !== undefined && isPastEchoSection(section, ref);
 }
 
 /**

@@ -91,3 +91,24 @@ export function courseYearScope(c: CourseYearInput, now: Date | number | string)
   }
   return { scope: cy.year === cur ? 'current' : cy.year < cur ? 'past' : 'future', year: cy.year, source: cy.source };
 }
+
+/**
+ * An Echo360 section's academic year: a year in its name ("MA270 (2026/27)", as Warwick's Echo360
+ * names them), else the year of its latest recording. Undefined when neither is known.
+ */
+export function echoSectionYear(section: { name?: string; lessons?: Array<{ startISO?: string }> } | null | undefined): number | undefined {
+  const tags = yearTagsIn(section?.name);
+  if (tags.length) return Math.max(...tags);
+  const years: number[] = [];
+  for (const l of Array.isArray(section?.lessons) ? section!.lessons : []) {
+    const t = typeof l?.startISO === 'string' ? Date.parse(l.startISO) : NaN;
+    if (Number.isFinite(t)) years.push(academicYearOf(t));
+  }
+  return years.length ? Math.max(...years) : undefined;
+}
+
+/** True only on evidence that a section belongs to an earlier academic year than `now`. */
+export function isPastEchoSection(section: Parameters<typeof echoSectionYear>[0], now: Date | number | string): boolean {
+  const y = echoSectionYear(section);
+  return y !== undefined && y < academicYearOf(now);
+}

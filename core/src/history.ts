@@ -21,6 +21,8 @@ export interface HistoryInput {
   recordedAt?: string;
   future?: boolean;
   viewed?: boolean;
+  /** A class with no recording: skipped, so it neither counts nor breaks the run. */
+  noMedia?: boolean;
   /** 0..100 */
   viewedPercent?: number;
 }
@@ -50,6 +52,7 @@ export function inferHistory(items: HistoryInput[], now: Date | string = new Dat
   items.forEach((it, i) => {
     const t = timeOf(it.recordedAt);
     if (it.future) out[i] = { status: 'unknown', reason: 'Not recorded yet' };
+    else if (it.noMedia) out[i] = { status: 'unknown', reason: 'No recording' };
     else if (t === undefined) out[i] = { status: 'unknown', reason: 'No recording date' };
     else if (t > nowMs) out[i] = { status: 'unknown', reason: 'Not recorded yet' };
     else order.push(i);
@@ -91,7 +94,7 @@ export function mergeEchoHistory(lectures: Lecture[], moduleId: string, lessons:
   const byLesson = new Map<string, Lecture>();
   for (const l of lectures) if (l.moduleId === moduleId && l.echoLessonId) byLesson.set(l.echoLessonId, l);
   const inf = inferHistory(
-    lessons.map((x) => ({ recordedAt: x.startISO, future: x.future, viewed: x.viewed, viewedPercent: x.viewedPercent })),
+    lessons.map((x) => ({ recordedAt: x.startISO, future: x.future, noMedia: x.noMedia, viewed: x.viewed, viewedPercent: x.viewedPercent })),
     seenAt,
   );
   lessons.forEach((lesson, i) => {

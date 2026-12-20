@@ -97,11 +97,28 @@ describe('gatherRefreshTargets', () => {
       ],
     };
     const sections = { [SID3]: { sectionId: SID3, host: 'echo360.org.uk', name: 'C', url: `https://echo360.org.uk/section/${SID3}/home?embed=1`, lessons: [], scrapedAt: '2026-12-01T00:00:00Z' } };
-    const t = gatherRefreshTargets(s, sections, moodle);
+    const t = gatherRefreshTargets(s, sections, moodle, { [SID3]: 2 });
     expect(t.map((x) => x.sectionId ?? x.url)).toEqual(['https://moodle.warwick.ac.uk/mod/lti/view.php?id=77', SID, SID2, SID3]);
     expect(t.every((x) => !x.url.includes('/lesson/'))).toBe(true);
     expect(t[1].url).toBe(`https://echo360.org.uk/section/${SID}/home`);
     expect(t[0].courseId).toBe(1);
+  });
+
+  it("revisits imported sections only when they came from one of this year's Moodle courses", () => {
+    const sec = (id: string, name: string) => ({ sectionId: id, host: 'echo360.org.uk', name, url: `https://echo360.org.uk/section/${id}/home`, lessons: [], scrapedAt: '2026-12-01T00:00:00Z' });
+    const SID4 = 'bbbbbbbb-2222-3333-4444-555555555555';
+    const moodle = {
+      host: 'moodle.warwick.ac.uk', scrapedAt: '2026-12-18T10:00:00Z', events: [],
+      courses: [
+        { id: 5, fullname: 'MA243 Geometry', shortname: 'MA243', url: '', items: [], echoLinks: [] },
+        { id: 6, fullname: 'MA141 Analysis 1', shortname: 'MA141', url: '', items: [], echoLinks: [], unfetched: 'other-year' as const },
+      ],
+    };
+    const sections = { [SID]: sec(SID, 'MA243 (2026/27)'), [SID2]: sec(SID2, 'MA141 (2025/26)'), [SID3]: sec(SID3, 'Unlinked'), [SID4]: sec(SID4, 'MA243 (2025/26)') };
+    const t = gatherRefreshTargets(state([]), sections, moodle, { [SID]: 5, [SID2]: 6, [SID4]: 5 }, new Date('2026-12-20T12:00:00Z'));
+    // SID2: last year's course; SID3: no Moodle course; SID4: last year's section of a current course.
+    expect(t.map((x) => x.sectionId)).toEqual([SID]);
+    expect(t[0].courseId).toBe(5);
   });
 
   it('copes with missing or damaged inputs', () => {

@@ -1,13 +1,16 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
-import { parseSection, sectionIdFromUrl } from '../src/echo/section-parser';
+import { iconState, parseSection, sectionIdFromUrl, type ToneReader } from '../src/echo/section-parser';
+import { classifyColor, parseCssColor } from '../src/echo/icon-tone';
+import { inferHistory } from '../../core/src/history';
 
 import modern from './fixtures/section-modern.html?raw';
 import old from './fixtures/section-old.html?raw';
 import empty from './fixtures/section-empty.html?raw';
 import viewedHtml from './fixtures/section-viewed.html?raw';
+import iconsHtml from './fixtures/section-icons.html?raw';
 
-const files: Record<string, string> = { 'section-modern.html': modern, 'section-old.html': old, 'section-empty.html': empty, 'section-viewed.html': viewedHtml };
+const files: Record<string, string> = { 'section-modern.html': modern, 'section-old.html': old, 'section-empty.html': empty, 'section-viewed.html': viewedHtml, 'section-icons.html': iconsHtml };
 const load = (n: string) => new DOMParser().parseFromString(files[n], 'text/html');
 const URL_ = 'https://echo360.org.uk/section/abc-123/home';
 
@@ -77,5 +80,70 @@ describe('section parser: Viewed / Not viewed markers', () => {
         expect('viewedPercent' in x).toBe(false);
       }
     }
+  });
+});
+
+describe("section parser: Echo360's class-list media icons", () => {
+  // Markup as on Warwick's Echo360 (Dec 2026): the same empty icon element, with `highlight`
+  // (drawn raspberry) until the class or its media has been opened, without it (drawn black) after.
+  const NOW = new Date('2026-12-20T12:00:00Z');
+  const lessons = () => parseSection(load('section-icons.html'), URL_, NOW)!.lessons;
+
+  it('reads highlight as not viewed and the plain icon as viewed', () => {
+    const l = lessons();
+    const byDate = Object.fromEntries(l.map((x) => [x.startISO!.slice(0, 10), x]));
+    for (const d of ['2026-10-23', '2026-10-26', '2026-10-27', '2026-10-30', '2026-11-02', '2026-11-03', '2026-11-09']) expect(byDate[d].viewed, d).toBe(true);
+    for (const d of ['2026-11-06', '2026-11-10', '2026-11-13']) expect(byDate[d].viewed, d).toBe(false);
+  });
+
+  it('marks a past class without an icon as having no recording, never as viewed', () => {
+    const l = lessons();
+    const none = l.find((x) => x.startISO!.startsWith('2026-10-28'))!;
+    expect(none.noMedia).toBe(true);
+    expect(none.viewed).toBeUndefined();
+    const future = l.find((x) => x.future)!;
+    expect(future.noMedia).toBeUndefined();
+    expect(future.viewed).toBeUndefined();
+  });
+
+  it('gives the suggestion the screenshot implies: a run to Nov 3, Nov 9 uncertain, the rest not viewed', () => {
+    const l = lessons();
+    const r = inferHistory(l.map((x) => ({ recordedAt: x.startISO, future: x.future, noMedia: x.noMedia, viewed: x.viewed })), NOW);
+    const at = (d: string) => r[l.findIndex((x) => x.startISO!.startsWith(d))].status;
+    for (const d of ['2026-10-23', '2026-10-26', '2026-10-27', '2026-10-30', '2026-11-02', '2026-11-03']) expect(at(d), d).toBe('likely-done');
+    expect(at('2026-10-28')).toBe('unknown'); // no recording: neither counted nor breaking the run
+    expect(at('2026-11-06')).toBe('not-viewed');
+    expect(at('2026-11-09')).toBe('uncertain');
+    expect(at('2026-11-10')).toBe('not-viewed');
+    expect(at('2026-11-13')).toBe('not-viewed');
+  });
+
+  it('uses the painted colour only as a backup', () => {
+    const el = (cls: string) => new DOMParser().parseFromString(`<div class="${cls}"></div>`, 'text/html').body.firstElementChild!;
+    const says = (t: ReturnType<ToneReader>): ToneReader => () => t;
+    expect(iconState(el('courseMediaIndicator capture highlight raspberry-icon'), says('viewed'))).toBe('unviewed');
+    expect(iconState(el('courseMediaIndicator capture raspberry-icon'))).toBe('viewed');
+    expect(iconState(el('courseMediaIndicator capture raspberry-icon'), says('unviewed'))).toBe('unviewed');
+    // Classes renamed some day: the colour decides, and no colour means no answer.
+    expect(iconState(el('courseMediaIndicator capture'), says('unviewed'))).toBe('unviewed');
+    expect(iconState(el('courseMediaIndicator capture'), says('viewed'))).toBe('viewed');
+    expect(iconState(el('courseMediaIndicator capture'), says(undefined))).toBeUndefined();
+    expect(iconState(el('courseMediaIndicator capture'))).toBeUndefined();
+    expect(iconState(el('courseMediaIndicator capture'), () => { throw new Error('x'); })).toBeUndefined();
+  });
+
+  it('classifies painted colours: raspberry, black/dark grey, nothing else', () => {
+    const c = (v: string) => classifyColor(parseCssColor(v));
+    expect(c('rgb(213, 0, 107)')).toBe('unviewed');
+    expect(c('rgb(230, 0, 126)')).toBe('unviewed');
+    expect(c('rgb(236, 127, 171)')).toBe('unviewed');
+    expect(c('rgb(0, 0, 0)')).toBe('viewed');
+    expect(c('rgb(51, 51, 51)')).toBe('viewed');
+    expect(c('rgba(0, 0, 0, 0)')).toBeUndefined();
+    expect(c('rgb(255, 255, 255)')).toBeUndefined();
+    expect(c('rgb(0, 128, 128)')).toBeUndefined();
+    expect(c('rgb(30, 60, 160)')).toBeUndefined();
+    expect(c('none')).toBeUndefined();
+    expect(parseCssColor('rgb(1 2 3 / 50%)')).toEqual({ r: 1, g: 2, b: 3, a: 0.5 });
   });
 });

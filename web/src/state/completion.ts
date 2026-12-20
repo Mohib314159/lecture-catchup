@@ -83,6 +83,24 @@ export function confirmEchoHistory(moduleId: string, ids?: string[]): { count: n
   return { count: before.length, undo: () => undoEchoHistory(before) };
 }
 
+/** "Mark as watched" across modules at once (likely-done suggestions only), with one undo. */
+export function confirmEchoHistoryAll(moduleIds: string[]): { count: number; undo: () => void } {
+  const at = nowISO();
+  let before: HistoryUndoEntry[] = [];
+  mutate((s) => {
+    let lectures = s.lectures;
+    const all: HistoryUndoEntry[] = [];
+    for (const id of moduleIds) {
+      const r = confirmHistory(lectures, id, at);
+      lectures = r.lectures;
+      all.push(...r.before);
+    }
+    before = all;
+    return all.length ? { ...s, lectures } : s;
+  });
+  return { count: before.length, undo: () => undoEchoHistory(before) };
+}
+
 /** "Not watched": remember the answer so Catch-up stops suggesting it. Undo brings the suggestion back. */
 export function dismissEchoHistory(moduleId: string, ids: string[]): { count: number; undo: () => void } {
   const at = nowISO();

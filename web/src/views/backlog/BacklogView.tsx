@@ -8,6 +8,7 @@ import { Confirm, lectureMin, sheetMin } from './shared';
 import AddModuleModal from './AddModuleModal';
 import ModuleDetail from './ModuleDetail';
 import { FindingModules } from '../../components/status/FindingModules';
+import EchoHistorySummary from './EchoHistorySummary';
 
 export default function BacklogView() {
   const modules = useAppState((s) => s.modules).filter((m) => !m.archived);
@@ -102,6 +103,8 @@ export default function BacklogView() {
           )}
         </div>
       </div>
+
+      {!isSample && <EchoHistorySummary modules={modules} onOpen={(id) => setSel(id)} />}
 
       <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:gap-5">
         <aside className="lg:w-[208px] 2xl:w-[248px] shrink-0">
