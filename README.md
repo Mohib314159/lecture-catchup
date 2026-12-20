@@ -43,7 +43,7 @@ Export a backup first (Settings, Data). Then in the same folder run `git pull`, 
 
 ## Using the website and the extension together
 
-Install the extension, reload it in `chrome://extensions`, then open your Render site. It connects by itself: your Echo360 and Moodle data and your plan sync both ways, and the newest edit wins. Without the extension the site still works and keeps your data in that browser.
+The extension's own app window (toolbar icon) is the main way to use Catch-up and needs no website. If you also host the dashboard, build the extension with your site's exact origin (see below); the site then connects by itself, your Echo360 and Moodle data and your plan sync both ways, and the newest edit wins. Without that, the site still works and keeps its own data in that browser.
 
 - "Sync Moodle now" in Settings opens Moodle with `#lc-sync`, which imports sheets and deadlines.
 - The website bridge is off in the shipped extension (a wildcard host would let any site on it read your data). To pair a hosted copy, build the extension with its exact origin: `LC_BRIDGE_ORIGINS=https://your-site.onrender.com npm --prefix extension run build`.
