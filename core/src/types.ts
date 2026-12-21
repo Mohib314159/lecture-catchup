@@ -136,6 +136,13 @@ export interface ProblemSheet {
   /** Workspace resume state. */
   lastPage?: number;
   selectedQuestionId?: string;
+  /** Question detection ran on this PDF (once per resource; re-run only on request). */
+  questionsDetectedFrom?: { resourceId: string; at: ISODateTime; count: number };
+  /** Released solutions PDF for this sheet: matched automatically or chosen by the user (a manual choice is kept). */
+  solutionResourceId?: string;
+  solutionLink?: 'manual' | 'auto';
+  /** When the user deliberately revealed the solutions. */
+  solutionRevealedAt?: ISODateTime;
 }
 
 export type QuestionStatus =
@@ -164,6 +171,25 @@ export interface SheetQuestion {
   /** A hint/lesson the user chose to save. */
   savedHint?: string;
   updatedAt?: ISODateTime;
+  /** PDF page (1-based) where the question starts, when known. */
+  page?: number;
+  /** Detected from the sheet PDF's text, or added/edited by hand (a manual question is never replaced by detection). */
+  origin?: 'detected' | 'manual';
+  /** Label of the parent question for a subquestion ('1' for '1(a)'). */
+  parentLabel?: string;
+  /** Lap-timer history, oldest first. `activeSec` stays the running total of all laps. */
+  laps?: QuestionLap[];
+}
+
+/** One lap of the sheet lap timer: the time spent on a question until Solved / Attempted / Skip. */
+export interface QuestionLap {
+  startedAt: ISODateTime;
+  endedAt: ISODateTime;
+  /** Active seconds in this lap (explicit pauses excluded; inactivity is NOT excluded: work on paper counts). */
+  sec: number;
+  outcome: 'solved' | 'attempted' | 'skipped';
+  /** Optional 1..5 difficulty given at the end of the lap. */
+  difficulty?: 1 | 2 | 3 | 4 | 5;
 }
 
 export type CompletionSource =

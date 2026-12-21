@@ -488,15 +488,113 @@ export function suggestResourcesForSheet(
   return [...ranked, ...rest].slice(0, limit);
 }
 
-/** Solutions resources for a sheet (same module and number), for an explicit "Show solutions". */
-export function solutionsForSheet(state: AppState, resources: LibraryItem[] | Record<string, LibraryResource> | LibraryResource[], sheetId: string): LibraryItem[] {
+export interface SolutionMatch {
+  /** The best solutions resource, when there is one. */
+  item?: LibraryItem;
+  /**
+   * 'high': the user chose it, or the number matches exactly one released solutions file.
+   * 'low': only a plausible guess (no number to compare, duplicates, or a different series): offer, never reveal silently.
+   */
+  confidence: 'high' | 'low' | 'none';
+  /** Every plausible solutions resource, best first (the picker for "Not this one"). */
+  candidates: LibraryItem[];
+  /** Plain reason for the UI. */
+  reason: string;
+}
+
+/** Number of a solutions file from its title/file name; a lecture/chapter number says nothing about a sheet. */
+function solutionNumber(r: LibraryItem): NumberInfo | undefined {
+  const t = numberInfo(r.title);
+  const f = numberInfo(r.fileName);
+  const pick = (t && t.strength !== 'other' ? t : undefined) ?? (f && f.strength !== 'other' ? f : undefined) ?? t ?? f;
+  return pick && pick.strength !== 'lecture' ? pick : undefined;
+}
+
+/**
+ * The released solutions file for a sheet. Local rules only; never crosses modules and only looks at
+ * resources already in the Library (removed/hidden excluded). A choice the user made (solutionLink
+ * 'manual') always wins. Otherwise: same module, same sheet/week number in the title or file name
+ * ("Sheet 3 solutions", "Assignment 3 - solutions", "Exercises 3 sols", "Week 3 answers").
+ */
+export function matchSolution(
+  state: AppState,
+  resources: LibraryItem[] | Record<string, LibraryResource> | LibraryResource[],
+  sheetId: string,
+): SolutionMatch {
+  const none = (reason: string): SolutionMatch => ({ confidence: 'none', candidates: [], reason });
   const sheet = state.sheets.find((s) => s.id === sheetId);
-  const n = sheet ? labelNumber(sheet.title) : undefined;
-  if (!sheet || n === undefined) return [];
-  return toItems(resources, state)
-    .filter((r) => r.moduleId === sheet.moduleId && r.kind === 'solutions' && !r.removed && !r.hidden)
-    .filter((r) => (labelNumber(r.title) ?? labelNumber(r.fileName)) === n)
-    .sort(compareResources);
+  if (!sheet) return none('Unknown sheet');
+  const items = toItems(resources, state);
+
+  if (sheet.solutionLink === 'manual' && sheet.solutionResourceId) {
+    const chosen = items.find((r) => r.id === sheet.solutionResourceId && !r.removed);
+    if (chosen) return { item: chosen, confidence: 'high', candidates: [chosen], reason: 'Chosen by you' };
+  }
+
+  const pool = items.filter((r) => r.moduleId === sheet.moduleId && r.kind === 'solutions' && !r.removed && !r.hidden).sort(compareResources);
+  if (!pool.length) return none('No released solutions in this module yet');
+
+  const linked = sheet.resourceId ? items.find((r) => r.id === sheet.resourceId) : undefined;
+  const sNum = numberInfo(sheet.title) ?? numberInfo(linked?.title) ?? numberInfo(linked?.fileName);
+  const sFamily = sheetFamily(sheet.title) ?? sheetFamily(linked?.title);
+  const sameNumber = sNum ? pool.filter((r) => solutionNumber(r)?.n === sNum.n) : [];
+
+  if (sameNumber.length) {
+    // Same number, but "Assignment 3" is not "Sheet 3": narrow by series, then by section.
+    let best = sameNumber;
+    const fam = best.filter((r) => {
+      const f = sheetFamily(`${r.title} ${r.fileName ?? ''}`);
+      return !f || !sFamily || f === sFamily;
+    });
+    if (fam.length) best = fam;
+    const conflict = fam.length === 0;
+    if (best.length > 1 && linked?.sectionNumber !== undefined) {
+      const sec = best.filter((r) => r.sectionNumber === linked.sectionNumber);
+      if (sec.length) best = sec;
+    }
+    const ordered = [...best, ...sameNumber.filter((r) => !best.includes(r))];
+    if (best.length === 1 && !conflict) {
+      return { item: best[0], confidence: 'high', candidates: ordered, reason: `Same number (${sNum!.n}) in ${best[0].title}` };
+    }
+    return {
+      item: best[0],
+      confidence: 'low',
+      candidates: ordered,
+      reason: conflict ? `Number ${sNum!.n} matches but it is a different series` : `${best.length} solutions files match number ${sNum!.n}`,
+    };
+  }
+
+  // No number match. A different number rules a file out; the rest are only guesses.
+  let plausible = pool.filter((r) => {
+    const n = solutionNumber(r);
+    return !sNum || !n || (n.strength === 'week' && linked?.week !== undefined && n.n === linked.week);
+  });
+  // With a linked sheet PDF, solutions in the same course section are closer than the rest.
+  if (plausible.length > 1 && linked?.sectionNumber !== undefined) {
+    const sec = plausible.filter((r) => r.sectionNumber === linked.sectionNumber);
+    if (sec.length) plausible = sec;
+  }
+  if (plausible.length === 1) return { item: plausible[0], confidence: 'low', candidates: plausible, reason: 'Only solutions file for this module, no number to confirm' };
+  if (plausible.length) return { confidence: 'none', candidates: plausible, reason: 'Several solutions files and none matches this sheet number' };
+  return none(sNum ? `No solutions for number ${sNum.n}` : 'No matching solutions');
+}
+
+/** Solutions resources for a sheet, best first, for an explicit "Show solutions". Consistent with matchSolution. */
+export function solutionsForSheet(state: AppState, resources: LibraryItem[] | Record<string, LibraryResource> | LibraryResource[], sheetId: string): LibraryItem[] {
+  const m = matchSolution(state, resources, sheetId);
+  if (m.confidence === 'none') return [];
+  return m.item ? [m.item, ...m.candidates.filter((r) => r.id !== m.item!.id)] : m.candidates;
+}
+
+/** The sheet with the user's solutions choice remembered (a correction), or cleared with undefined. */
+export function withSolutionChoice(sheet: ProblemSheet, resourceId: string | undefined): ProblemSheet {
+  if (resourceId) {
+    if (sheet.solutionResourceId === resourceId && sheet.solutionLink === 'manual') return sheet;
+    return { ...sheet, solutionResourceId: resourceId, solutionLink: 'manual' };
+  }
+  if (sheet.solutionResourceId === undefined && sheet.solutionLink === undefined) return sheet;
+  const { solutionResourceId: _r, solutionLink: _l, ...rest } = sheet;
+  return rest;
 }
 
 /** Apply auto links: sets resourceId + resourceLink 'auto' ONLY where a sheet has no resourceId. Same reference if nothing changes. */

@@ -5,7 +5,7 @@
 import type { AppState, Lecture } from '@core';
 import type { LessonContext, NavAction } from '@core/messages';
 // Relative paths (not @core) so vitest resolves them without an alias; esbuild bundles them either way.
-import { lectureForLesson, lectureEstimateMin, nextLectureInModule, nextPlannedTask, speedForModule, studyFactor } from '../../../core/src/next';
+import { lectureForLesson, lectureEstimateMin, nextLectureInModule, nextPlannedTask, sheetForLecture, speedForModule, studyFactor } from '../../../core/src/next';
 import { prefsOf } from '../../../core/src/migrate';
 import { isLectureUrl } from './validate';
 
@@ -50,6 +50,10 @@ export function resolveNav(state: AppState | null, action: NavAction, lessonId: 
     if (!cur) return { kind: 'none', reason: 'no-lecture' };
     return lectureTarget(nextLectureInModule(state, cur.id));
   }
+  if (action === 'sheet') {
+    const sheet = cur ? sheetForLecture(state, cur) : undefined;
+    return sheet ? { kind: 'sheet', sheetId: sheet.id, title: sheet.title } : { kind: 'none', reason: 'no-next' };
+  }
   const task = nextPlannedTask(state, today, cur?.id);
   if (!task) return { kind: 'none', reason: 'no-next' };
   if (task.kind === 'sheet') {
@@ -80,10 +84,12 @@ export function lessonContext(state: AppState | null, lessonId: string, today: s
   if (l.positionSec) ctx.resumeSec = l.positionSec;
   const nl = nextLectureInModule(state, l.id);
   const nt = nextPlannedTask(state, today, l.id);
-  if (nl || nt) {
+  const sh = sheetForLecture(state, l);
+  if (nl || nt || sh) {
     ctx.next = {};
     if (nl) ctx.next.lecture = { id: nl.id, title: nl.title };
     if (nt) ctx.next.task = { kind: nt.kind, refId: nt.refId, title: nt.title };
+    if (sh) ctx.next.sheet = { id: sh.id, title: sh.title };
   }
   return ctx;
 }

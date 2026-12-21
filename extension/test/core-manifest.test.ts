@@ -28,7 +28,7 @@ describe('extension manifest', () => {
     const m = JSON.parse(readFileSync(join(dist, 'manifest.json'), 'utf8'));
     expect(m.manifest_version).toBe(3);
     expect(m.name).toBe('Catch-up for Echo360');
-    expect(m.permissions).toEqual(['storage', 'unlimitedStorage', 'tabs']);
+    expect(m.permissions).toEqual(['storage', 'unlimitedStorage', 'tabs', 'activeTab']);
     for (const f of referencedFiles(m)) expect(existsSync(join(dist, f)), f).toBe(true);
   });
 

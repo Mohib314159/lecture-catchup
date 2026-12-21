@@ -85,4 +85,112 @@ kbd { font: 10.5px ui-monospace, SFMono-Regular, Consolas, monospace; color: #C9
 .min .body, .min .card, .min .title { display: none; }
 .min .mini-eta { display: block; }
 .min .panel { width: auto; min-width: 220px; }
+.icon.ask { width: auto; padding: 0 8px; font-size: 12px; color: #E6E8EE; border-color: #2E333D; }
+`;
+
+/**
+ * The "Ask ChatGPT" card (ask-card.ts, its own Shadow DOM): dark glass, hairline border, system font,
+ * one quiet light primary button. Dense enough to stay legible over a white slide (the glass is 82%
+ * dark before the blur), and opaque where backdrop-filter isn't available.
+ */
+export const ASK_CSS = `
+:host { all: initial; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+.card {
+  width: 340px; max-width: calc(100vw - 32px); max-height: calc(100vh - 32px); overflow: auto;
+  display: grid; gap: 12px; padding: 14px 16px 16px;
+  font: 13px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  color: #F4F4F5;
+  background: rgba(16, 17, 21, 0.82);
+  -webkit-backdrop-filter: blur(22px) saturate(140%);
+  backdrop-filter: blur(22px) saturate(140%);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 14px;
+  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.5), 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 20px 50px rgba(0, 0, 0, 0.45);
+  -webkit-font-smoothing: antialiased;
+  animation: lc-ask-in 180ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.card[data-open="false"] { animation: lc-ask-out 150ms ease-in both; pointer-events: none; }
+@keyframes lc-ask-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+@keyframes lc-ask-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) {
+  .card { animation: none; }
+  .card[data-open="false"] { animation: none; opacity: 0; }
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .card { background: rgba(16, 17, 21, 0.97); }
+}
+button, input { font: inherit; color: inherit; margin: 0; }
+button { cursor: pointer; }
+button:focus-visible, input:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.6); outline-offset: 2px; }
+
+.head { display: flex; align-items: center; gap: 8px; min-height: 28px; margin-bottom: -2px; }
+.label { font-variant-caps: all-small-caps; letter-spacing: 0.07em; font-weight: 600; font-size: 13.5px; color: rgba(244, 244, 245, 0.74); }
+.at { font-size: 12px; color: rgba(244, 244, 245, 0.56); font-variant-numeric: tabular-nums; }
+.sp { flex: 1; }
+.x {
+  width: 30px; height: 30px; margin-right: -8px; border: 0; border-radius: 8px; background: transparent;
+  color: rgba(244, 244, 245, 0.62); font-size: 19px; line-height: 1;
+}
+.x:hover { background: rgba(255, 255, 255, 0.08); color: #FFFFFF; }
+
+.media { border-radius: 9px; overflow: hidden; background: #000; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08); }
+.thumb { display: block; width: 100%; height: auto; }
+.meta { display: flex; gap: 2px; margin: -6px 0 -4px -8px; }
+.link {
+  height: 28px; padding: 0 8px; border: 0; border-radius: 7px; background: transparent;
+  font-size: 12px; font-weight: 500; color: rgba(244, 244, 245, 0.64); font-variant-numeric: tabular-nums;
+}
+.link:hover { background: rgba(255, 255, 255, 0.07); color: #FFFFFF; }
+
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip {
+  min-height: 32px; padding: 0 11px; border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.1); background: rgba(255, 255, 255, 0.03);
+  font-size: 12.5px; font-weight: 500; color: rgba(244, 244, 245, 0.78);
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+.chip:hover { border-color: rgba(255, 255, 255, 0.2); color: #FFFFFF; }
+.chip[aria-pressed="true"] { background: rgba(255, 255, 255, 0.14); border-color: rgba(255, 255, 255, 0.28); color: #FFFFFF; }
+.q {
+  width: 100%; height: 38px; padding: 0 11px; border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.1); background: rgba(0, 0, 0, 0.3); color: #F4F4F5; font-size: 13px;
+}
+.q::placeholder { color: rgba(244, 244, 245, 0.44); }
+.q:focus { outline: none; border-color: rgba(255, 255, 255, 0.3); }
+
+.primary {
+  width: 100%; height: 40px; border: 0; border-radius: 10px;
+  background: #F4F4F5; color: #0B0B0D; font-size: 13.5px; font-weight: 600;
+  transition: background-color 120ms ease, opacity 120ms ease;
+}
+.primary:hover { background: #FFFFFF; }
+.primary:disabled { opacity: 0.55; cursor: default; }
+.row { display: flex; gap: 8px; }
+.row .primary { flex: 1.4; }
+.ghost {
+  flex: 1; height: 36px; border-radius: 9px; border: 1px solid rgba(255, 255, 255, 0.12); background: transparent;
+  font-size: 12.5px; font-weight: 500; color: rgba(244, 244, 245, 0.88);
+}
+.ghost:hover { background: rgba(255, 255, 255, 0.07); color: #FFFFFF; }
+.foot { margin: -4px 0 0; font-size: 11.5px; color: rgba(244, 244, 245, 0.6); }
+.msg { margin: 0; color: rgba(244, 244, 245, 0.88); }
+.err {
+  display: flex; gap: 9px; align-items: baseline; padding: 9px 11px; border-radius: 9px;
+  background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 12.5px; color: rgba(244, 244, 245, 0.88);
+}
+.err::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; background: #E3AE5B; transform: translateY(-1px); }
+
+.cue { display: grid; gap: 10px; padding: 2px 0; }
+.cue-title { font-size: 15px; font-weight: 600; letter-spacing: -0.005em; }
+.keys { display: flex; align-items: center; gap: 6px; font-size: 12px; color: rgba(244, 244, 245, 0.56); }
+.keys .then { margin: 0 4px; }
+kbd {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 32px; height: 30px; padding: 0 9px;
+  border-radius: 7px; border: 1px solid rgba(255, 255, 255, 0.16); border-bottom-width: 2px;
+  background: rgba(255, 255, 255, 0.07); box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06) inset;
+  font: 600 12px/1 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #F4F4F5;
+}
 `;

@@ -24,6 +24,7 @@ export function ShortcutsModal() {
       title: 'General',
       rows: [
         ['Command palette', [modKey, 'K']],
+        ['ChatGPT panel', [modKey, '.']],
         ['Keyboard shortcuts', ['?']],
         ['Collapse or expand the sidebar', ['[']],
         ['Quick note', ['Shift', 'N']],

@@ -25,3 +25,4 @@ export * from './completion-label';
 export * from './titles';
 export * from './history';
 export * from './academic-year';
+export * from './question-extract';

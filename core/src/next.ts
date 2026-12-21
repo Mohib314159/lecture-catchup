@@ -5,7 +5,7 @@
 import { buildPlan } from './scheduler';
 import { computeVelocity, lectureBaseMin } from './velocity';
 import { prefsOf } from './migrate';
-import type { AppState, Lecture, ModuleId, PlanTask } from './types';
+import type { AppState, Lecture, ModuleId, PlanTask, ProblemSheet } from './types';
 
 /** Lecture linked to an Echo360 lesson id. */
 export function lectureForLesson(state: AppState, lessonId: string): Lecture | undefined {
@@ -60,3 +60,14 @@ export function studyFactor(state: AppState, moduleId: ModuleId): number {
   const v = computeVelocity(state)[m.id]?.lecture ?? 1;
   return (1 + (m.overhead ?? 0)) * v;
 }
+
+/**
+ * The unfinished problem sheet this lecture unlocks: same module, needing exactly this lecture, else
+ * the earliest unfinished sheet whose required lecture is at or before it. Undefined when none.
+ */
+export function sheetForLecture(state: Pick<AppState, 'sheets'>, l: Lecture): ProblemSheet | undefined {
+  const open = state.sheets.filter((s) => s.moduleId === l.moduleId && !s.done && !s.sample);
+  return open.find((s) => s.afterLecture === l.index)
+    ?? open.filter((s) => s.afterLecture !== undefined && s.afterLecture <= l.index).sort((a, b) => (a.afterLecture ?? 0) - (b.afterLecture ?? 0))[0];
+}
+

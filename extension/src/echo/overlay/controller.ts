@@ -6,7 +6,8 @@
  *  - shows the final-window prompt / auto-tick Undo, the resume chip and the completion card;
  *  - writes bookmarks, notes and confusion flags to lc:captures;
  *  - routes Back / Next lecture / Next task through the service worker (with fallbacks).
- * It never writes lc:state and never pauses, seeks (except the one-time resume) or closes the video.
+ * It never writes lc:state and never pauses (except when the student presses Ask, see ask.ts), seeks
+ * (except the one-time resume) or closes the video.
  */
 import { STORAGE_KEYS, type AppState, type BookmarkTag, type CaptureEvent, type WatchEvent } from '../../../../core/src/types';
 import type { NavAction } from '../../../../core/src/messages';
@@ -21,6 +22,8 @@ import { aheadBehindText, completionLabel, fmtClock, fmtMin, studyEtaText, video
 import { commandForKey, isTypingTarget } from './keys';
 import { navFailureMessage, navigate, type NavDeps } from './nav';
 import { OverlayPanel, type PanelVM } from './panel';
+import { AskController } from './ask';
+import { lessonFromContext } from './ask-prompt';
 
 /** Resume only from at least this far in, and not within the last RESUME_TAIL_SEC. */
 export const RESUME_MIN_SEC = 5;
@@ -73,6 +76,8 @@ export class LessonOverlayController {
   /** The outro countdown to the next lecture is running (the video keeps playing, so it is not an 'ended' countdown). */
   private advancing = false;
   private readonly panel: OverlayPanel;
+  /** "Ask ChatGPT about this frame": its card, capture and handoff. */
+  private readonly ask: AskController;
   private readonly rules: CompletionRules;
   private ctx: OverlayContext;
   private resumeChecked = false;
@@ -103,6 +108,13 @@ export class LessonOverlayController {
       confusion: (sec, text) => this.capture('confusion', sec, text),
       nav: (a) => void this.nav(a),
       currentSec: () => this.deps.getVideo()?.currentTime ?? 0,
+      ask: () => this.ask.toggle(),
+    });
+    this.ask = new AskController({
+      getVideo: () => this.deps.getVideo(),
+      lesson: () => lessonFromContext(this.ctx),
+      send: (msg) => this.deps.send(msg),
+      panelHost: () => this.panel.host,
     });
     this.placeForFullscreen();
     window.addEventListener('keydown', this.onKey, true);
@@ -124,6 +136,7 @@ export class LessonOverlayController {
     this.bindVideo(null);
     window.removeEventListener('keydown', this.onKey, true);
     document.removeEventListener('fullscreenchange', this.onFullscreen);
+    this.ask.destroy();
     this.panel.destroy();
   }
 
@@ -132,6 +145,7 @@ export class LessonOverlayController {
     if (this.destroyed) return;
     if (!this.panel.host.isConnected) this.placeForFullscreen(); // the SPA replaced <body>
     this.bindVideo(this.deps.getVideo());
+    this.ask.tick();
     this.runRules(now);
     this.renderNow(now);
   }
@@ -226,6 +240,7 @@ export class LessonOverlayController {
       actions: [
         { label: 'Undo', run: () => this.setComplete(false, false) },
         ...(mode === 'button' ? [{ label: 'Next lecture', primary: true, run: () => void this.nav('next-lecture') }] : []),
+        ...(this.ctx.next.sheet ? [{ label: 'Problem sheet', run: () => void this.nav('sheet') }] : []),
       ],
       timeoutMs: 20_000,
     });
@@ -284,7 +299,9 @@ export class LessonOverlayController {
   private placeForFullscreen(): void {
     const fe = document.fullscreenElement;
     // A fullscreen <video> can't host children; then the panel simply isn't visible.
-    this.panel.mount(fe && fe.tagName !== 'VIDEO' ? fe : document.body ?? document.documentElement);
+    const container = fe && fe.tagName !== 'VIDEO' ? fe : document.body ?? document.documentElement;
+    this.panel.mount(container);
+    this.ask.mount(container); // the Ask card follows the panel into an element in full screen
   }
 
   /* ---------------- resume ---------------- */
@@ -402,7 +419,9 @@ export class LessonOverlayController {
     const actions: { label: string; primary?: boolean; run: () => void }[] = [];
     if (!status.done) actions.push({ label: 'Mark complete', primary: true, run: () => this.setComplete(true, true) });
     if (this.ctx.next.lecture) actions.push({ label: 'Next lecture', primary: status.done, run: () => void this.nav('next-lecture') });
-    if (this.ctx.next.task && this.ctx.next.task.refId !== this.ctx.next.lecture?.id) {
+    const sheet = this.ctx.next.sheet;
+    if (sheet) actions.push({ label: 'Problem sheet', run: () => void this.nav('sheet') });
+    if (this.ctx.next.task && this.ctx.next.task.refId !== this.ctx.next.lecture?.id && this.ctx.next.task.refId !== sheet?.id) {
       actions.push({ label: 'Next planned task', primary: status.done && !this.ctx.next.lecture, run: () => void this.nav('next-task') });
     }
     actions.push({ label: 'Back to Catch-up', primary: status.done && actions.every((a) => !a.primary), run: () => void this.nav('back') });
@@ -487,6 +506,9 @@ export class LessonOverlayController {
         break;
       case 'minimise':
         this.panel.toggleMinimised();
+        break;
+      case 'ask':
+        this.ask.toggle();
         break;
     }
   }

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.0 (lap timer, ChatGPT, Ask about this frame)
+
+Update in the same folder and click Reload in edge://extensions. No new site access; your data is kept.
+
+- Problem sheets: questions and parts like (a), (ii) are found in the sheet PDF automatically. Anything you edited by hand is kept, and "Detect questions again" merges.
+- Lap timer: opening a sheet starts Question 1. Solved / Attempted / Skip (S / A / K) records the time, saves the status and starts the next question. Undo, Pause (Space), difficulty 1-5, revisit by clicking a question, and a summary at the end. It never pauses because you stopped moving the mouse, and it picks up exactly where you left off.
+- Solutions: the matching solutions file is found for the sheet and offered after you attempt (a guess is labelled as one, with a picker to correct it).
+- ChatGPT panel (Ctrl+. or the header button): one chat per question, Hint only by default, Check my reasoning / Explain a concept / Explain a proof, and Full solution only when you confirm. One click copies the prompt and opens a single ChatGPT window docked beside Catch-up, signed in with your own account. Nothing is sent and no file is attached unless you choose it.
+- Lecture player: "Ask" (or Alt+Shift+W) pauses the video and grabs the current frame. A card in the top right offers "What should I write down?" / "Explain this slide" / "Explain this step" or your own question; "Copy & open ChatGPT" opens a small ChatGPT window in the top right, then you press Ctrl+V and Enter. The card closes when you press play.
+- End of a lecture: a "Problem sheet" button opens the sheet that lecture unlocks.
+
 ## 0.2.5 (Echo360 history from the icon class, full-screen lectures)
 
 - Viewed state now comes from the recording icon's `highlight` class first, overriding labels and percentages (0.2.4 let a row label or 0% progress mark every lecture not viewed). The painted colour is used only without the class convention; labels last.

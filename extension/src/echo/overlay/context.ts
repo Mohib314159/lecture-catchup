@@ -4,7 +4,7 @@
  * Relative core imports (not @core) so vitest resolves them; esbuild bundles them either way.
  */
 import { migrateState, prefsOf, DEFAULT_PREFS } from '../../../../core/src/migrate';
-import { lectureEstimateMin, lectureForLesson, nextLectureInModule, nextPlannedTask, speedForModule, studyFactor } from '../../../../core/src/next';
+import { lectureEstimateMin, lectureForLesson, nextLectureInModule, nextPlannedTask, sheetForLecture, speedForModule, studyFactor } from '../../../../core/src/next';
 import type { AppState, Lecture, Module, Preferences } from '../../../../core/src/types';
 
 export interface OverlayContext {
@@ -24,6 +24,8 @@ export interface OverlayContext {
   next: {
     lecture?: { id: string; title: string; url?: string };
     task?: { kind: 'lecture' | 'sheet'; refId: string; title: string; url?: string };
+    /** The open problem sheet this lecture unlocks. */
+    sheet?: { id: string; title: string };
   };
 }
 
@@ -73,6 +75,8 @@ export function buildContext(state: AppState | undefined, lessonId: string, toda
   if (prefs.playback.applyModuleSpeed) ctx.speed = speedForModule(state, lecture.moduleId);
   const nl = nextLectureInModule(state, lecture.id);
   if (nl) ctx.next.lecture = { id: nl.id, title: nl.title, ...(nl.url ? { url: nl.url } : {}) };
+  const sh = sheetForLecture(state, lecture);
+  if (sh) ctx.next.sheet = { id: sh.id, title: sh.title };
   try {
     const t = nextPlannedTask(state, today, lecture.id);
     if (t) ctx.next.task = { kind: t.kind, refId: t.refId, title: t.title, ...(t.url ? { url: t.url } : {}) };

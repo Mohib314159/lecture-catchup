@@ -42,6 +42,8 @@ export interface PdfViewerProps {
   onSelectText?: (text: string, page: number) => void;
   /** Search term to highlight/jump to, e.g. from universal search. */
   searchQuery?: string;
+  /** Scroll to `page` each time `seq` changes (e.g. the question being worked on starts there). */
+  goTo?: { page: number; seq: number };
   className?: string;
 }
 
@@ -229,7 +231,7 @@ const PageView = memo(function PageView({ doc, pageNumber, width, height, scale,
 // ---------------------------------------------------------------------------------------------
 // Viewer
 // ---------------------------------------------------------------------------------------------
-export default function PdfViewer({ data, initialPage = 1, onPageChange, onSelectText, searchQuery, className }: PdfViewerProps) {
+export default function PdfViewer({ data, initialPage = 1, onPageChange, onSelectText, searchQuery, goTo, className }: PdfViewerProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const scrollerRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -419,6 +421,14 @@ export default function PdfViewer({ data, initialPage = 1, onPageChange, onSelec
     },
     [layout, updateFromScroll],
   );
+
+  // External jumps (once per seq, as soon as the layout exists).
+  const jumped = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    if (!goTo || !layout || jumped.current === goTo.seq) return;
+    jumped.current = goTo.seq;
+    goToPage(goTo.page);
+  }, [goTo, layout, goToPage]);
 
   useEffect(() => setPageInput(String(page)), [page]);
 

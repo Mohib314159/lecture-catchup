@@ -52,9 +52,16 @@ interface Props {
   onSelectText: (text: string) => void;
   fullscreen: boolean;
   onToggleFullscreen: () => void;
+  /** Jump the sheet PDF to a page (the question being worked on). */
+  goTo?: { page: number; seq: number };
+  /** Revealed solutions: shown in a second view of this pane, never a new tab. */
+  solution?: { resourceId: string; title: string };
+  view?: 'sheet' | 'solutions';
+  onView?: (v: 'sheet' | 'solutions') => void;
 }
 
-export function PdfPane({ sheet, onSelectText, fullscreen, onToggleFullscreen }: Props) {
+export function PdfPane({ sheet, onSelectText, fullscreen, onToggleFullscreen, goTo, solution, view = 'sheet', onView }: Props) {
+  const showSolutions = !!solution && view === 'solutions';
   const resources = useLibrary();
   const resource = sheet.resourceId ? resources.find((r) => r.id === sheet.resourceId) : undefined;
   const [source, setSource] = useState<Source>(sheet.resourceId ? { state: 'loading' } : { state: 'none' });
@@ -140,9 +147,29 @@ export function PdfPane({ sheet, onSelectText, fullscreen, onToggleFullscreen }:
   const viewerKey = source.state === 'ready' ? `${resourceId ?? 'local'}:${source.blob.size}` : 'none';
 
   const toolbar = (
-    <div className="flex h-10 shrink-0 items-center gap-1 px-3">
+    <div className="flex h-11 shrink-0 items-center gap-1 px-3">
+      {solution ? (
+        <div role="tablist" aria-label="PDF" className="mr-2 flex shrink-0 gap-0.5 rounded-md bg-raised/70 p-0.5">
+          {(['sheet', 'solutions'] as const).map((v) => (
+            <button
+              key={v}
+              type="button"
+              role="tab"
+              aria-selected={view === v}
+              onClick={() => onView?.(v)}
+              className={`h-8 rounded-sm px-3 text-sm font-medium transition-colors ${view === v ? 'bg-overlay text-ink' : 'text-ink-3 hover:text-ink-2'}`}
+            >
+              {v === 'sheet' ? 'Sheet' : 'Solutions'}
+            </button>
+          ))}
+        </div>
+      ) : null}
       <div className="min-w-0 flex-1 truncate text-sm text-ink-2">
-        {source.state === 'ready' && source.temporary ? 'Imported PDF (not kept)' : resource?.title ?? (resourceId ? 'Linked PDF' : 'No PDF linked')}
+        {showSolutions
+          ? solution!.title
+          : source.state === 'ready' && source.temporary
+            ? 'Imported PDF (not kept)'
+            : resource?.title ?? (resourceId ? 'Linked PDF' : 'No PDF linked')}
       </div>
       {original && (
         <button type="button" className="btn-ghost" onClick={() => openExternal(original, 'original')} title="Open the original in a tab">
@@ -204,6 +231,7 @@ export function PdfPane({ sheet, onSelectText, fullscreen, onToggleFullscreen }:
         initialPage={initialPage}
         onPageChange={(p) => saveLastPage(sheet.id, p)}
         onSelectText={(t) => onSelectText(t)}
+        goTo={goTo}
         className="h-full w-full"
       />
     );
@@ -280,7 +308,52 @@ export function PdfPane({ sheet, onSelectText, fullscreen, onToggleFullscreen }:
   return (
     <div className="relative flex h-full min-h-0 flex-col">
       {toolbar}
-      <div className="relative min-h-0 flex-1 overflow-hidden rounded-md bg-canvas/40">{body}</div>
+      <div className="relative min-h-0 flex-1 overflow-hidden rounded-md bg-canvas/40">
+        {/* The sheet stays mounted under the solutions so its scroll position is kept. */}
+        <div className={`absolute inset-0 ${showSolutions ? 'pointer-events-none invisible' : ''}`} aria-hidden={showSolutions || undefined}>
+          {body}
+        </div>
+        {solution && view === 'solutions' && (
+          <div className="absolute inset-0">
+            <ResourcePdf key={solution.resourceId} resourceId={solution.resourceId} />
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** A library PDF (the solutions): opens from the cache, downloading it first if needed. */
+function ResourcePdf({ resourceId }: { resourceId: string }) {
+  const [blob, setBlob] = useState<Blob | null>(null);
+  const [state, setState] = useState<{ pct?: number; error?: string } | null>(null);
+  useEffect(() => {
+    let live = true;
+    (async () => {
+      try {
+        const cached = await getResourceBlob(resourceId);
+        if (cached) {
+          if (live) setBlob(cached);
+          return;
+        }
+        if (live) setState({});
+        const b = await ensureResourceBlob(resourceId, (p) => live && setState({ pct: p <= 1 ? p * 100 : p }));
+        if (live) {
+          setBlob(b);
+          setState(null);
+        }
+      } catch (e) {
+        if (live) setState({ error: e instanceof Error ? e.message : 'Could not open the solutions.' });
+      }
+    })();
+    return () => {
+      live = false;
+    };
+  }, [resourceId]);
+  if (blob) return <PdfViewer data={blob} className="h-full w-full" />;
+  return (
+    <div className="flex h-full items-center justify-center p-6 text-sm text-ink-3">
+      {state?.error ?? (state ? `Downloading the solutions${state.pct !== undefined ? ` ${Math.round(state.pct)}%` : '…'}` : 'Opening the solutions…')}
     </div>
   );
 }

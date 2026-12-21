@@ -34,6 +34,8 @@ export interface PanelHandlers {
   nav(action: NavAction): void;
   /** Current recording position, read when a capture starts. */
   currentSec(): number;
+  /** "Ask ChatGPT about this frame" (ask.ts). The button is shown only when this is set. */
+  ask?(): void;
 }
 
 export interface BannerAction {
@@ -149,7 +151,10 @@ export class OverlayPanel {
     const miniEta = h('span', { class: 'mini-eta' });
     const keysBtn = h('button', { class: 'icon', type: 'button', title: 'Keyboard shortcuts', 'aria-label': 'Keyboard shortcuts', text: '?' });
     const minBtn = h('button', { class: 'icon', type: 'button', 'data-act': 'min' });
-    const hdr = h('div', { class: 'hdr' }, [dot, title, miniEta, keysBtn, minBtn]);
+    const askBtn = handlers.ask
+      ? h('button', { class: 'icon ask', type: 'button', 'data-act': 'ask', title: 'Ask ChatGPT about this frame (Alt+Shift+W)', text: 'Ask' })
+      : null;
+    const hdr = h('div', { class: 'hdr' }, [dot, title, miniEta, askBtn, keysBtn, minBtn]);
 
     const videoEta = h('span', { class: 'eta' });
     const studyEta = h('span', { class: 'study' });
@@ -530,6 +535,9 @@ export class OverlayPanel {
     switch (act) {
       case 'min':
         this.toggleMinimised();
+        break;
+      case 'ask':
+        this.handlers.ask?.();
         break;
       case 'complete':
         this.handlers.toggleComplete();

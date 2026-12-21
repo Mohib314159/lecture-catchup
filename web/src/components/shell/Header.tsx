@@ -13,6 +13,7 @@ import { BAR } from './pane';
 import { modKey } from '../../lib/keys';
 import { useAppearanceSync } from './appearance';
 import { tint, hue } from '../ui';
+import { AssistantButton } from '../assistant/AssistantButton';
 
 export function Header({ route, progress, plan }: { route: Route; progress: OverallProgress; plan: Plan }) {
   const today = todayFn();
@@ -53,6 +54,7 @@ export function Header({ route, progress, plan }: { route: Route; progress: Over
           </button>
         )}
         <TimerChip />
+        <AssistantButton />
         <HeaderProgress progress={progress} plan={plan} />
         <button
           type="button"

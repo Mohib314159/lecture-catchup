@@ -1,359 +1,522 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const opened: { kind: string; refId: string }[] = [];
+vi.mock('./workspace', () => ({ openTask: (t: { kind: string; refId: string }) => void opened.push({ kind: t.kind, refId: t.refId }) }));
+const detected = { list: null as null | { label: string; parentLabel?: string; page: number }[] };
+vi.mock('../integrations/pdf/detect-questions', () => ({ detectQuestionsForResource: async () => detected.list }));
+
+import { isSheetComplete, runSummary } from '@core/questions';
+import type { SheetQuestion } from '@core';
 import {
   commitSegment,
-  HIDDEN_LIMIT_MS,
-  IDLE_LIMIT_MS,
-  QuestionTimer,
-  questionTimer,
+  detectSheetQuestions,
+  lapTimer,
   questionActions,
+  RELOAD_GRACE_MS,
+  SLEEP_GAP_MS,
   type Segment,
 } from './questions';
+import { _resetSession, session } from './session';
+import { mkModule, mkSheet, mkState } from '../../../core/test/helpers/fixtures';
 import { actions, getState } from './store';
+import { timer } from './timer';
 
-function mem() {
-  const m = new Map<string, string>();
-  return {
-    getItem: (k: string) => m.get(k) ?? null,
-    setItem: (k: string, v: string) => void m.set(k, v),
-    removeItem: (k: string) => void m.delete(k),
-    raw: m,
-  };
+const T0 = new Date('2026-12-18T10:00:00').getTime();
+const SEC = 1000;
+const MIN = 60_000;
+/** Real time passing with the 1 s interval firing, like a page left open. */
+const run = (ms: number) => vi.advanceTimersByTime(ms);
+/** Wall clock jumps with no ticks at all (laptop asleep, page closed). */
+const jump = (ms: number) => vi.setSystemTime(Date.now() + ms);
+
+let sheetId = '';
+const sheet = () => getState().sheets.find((x) => x.id === sheetId)!;
+const q = (i: number): SheetQuestion => sheet().questions![i];
+const runOf = () => lapTimer.run(sheetId);
+const lapSec = (i: number) => lapTimer.lapSec(sheetId, q(i));
+const sheetMinutes = () => getState().sessions.filter((s) => s.refId === sheetId).reduce((a, s) => a + s.minutes, 0);
+
+function setup(n = 4) {
+  const s = getState().sheets.find((x) => !x.done)!;
+  sheetId = s.id;
+  actions.updateSheet(sheetId, { progress: 0, done: false, questions: undefined, progressOverride: undefined, actualMin: 0 });
+  questionActions.quickSetup(sheetId, n);
 }
 
-function setup(t0 = 1_000_000, storage = mem()) {
-  let t = t0;
-  const segs: Segment[] = [];
-  const mk = (s = storage) => new QuestionTimer({ now: () => t, storage: s, onCommit: (x) => segs.push(x) });
-  const eng = mk();
-  /** Advance with a tick every second, like the real interval. */
-  const run = (ms: number, activeEvery = 0) => {
-    for (let i = 0; i < ms / 1000; i++) {
-      t += 1000;
-      if (activeEvery && i % activeEvery === 0) eng.activity();
-      eng.tick();
-    }
-  };
-  return { eng, segs, storage, mk, run, jump: (ms: number) => (t += ms), now: () => t };
-}
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(T0);
+  localStorage.clear();
+  opened.length = 0;
+  _resetSession();
+  actions.resetToSample();
+  lapTimer._reset();
+  timer.discard();
+  detected.list = null;
+  setup();
+});
 
-describe('QuestionTimer engine', () => {
-  it('counts active time and commits on pause', () => {
-    const { eng, segs, run } = setup();
-    eng.start('s', 'q1');
-    run(90_000, 5);
-    expect(eng.snapshot().pendingSec).toBe(90);
-    expect(eng.pause()).toBe(90);
-    expect(segs).toHaveLength(1);
-    expect(segs[0]).toMatchObject({ sheetId: 's', questionId: 'q1', sec: 90 });
-    expect(eng.snapshot().running).toBe(false);
+afterEach(() => {
+  session.stop();
+  lapTimer._reset();
+  timer.discard();
+  _resetSession();
+  vi.useRealTimers();
+});
+
+describe('automatic lap timer', () => {
+  it('opening the workspace starts the first question at once', () => {
+    lapTimer.open(sheetId);
+    expect(lapTimer.isRunningOn(sheetId, q(0).id)).toBe(true);
+    expect(q(0).status).toBe('attempting');
+    expect(sheet().selectedQuestionId).toBe(q(0).id);
+    run(42 * SEC);
+    expect(lapSec(0)).toBe(42);
   });
 
-  it('only one question runs: starting another commits the first', () => {
-    const { eng, segs, run } = setup();
-    eng.start('s', 'q1');
-    run(30_000, 5);
-    eng.start('s', 'q2');
-    run(10_000, 5);
-    eng.pause();
-    expect(segs.map((x) => [x.questionId, x.sec])).toEqual([['q1', 30], ['q2', 10]]);
+  it('a press records the lap, sets the status, advances and starts the next timer immediately', () => {
+    lapTimer.open(sheetId);
+    run(95 * SEC);
+    const pressAt = Date.now();
+    lapTimer.press(sheetId, 'solved');
+    const lap = q(0).laps![0];
+    expect(lap).toMatchObject({ sec: 95, outcome: 'solved', endedAt: new Date(pressAt).toISOString(), startedAt: new Date(T0).toISOString() });
+    expect(q(0).status).toBe('solved');
+    expect(q(0).activeSec).toBe(95);
+    expect(runOf()!.questionId).toBe(q(1).id);
+    expect(runOf()!.since).toBe(pressAt);
+    expect(q(1).status).toBe('attempting');
+    expect(lapSec(1)).toBe(0);
+    run(30 * SEC);
+    expect(lapSec(1)).toBe(30);
   });
 
-  it('starting the question that is already running changes nothing', () => {
-    const { eng, segs, run } = setup();
-    eng.start('s', 'q1');
-    run(5000, 1);
-    eng.start('s', 'q1');
-    expect(segs).toHaveLength(0);
-    expect(eng.snapshot().pendingSec).toBe(5);
+  it('attempted and skipped stay outstanding, are not offered again, and the last press ends in the summary', () => {
+    lapTimer.open(sheetId);
+    run(60 * SEC);
+    lapTimer.press(sheetId, 'attempted');
+    run(10 * SEC);
+    lapTimer.press(sheetId, 'skipped');
+    run(120 * SEC);
+    lapTimer.press(sheetId, 'solved');
+    run(30 * SEC);
+    lapTimer.press(sheetId, 'solved');
+    expect(sheet().questions!.map((x) => x.status)).toEqual(['stuck', 'skipped', 'solved', 'solved']);
+    expect(runOf()!.questionId).toBeUndefined();
+    expect(lapTimer.running()).toBeNull();
+    const sum = runSummary(sheet().questions);
+    expect(sum).toMatchObject({ solved: 2, attempted: 1, skipped: 1, fresh: 0, totalSec: 220 });
+    expect(sum.revisit.map((x) => x.label)).toEqual(['1', '2']);
+    expect(isSheetComplete(sheet().questions)).toBe(false); // attempted is not solved
+    // opening again keeps the summary: nothing is timed until a question is revisited
+    lapTimer.open(sheetId);
+    expect(lapTimer.running()).toBeNull();
   });
 
-  it('auto-pauses after 5 minutes without input and counts only up to the last input', () => {
-    const { eng, segs, run } = setup();
-    eng.start('s', 'q1');
-    run(60_000, 1); // active for a minute
-    run(IDLE_LIMIT_MS + 5000); // no input
-    const snap = eng.snapshot();
-    expect(snap.running).toBe(false);
-    expect(segs).toHaveLength(1);
-    expect(segs[0].sec).toBe(60);
-    expect(snap.notice?.kind).toBe('idle');
-    expect(snap.notice?.keepable).toBe(true);
-    expect(snap.notice!.sec).toBeGreaterThanOrEqual(300);
+  it('never pauses for inactivity: two hours with no input are all counted', () => {
+    lapTimer.open(sheetId);
+    run(2 * 3600 * SEC);
+    expect(lapTimer.isRunningOn(sheetId, q(0).id)).toBe(true);
+    expect(lapSec(0)).toBe(7200);
+    lapTimer.press(sheetId, 'solved');
+    expect(q(0).laps![0].sec).toBe(7200);
   });
 
-  it('keeping idle time commits it as an extra segment; discarding leaves it out', () => {
-    const a = setup();
-    a.eng.start('s', 'q1');
-    a.run(60_000, 1);
-    a.run(IDLE_LIMIT_MS + 1000);
-    const excluded = a.eng.snapshot().notice!.sec;
-    a.eng.keepNotice();
-    expect(a.segs).toHaveLength(2);
-    expect(a.segs[1].sec).toBe(excluded);
-    expect(a.eng.snapshot().notice).toBeNull();
-
-    const b = setup();
-    b.eng.start('s', 'q1');
-    b.run(60_000, 1);
-    b.run(IDLE_LIMIT_MS + 1000);
-    b.eng.dismissNotice();
-    expect(b.segs).toHaveLength(1);
+  it('a throttled tab (ticks minutes apart, under the sleep limit) still counts everything', () => {
+    lapTimer.open(sheetId);
+    run(5 * MIN);
+    jump(20 * MIN);
+    run(SEC);
+    expect(lapTimer.isRunningOn(sheetId)).toBe(true);
+    expect(lapSec(0)).toBe(25 * 60 + 1);
   });
 
-  it('auto-pauses when the tab was hidden more than 2 minutes, counting up to the moment it was hidden', () => {
-    const { eng, segs, run, jump } = setup();
-    eng.start('s', 'q1');
-    run(20_000, 1);
-    eng.setHidden(true);
-    jump(HIDDEN_LIMIT_MS + 30_000); // throttled tab: no ticks at all
-    eng.setHidden(false);
-    expect(eng.snapshot().running).toBe(false);
-    expect(segs[0].sec).toBe(20);
-    expect(eng.snapshot().notice?.kind).toBe('hidden');
+  it('computer sleep: the gap is not counted, the lap is paused with a note, and can be added back', () => {
+    lapTimer.open(sheetId);
+    run(10 * MIN);
+    jump(2 * 3600 * SEC);
+    run(SEC);
+    expect(lapTimer.running()).toBeNull();
+    expect(runOf()!.paused).toBe('sleep');
+    expect(q(0).activeSec).toBe(600);
+    expect(runOf()!.slept!.sec).toBeGreaterThanOrEqual(7200);
+    // Resume carries on from the banked time
+    lapTimer.resume(sheetId);
+    run(5 * SEC);
+    expect(lapSec(0)).toBe(605);
+    lapTimer.countSleep(sheetId);
+    expect(q(0).activeSec).toBeGreaterThanOrEqual(600 + 7200);
+    expect(runOf()!.slept).toBeUndefined();
   });
 
-  it('a short hide (under 2 minutes) keeps running and counts the hidden time', () => {
-    const { eng, segs, run, jump } = setup();
-    eng.start('s', 'q1');
-    run(10_000, 1);
-    eng.setHidden(true);
-    jump(60_000);
-    eng.setHidden(false);
-    expect(eng.snapshot().running).toBe(true);
-    eng.pause();
-    expect(segs[0].sec).toBe(70);
+  it('pause and resume: paused time is not counted; Pause survives reopening, leaving resumes on reopening', () => {
+    lapTimer.open(sheetId);
+    run(30 * SEC);
+    lapTimer.pause(sheetId);
+    expect(q(0).activeSec).toBe(30);
+    run(10 * MIN);
+    expect(lapSec(0)).toBe(30);
+    lapTimer.leave(sheetId);
+    lapTimer.open(sheetId); // explicit pause is restored, not undone
+    expect(lapTimer.running()).toBeNull();
+    lapTimer.resume(sheetId);
+    run(15 * SEC);
+    expect(lapSec(0)).toBe(45);
+    lapTimer.leave(sheetId); // navigating away
+    expect(runOf()!.paused).toBe('left');
+    run(5 * MIN);
+    lapTimer.open(sheetId); // coming back starts it again
+    expect(lapTimer.isRunningOn(sheetId, q(0).id)).toBe(true);
+    expect(lapSec(0)).toBe(45);
   });
 
-  it('ignores a sleep gap between ticks: nothing after the last tick is counted, and it cannot be kept', () => {
-    const { eng, segs, run, jump } = setup();
-    eng.start('s', 'q1');
-    run(45_000, 1);
-    jump(3 * 3600_000); // laptop lid closed
-    eng.tick();
-    const snap = eng.snapshot();
-    expect(snap.running).toBe(false);
-    expect(segs).toHaveLength(1);
-    expect(segs[0].sec).toBe(45);
-    expect(snap.notice).toMatchObject({ kind: 'sleep', keepable: false });
-    eng.keepNotice(); // no-op for sleep
-    expect(segs).toHaveLength(1);
+  it('a press while paused records the banked lap and starts the next question', () => {
+    lapTimer.open(sheetId);
+    run(50 * SEC);
+    lapTimer.pause(sheetId);
+    run(3 * MIN);
+    lapTimer.press(sheetId, 'attempted');
+    expect(q(0).laps![0].sec).toBe(50);
+    expect(lapTimer.isRunningOn(sheetId, q(1).id)).toBe(true);
+  });
+});
+
+describe('undo', () => {
+  it('reverts the last press exactly; the seconds since the press return to that question', () => {
+    lapTimer.open(sheetId);
+    run(70 * SEC);
+    lapTimer.press(sheetId, 'solved');
+    lapTimer.rate(sheetId, q(0).id, 4);
+    expect(q(0).difficulty).toBe(4);
+    run(5 * SEC);
+    expect(lapTimer.undo(sheetId)).toBe(true);
+    expect(q(0)).toMatchObject({ status: 'attempting', activeSec: 75 }); // the 5 s since the press came back
+    expect(q(0).laps).toEqual([]);
+    expect(q(0).difficulty).toBeUndefined();
+    expect(q(1)).toMatchObject({ status: 'not-started', activeSec: 0 });
+    expect(lapTimer.isRunningOn(sheetId, q(0).id)).toBe(true);
+    expect(lapSec(0)).toBe(75);
+    run(5 * SEC);
+    lapTimer.press(sheetId, 'attempted');
+    expect(q(0).laps!.map((l) => [l.sec, l.outcome])).toEqual([[80, 'attempted']]);
+    expect(lapTimer.undo(sheetId)).toBe(true);
+    expect(lapTimer.undo(sheetId)).toBe(false); // only the last press
   });
 
-  it('a reload resumes the same segment with no double counting', () => {
-    const s = setup();
-    s.eng.start('s', 'q1');
-    s.run(40_000, 1);
-    // page reloads: old engine disappears without committing, a new one restores
-    s.jump(3000);
-    const eng2 = s.mk();
-    eng2.restore();
-    expect(eng2.snapshot().running).toBe(true);
-    expect(s.segs).toHaveLength(0);
-    expect(eng2.snapshot().pendingSec).toBe(43);
-    s.jump(7000);
-    expect(eng2.pause()).toBe(50);
-    expect(s.segs).toHaveLength(1);
-    expect(s.segs[0].sec).toBe(50);
-    // nothing left behind to resume twice
-    const eng3 = s.mk();
-    eng3.restore();
-    expect(eng3.snapshot().running).toBe(false);
+  it('moves time the next question banked (a pause in between) back without touching the sheet total', () => {
+    lapTimer.open(sheetId);
+    run(30 * SEC);
+    lapTimer.press(sheetId, 'skipped');
+    run(90 * SEC);
+    lapTimer.pause(sheetId);
+    const actual = sheet().actualMin;
+    expect(q(1).activeSec).toBe(90);
+    lapTimer.undo(sheetId);
+    expect(q(1)).toMatchObject({ activeSec: 0, status: 'not-started' });
+    expect(q(0)).toMatchObject({ activeSec: 120, status: 'attempting' });
+    expect(sheet().actualMin).toBe(actual);
+    expect(lapTimer.isRunningOn(sheetId, q(0).id)).toBe(true);
   });
 
-  it('after a long absence a restore only counts up to the last heartbeat', () => {
-    const s = setup();
-    s.eng.start('s', 'q1');
-    s.run(25_000, 1);
-    s.jump(2 * 3600_000);
-    const eng2 = s.mk();
-    eng2.restore();
-    expect(eng2.snapshot().running).toBe(false);
-    expect(s.segs).toHaveLength(1);
-    expect(s.segs[0].sec).toBe(25);
-    expect(eng2.snapshot().notice?.kind).toBe('gap');
+  it('undoes the final press back out of the summary', () => {
+    setup(1);
+    lapTimer.open(sheetId);
+    run(20 * SEC);
+    lapTimer.press(sheetId, 'solved');
+    expect(sheet().done).toBe(true);
+    lapTimer.undo(sheetId);
+    expect(sheet().done).toBe(false);
+    expect(lapTimer.isRunningOn(sheetId, q(0).id)).toBe(true);
+    expect(lapSec(0)).toBe(20);
   });
 
-  it('two windows never both commit: the older one drops out when a newer one takes over', () => {
-    const s = setup();
-    s.eng.start('s', 'q1');
-    s.run(10_000, 1);
-    const eng2 = s.mk();
-    eng2.restore();
-    s.jump(1000);
-    s.eng.tick(); // old window notices the takeover
-    expect(s.eng.snapshot().running).toBe(false);
-    expect(s.segs).toHaveLength(0);
-    eng2.pause();
-    expect(s.segs).toHaveLength(1);
+  it('survives a reload', () => {
+    lapTimer.open(sheetId);
+    run(40 * SEC);
+    lapTimer.press(sheetId, 'solved');
+    run(2 * SEC);
+    lapTimer._reload();
+    expect(lapTimer.undo(sheetId)).toBe(true);
+    expect(q(0).laps).toEqual([]);
+  });
+});
+
+describe('revisiting', () => {
+  it('banks the current lap without changing its status and times the clicked question', () => {
+    lapTimer.open(sheetId);
+    run(40 * SEC);
+    lapTimer.revisit(sheetId, q(2).id);
+    expect(q(0)).toMatchObject({ activeSec: 40, status: 'attempting' });
+    expect(q(0).laps ?? []).toEqual([]);
+    expect(lapTimer.isRunningOn(sheetId, q(2).id)).toBe(true);
+    run(10 * SEC);
+    lapTimer.press(sheetId, 'solved');
+    // next fresh after 3 is 4, then wraps round to 1 (left earlier) and 2
+    expect(runOf()!.questionId).toBe(q(3).id);
+    lapTimer.press(sheetId, 'solved');
+    expect(runOf()!.questionId).toBe(q(0).id);
+    expect(lapSec(0)).toBe(40); // carries on with the time it had
+    run(20 * SEC);
+    lapTimer.press(sheetId, 'solved');
+    expect(q(0).laps![0].sec).toBe(60);
   });
 
-  it('carry-over backdates the start (global focus timer handover)', () => {
-    const { eng, segs, run } = setup();
-    eng.start('s', 'q1', 600);
-    run(5000, 1);
-    eng.pause();
-    expect(segs[0].sec).toBe(605);
+  it('revisiting a question from the summary times it again and returns to the summary', () => {
+    setup(2);
+    lapTimer.open(sheetId);
+    lapTimer.press(sheetId, 'attempted');
+    lapTimer.press(sheetId, 'solved');
+    expect(lapTimer.running()).toBeNull();
+    lapTimer.revisit(sheetId, q(0).id);
+    expect(lapTimer.isRunningOn(sheetId, q(0).id)).toBe(true);
+    run(90 * SEC);
+    lapTimer.press(sheetId, 'solved');
+    expect(q(0).laps!.map((l) => l.outcome)).toEqual(['attempted', 'solved']);
+    expect(lapTimer.running()).toBeNull();
+    expect(sheet().done).toBe(true);
+  });
+});
+
+describe('restore', () => {
+  it('a reload mid-lap keeps the exact elapsed time and counts nothing twice', () => {
+    lapTimer.open(sheetId);
+    run(95 * SEC);
+    jump(3 * SEC); // the page reloads
+    lapTimer._reload();
+    expect(lapTimer.isRunningOn(sheetId, q(0).id)).toBe(true);
+    expect(q(0).activeSec).toBe(0); // nothing committed by the reload
+    expect(lapSec(0)).toBe(98);
+    run(2 * SEC);
+    lapTimer.press(sheetId, 'solved');
+    expect(q(0).activeSec).toBe(100);
+    expect(q(0).laps![0].sec).toBe(100);
+    expect(sheetMinutes()).toBe(1);
   });
 
-  it('abandon discards without committing', () => {
-    const { eng, segs, run, storage } = setup();
-    eng.start('s', 'q1');
-    run(5000, 1);
-    eng.abandon();
-    expect(segs).toHaveLength(0);
-    expect(storage.raw.size).toBe(0);
+  it('closing the page pauses at the moment it closed; reopening resumes with the same lap time', () => {
+    lapTimer.open(sheetId);
+    run(2 * MIN);
+    lapTimer.pageHide();
+    jump(10 * MIN);
+    lapTimer._reload();
+    expect(lapTimer.running()).toBeNull();
+    expect(runOf()!.paused).toBe('closed');
+    expect(q(0).activeSec).toBe(120);
+    lapTimer.open(sheetId);
+    expect(lapSec(0)).toBe(120);
+    expect(lapTimer.isRunningOn(sheetId, q(0).id)).toBe(true);
+  });
+
+  it('a restart after the computer slept (no page close) pauses with the sleep note', () => {
+    lapTimer.open(sheetId);
+    run(3 * MIN);
+    jump(SLEEP_GAP_MS + 5 * MIN);
+    lapTimer._reload();
+    expect(runOf()!.paused).toBe('sleep');
+    expect(runOf()!.slept).toBeDefined();
+    expect(q(0).activeSec).toBe(180);
+  });
+
+  it('a reload just inside the grace period keeps running continuously', () => {
+    lapTimer.open(sheetId);
+    run(10 * SEC);
+    lapTimer.pageHide();
+    jump(RELOAD_GRACE_MS - SEC);
+    lapTimer._reload();
+    expect(lapTimer.isRunningOn(sheetId)).toBe(true);
+    expect(lapSec(0)).toBe(10 + RELOAD_GRACE_MS / 1000 - 1);
+  });
+
+  it('a paused lap restores paused, with its question', () => {
+    lapTimer.open(sheetId);
+    lapTimer.press(sheetId, 'solved');
+    run(25 * SEC);
+    lapTimer.pause(sheetId);
+    lapTimer._reload();
+    lapTimer.open(sheetId);
+    expect(lapTimer.running()).toBeNull();
+    expect(runOf()).toMatchObject({ questionId: q(1).id, paused: 'user' });
+    expect(lapSec(1)).toBe(25);
+  });
+});
+
+describe('one timer: no double counting with the focus timer or the session', () => {
+  it('a focus timer on the same sheet is absorbed into the lap and logged once', () => {
+    timer.start({ kind: 'sheet', refId: 'nope', title: 'x', moduleId: 'm' }); // unrelated sheet: plain focus timer
+    timer.discard();
+    actions.updateSheet(sheetId, { questions: undefined });
+    timer.start({ kind: 'sheet', refId: sheetId, title: 'Sheet', moduleId: sheet().moduleId }); // no questions yet: focus timer runs
+    expect(localStorage.getItem('lc:timer')).not.toBeNull();
+    run(5 * MIN);
+    questionActions.quickSetup(sheetId, 3);
+    lapTimer.open(sheetId);
+    expect(localStorage.getItem('lc:timer')).toBeNull();
+    expect(lapSec(0)).toBe(300);
+    run(MIN);
+    lapTimer.press(sheetId, 'solved');
+    expect(q(0).activeSec).toBe(360);
+    expect(sheetMinutes()).toBe(6);
+    expect(getState().sessions.filter((s) => s.refId === sheetId && s.source === 'timer')).toHaveLength(0);
+  });
+
+  it('starting the focus timer on a sheet with questions resumes its lap instead', () => {
+    timer.start({ kind: 'sheet', refId: sheetId, title: 'Sheet', moduleId: sheet().moduleId });
+    expect(localStorage.getItem('lc:timer')).toBeNull();
+    expect(lapTimer.isRunningOn(sheetId, q(0).id)).toBe(true);
+  });
+
+  it('a focus timer on another task pauses the lap, and a lap stops the focus timer', () => {
+    const lecture = getState().lectures[0];
+    lapTimer.open(sheetId);
+    run(2 * MIN);
+    timer.start({ kind: 'lecture', refId: lecture.id, title: lecture.title, moduleId: lecture.moduleId });
+    expect(runOf()).toMatchObject({ paused: 'switched', switchedTo: lecture.title });
+    expect(q(0).activeSec).toBe(120);
+    run(3 * MIN);
+    const before = getState().sessions.length;
+    lapTimer.open(sheetId); // back to the sheet
+    expect(localStorage.getItem('lc:timer')).toBeNull();
+    const added = getState().sessions.slice(before);
+    expect(added).toHaveLength(1);
+    expect(added[0]).toMatchObject({ kind: 'lecture', minutes: 3 });
+    expect(lapSec(0)).toBe(120);
+  });
+
+  it('session: the lap times the sheet, pause and break pause the lap, and minutes are logged once', () => {
+    // a plan whose only task today is this sheet
+    actions.importJSON(
+      JSON.stringify(
+        mkState({
+          modules: [mkModule('m1')],
+          sheets: [mkSheet('m1', 1)],
+          settings: { startDate: '2026-12-18', targetWeeks: 2, lectureBand: [240, 300], sheetBand: [180, 240], minChunkMin: 30, bufferDays: 1 },
+        }),
+      ),
+    );
+    setup(3);
+    session.start();
+    expect(opened).toContainEqual({ kind: 'sheet', refId: sheetId });
+    expect(localStorage.getItem('lc:timer')).toBeNull(); // the lap took the task
+    expect(lapTimer.isRunningOn(sheetId, q(0).id)).toBe(true);
+    run(4 * MIN);
+    session.pause();
+    expect(runOf()!.paused).toBe('user');
+    run(10 * MIN);
+    session.resume();
+    expect(lapTimer.isRunningOn(sheetId, q(0).id)).toBe(true);
+    run(2 * MIN);
+    session.startBreak();
+    expect(runOf()!.paused).toBe('break');
+    lapTimer.open(sheetId); // the workspace re-opening does not end the break
+    expect(lapTimer.running()).toBeNull();
+    session.endBreak();
+    expect(lapTimer.isRunningOn(sheetId)).toBe(true);
+    run(MIN);
+    session.stop();
+    expect(runOf()!.paused).toBe('user');
+    expect(q(0).activeSec).toBe(7 * 60);
+    expect(sheetMinutes()).toBe(7);
+  });
+});
+
+describe('question list changes', () => {
+  it('removing the running question moves the timer to the next fresh one', () => {
+    lapTimer.open(sheetId);
+    run(10 * SEC);
+    const gone = q(0).id;
+    questionActions.remove(sheetId, gone);
+    expect(lapTimer.isRunningOn(sheetId, q(0).id)).toBe(true);
+    expect(q(0).id).not.toBe(gone);
+  });
+
+  it('fixTime banks the running segment first and keeps running', () => {
+    lapTimer.open(sheetId);
+    run(5 * MIN);
+    questionActions.fixTime(sheetId, q(0).id, 60);
+    expect(q(0).activeSec).toBe(60);
+    expect(lapTimer.isRunningOn(sheetId, q(0).id)).toBe(true);
+    run(10 * SEC);
+    expect(lapSec(0)).toBe(70);
+  });
+});
+
+describe('automatic detection', () => {
+  const det = [
+    { label: '1', page: 1 },
+    { label: '2', page: 1 },
+    { label: '2(a)', parentLabel: '2', page: 1 },
+    { label: '2(b)', parentLabel: '2', page: 2 },
+  ];
+
+  beforeEach(() => {
+    actions.updateSheet(sheetId, { questions: undefined, resourceId: 'r1', questionsDetectedFrom: undefined });
+  });
+
+  it('creates detected questions once per PDF, timing subquestions separately', async () => {
+    detected.list = det;
+    const r = await detectSheetQuestions(sheetId);
+    expect(r).toMatchObject({ status: 'done', count: 3 });
+    expect(sheet().questions!.map((x) => [x.label, x.page, x.origin])).toEqual([
+      ['1', 1, 'detected'],
+      ['2(a)', 1, 'detected'],
+      ['2(b)', 2, 'detected'],
+    ]);
+    expect(sheet().questionsDetectedFrom).toMatchObject({ resourceId: 'r1', count: 4 });
+    expect(await detectSheetQuestions(sheetId)).toEqual({ status: 'skipped' });
+  });
+
+  it('an unreadable PDF is retried later; nothing found is recorded', async () => {
+    detected.list = null;
+    expect(await detectSheetQuestions(sheetId)).toEqual({ status: 'unavailable' });
+    expect(sheet().questionsDetectedFrom).toBeUndefined();
+    detected.list = [];
+    expect(await detectSheetQuestions(sheetId)).toEqual({ status: 'none-found' });
+    expect(sheet().questionsDetectedFrom).toMatchObject({ count: 0 });
+    expect(sheet().questions).toBeUndefined();
+  });
+
+  it('never replaces manual questions or ones with time; Detect again merges and keeps them', async () => {
+    questionActions.quickSetup(sheetId, 2);
+    lapTimer.open(sheetId);
+    run(30 * SEC);
+    detected.list = det;
+    expect(await detectSheetQuestions(sheetId)).toEqual({ status: 'skipped' });
+    expect(sheet().questions!.map((x) => x.label)).toEqual(['1', '2']);
+    const r = await detectSheetQuestions(sheetId, { force: true });
+    expect(r.status).toBe('done');
+    // '1' (timed, manual) kept with its time; manual '2' kept and stands in for 2(a), 2(b)
+    expect(sheet().questions!.map((x) => x.label)).toEqual(['1', '2']);
+    expect(q(0).activeSec).toBe(30);
+    expect(lapTimer.isRunningOn(sheetId, q(0).id)).toBe(true);
+  });
+
+  it('keeps a hand-set percentage when detected questions first appear', async () => {
+    actions.updateSheet(sheetId, { progress: 0.4 });
+    detected.list = det;
+    await detectSheetQuestions(sheetId);
+    expect(sheet().progressOverride).toBe(true);
+    expect(sheet().progress).toBe(0.4);
   });
 });
 
 describe('committing to the store', () => {
-  beforeEach(() => {
-    localStorage.clear();
-    actions.resetToSample();
-  });
+  const seg = (questionId: string, startMs: number, sec: number): Segment => ({ sheetId, questionId, startedAt: startMs, endedAt: startMs + sec * 1000, sec });
 
-  function sheetWithQuestions(n = 3) {
-    const sheetId = getState().sheets[0].id;
-    questionActions.quickSetup(sheetId, n);
-    const sheet = () => getState().sheets.find((x) => x.id === sheetId)!;
-    return { sheetId, sheet, q: (i: number) => sheet().questions![i] };
-  }
-
-  const seg = (sheetId: string, questionId: string, startMs: number, sec: number): Segment => ({
-    sheetId,
-    questionId,
-    startedAt: startMs,
-    endedAt: startMs + sec * 1000,
-    sec,
-  });
-
-  it('adds activeSec, whole minutes to actualMin and one workspace session', () => {
-    const { sheetId, sheet, q } = sheetWithQuestions();
-    const before = sheet().actualMin ?? 0;
+  it('adds activeSec, whole minutes to actualMin and one merged workspace session', () => {
     const sessions0 = getState().sessions.length;
-    commitSegment(seg(sheetId, q(0).id, Date.now() - 200_000, 150));
+    commitSegment(seg(q(0).id, Date.now() - 200_000, 150));
     expect(q(0).activeSec).toBe(150);
-    expect(sheet().actualMin).toBe(before + 2);
+    expect(sheet().actualMin).toBe(2);
+    commitSegment(seg(q(0).id, Date.now() - 40_000, 30)); // 180 s -> 3 min, merged
     const added = getState().sessions.slice(sessions0);
     expect(added).toHaveLength(1);
-    expect(added[0]).toMatchObject({ kind: 'sheet', source: 'workspace', questionId: q(0).id, minutes: 2, refId: sheetId });
-  });
-
-  it('does not create sub-minute sessions; remainders accumulate until a whole minute', () => {
-    const { sheetId, sheet, q } = sheetWithQuestions();
-    const sessions0 = getState().sessions.length;
-    const base = Date.now() - 600_000;
-    commitSegment(seg(sheetId, q(0).id, base, 20));
-    commitSegment(seg(sheetId, q(0).id, base + 30_000, 20));
-    expect(getState().sessions.length).toBe(sessions0);
-    expect(sheet().actualMin ?? 0).toBe(0);
-    commitSegment(seg(sheetId, q(0).id, base + 60_000, 25)); // 65s total -> 1 minute
-    expect(q(0).activeSec).toBe(65);
-    expect(sheet().actualMin).toBe(1);
-    expect(getState().sessions.length).toBe(sessions0 + 1);
-  });
-
-  it('merges close consecutive segments of one question into a single session', () => {
-    const { sheetId, q } = sheetWithQuestions();
-    const sessions0 = getState().sessions.length;
-    const base = Date.now() - 3600_000;
-    commitSegment(seg(sheetId, q(0).id, base, 120));
-    commitSegment(seg(sheetId, q(0).id, base + 150_000, 120)); // 30s after the first ended
-    const added = getState().sessions.slice(sessions0);
-    expect(added).toHaveLength(1);
-    expect(added[0].minutes).toBe(4);
-    // a different question stays separate
-    commitSegment(seg(sheetId, q(1).id, base + 300_000, 120));
-    expect(getState().sessions.length).toBe(sessions0 + 2);
-  });
-
-  it('segments far apart stay separate sessions', () => {
-    const { sheetId, q } = sheetWithQuestions();
-    const sessions0 = getState().sessions.length;
-    const base = Date.now() - 7200_000;
-    commitSegment(seg(sheetId, q(0).id, base, 120));
-    commitSegment(seg(sheetId, q(0).id, base + 3600_000, 120));
-    expect(getState().sessions.length).toBe(sessions0 + 2);
+    expect(added[0]).toMatchObject({ kind: 'sheet', source: 'workspace', questionId: q(0).id, minutes: 3, refId: sheetId });
   });
 
   it('ignores segments for questions that no longer exist', () => {
-    const { sheetId } = sheetWithQuestions();
     const n = getState().sessions.length;
-    commitSegment(seg(sheetId, 'gone', Date.now(), 300));
+    commitSegment(seg('gone', Date.now(), 300));
     expect(getState().sessions.length).toBe(n);
-  });
-
-  it('fixTime sets activeSec and moves actualMin by the same whole-minute delta', () => {
-    const { sheetId, sheet, q } = sheetWithQuestions();
-    commitSegment(seg(sheetId, q(0).id, Date.now() - 900_000, 600)); // 10 min
-    expect(sheet().actualMin).toBe(10);
-    questionActions.fixTime(sheetId, q(0).id, 25 * 60);
-    expect(q(0).activeSec).toBe(1500);
-    expect(sheet().actualMin).toBe(25);
-    questionActions.fixTime(sheetId, q(0).id, 5 * 60); // forgot-to-pause correction downwards
-    expect(q(0).activeSec).toBe(300);
-    expect(sheet().actualMin).toBe(5);
-    questionActions.fixTime(sheetId, q(0).id, 0);
-    expect(sheet().actualMin).toBe(0);
-  });
-});
-
-describe('question actions and progress', () => {
-  beforeEach(() => {
-    localStorage.clear();
-    actions.resetToSample();
-  });
-
-  it('writes progress and done from question statuses', () => {
-    const id = getState().sheets.find((x) => !x.done)!.id;
-    questionActions.quickSetup(id, 2);
-    const sh = () => getState().sheets.find((x) => x.id === id)!;
-    const [a, b] = sh().questions!;
-    questionActions.setStatus(id, a.id, 'solved');
-    expect(sh().progress).toBe(0.5);
-    expect(sh().done).toBe(false);
-    questionActions.setStatus(id, b.id, 'skipped');
-    expect(sh().progress).toBe(1);
-    expect(sh().done).toBe(true);
-    questionActions.setStatus(id, b.id, 'stuck');
-    expect(sh().done).toBe(false);
-    expect(sh().doneAt).toBeUndefined();
-  });
-
-  it('keeps an existing percentage as a manual override instead of overwriting it', () => {
-    const id = getState().sheets[0].id;
-    actions.updateSheet(id, { progress: 0.4, done: false });
-    questionActions.quickSetup(id, 3);
-    const sh = () => getState().sheets.find((x) => x.id === id)!;
-    expect(sh().progressOverride).toBe(true);
-    expect(sh().progress).toBe(0.4);
-    questionActions.setStatus(id, sh().questions![0].id, 'solved');
-    expect(sh().progress).toBe(0.4);
-    questionActions.useQuestionProgress(id);
-    expect(sh().progressOverride).toBe(false);
-    expect(sh().progress).toBeCloseTo(1 / 3);
-  });
-
-  it('removes with undo at the same position', () => {
-    const id = getState().sheets[0].id;
-    questionActions.quickSetup(id, 4);
-    const sh = () => getState().sheets.find((x) => x.id === id)!;
-    const target = sh().questions![1];
-    const removed = questionActions.remove(id, target.id)!;
-    expect(sh().questions!.map((q) => q.label)).toEqual(['1', '3', '4']);
-    questionActions.restore(id, removed);
-    expect(sh().questions!.map((q) => q.label)).toEqual(['1', '2', '3', '4']);
-    expect(sh().selectedQuestionId).toBe(target.id);
-  });
-
-  it('setting a resolving status pauses a running timer on that question', () => {
-    const id = getState().sheets[0].id;
-    questionActions.quickSetup(id, 2);
-    const qid = getState().sheets.find((x) => x.id === id)!.questions![0].id;
-    questionTimer.start(id, qid);
-    expect(questionTimer.isRunningOn(id, qid)).toBe(true);
-    questionActions.setStatus(id, qid, 'attempting');
-    expect(questionTimer.isRunningOn(id, qid)).toBe(true);
-    questionActions.setStatus(id, qid, 'stuck');
-    expect(questionTimer.isRunningOn(id, qid)).toBe(false);
   });
 });

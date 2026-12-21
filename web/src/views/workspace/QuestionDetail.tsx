@@ -1,11 +1,20 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, NotebookPen, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, ChevronRight, NotebookPen, Trash2 } from 'lucide-react';
 import type { ProblemSheet, QuestionStatus, SheetQuestion } from '@core';
 import { QUESTION_STATUSES, STATUS_LABEL } from '@core/questions';
 import { toast } from '../../lib/toast';
 import { addNote } from '../../state/notes';
 import { questionActions } from '../../state/questions';
-import { SCALE_1_5, STATUS_TINT } from './labels';
+import { SCALE_1_5, clock } from './labels';
+
+const OPEN_KEY = 'lc:ws:details';
+const readOpen = () => {
+  try {
+    return localStorage.getItem(OPEN_KEY) === '1';
+  } catch {
+    return false;
+  }
+};
 
 /** Textarea that saves shortly after typing stops, on blur, and when it unmounts. */
 function AutosaveText({ value, onSave, placeholder, rows = 3, label }: { value: string; onSave: (v: string) => void; placeholder: string; rows?: number; label: string }) {
@@ -65,13 +74,24 @@ function Scale({ label, value, onChange, hint }: { label: string; value?: number
   );
 }
 
-export function QuestionDetail({ sheet, question, index, total }: { sheet: ProblemSheet; question: SheetQuestion; index: number; total: number }) {
+export function QuestionDetail({ sheet, question, index, total, totalSec }: { sheet: ProblemSheet; question: SheetQuestion; index: number; total: number; totalSec: number }) {
+  const [open, setOpen] = useState(readOpen);
   const [renaming, setRenaming] = useState(false);
   const [label, setLabel] = useState(question.label);
   const [subs, setSubs] = useState<{ style: 'alpha' | 'roman'; count: number } | null>(null);
+  const [fixing, setFixing] = useState<string | null>(null);
   useEffect(() => setLabel(question.label), [question.id, question.label]);
 
-  const set = (s: QuestionStatus) => questionActions.setStatus(sheet.id, question.id, s);
+  const toggle = () => {
+    setOpen((v) => {
+      try {
+        localStorage.setItem(OPEN_KEY, v ? '0' : '1');
+      } catch {
+        /* ignore */
+      }
+      return !v;
+    });
+  };
 
   const remove = () => {
     const removed = questionActions.remove(sheet.id, question.id);
@@ -79,152 +99,186 @@ export function QuestionDetail({ sheet, question, index, total }: { sheet: Probl
   };
 
   return (
-    <div className="space-y-4">
-      <div>
-        <div className="mb-1.5 flex items-center justify-between">
-          <span className="label">Status</span>
-          <span className="text-2xs text-ink-3">keys 1 to 7</span>
-        </div>
-        <div className="grid grid-cols-2 gap-1 2xl:grid-cols-4">
-          {QUESTION_STATUSES.map((s, i) => {
-            const on = question.status === s;
-            return (
-              <button
-                key={s}
-                type="button"
-                aria-pressed={on}
-                onClick={() => set(s)}
-                className={`flex h-8 items-center gap-1.5 rounded-md px-2 text-left text-xs font-medium transition-colors duration-150 ${
-                  on ? 'text-ink' : 'bg-raised/60 text-ink-2 hover:bg-overlay hover:text-ink'
-                } ${s === 'solved-with-help' ? 'col-span-1' : ''}`}
-                style={on ? { backgroundColor: `color-mix(in srgb, ${STATUS_TINT[s]} 24%, transparent)`, boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${STATUS_TINT[s]} 40%, transparent)` } : undefined}
-              >
-                <span className="kbd h-4 min-w-[16px] shrink-0">{i + 1}</span>
-                <span className="truncate">{STATUS_LABEL[s]}</span>
+    <section className="border-t border-line/70 pt-3">
+      <button type="button" className="flex h-9 w-full items-center gap-2 text-left text-sm font-medium text-ink-2 hover:text-ink" onClick={toggle} aria-expanded={open}>
+        <ChevronRight size={16} strokeWidth={2} className={`transition-transform duration-150 ${open ? 'rotate-90' : ''}`} />
+        Notes and details for {question.label}
+        {question.note?.trim() && !open && <span className="text-xs font-normal text-ink-3">· has a note</span>}
+      </button>
+      {open && (
+        <div className="mt-3 space-y-5 pl-6">
+          <div>
+            <div className="mb-1.5 flex items-center justify-between">
+              <span className="label">Note or mistake</span>
+              {question.note?.trim() && (
+                <button
+                  type="button"
+                  className="inline-flex items-center gap-1 text-xs text-ink-3 hover:text-ink"
+                  onClick={() => {
+                    addNote({ target: { kind: 'sheet', id: sheet.id, questionId: question.id, page: question.page ?? sheet.lastPage }, body: question.note! });
+                    toast('Added to your notes');
+                  }}
+                >
+                  <NotebookPen size={12} strokeWidth={1.75} />
+                  Add to notes
+                </button>
+              )}
+            </div>
+            <AutosaveText
+              key={`n-${question.id}`}
+              label="Note or mistake"
+              value={question.note ?? ''}
+              placeholder="Where did it go wrong, or what finally worked?"
+              onSave={(v) => questionActions.update(sheet.id, question.id, { note: v })}
+            />
+          </div>
+
+          {(question.savedHint || (question.hints && question.hints.length > 0)) && (
+            <div>
+              <div className="label mb-1.5">Saved hint</div>
+              <AutosaveText
+                key={`h-${question.id}`}
+                label="Saved hint"
+                value={question.savedHint ?? ''}
+                placeholder="A hint or lesson worth keeping"
+                rows={2}
+                onSave={(v) => questionActions.update(sheet.id, question.id, { savedHint: v })}
+              />
+            </div>
+          )}
+
+          <div className="grid grid-cols-2 gap-4">
+            <Scale label="Difficulty" value={question.difficulty} hint={['easy', 'very hard']} onChange={(v) => questionActions.update(sheet.id, question.id, { difficulty: v })} />
+            <Scale label="Confidence" value={question.confidence} hint={['no idea', 'sure']} onChange={(v) => questionActions.update(sheet.id, question.id, { confidence: v })} />
+          </div>
+
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-3 text-sm text-ink-2">
+            <label className="flex items-center gap-2">
+              <span className="label">Status</span>
+              <select className="input h-8 py-0" value={question.status} onChange={(e) => questionActions.setStatus(sheet.id, question.id, e.target.value as QuestionStatus)}>
+                {QUESTION_STATUSES.map((st) => (
+                  <option key={st} value={st}>
+                    {STATUS_LABEL[st]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="flex items-center gap-2">
+              <span className="label">Page</span>
+              <input
+                type="number"
+                min={1}
+                className="input num h-8 w-16"
+                value={question.page ?? ''}
+                onChange={(e) => {
+                  const n = Math.floor(Number(e.target.value));
+                  questionActions.update(sheet.id, question.id, { page: n >= 1 ? n : undefined });
+                }}
+                aria-label="PDF page of this question"
+              />
+            </label>
+            {fixing === null ? (
+              <button type="button" className="text-ink-3 underline-offset-2 hover:text-ink hover:underline" onClick={() => setFixing(String(Math.round(totalSec / 60)))}>
+                Total {clock(totalSec)} · correct it
               </button>
-            );
-          })}
-        </div>
-      </div>
+            ) : (
+              <form
+                className="flex items-center gap-2"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const m = Number(fixing);
+                  if (Number.isFinite(m) && m >= 0) questionActions.fixTime(sheet.id, question.id, Math.round(m * 60));
+                  setFixing(null);
+                }}
+              >
+                <span>Took</span>
+                <input autoFocus type="number" min={0} className="input num h-8 w-16" value={fixing} onChange={(e) => setFixing(e.target.value)} aria-label="Minutes spent" />
+                <span>min</span>
+                <button type="submit" className="btn-primary h-8">
+                  Save
+                </button>
+                <button type="button" className="btn-ghost h-8" onClick={() => setFixing(null)}>
+                  Cancel
+                </button>
+              </form>
+            )}
+          </div>
 
-      <div className="grid grid-cols-2 gap-4">
-        <Scale label="Difficulty" value={question.difficulty} hint={['easy', 'very hard']} onChange={(v) => questionActions.update(sheet.id, question.id, { difficulty: v })} />
-        <Scale label="Confidence" value={question.confidence} hint={['no idea', 'sure']} onChange={(v) => questionActions.update(sheet.id, question.id, { confidence: v })} />
-      </div>
+          <div className="flex flex-wrap items-center gap-1 text-xs text-ink-3">
+            {renaming ? (
+              <form
+                className="flex items-center gap-1"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  questionActions.rename(sheet.id, question.id, label);
+                  setRenaming(false);
+                }}
+              >
+                <input autoFocus className="input h-8 w-24 text-sm" value={label} onChange={(e) => setLabel(e.target.value)} aria-label="Question label" />
+                <button className="btn-primary h-8" type="submit">
+                  Save
+                </button>
+                <button className="btn-ghost h-8" type="button" onClick={() => setRenaming(false)}>
+                  Cancel
+                </button>
+              </form>
+            ) : (
+              <button type="button" className="btn-ghost h-8" onClick={() => setRenaming(true)}>
+                Rename
+              </button>
+            )}
+            <button type="button" className="btn-ghost h-8" onClick={() => setSubs(subs ? null : { style: 'alpha', count: 4 })}>
+              Split into parts
+            </button>
+            <button type="button" className="btn-ghost h-8 w-8 justify-center px-0" disabled={index === 0} onClick={() => questionActions.move(sheet.id, question.id, -1)} aria-label="Move up">
+              <ArrowUp size={14} strokeWidth={1.75} />
+            </button>
+            <button type="button" className="btn-ghost h-8 w-8 justify-center px-0" disabled={index >= total - 1} onClick={() => questionActions.move(sheet.id, question.id, 1)} aria-label="Move down">
+              <ArrowDown size={14} strokeWidth={1.75} />
+            </button>
+            <button type="button" className="btn-ghost ml-auto h-8 text-bad hover:text-bad" onClick={remove}>
+              <Trash2 size={14} strokeWidth={1.75} />
+              Delete
+            </button>
+          </div>
 
-      <div>
-        <div className="mb-1.5 flex items-center justify-between">
-          <span className="label">Note or mistake</span>
-          {question.note?.trim() && (
-            <button
-              type="button"
-              className="inline-flex items-center gap-1 text-2xs text-ink-3 hover:text-ink"
-              onClick={() => {
-                addNote({ target: { kind: 'sheet', id: sheet.id, questionId: question.id, page: sheet.lastPage }, body: question.note! });
-                toast('Added to your notes');
+          {subs && (
+            <form
+              className="flex flex-wrap items-center gap-2 text-sm text-ink-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                questionActions.addSubparts(sheet.id, question.id, subs.style, subs.count);
+                setSubs(null);
               }}
             >
-              <NotebookPen size={12} strokeWidth={1.75} />
-              Add to notes
-            </button>
+              <span>Split {question.label} into</span>
+              <select
+                className="input w-28"
+                value={subs.style}
+                onChange={(e) => {
+                  const style = e.target.value as 'alpha' | 'roman';
+                  setSubs({ style, count: Math.min(subs.count, style === 'roman' ? 10 : 26) });
+                }}
+              >
+                <option value="alpha">a, b, c</option>
+                <option value="roman">i, ii, iii</option>
+              </select>
+              <input
+                type="number"
+                min={1}
+                max={subs.style === 'roman' ? 10 : 26}
+                className="input num w-16"
+                value={subs.count}
+                onChange={(e) => setSubs({ ...subs, count: Math.max(1, Number(e.target.value) || 1) })}
+                aria-label="Number of parts"
+              />
+              <button type="submit" className="btn-primary h-8">
+                Add
+              </button>
+            </form>
           )}
         </div>
-        <AutosaveText
-          key={`n-${question.id}`}
-          label="Note or mistake"
-          value={question.note ?? ''}
-          placeholder="Where did it go wrong, or what finally worked?"
-          onSave={(v) => questionActions.update(sheet.id, question.id, { note: v })}
-        />
-      </div>
-
-      {(question.savedHint || (question.hints && question.hints.length > 0)) && (
-        <div>
-          <div className="label mb-1.5">Saved hint</div>
-          <AutosaveText
-            key={`h-${question.id}`}
-            label="Saved hint"
-            value={question.savedHint ?? ''}
-            placeholder="A hint or lesson worth keeping"
-            rows={2}
-            onSave={(v) => questionActions.update(sheet.id, question.id, { savedHint: v })}
-          />
-        </div>
       )}
-
-      <div className="flex flex-wrap items-center gap-1 border-t border-line/70 pt-3 text-xs text-ink-3">
-        {renaming ? (
-          <form
-            className="flex items-center gap-1"
-            onSubmit={(e) => {
-              e.preventDefault();
-              questionActions.rename(sheet.id, question.id, label);
-              setRenaming(false);
-            }}
-          >
-            <input autoFocus className="input h-7 w-24 text-xs" value={label} onChange={(e) => setLabel(e.target.value)} aria-label="Question label" />
-            <button className="btn-primary h-7" type="submit">
-              Save
-            </button>
-            <button className="btn-ghost h-7" type="button" onClick={() => setRenaming(false)}>
-              Cancel
-            </button>
-          </form>
-        ) : (
-          <button type="button" className="btn-ghost h-7" onClick={() => setRenaming(true)}>
-            Rename
-          </button>
-        )}
-        <button type="button" className="btn-ghost h-7" onClick={() => setSubs(subs ? null : { style: 'alpha', count: 4 })}>
-          Subparts
-        </button>
-        <button type="button" className="btn-ghost h-7 w-7 justify-center px-0" disabled={index === 0} onClick={() => questionActions.move(sheet.id, question.id, -1)} aria-label="Move up">
-          <ArrowUp size={14} strokeWidth={1.75} />
-        </button>
-        <button type="button" className="btn-ghost h-7 w-7 justify-center px-0" disabled={index >= total - 1} onClick={() => questionActions.move(sheet.id, question.id, 1)} aria-label="Move down">
-          <ArrowDown size={14} strokeWidth={1.75} />
-        </button>
-        <button type="button" className="btn-ghost ml-auto h-7 text-bad hover:text-bad" onClick={remove}>
-          <Trash2 size={14} strokeWidth={1.75} />
-          Delete
-        </button>
-      </div>
-
-      {subs && (
-        <form
-          className="flex flex-wrap items-center gap-2 text-sm text-ink-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            questionActions.addSubparts(sheet.id, question.id, subs.style, subs.count);
-            setSubs(null);
-          }}
-        >
-          <span>Split {question.label} into</span>
-          <select
-            className="input w-28"
-            value={subs.style}
-            onChange={(e) => {
-              const style = e.target.value as 'alpha' | 'roman';
-              setSubs({ style, count: Math.min(subs.count, style === 'roman' ? 10 : 26) });
-            }}
-          >
-            <option value="alpha">a, b, c</option>
-            <option value="roman">i, ii, iii</option>
-          </select>
-          <input
-            type="number"
-            min={1}
-            max={subs.style === 'roman' ? 10 : 26}
-            className="input num w-16"
-            value={subs.count}
-            onChange={(e) => setSubs({ ...subs, count: Math.max(1, Number(e.target.value) || 1) })}
-            aria-label="Number of subparts"
-          />
-          <button type="submit" className="btn-primary h-7">
-            Add
-          </button>
-        </form>
-      )}
-    </div>
+    </section>
   );
 }

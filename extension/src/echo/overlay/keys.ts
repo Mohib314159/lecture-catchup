@@ -3,8 +3,10 @@
  * don't matter), which neither Echo360's player (space, arrows, J/K/L/M/F) nor the speed
  * control (Shift+< Shift+> Shift+R) nor Edge's own Alt+Shift shortcuts (B, I, T, A) use.
  * Keys are ignored while typing in any input, textarea, select or editable element.
+ * Alt+Shift+W (Ask ChatGPT about this frame) is also the manifest command "ask-frame"; when the browser
+ * has it assigned, the command wins and the service worker forwards it to the overlay instead.
  */
-export type OverlayCommand = 'bookmark' | 'bookmark-tag' | 'note' | 'confusion' | 'toggle-complete' | 'minimise';
+export type OverlayCommand = 'bookmark' | 'bookmark-tag' | 'note' | 'confusion' | 'toggle-complete' | 'minimise' | 'ask';
 
 export const SHORTCUTS: { code: string; key: string; command: OverlayCommand; label: string }[] = [
   { code: 'KeyK', key: 'K', command: 'bookmark', label: 'Bookmark this moment' },
@@ -13,6 +15,7 @@ export const SHORTCUTS: { code: string; key: string; command: OverlayCommand; la
   { code: 'KeyQ', key: 'Q', command: 'confusion', label: 'Flag as confusing' },
   { code: 'KeyD', key: 'D', command: 'toggle-complete', label: 'Mark complete / Undo' },
   { code: 'KeyH', key: 'H', command: 'minimise', label: 'Minimise / expand' },
+  { code: 'KeyW', key: 'W', command: 'ask', label: 'Ask ChatGPT about this frame' },
 ];
 
 export interface KeyLike {

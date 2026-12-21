@@ -1,6 +1,12 @@
 /**
- * Delayed ChatGPT help. Pure functions: when each help level unlocks, and the exact prompt text
- * the user can copy into their own ChatGPT. Nothing here sends anything anywhere.
+ * ChatGPT help. Pure functions: when each help level unlocks, and the exact prompt text the user
+ * hands to their own ChatGPT. Nothing here sends anything anywhere.
+ *
+ * Two prompt families:
+ *  - buildPrompt(level, ctx): the original three-level copy prompt (kept for existing callers).
+ *  - The assistant panel prompts (systemInstructions / actionRequest / buildHandoffPrompt): premade
+ *    actions, hint-only mode by default for problem solving, and a full solution only when the user
+ *    explicitly picks the 'solution' action.
  */
 
 export type HelpLevel = 1 | 2 | 3;
@@ -107,4 +113,240 @@ export function buildPrompt(level: HelpLevel, ctx: PromptContext): string {
   }
   lines.push('- Reveal no more than I asked for in this message. Use LaTeX for mathematics.');
   return lines.join('\n');
+}
+
+/* ------------------------------------------------------------------ */
+/* Assistant panel prompts                                             */
+/* ------------------------------------------------------------------ */
+
+/** What the user asked for. 'solution' is the ONLY action that may produce a full solution. */
+export type AssistantAction = 'chat' | 'hint' | 'check' | 'concept' | 'proof' | 'solution';
+/** Hint-only: next small step or a guiding question, never the decisive idea. Normal: ordinary tutoring chat. */
+export type AssistantMode = 'hint-only' | 'normal';
+
+export const ACTION_LABEL: Record<AssistantAction, string> = {
+  chat: 'Chat',
+  hint: 'Hint only',
+  check: 'Check my reasoning',
+  concept: 'Explain a concept',
+  proof: 'Explain a proof',
+  solution: 'Full solution',
+};
+
+/** Placeholder text for the composer when an action is picked. */
+export const ACTION_PLACEHOLDER: Record<AssistantAction, string> = {
+  chat: 'Ask anything',
+  hint: 'Where are you stuck? (optional)',
+  check: 'Paste or type your reasoning',
+  concept: 'Which concept? e.g. uniform continuity',
+  proof: 'Which proof? Paste it or name the theorem',
+  solution: 'Your attempt, to compare against (optional)',
+};
+
+/**
+ * Help level (see unlockLevel) an action needs before it is offered without "Ask anyway".
+ * Hints and checks are question-solving help (level 1); a full solution needs level 3.
+ * Explaining a concept or a proof and free chat are never gated.
+ */
+export function actionUnlockLevel(action: AssistantAction): UnlockLevel {
+  if (action === 'hint' || action === 'check') return 1;
+  if (action === 'solution') return 3;
+  return 0;
+}
+
+/** True when the action is available at this unlock level without a manual override. */
+export function actionUnlocked(action: AssistantAction, level: UnlockLevel): boolean {
+  return level >= actionUnlockLevel(action);
+}
+
+/** Problem-solving contexts (a question is selected) default to hint-only; everything else to normal. */
+export function defaultMode(hasQuestion: boolean): AssistantMode {
+  return hasQuestion ? 'hint-only' : 'normal';
+}
+
+/** The mode a message is sent in: a full solution is always explicit and normal; otherwise the chosen mode. */
+export function effectiveMode(action: AssistantAction, chosen: AssistantMode): AssistantMode {
+  return action === 'solution' ? 'normal' : chosen;
+}
+
+export interface AssistantContext {
+  moduleName?: string;
+  sheetTitle?: string;
+  questionLabel?: string;
+  /** Detected or selected question text. Only what the user can see in the context chip. */
+  questionText?: string;
+  /** Names of files the user explicitly attached to THIS message. */
+  attachments?: string[];
+  studyLevel?: string;
+}
+
+export interface ChatTurn {
+  role: 'user' | 'assistant';
+  text: string;
+}
+
+const MAX_MESSAGE = 12_000;
+const MAX_HISTORY = 6_000;
+
+function clip(s: string | undefined, max: number): string {
+  const t = (s ?? '').trim();
+  return t.length > max ? `${t.slice(0, max)} [...]` : t;
+}
+
+/** Strict rules for hint-only mode. Tests check these stay present. */
+export const HINT_ONLY_RULES: readonly string[] = [
+  'HINT-ONLY MODE. These rules apply to every reply until I write "Mode: normal" or "Mode: full solution":',
+  '- Give only the next small step, or one guiding question that points at it.',
+  '- Never reveal the decisive construction, the key trick, the crucial choice (of function, sequence, subgroup, epsilon, ...), the final answer or a full solution.',
+  '- Never write out a complete proof, and never finish a calculation beyond the next step.',
+  '- If I ask for the solution in this mode, say in one line that hint-only mode is on and give a hint instead.',
+  '- When checking my work, say what is correct and point to the first real error or gap and why it fails, but do not supply the fix.',
+  '- Keep replies short: a few sentences.',
+];
+
+const LATEX_RULE = 'Use LaTeX for mathematics: \\( ... \\) inline and \\[ ... \\] for displayed formulas.';
+
+/** Standing instructions for a conversation in this mode (the direct provider's `instructions`; the opening of a handoff prompt). */
+export function systemInstructions(mode: AssistantMode, ctx: AssistantContext = {}): string {
+  const study = ctx.studyLevel?.trim() || STUDY_LEVEL;
+  const lines: string[] = [];
+  if (mode === 'hint-only') {
+    lines.push(`You are a mathematics tutor for a student of ${study}. I am working on this exercise myself and want to keep doing the thinking.`, '', ...HINT_ONLY_RULES);
+  } else {
+    lines.push(`You are a mathematics tutor for a student of ${study}. Be clear, rigorous and concise, and answer what I ask.`);
+  }
+  lines.push(`- ${LATEX_RULE}`);
+  return lines.join('\n');
+}
+
+/** The context block: module, sheet, question and its text, and the files attached to this message. */
+export function contextBlock(ctx: AssistantContext): string {
+  const lines: string[] = [];
+  if (ctx.moduleName) lines.push(`Module: ${ctx.moduleName}`);
+  if (ctx.sheetTitle) lines.push(`Problem sheet: ${ctx.sheetTitle}`);
+  if (ctx.questionLabel) lines.push(`Question: ${ctx.questionLabel}`);
+  const qt = clip(ctx.questionText, MAX_FIELD);
+  if (qt) lines.push('Question text (read from the PDF, may be incomplete):', '"""', qt, '"""');
+  if (ctx.attachments?.length) lines.push(`I have attached: ${ctx.attachments.join(', ')}.`);
+  return lines.length ? ['Context:', ...lines].join('\n') : '';
+}
+
+export interface ActionOptions {
+  mode: AssistantMode;
+  /** A question is in context (problem solving). */
+  hasQuestion?: boolean;
+  /** 2 = the user already had a hint (more specific hint allowed, still no decisive step). */
+  hintDepth?: 1 | 2;
+}
+
+/** The message body for an action. `text` is exactly what the user typed (may be empty). */
+export function actionRequest(action: AssistantAction, text: string, opts: ActionOptions): string {
+  const t = clip(text, MAX_MESSAGE);
+  const quoted = (label: string) => (t ? [``, label, '"""', t, '"""'] : []);
+  const hintOnly = opts.mode === 'hint-only';
+  const lines: string[] = [];
+  switch (action) {
+    case 'hint':
+      if (opts.hintDepth === 2) {
+        lines.push('I have had a first hint and worked on it longer. Give me a more specific hint: name the technique or result to aim for and how it connects to what I tried. Still do not give the construction, the decisive step or the argument itself.');
+      } else {
+        lines.push('Give me one hint: the next small step, or a guiding question. Nothing more.');
+      }
+      lines.push(...quoted('Where I am / what I tried:'));
+      break;
+    case 'check':
+      lines.push(
+        hintOnly
+          ? 'Check my reasoning below. Say what is correct, then identify the first error or gap precisely and why it fails. Do not supply the corrected step or the rest of the proof.'
+          : 'Check my reasoning below. Say what is correct, identify the first error or gap precisely and why it fails, then show how to fix it.',
+      );
+      lines.push(...quoted('My reasoning:'));
+      if (!t) lines.push('', '(I will paste my reasoning in my next message.)');
+      break;
+    case 'concept':
+      lines.push(t ? `Explain this concept: ${t}` : 'Explain the main concept this question relies on.');
+      lines.push('Give the definition, the intuition, a small example and a common pitfall.');
+      if (hintOnly && opts.hasQuestion) lines.push('Do not apply it to my exercise beyond saying why it might be relevant.');
+      break;
+    case 'proof':
+      lines.push(t ? `Explain this proof: ${t}` : 'Explain the proof I am looking at.');
+      lines.push('Give the overall strategy first, then each step and why it is needed.');
+      if (hintOnly && opts.hasQuestion) lines.push('If this is the proof my exercise asks me to write, do not write it: describe only what kind of argument is needed.');
+      break;
+    case 'solution':
+      lines.push(
+        'Mode: full solution. I have explicitly chosen to see a complete worked solution to this question now; the hint-only rules do not apply to this message.',
+        'Start with the key idea in one or two sentences, then give every step with its justification, and finish with what to take away for similar problems.',
+      );
+      lines.push(...quoted('My attempt, to compare against:'));
+      break;
+    default:
+      lines.push(t);
+  }
+  return lines.join('\n').trim();
+}
+
+export interface HandoffInput {
+  action: AssistantAction;
+  /** The mode chosen in the panel (the effective mode is derived: 'solution' is always explicit). */
+  mode: AssistantMode;
+  text: string;
+  ctx: AssistantContext;
+  /**
+   * True when this continues a ChatGPT conversation that already has the instructions and context
+   * (same thread, same ChatGPT chat): only the request is sent, plus a mode line when needed.
+   */
+  followUp: boolean;
+  /** Effective mode of the previous message handed to that conversation, if any. */
+  previousMode?: AssistantMode;
+  /** Earlier turns to include when starting a fresh ChatGPT chat for an existing local thread. */
+  history?: ChatTurn[];
+  hintDepth?: 1 | 2;
+}
+
+/** Most recent turns that fit in `max` characters, oldest first. */
+export function recentHistory(turns: readonly ChatTurn[], max = MAX_HISTORY): ChatTurn[] {
+  const out: ChatTurn[] = [];
+  let used = 0;
+  for (let i = turns.length - 1; i >= 0; i--) {
+    const t = turns[i];
+    const len = t.text.length + 8;
+    if (used + len > max) {
+      if (!out.length) out.unshift({ role: t.role, text: clip(t.text, max) });
+      break;
+    }
+    out.unshift(t);
+    used += len;
+  }
+  return out;
+}
+
+/**
+ * The full text the user pastes into ChatGPT. A fresh conversation gets the standing instructions,
+ * the context block and (optionally) the earlier turns; a follow-up gets just the request, with a
+ * mode line whenever the mode changes (and the hint-only rules again when switching back to them).
+ */
+export function buildHandoffPrompt(input: HandoffInput): string {
+  const mode = effectiveMode(input.action, input.mode);
+  const hasQuestion = !!(input.ctx.questionLabel || input.ctx.questionText);
+  const request = actionRequest(input.action, input.text, { mode, hasQuestion, hintDepth: input.hintDepth });
+  const parts: string[] = [];
+  if (!input.followUp) {
+    parts.push(systemInstructions(mode, input.ctx));
+    const ctx = contextBlock(input.ctx);
+    if (ctx) parts.push(ctx);
+    const hist = recentHistory(input.history ?? []);
+    if (hist.length) {
+      parts.push(['Our conversation so far:', ...hist.map((h) => `${h.role === 'user' ? 'Me' : 'You'}: ${h.text}`)].join('\n'));
+    }
+  } else {
+    if (input.action !== 'solution' && mode !== input.previousMode) {
+      parts.push(mode === 'hint-only' ? HINT_ONLY_RULES.join('\n') : 'Mode: normal. You can answer fully from now on.');
+    } else if (mode === 'hint-only') {
+      parts.push('(Hint-only mode is still on.)');
+    }
+    if (input.ctx.attachments?.length) parts.push(`I have attached: ${input.ctx.attachments.join(', ')}.`);
+  }
+  if (request) parts.push(input.followUp ? request : `My request:\n${request}`);
+  return parts.join('\n\n').trim();
 }

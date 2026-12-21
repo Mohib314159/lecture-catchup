@@ -1,24 +1,25 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Pause, Play, X } from 'lucide-react';
+import { Check, MessageCircle, Pause, PenLine, Play, SkipForward, X } from 'lucide-react';
 import { today as todayFn } from '@core';
 import type { ProblemSheet, SheetQuestion } from '@core';
-import { QUESTION_STATUSES, neighbourId, summarize } from '@core/questions';
-import TutorPanel from '../../components/tutor/TutorPanel';
+import { isFresh, openLapSec, runSummary } from '@core/questions';
 import { EmptyState } from '../../components/ui';
-import { dialogOpen, isTypingTarget } from '../../lib/keys';
+import { dialogOpen, isTypingTarget, modKey } from '../../lib/keys';
 import { toast } from '../../lib/toast';
 import { navigate, useRouteParam } from '../../router';
-import { questionActions, questionTimer, saveSelectedQuestion, useQuestionTimer } from '../../state/questions';
+import { detectSheetQuestions, lapTimer, markSolutionsRevealed, setSubquestionTiming, subquestionTiming, useLapTimer, type DetectResult } from '../../state/questions';
+import { openAssistant, setQuestionText } from '../../state/assistant';
+import { getSession, session } from '../../state/session';
 import { useAppState } from '../../state/store';
-import { timer as globalTimer, useTimer } from '../../state/timer';
-import { NextSteps } from './NextSteps';
+import { LapCard } from './LapCard';
 import { PdfPane } from './PdfPane';
 import { QuestionDetail } from './QuestionDetail';
-import { QuestionList } from './QuestionList';
+import { QuestionList, QuestionSetup } from './QuestionList';
 import { SheetHeader } from './SheetHeader';
-import { TimerCard } from './TimerCard';
-import { useElementWidth, useFillHeight, useSplitter, useTimerFeeds } from './hooks';
-import { STATUS_SHORT, STATUS_TINT, clock } from './labels';
+import { SheetSummary } from './SheetSummary';
+import { SolutionsOffer } from './Solutions';
+import { useAutoDetect, useElementWidth, useFillHeight, useSolutionMatch, useSplitter } from './hooks';
+import { clock } from './labels';
 
 /** Below this width the PDF and the work panel become two tabs instead of two columns. */
 const NARROW_PX = 880;
@@ -44,116 +45,133 @@ export default function SheetWorkspace() {
   return <Workspace key={sheet.id} sheet={sheet} />;
 }
 
-let mounted = 0;
+/** Open workspaces per sheet (StrictMode mounts twice; moving sheet to sheet overlaps). */
+const mounted = new Map<string, number>();
+
+function detectMessage(r: DetectResult): string {
+  if (r.status === 'done') return `Found ${r.count} question${r.count === 1 ? '' : 's'}${r.kept ? `, kept ${r.kept} of yours` : ''}`;
+  if (r.status === 'none-found') return 'No numbered questions found in this PDF';
+  if (r.status === 'unavailable') return 'The PDF is not saved on this computer yet';
+  if (r.status === 'no-pdf') return 'Link the sheet PDF first';
+  return 'Nothing to change';
+}
+
+/** Pause/resume through the study session when it is on this sheet, so both stay in step. */
+function pauseSheet(sheetId: string) {
+  const s = getSession();
+  if (s.phase === 'running' && s.current?.kind === 'sheet' && s.current.refId === sheetId) session.pause();
+  else lapTimer.pause(sheetId, 'user');
+}
+function resumeSheet(sheetId: string) {
+  const s = getSession();
+  if ((s.phase === 'paused' || s.phase === 'break') && s.current?.kind === 'sheet' && s.current.refId === sheetId) session.resume();
+  lapTimer.resume(sheetId);
+}
 
 function Workspace({ sheet }: { sheet: ProblemSheet }) {
   const module = useAppState((s) => s.modules.find((m) => m.id === sheet.moduleId));
-  const snap = useQuestionTimer();
-  const global = useTimer();
-  const globalRef = useRef(global);
-  globalRef.current = global;
-
+  const snap = useLapTimer();
+  const run = snap.sheets[sheet.id];
+  const running = snap.running?.sheetId === sheet.id ? snap.running : null;
   const qs = sheet.questions ?? [];
-  const [selLocal, setSelLocal] = useState(sheet.selectedQuestionId);
-  useEffect(() => setSelLocal(sheet.selectedQuestionId), [sheet.selectedQuestionId]);
-  const selectedId = qs.some((q) => q.id === selLocal) ? selLocal : qs[0]?.id;
-  const selected = qs.find((q) => q.id === selectedId);
-  const selIndex = qs.findIndex((q) => q.id === selectedId);
+  const current = qs.find((q) => q.id === run?.questionId);
+  const currentIndex = qs.findIndex((q) => q.id === current?.id);
+  const liveSec = useCallback((q: SheetQuestion) => (q.activeSec || 0) + (running?.questionId === q.id ? running.segSec : 0), [running]);
+  const lapSec = current ? openLapSec(current) + (running?.questionId === current.id ? running.segSec : 0) : 0;
+  const totalSec = qs.reduce((a, q) => a + liveSec(q), 0);
+  const done = qs.length > 0 && !current;
 
-  const select = useCallback(
-    (qid: string) => {
-      setSelLocal(qid);
-      saveSelectedQuestion(sheet.id, qid);
-    },
-    [sheet.id],
-  );
-
-  /* ---- timer lifecycle ---- */
-  useTimerFeeds();
+  /* ---- detection, then the lap timer starts on its own ---- */
+  const detect = useAutoDetect(sheet);
+  const hasFresh = qs.some((q) => isFresh(q.status));
+  const needsStart = qs.length > 0 && !current && hasFresh;
   useEffect(() => {
-    mounted++;
-    questionTimer.restore();
-    const s = questionTimer.snapshot();
-    if (s.running && s.sheetId !== sheet.id) questionTimer.pause();
+    if (!detect.pending) lapTimer.open(sheet.id);
+  }, [detect.pending, needsStart, sheet.id]);
+
+  // Leaving the workspace pauses (StrictMode remounts immediately, so wait a tick).
+  useEffect(() => {
+    const id = sheet.id;
+    mounted.set(id, (mounted.get(id) ?? 0) + 1);
     return () => {
-      mounted--;
-      // StrictMode remounts immediately; only pause when the workspace is really gone.
+      mounted.set(id, (mounted.get(id) ?? 1) - 1);
       setTimeout(() => {
-        if (mounted === 0 && questionTimer.snapshot().running) {
-          questionTimer.pause();
-          toast('Question timer paused');
-        }
+        if (!mounted.get(id)) lapTimer.leave(id);
       }, 0);
     };
   }, [sheet.id]);
 
-  const runningHere = snap.running && snap.sheetId === sheet.id;
-  const runningId = runningHere ? snap.questionId : null;
-  const liveSec = useCallback((q: SheetQuestion) => (q.activeSec || 0) + (runningHere && snap.questionId === q.id ? snap.pendingSec : 0), [runningHere, snap.questionId, snap.pendingSec]);
-  const totalSec = qs.reduce((a, q) => a + liveSec(q), 0);
-
-  // A running question timer for a question that was deleted elsewhere.
+  /* ---- PDF: jump to the question's page when the question changes ---- */
+  const [jump, setJump] = useState<{ page: number; seq: number }>();
+  const lastPageQ = useRef<{ id?: string; page?: number }>({ id: current?.id, page: current?.page });
   useEffect(() => {
-    if (runningHere && !qs.some((q) => q.id === snap.questionId)) questionTimer.abandon();
-  }, [runningHere, qs, snap.questionId]);
+    const prev = lastPageQ.current;
+    lastPageQ.current = { id: current?.id, page: current?.page };
+    if (!current?.page || prev.id === current.id || prev.id === undefined) return;
+    if (prev.page !== current.page) setJump((j) => ({ page: current.page!, seq: (j?.seq ?? 0) + 1 }));
+  }, [current?.id, current?.page]);
 
-  // The focus timer and the question timer never run for the same sheet at once.
-  useEffect(() => {
-    if (global.running && global.task?.kind === 'sheet' && global.task.refId === sheet.id && runningHere) {
-      globalTimer.discard();
-      toast('Focus timer merged into the question timer');
-    }
-  }, [global.running, global.task, runningHere, sheet.id]);
+  const revisit = useCallback(
+    (qid: string) => {
+      lapTimer.revisit(sheet.id, qid);
+      const q = (sheet.questions ?? []).find((x) => x.id === qid);
+      if (q?.page) setJump((j) => ({ page: q.page!, seq: (j?.seq ?? 0) + 1 }));
+    },
+    [sheet.id, sheet.questions],
+  );
 
-  const start = useCallback(
-    (q: SheetQuestion) => {
-      const g = globalRef.current;
-      let carry = 0;
-      if (g.running && g.task) {
-        if (g.task.kind === 'sheet' && g.task.refId === sheet.id) {
-          carry = g.elapsedSec;
-          globalTimer.discard();
-          toast(`Carried ${clock(carry)} from the focus timer into question ${q.label}`);
-        } else {
-          const mins = globalTimer.stop();
-          toast(`Stopped the focus timer on ${g.task.title}${mins ? ` (${mins} min logged)` : ''}`);
-        }
-      }
-      questionTimer.start(sheet.id, q.id, carry);
-      if (q.status === 'not-started') questionActions.setStatus(sheet.id, q.id, 'attempting');
+  /* ---- solutions ---- */
+  const match = useSolutionMatch(sheet);
+  const [pdfView, setPdfView] = useState<'sheet' | 'solutions'>('sheet');
+  const revealed = !!sheet.solutionRevealedAt && !!match.item;
+  const [tab, setTab] = useState<'pdf' | 'work'>('work');
+  const reveal = useCallback(
+    (resourceId: string) => {
+      markSolutionsRevealed(sheet.id);
+      setPdfView('solutions');
+      setTab('pdf');
+      void resourceId;
     },
     [sheet.id],
   );
-
-  const toggle = useCallback(() => {
-    if (!selected) return;
-    if (questionTimer.isRunningOn(sheet.id, selected.id)) questionTimer.pause();
-    else start(selected);
-  }, [selected, sheet.id, start]);
+  const summary = runSummary(qs);
+  const solutionsOffer =
+    match.item && !revealed ? <SolutionsOffer sheet={sheet} match={match} mode="offer" onReveal={reveal} /> : null;
 
   /* ---- keyboard ---- */
   const [fullscreen, setFullscreen] = useState(false);
-  const keyState = useRef({ qs, selectedId, toggle, select, sheetId: sheet.id, fullscreen });
-  keyState.current = { qs, selectedId, toggle, select, sheetId: sheet.id, fullscreen };
+  const keyState = useRef({ sheetId: sheet.id, current, running: !!running, fullscreen, rateQ: run?.lastPress?.questionId, rateAt: run?.lastPress?.at });
+  keyState.current = { sheetId: sheet.id, current, running: !!running, fullscreen, rateQ: run?.lastPress?.questionId, rateAt: run?.lastPress?.at };
   useEffect(() => {
     let swallowSpaceUp = false;
     const down = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
       const k = keyState.current;
       if (e.key === 'Escape' && k.fullscreen && !dialogOpen() && !isTypingTarget(e.target)) {
         setFullscreen(false);
         return;
       }
-      if (isTypingTarget(e.target) || dialogOpen()) return;
-      if (k.qs.length === 0 || !k.selectedId) return;
-      const key = e.key;
+      if (isTypingTarget(e.target) || dialogOpen() || e.altKey) return;
+      const key = e.key.toLowerCase();
+      if ((e.ctrlKey || e.metaKey) && key === 'z' && !e.shiftKey) {
+        if (lapTimer.undo(k.sheetId)) e.preventDefault();
+        return;
+      }
+      if (e.ctrlKey || e.metaKey || e.repeat) {
+        if (e.key === ' ' && k.current) e.preventDefault();
+        return;
+      }
       let handled = true;
-      if (key === 'j' || key === 'J') k.select(neighbourId(k.qs, k.selectedId, 1) ?? k.selectedId);
-      else if (key === 'k' || key === 'K') k.select(neighbourId(k.qs, k.selectedId, -1) ?? k.selectedId);
-      else if (/^[1-7]$/.test(key) && !e.shiftKey) questionActions.setStatus(k.sheetId, k.selectedId, QUESTION_STATUSES[Number(key) - 1]);
-      else if (key === ' ') {
-        if (!e.repeat) k.toggle();
+      if (key === 'u') lapTimer.undo(k.sheetId);
+      else if (!k.current) handled = false;
+      else if (key === 's') lapTimer.press(k.sheetId, 'solved');
+      else if (key === 'a') lapTimer.press(k.sheetId, 'attempted');
+      else if (key === 'k') lapTimer.press(k.sheetId, 'skipped');
+      else if (e.key === ' ') {
+        if (k.running) pauseSheet(k.sheetId);
+        else resumeSheet(k.sheetId);
         swallowSpaceUp = true;
+      } else if (/^[1-5]$/.test(e.key) && k.rateQ && k.rateAt && Date.now() - k.rateAt < 20_000) {
+        lapTimer.rate(k.sheetId, k.rateQ, Number(e.key) as 1 | 2 | 3 | 4 | 5);
       } else handled = false;
       if (handled) {
         e.preventDefault();
@@ -180,65 +198,109 @@ function Workspace({ sheet }: { sheet: ProblemSheet }) {
   const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
   const narrow = width > 0 && width < NARROW_PX;
   const { frac, handleProps } = useSplitter(width);
-  const [tab, setTab] = useState<'pdf' | 'work'>('work');
 
-  /* ---- selected PDF text, remembered per question while the page is open ---- */
-  const [texts, setTexts] = useState<Record<string, string>>({});
-  const selectedRef = useRef(selectedId);
-  selectedRef.current = selectedId;
+  /* ---- selected PDF text goes to the assistant as the current question's statement ---- */
+  const currentRef = useRef(current?.id);
+  currentRef.current = current?.id;
   const onSelectText = useCallback((t: string) => {
-    const qid = selectedRef.current;
-    if (qid && t.trim()) setTexts((m) => ({ ...m, [qid]: t.trim() }));
+    const qid = currentRef.current;
+    if (qid && t.trim()) setQuestionText(qid, t.trim());
   }, []);
 
   const today = todayFn();
-  const summary = useMemo(() => summarize(qs), [qs]);
-  const selSec = selected ? liveSec(selected) : 0;
-  const globalHere = global.running && global.task?.kind === 'sheet' && global.task.refId === sheet.id && !runningHere;
-  const noticeHere = snap.notice && snap.notice.sheetId === sheet.id ? snap.notice : null;
-  const noticeQ = noticeHere ? qs.find((q) => q.id === noticeHere.questionId)?.label : undefined;
+  const [subq, setSubq] = useState(subquestionTiming);
+  const detectAgain = (force = true) =>
+    void detectSheetQuestions(sheet.id, { force }).then((r) => toast(detectMessage(r)));
 
   const pdf = (
-    <PdfPane sheet={sheet} onSelectText={onSelectText} fullscreen={fullscreen} onToggleFullscreen={() => setFullscreen((v) => !v)} />
+    <PdfPane
+      sheet={sheet}
+      onSelectText={onSelectText}
+      fullscreen={fullscreen}
+      onToggleFullscreen={() => setFullscreen((v) => !v)}
+      goTo={jump}
+      solution={revealed && match.item ? { resourceId: match.item.id, title: match.item.title } : undefined}
+      view={revealed ? pdfView : 'sheet'}
+      onView={setPdfView}
+    />
   );
 
   const panel = (
-    <div className="h-full space-y-6 overflow-y-auto px-5 py-5">
-      <SheetHeader sheet={sheet} module={module} today={today} onSelect={select} />
+    <div className="h-full overflow-y-auto">
+      <div className="mx-auto max-w-[620px] space-y-6 px-6 py-6">
+        <SheetHeader sheet={sheet} module={module} today={today} liveSec={totalSec} />
 
-      <TimerCard
-        sheet={sheet}
-        question={selected}
-        running={!!selected && runningId === selected.id}
-        questionSec={selSec}
-        totalSec={totalSec}
-        notice={noticeHere}
-        noticeLabel={noticeQ ? `Question ${noticeQ}` : undefined}
-        onToggle={toggle}
-      />
-      {globalHere && (
-        <p className="-mt-3 text-xs text-ink-3">
-          The focus timer is running for this sheet ({clock(global.elapsedSec)}). Starting a question carries that time over.
-        </p>
-      )}
+        {qs.length === 0 ? (
+          <QuestionSetup sheet={sheet} detecting={detect.working} last={detect.last} onDetect={() => detectAgain(true)} />
+        ) : current ? (
+          <LapCard
+            sheet={sheet}
+            run={run}
+            question={current}
+            running={!!running}
+            lapSec={lapSec}
+            onPause={() => pauseSheet(sheet.id)}
+            onResume={() => resumeSheet(sheet.id)}
+            solutionsOffer={solutionsOffer}
+          />
+        ) : (
+          <SheetSummary
+            sheet={sheet}
+            onRevisit={revisit}
+            solutions={
+              revealed ? null : (
+                <SolutionsOffer sheet={sheet} match={match} mode={summary.allAttempted ? 'offer' : 'quiet'} onReveal={reveal} />
+              )
+            }
+          />
+        )}
 
-      <QuestionList sheet={sheet} selectedId={selectedId} runningId={runningId} liveSec={liveSec} onSelect={select} />
+        {qs.length > 0 && <QuestionList sheet={sheet} currentId={current?.id} running={!!running} liveSec={liveSec} onRevisit={revisit} />}
 
-      {selected && <QuestionDetail key={selected.id} sheet={sheet} question={selected} index={selIndex} total={qs.length} />}
+        {current && <QuestionDetail key={current.id} sheet={sheet} question={current} index={currentIndex} total={qs.length} totalSec={liveSec(current)} />}
 
-      <NextSteps sheet={sheet} questionId={selectedId} onSelect={select} />
+        {current && (
+          <button type="button" className="btn-ghost -ml-2.5 h-9 text-ink-3" onClick={() => openAssistant({ action: 'hint' })} title="Open the assistant with a hint for this question">
+            <MessageCircle size={16} strokeWidth={1.75} />
+            Ask ChatGPT
+          </button>
+        )}
 
-      {selected && (
-        <div className="empty:hidden">
-          <TutorPanel sheet={sheet} question={selected} activeSec={selSec} selectedText={texts[selected.id]} />
-        </div>
-      )}
-
-      {qs.length > 0 && summary.total > 0 && (
-        <p className="pb-2 text-2xs text-ink-4">
-          Progress counts solved, solved with help and needs revision. Skipped questions are left out. Stuck and attempting stay open.
-        </p>
-      )}
+        {qs.length > 0 && (
+          <footer className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line/70 pt-4 text-sm text-ink-3">
+            {!done && !revealed && summary.allAttempted && run?.lastPress?.outcome !== 'attempted' && solutionsOffer}
+            {!done && !revealed && !summary.allAttempted && match.item && <SolutionsOffer sheet={sheet} match={match} mode="quiet" onReveal={reveal} />}
+            {revealed && (
+              <button type="button" className="hover:text-ink-2" onClick={() => (setPdfView('solutions'), setTab('pdf'))}>
+                Solutions are open in the PDF pane
+              </button>
+            )}
+            {sheet.resourceId && (
+              <button type="button" className="hover:text-ink-2" onClick={() => detectAgain(true)} title="Read the questions from the PDF again. Questions you have worked on are kept.">
+                Detect questions again
+              </button>
+            )}
+            {sheet.questionsDetectedFrom && sheet.questionsDetectedFrom.count > 0 && (
+              <label className="flex cursor-pointer items-center gap-2 hover:text-ink-2">
+                <input
+                  type="checkbox"
+                  className="accent-accent"
+                  checked={subq}
+                  onChange={(e) => {
+                    setSubq(e.target.checked);
+                    void setSubquestionTiming(sheet.id, e.target.checked).then((r) => toast(detectMessage(r)));
+                  }}
+                />
+                Time subquestions separately
+              </label>
+            )}
+            <span className="ml-auto hidden text-xs text-ink-4 lg:inline">
+              <span className="kbd">S</span> <span className="kbd">A</span> <span className="kbd">K</span> lap · <span className="kbd">Space</span> pause ·{' '}
+              <span className="kbd">U</span> or <span className="kbd">{modKey} Z</span> undo
+            </span>
+          </footer>
+        )}
+      </div>
     </div>
   );
 
@@ -250,16 +312,7 @@ function Workspace({ sheet }: { sheet: ProblemSheet }) {
       <div ref={rootRef} style={heightStyle}>
         <div className="fixed inset-0 z-40 flex flex-col gap-2 bg-canvas p-3">
           <div className="card min-h-0 flex-1 overflow-hidden">{pdf}</div>
-          <FullscreenBar
-            sheet={sheet}
-            question={selected}
-            seconds={selSec}
-            running={!!selected && runningId === selected.id}
-            onToggle={toggle}
-            onPrev={() => selectedId && select(neighbourId(qs, selectedId, -1) ?? selectedId)}
-            onNext={() => selectedId && select(neighbourId(qs, selectedId, 1) ?? selectedId)}
-            onExit={() => setFullscreen(false)}
-          />
+          <FullscreenBar sheet={sheet} question={current} seconds={lapSec} running={!!running} onExit={() => setFullscreen(false)} />
         </div>
       </div>
     );
@@ -277,9 +330,9 @@ function Workspace({ sheet }: { sheet: ProblemSheet }) {
                 role="tab"
                 aria-selected={tab === t}
                 onClick={() => setTab(t)}
-                className={`h-7 rounded-sm px-3 text-sm font-medium transition-colors ${tab === t ? 'bg-overlay text-ink' : 'text-ink-3 hover:text-ink-2'}`}
+                className={`h-8 rounded-sm px-3 text-sm font-medium transition-colors ${tab === t ? 'bg-overlay text-ink' : 'text-ink-3 hover:text-ink-2'}`}
               >
-                {t === 'work' ? 'Questions' : 'PDF'}
+                {t === 'work' ? (current ? `${current.label} · ${clock(lapSec)}` : 'Questions') : 'PDF'}
               </button>
             ))}
           </div>
@@ -301,51 +354,46 @@ function Workspace({ sheet }: { sheet: ProblemSheet }) {
           >
             <span className="h-10 w-[3px] rounded-full bg-ink-4 transition-colors group-hover:bg-accent group-focus-visible:bg-accent" />
           </div>
-          <div className="card min-w-[340px] flex-1 overflow-hidden">{panel}</div>
+          <div className="card min-w-[360px] flex-1 overflow-hidden">{panel}</div>
         </div>
       )}
     </div>
   );
 }
 
-function FullscreenBar(props: {
-  sheet: ProblemSheet;
-  question?: SheetQuestion;
-  seconds: number;
-  running: boolean;
-  onToggle: () => void;
-  onPrev: () => void;
-  onNext: () => void;
-  onExit: () => void;
-}) {
+/** Full-screen PDF: the lap controls stay one press away. */
+function FullscreenBar(props: { sheet: ProblemSheet; question?: SheetQuestion; seconds: number; running: boolean; onExit: () => void }) {
   const q = props.question;
+  const id = props.sheet.id;
   return (
-    <div className="card flex h-12 shrink-0 items-center gap-3 px-3">
-      <span className="min-w-0 truncate text-sm text-ink-2">{props.sheet.title}</span>
+    <div className="card flex h-14 shrink-0 items-center gap-3 px-3">
+      <span className="hidden min-w-0 truncate text-sm text-ink-3 md:inline">{props.sheet.title}</span>
       <div className="mx-auto flex items-center gap-2">
-        <button type="button" className="btn-ghost h-8 w-8 justify-center px-0" onClick={props.onPrev} aria-label="Previous question">
-          <ChevronLeft size={16} />
-        </button>
         {q ? (
           <>
-            <span className="num text-sm font-semibold text-ink">Q{q.label}</span>
-            <span className="pill" style={{ ['--tint' as string]: STATUS_TINT[q.status] }}>
-              {STATUS_SHORT[q.status]}
-            </span>
+            <span className="num text-[15px] font-semibold text-ink">{q.label}</span>
+            <span className={`num w-20 text-center font-display text-2xl font-bold ${props.running ? 'text-ink' : 'text-ink-3'}`}>{clock(props.seconds)}</span>
+            <button type="button" className="btn h-10" onClick={() => (props.running ? pauseSheet(id) : resumeSheet(id))} aria-label={props.running ? 'Pause' : 'Resume'}>
+              {props.running ? <Pause size={16} strokeWidth={2} /> : <Play size={16} strokeWidth={2} fill="currentColor" />}
+            </button>
+            <button type="button" className="btn h-10" onClick={() => lapTimer.press(id, 'solved')} title="Solved (S)">
+              <Check size={16} strokeWidth={2.25} className="text-good" />
+              Solved
+            </button>
+            <button type="button" className="btn h-10" onClick={() => lapTimer.press(id, 'attempted')} title="Attempted (A)">
+              <PenLine size={16} strokeWidth={2.25} className="text-warn" />
+              Attempted
+            </button>
+            <button type="button" className="btn h-10" onClick={() => lapTimer.press(id, 'skipped')} title="Skip (K)">
+              <SkipForward size={16} strokeWidth={2.25} />
+              Skip
+            </button>
           </>
         ) : (
-          <span className="text-sm text-ink-3">No questions yet</span>
+          <span className="text-sm text-ink-3">{(props.sheet.questions ?? []).length ? 'All questions done' : 'No questions yet'}</span>
         )}
-        <button type="button" className="btn-ghost h-8 w-8 justify-center px-0" onClick={props.onNext} aria-label="Next question">
-          <ChevronRight size={16} />
-        </button>
-        <span className="num w-16 text-center font-display text-lg font-bold text-ink">{clock(props.seconds)}</span>
-        <button type="button" className={props.running ? 'btn' : 'btn-primary'} onClick={props.onToggle} disabled={!q}>
-          {props.running ? <Pause size={14} strokeWidth={2} /> : <Play size={14} strokeWidth={2} fill="currentColor" />}
-          {props.running ? 'Pause' : 'Start'}
-        </button>
       </div>
-      <button type="button" className="btn" onClick={props.onExit}>
+      <button type="button" className="btn h-10" onClick={props.onExit}>
         <X size={14} strokeWidth={2} />
         Exit <span className="kbd">Esc</span>
       </button>

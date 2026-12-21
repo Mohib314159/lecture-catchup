@@ -15,6 +15,7 @@ import { useSyncExternalStore } from 'react';
 import { buildQueue, doNow, skipForToday, taskKey, type QueueItem } from '@core/queue';
 import { today as todayFn } from '@core';
 import { actions, getState, mutate, subscribe as subscribeState } from './store';
+import { lapTimer, type PauseReason } from './questions';
 import { timer } from './timer';
 import { openTask } from './workspace';
 
@@ -181,9 +182,13 @@ function timerIsOurs(t: SessionTask | undefined): boolean {
   return !!(t && p && p.task.kind === t.kind && p.task.refId === t.refId);
 }
 
-/** Stop the shared timer if it is timing this session's task. The timer logs the minutes, exactly once. */
-function stopTimer(t: SessionTask | undefined) {
+/**
+ * Stop the shared timer if it is timing this session's task. The timer logs the minutes, exactly once.
+ * A sheet timed by the lap timer (state/questions.ts) has its lap paused instead; it logs its own time.
+ */
+function stopTimer(t: SessionTask | undefined, reason: PauseReason = 'left') {
   if (timerIsOurs(t)) timer.stop();
+  if (t?.kind === 'sheet') lapTimer.pause(t.refId, reason);
 }
 
 function startTimer(t: SessionTask) {
@@ -336,7 +341,7 @@ export const session = {
     reload();
     if (data.phase !== 'running') return;
     bank(Date.now());
-    stopTimer(data.current);
+    stopTimer(data.current, 'user');
     data.phase = 'paused';
     commit();
   },
@@ -394,7 +399,7 @@ export const session = {
     if (data.phase === 'running' || data.phase === 'paused') {
       // Mid-task break: pause the task (time is logged) but keep it as the one to come back to.
       bank(Date.now());
-      stopTimer(data.current);
+      stopTimer(data.current, 'break');
     } else if (data.phase !== 'transition') return;
     const now = Date.now();
     data.phase = 'break';
@@ -476,7 +481,10 @@ export const session = {
   stop() {
     reload();
     if (data.phase === 'idle') return;
-    if (data.phase === 'running' || data.phase === 'paused') endCurrent();
+    if (data.phase === 'running' || data.phase === 'paused') {
+      if (data.current?.kind === 'sheet') lapTimer.pause(data.current.refId, 'user');
+      endCurrent();
+    }
     data = { ...freshData(), date: data.date };
     save();
     syncInterval();
@@ -656,8 +664,10 @@ export function _rehydrate() {
     }
     data.phase = 'paused';
     save();
-  } else if (data.phase === 'running' && data.current) {
-    startTimer(data.current); // no-op when it is already running; restores it if it was cleared
+  } else if (data.phase === 'running' && data.current && !(data.current.kind === 'sheet' && lapTimer.handles(data.current.refId))) {
+    // No-op when it is already running; restores it if it was cleared. A sheet with questions is
+    // timed by its lap timer, which restores itself (and only runs while its workspace is open).
+    startTimer(data.current);
   }
   lastHeartbeat = now;
   snapshot = buildSnapshot();

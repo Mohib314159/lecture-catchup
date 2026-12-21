@@ -31,7 +31,8 @@
  * Progress is by question count, not time: sheets rarely have reliable per-question estimates and
  * a count is predictable and explainable.
  */
-import type { ProblemSheet, QuestionStatus, SheetQuestion } from './types';
+import type { DetectedQuestion } from './question-extract';
+import type { ProblemSheet, QuestionLap, QuestionStatus, SheetQuestion } from './types';
 
 /** Display order. The keyboard shortcuts 1..7 map to this order. */
 export const QUESTION_STATUSES: readonly QuestionStatus[] = [
@@ -46,10 +47,11 @@ export const QUESTION_STATUSES: readonly QuestionStatus[] = [
 
 export const STATUS_LABEL: Record<QuestionStatus, string> = {
   'not-started': 'Not started',
-  attempting: 'Attempting',
+  attempting: 'In progress',
   solved: 'Solved',
   'solved-with-help': 'Solved with help',
-  stuck: 'Stuck',
+  /** The lap timer's "Attempted" button sets this: worked on, not solved. */
+  stuck: 'Attempted, not solved',
   skipped: 'Skipped',
   'needs-revision': 'Needs revision',
 };
@@ -235,4 +237,187 @@ export function neighbourId(questions: readonly SheetQuestion[], fromId: string 
   const i = questions.findIndex((q) => q.id === fromId);
   if (i < 0) return questions[0].id;
   return questions[Math.max(0, Math.min(questions.length - 1, i + delta))].id;
+}
+
+/* ------------------------------------------------------------------ */
+/* Lap timer: outcomes, the order questions are worked through          */
+/* ------------------------------------------------------------------ */
+
+export type LapOutcome = QuestionLap['outcome'];
+
+/** Status each lap button sets. Attempted is stored as 'stuck' and shown as "Attempted, not solved". */
+export const OUTCOME_STATUS: Record<LapOutcome, QuestionStatus> = { solved: 'solved', attempted: 'stuck', skipped: 'skipped' };
+
+/**
+ * Not pressed yet: not-started or attempting. The lap timer moves through these in sheet order.
+ * Attempted ('stuck') and skipped questions stay outstanding but are not offered again in the same
+ * pass; they are listed for revisiting instead.
+ */
+export const isFresh = (s: QuestionStatus): boolean => s === 'not-started' || s === 'attempting';
+
+/** The first fresh question in sheet order, or undefined when every question has been pressed. */
+export function firstFreshId(questions: readonly SheetQuestion[] | undefined): string | undefined {
+  return (questions ?? []).find((q) => isFresh(q.status))?.id;
+}
+
+/**
+ * The fresh question to time after `fromId`: the next one in sheet order, wrapping round to the
+ * start (a question left earlier by clicking another one is picked up again), or undefined when
+ * none is left.
+ */
+export function nextFreshId(questions: readonly SheetQuestion[], fromId?: string): string | undefined {
+  const n = questions.length;
+  if (n === 0) return undefined;
+  const start = questions.findIndex((q) => q.id === fromId);
+  if (start < 0) return firstFreshId(questions);
+  for (let k = 1; k < n; k++) {
+    const q = questions[(start + k) % n];
+    if (isFresh(q.status)) return q.id;
+  }
+  return undefined;
+}
+
+/** Seconds recorded on a question since its last lap: its running total minus the laps already closed. */
+export function openLapSec(q: Pick<SheetQuestion, 'activeSec' | 'laps'>): number {
+  const closed = (q.laps ?? []).reduce((a, l) => a + Math.max(0, l.sec || 0), 0);
+  return Math.max(0, Math.floor((q.activeSec || 0) - closed));
+}
+
+export interface SheetRunSummary {
+  solved: number;
+  attempted: number;
+  skipped: number;
+  /** Not pressed yet (not-started / attempting). */
+  fresh: number;
+  totalSec: number;
+  /** Attempted and skipped questions, in sheet order: the ones to come back to. */
+  revisit: SheetQuestion[];
+  /** Every question pressed at least once has been worked on (solved or attempted), none skipped or fresh. */
+  allAttempted: boolean;
+}
+
+/** Counts for the end-of-sheet summary. solved includes solved-with-help and needs-revision. */
+export function runSummary(questions: readonly SheetQuestion[] | undefined): SheetRunSummary {
+  const qs = questions ?? [];
+  let solved = 0;
+  let attempted = 0;
+  let skipped = 0;
+  let fresh = 0;
+  let totalSec = 0;
+  for (const q of qs) {
+    totalSec += Math.max(0, q.activeSec || 0);
+    if (isFinished(q.status)) solved++;
+    else if (q.status === 'stuck') attempted++;
+    else if (q.status === 'skipped') skipped++;
+    else fresh++;
+  }
+  return {
+    solved,
+    attempted,
+    skipped,
+    fresh,
+    totalSec,
+    revisit: qs.filter((q) => q.status === 'stuck' || q.status === 'skipped'),
+    allAttempted: qs.length > 0 && fresh === 0 && skipped === 0,
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* Questions from automatic detection                                  */
+/* ------------------------------------------------------------------ */
+
+/**
+ * The questions that get their own lap, in document order. With `subquestions`, a question that
+ * has subquestions is replaced by them (so it is not counted twice); without, only top-level
+ * questions are kept.
+ */
+export function lapUnits(detected: readonly DetectedQuestion[], subquestions: boolean): DetectedQuestion[] {
+  if (!subquestions) return detected.filter((d) => !d.parentLabel);
+  const parents = new Set(detected.map((d) => d.parentLabel).filter((x): x is string => !!x));
+  return detected.filter((d) => !parents.has(d.label));
+}
+
+/** True once a question carries anything of the user's: a status, time, laps, notes or ratings. */
+export function isTouched(q: SheetQuestion): boolean {
+  return !untouched(q) || !!q.laps?.length;
+}
+
+/**
+ * Detection may replace the list on its own only when nothing would be lost: every question is
+ * untouched and none was added or edited by hand.
+ */
+export function canAutoDetect(questions: readonly SheetQuestion[] | undefined): boolean {
+  return (questions ?? []).every((q) => q.origin !== 'manual' && !isTouched(q));
+}
+
+function fromDetected(d: DetectedQuestion, newId: IdGen): SheetQuestion {
+  return {
+    ...newQuestion(d.label, newId),
+    origin: 'detected',
+    page: d.page,
+    ...(d.parentLabel ? { parentLabel: d.parentLabel } : {}),
+  };
+}
+
+export interface DetectMerge {
+  questions: SheetQuestion[];
+  added: number;
+  removed: number;
+  kept: number;
+}
+
+/**
+ * Merge a detection into the existing list. Questions with the same label are kept as they are
+ * (a missing page or parent is filled in); manual and touched questions are always kept, near
+ * their old position; untouched questions the detection no longer finds are dropped. A detected
+ * unit that would double count a kept question (its parent or subquestion) is left out.
+ */
+export function mergeDetected(
+  existing: readonly SheetQuestion[],
+  detected: readonly DetectedQuestion[],
+  subquestions: boolean,
+  newId: IdGen = defaultId,
+): DetectMerge {
+  const units = lapUnits(detected, subquestions);
+  const byLabel = new Map(existing.map((q) => [q.label, q]));
+  const unitLabels = new Set(units.map((u) => u.label));
+  const keepers = existing.filter((q) => !unitLabels.has(q.label) && (q.origin === 'manual' || isTouched(q)));
+  const out: SheetQuestion[] = [];
+  const placed = new Set<string>();
+  let added = 0;
+  for (const u of units) {
+    const ex = byLabel.get(u.label);
+    if (ex) {
+      const fill = (ex.page === undefined && u.page !== undefined) || (!!u.parentLabel && !ex.parentLabel);
+      out.push(fill ? { ...ex, page: ex.page ?? u.page, ...(u.parentLabel && !ex.parentLabel ? { parentLabel: u.parentLabel } : {}) } : ex);
+      continue;
+    }
+    // A kept parent stands in for its detected subquestions (and a kept subquestion for its parent).
+    const blocker = keepers.find((k) => (!!u.parentLabel && k.label === u.parentLabel) || k.parentLabel === u.label);
+    if (blocker) {
+      if (!placed.has(blocker.id)) {
+        out.push(blocker);
+        placed.add(blocker.id);
+      }
+      continue;
+    }
+    out.push(fromDetected(u, newId));
+    added++;
+  }
+  // Put every other kept question back after the nearest earlier question that survived.
+  for (const k of keepers) {
+    if (placed.has(k.id)) continue;
+    const i = existing.indexOf(k);
+    let at = 0;
+    for (let j = i - 1; j >= 0; j--) {
+      const pos = out.findIndex((q) => q.id === existing[j].id);
+      if (pos >= 0) {
+        at = pos + 1;
+        break;
+      }
+    }
+    out.splice(at, 0, k);
+  }
+  const outIds = new Set(out.map((q) => q.id));
+  return { questions: out, added, removed: existing.filter((q) => !outIds.has(q.id)).length, kept: keepers.length };
 }

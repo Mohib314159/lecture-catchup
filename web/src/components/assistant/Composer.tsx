@@ -1,0 +1,331 @@
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { ArrowUp, Check, FileText, Lock, Paperclip, Square, X } from 'lucide-react';
+import type { LibraryItem } from '@core';
+import {
+  ACTION_LABEL,
+  ACTION_PLACEHOLDER,
+  actionUnlockLevel,
+  actionUnlocked,
+  nextUnlockInSec,
+  normalizeUnlockMin,
+  unlockLevel,
+  type AssistantAction,
+  type AssistantMode,
+} from '@core/tutor';
+import { preparePrompt, type SendInput, type SendScope } from '../../state/assistant/controller';
+import type { AttachmentRef, Thread } from '../../state/assistant/types';
+import type { AssistantSettings } from '../../state/assistant/settings';
+import { formatClock } from '../../lib/format';
+
+const PREMADE: AssistantAction[] = ['hint', 'check', 'concept', 'proof'];
+
+/** Ask-anyway overrides of the timed gate, per thread, for this app session. */
+const overrides = new Set<string>();
+/** Drafts per thread, so switching questions keeps what you were typing. */
+const drafts = new Map<string, string>();
+
+export interface ComposerProps {
+  scope: SendScope & { activeSec: number; sheetPdf?: LibraryItem; notes: LibraryItem[] };
+  thread: Thread | undefined;
+  mode: AssistantMode;
+  settings: AssistantSettings;
+  unlockMin: readonly number[];
+  busy: boolean;
+  streaming: boolean;
+  /** An action picked elsewhere (empty state, another screen). */
+  pick?: { action: AssistantAction; seq: number };
+  onSend: (input: SendInput) => void;
+  onStop: () => void;
+}
+
+function toRef(r: LibraryItem, kind: AttachmentRef['kind']): AttachmentRef {
+  return { resourceId: r.id, name: r.fileName || r.title, kind, size: r.cached?.size };
+}
+
+const kb = (n?: number) => (n ? (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`) : '');
+
+export function Composer({ scope, thread, mode, settings, unlockMin, busy, streaming, pick, onSend, onStop }: ComposerProps) {
+  const key = scope.threadKey;
+  const [text, setText] = useState(() => drafts.get(key) ?? '');
+  const [action, setAction] = useState<AssistantAction>('chat');
+  const [confirmSolution, setConfirmSolution] = useState(false);
+  const [includeQuestion, setIncludeQuestion] = useState(true);
+  const [attachSheet, setAttachSheet] = useState(false);
+  const [noteIds, setNoteIds] = useState<string[]>([]);
+  const [notesOpen, setNotesOpen] = useState(false);
+  const [fresh, setFresh] = useState(false);
+  const [preview, setPreview] = useState(false);
+  const [, force] = useState(0);
+  const ta = useRef<HTMLTextAreaElement>(null);
+
+  // A different conversation: its own draft, nothing attached, nothing pre-ticked.
+  useEffect(() => {
+    setText(drafts.get(key) ?? '');
+    setAction('chat');
+    setConfirmSolution(false);
+    setIncludeQuestion(true);
+    setAttachSheet(false);
+    setNoteIds([]);
+    setFresh(false);
+    setPreview(false);
+  }, [key]);
+
+  useEffect(() => {
+    if (!pick) return;
+    if (pick.action === 'solution') choose('solution');
+    else setAction(pick.action);
+    ta.current?.focus();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pick?.seq]);
+
+  const hasQuestion = !!scope.question && includeQuestion;
+  const gated = settings.gate && hasQuestion && !overrides.has(key);
+  const mins = normalizeUnlockMin(unlockMin);
+  const level = gated ? unlockLevel(scope.activeSec, mins) : 3;
+  const locked = !actionUnlocked(action, level);
+  const need = actionUnlockLevel(action);
+  const waitSec = locked ? Math.max(0, Math.ceil(mins[need - 1] * 60 - scope.activeSec)) : 0;
+  const nextSec = gated ? nextUnlockInSec(scope.activeSec, mins) : null;
+
+  const attachments: AttachmentRef[] = useMemo(() => {
+    const out: AttachmentRef[] = [];
+    if (attachSheet && scope.sheetPdf?.cached) out.push(toRef(scope.sheetPdf, 'sheet'));
+    for (const id of noteIds) {
+      const r = scope.notes.find((n) => n.id === id);
+      if (r) out.push(toRef(r, 'notes'));
+    }
+    return out;
+  }, [attachSheet, noteIds, scope.sheetPdf, scope.notes]);
+
+  const priorHint = thread?.messages.some((m) => m.role === 'user' && m.action === 'hint') ?? false;
+  const hintDepth: 1 | 2 = action === 'hint' && priorHint && level >= 2 ? 2 : 1;
+
+  const input: SendInput = {
+    scope,
+    includeQuestion: hasQuestion,
+    action,
+    mode,
+    text,
+    attachments,
+    fresh,
+    target: settings.target,
+    hintDepth,
+  };
+  const prepared = preview ? preparePrompt(input, thread) : null;
+  const canSend = !busy && !locked && (text.trim().length > 0 || action !== 'chat') && (action !== 'solution' || confirmSolution);
+
+  function choose(a: AssistantAction) {
+    if (a === 'solution') {
+      setConfirmSolution(false);
+      setAction('solution');
+      return;
+    }
+    setAction((cur) => (cur === a ? 'chat' : a));
+  }
+
+  function send() {
+    if (!canSend) return;
+    onSend(input);
+    drafts.delete(key);
+    setText('');
+    setAction('chat');
+    setConfirmSolution(false);
+    setAttachSheet(false);
+    setNoteIds([]);
+    setFresh(false);
+    setPreview(false);
+  }
+
+  function onKey(e: KeyboardEvent<HTMLTextAreaElement>) {
+    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+      e.preventDefault();
+      send();
+    }
+  }
+
+  const sendLabel = settings.target === 'desktop' ? 'Copy for the ChatGPT app' : 'Send to ChatGPT';
+
+  return (
+    <div className="space-y-3 border-t border-line px-5 pb-5 pt-4">
+      {/* premade actions */}
+      <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="What kind of help">
+        {PREMADE.map((a) => {
+          const on = action === a;
+          const lockedA = !actionUnlocked(a, level);
+          return (
+            <button
+              key={a}
+              type="button"
+              onClick={() => choose(a)}
+              aria-pressed={on}
+              className={`inline-flex h-8 items-center gap-1.5 rounded-md border px-3 text-[13px] font-medium transition-colors ${
+                on ? 'border-accent bg-accent text-accent-ink' : 'border-line text-ink-2 hover:border-line-strong hover:text-ink'
+              }`}
+            >
+              {lockedA && !on && <Lock size={12} className="opacity-70" />}
+              {ACTION_LABEL[a]}
+            </button>
+          );
+        })}
+        <button
+          type="button"
+          onClick={() => choose('solution')}
+          aria-pressed={action === 'solution'}
+          className={`h-8 px-2 text-[13px] ${action === 'solution' ? 'font-semibold text-ink underline underline-offset-4' : 'text-ink-3 hover:text-ink-2'}`}
+        >
+          Full solution…
+        </button>
+      </div>
+
+      {action === 'solution' && !locked && !confirmSolution && (
+        <div className="flex flex-wrap items-center gap-2 rounded-md border border-line bg-raised/50 px-3 py-2 text-sm text-ink-2">
+          <span className="min-w-0 flex-1">Show a complete worked solution{scope.question ? ` for Q${scope.question.label}` : ''}? Hint-only is off for this one message.</span>
+          <button type="button" className="btn h-8 text-xs" onClick={() => setConfirmSolution(true)}>
+            Show full solution
+          </button>
+          <button type="button" className="btn-ghost h-8 text-xs" onClick={() => setAction('chat')}>
+            Cancel
+          </button>
+        </div>
+      )}
+
+      {locked && (
+        <div className="flex flex-wrap items-center gap-2 rounded-md border border-line bg-raised/50 px-3 py-2.5 text-sm text-ink-2">
+          <Lock size={14} className="shrink-0 text-ink-3" />
+          <span className="min-w-0 flex-1">
+            {ACTION_LABEL[action]} opens after {mins[need - 1]} min on this question. <span className="num text-ink">{formatClock(waitSec)}</span> to go.
+          </span>
+          <button
+            type="button"
+            className="btn h-8 text-xs"
+            onClick={() => {
+              overrides.add(key);
+              force((n) => n + 1);
+            }}
+          >
+            Ask anyway
+          </button>
+        </div>
+      )}
+
+      {/* context and approved files */}
+      <div className="flex flex-wrap items-center gap-1.5">
+        {scope.question &&
+          (includeQuestion ? (
+            <span className="inline-flex h-8 max-w-full items-center gap-1.5 rounded-md bg-raised px-2.5 text-[13px] text-ink" title={scope.questionText || undefined}>
+              <span className="font-semibold">Q{scope.question.label}</span>
+              {scope.questionText && <span className="max-w-[180px] truncate text-ink-3">{scope.questionText}</span>}
+              <button type="button" aria-label="Leave the question out" className="-mr-1 rounded p-0.5 text-ink-3 hover:text-ink" onClick={() => setIncludeQuestion(false)}>
+                <X size={13} />
+              </button>
+            </span>
+          ) : (
+            <button type="button" className="h-8 rounded-md border border-dashed border-line px-2.5 text-[13px] text-ink-3 hover:text-ink-2" onClick={() => setIncludeQuestion(true)}>
+              + Q{scope.question.label}
+            </button>
+          ))}
+        {scope.sheetPdf && (
+          <button
+            type="button"
+            disabled={!scope.sheetPdf.cached}
+            aria-pressed={attachSheet}
+            onClick={() => setAttachSheet((v) => !v)}
+            title={scope.sheetPdf.cached ? 'Offer this file to ChatGPT with this message' : 'Download the sheet in the Library first'}
+            className={`inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-[13px] transition-colors disabled:opacity-45 ${
+              attachSheet ? 'border-accent text-ink' : 'border-line text-ink-3 hover:text-ink-2'
+            }`}
+          >
+            {attachSheet ? <Check size={13} className="text-accent" /> : <Paperclip size={13} />}
+            Sheet PDF
+          </button>
+        )}
+        {scope.notes.length > 0 && (
+          <div className="relative">
+            <button
+              type="button"
+              aria-expanded={notesOpen}
+              onClick={() => setNotesOpen((v) => !v)}
+              className={`inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-[13px] ${noteIds.length ? 'border-accent text-ink' : 'border-line text-ink-3 hover:text-ink-2'}`}
+            >
+              <FileText size={13} />
+              {noteIds.length ? `${noteIds.length} note${noteIds.length > 1 ? 's' : ''}` : 'Notes…'}
+            </button>
+            {notesOpen && (
+              <div className="absolute bottom-10 left-0 z-10 max-h-64 w-72 overflow-auto rounded-lg border border-line bg-overlay p-1.5 shadow-pop">
+                {scope.notes.map((n) => {
+                  const on = noteIds.includes(n.id);
+                  return (
+                    <label key={n.id} className="flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 text-sm text-ink-2 hover:bg-raised">
+                      <input
+                        type="checkbox"
+                        className="h-4 w-4 accent-accent"
+                        checked={on}
+                        onChange={() => setNoteIds((ids) => (on ? ids.filter((x) => x !== n.id) : [...ids, n.id]))}
+                      />
+                      <span className="min-w-0 flex-1 truncate">{n.title}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      <textarea
+        ref={ta}
+        value={text}
+        onChange={(e) => {
+          setText(e.target.value);
+          drafts.set(key, e.target.value);
+        }}
+        onKeyDown={onKey}
+        rows={3}
+        placeholder={ACTION_PLACEHOLDER[action]}
+        aria-label="Message"
+        className="block max-h-56 min-h-[84px] w-full resize-y rounded-lg border border-line bg-raised px-3.5 py-3 text-[15px] leading-6 text-ink placeholder:text-ink-3 focus:border-accent focus:outline-none"
+      />
+
+      {attachments.length > 0 && (
+        <p className="text-2xs text-ink-3">
+          Offered with this message: {attachments.map((a) => `${a.name}${a.size ? ` (${kb(a.size)})` : ''}`).join(', ')}. You add {attachments.length > 1 ? 'them' : 'it'} in ChatGPT yourself.
+        </p>
+      )}
+
+      <div className="flex items-center gap-3">
+        <button type="button" className="text-2xs text-ink-3 hover:text-ink-2" aria-expanded={preview} onClick={() => setPreview((v) => !v)}>
+          {preview ? 'Hide preview' : 'Preview'}
+        </button>
+        {(thread?.messages.length ?? 0) > 0 && (
+          <label className="flex cursor-pointer items-center gap-1.5 text-2xs text-ink-3">
+            <input type="checkbox" className="h-3.5 w-3.5 accent-accent" checked={fresh} onChange={(e) => setFresh(e.target.checked)} />
+            New ChatGPT chat
+          </label>
+        )}
+        {gated && nextSec != null && !locked && <span className="num text-2xs text-ink-4">next unlock {formatClock(nextSec)}</span>}
+        <div className="ml-auto">
+          {busy && streaming ? (
+            <button type="button" className="btn h-10" onClick={onStop}>
+              <Square size={14} /> Stop
+            </button>
+          ) : (
+            <button type="button" className="btn-primary h-10" disabled={!canSend} onClick={send}>
+              {sendLabel}
+              <ArrowUp size={16} />
+            </button>
+          )}
+        </div>
+      </div>
+
+      {prepared && (
+        <div className="space-y-1.5">
+          <div className="label">Exactly what will be {settings.target === 'window' || settings.target === 'desktop' ? 'copied' : 'sent'}</div>
+          <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-md border border-line bg-raised/50 p-3 font-mono text-2xs leading-relaxed text-ink-2">
+            {prepared.handoffText}
+          </pre>
+          {attachments.length > 0 && <p className="text-2xs text-ink-3">Files offered: {attachments.map((a) => a.name).join(', ')}</p>}
+        </div>
+      )}
+    </div>
+  );
+}

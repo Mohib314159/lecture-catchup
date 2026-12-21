@@ -6,17 +6,17 @@ export const STATUS_TINT: Record<QuestionStatus, string> = {
   attempting: 'rgb(var(--c-accent))',
   solved: 'rgb(var(--c-good))',
   'solved-with-help': 'rgb(var(--c-mod2))',
-  stuck: 'rgb(var(--c-bad))',
+  stuck: 'rgb(var(--c-warn))',
   skipped: 'rgb(var(--c-ink-2))',
-  'needs-revision': 'rgb(var(--c-warn))',
+  'needs-revision': 'rgb(var(--c-mod6))',
 };
 
 export const STATUS_SHORT: Record<QuestionStatus, string> = {
   'not-started': 'To do',
-  attempting: 'Trying',
+  attempting: 'In progress',
   solved: 'Solved',
   'solved-with-help': 'With help',
-  stuck: 'Stuck',
+  stuck: 'Attempted',
   skipped: 'Skipped',
   'needs-revision': 'Revise',
 };

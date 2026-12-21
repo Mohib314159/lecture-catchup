@@ -2,6 +2,11 @@
  * Focus timer. Module-level store read with useTimer(); one timer at a time.
  * The running timer is persisted to localStorage ('lc:timer') as a start timestamp,
  * so a reload (or another tab) picks it up with the right elapsed time.
+ *
+ * ONE TIMER: the sheet lap timer (state/questions.ts) registers a delegate. Before the focus timer
+ * starts, the delegate either takes a sheet task over (the lap timer times it and this timer stays
+ * off) or pauses its own lap. The lap timer in turn stops or absorbs this timer when a lap starts.
+ * So sheet time is logged once, by whichever of the two was running.
  */
 import { useSyncExternalStore } from 'react';
 import { actions } from './store';
@@ -96,9 +101,30 @@ if (typeof window !== 'undefined') {
   });
 }
 
+export interface FocusTimerDelegate {
+  /** Called before the focus timer starts. Return true when the delegate times the task itself. */
+  beforeStart(task: TimerTask): boolean;
+}
+
+let delegate: FocusTimerDelegate | null = null;
+
+/** Registered by the sheet lap timer. */
+export function setFocusTimerDelegate(d: FocusTimerDelegate | null) {
+  delegate = d;
+}
+
+/** The running focus timer, read synchronously (null when off). */
+export function focusTimerState(): { task: TimerTask; startedAt: number } | null {
+  return current ? { task: current.task, startedAt: current.startedAt } : null;
+}
+
 export const timer = {
-  /** Start timing a task. A timer already running on another task is stopped and logged first. */
+  /**
+   * Start timing a task. A timer already running on another task is stopped and logged first.
+   * A sheet task the lap timer can time is handed to it instead.
+   */
   start(task: TimerTask) {
+    if (delegate?.beforeStart(task)) return;
     if (current && (current.task.refId !== task.refId || current.task.kind !== task.kind)) timer.stop();
     if (current) return;
     current = { task: { ...task }, startedAt: Date.now() };

@@ -14,6 +14,8 @@ import {
   numberInfo,
   offlineStatus,
   solutionsForSheet,
+  matchSolution,
+  withSolutionChoice,
   suggestResourcesForSheet,
   weekFromSection,
   type ObservedResource,
@@ -305,5 +307,98 @@ describe('matchSheetResources', () => {
     const sug = suggestResourcesForSheet(s, resources, 's3');
     expect(sug.map((m) => m.resourceId)).toEqual(['moodle:1:30', 'moodle:1:10']);
     expect(solutionsForSheet(s, resources, 's3').map((r) => r.id)).toEqual(['moodle:1:31']);
+  });
+});
+
+describe('matchSolution', () => {
+  const modules = [mod('m1', 1), mod('m2', 2)];
+  const base = (sheets: ProblemSheet[]) => state(modules, sheets);
+
+  it('matches by sheet number across naming styles with high confidence', () => {
+    const cases: Array<[string, string]> = [
+      ['Sheet 3', 'Sheet 3 solutions'],
+      ['Problem Sheet 3', 'Solutions to problem sheet 3'],
+      ['Assignment 3', 'Assignment 3 - solutions'],
+      ['Exercises 3', 'Exercises 3 sols'],
+      ['Week 3 exercises', 'Week 3 answers'],
+      ['PS3', 'PS03_sol.pdf'],
+    ];
+    for (const [sheetTitle, solTitle] of cases) {
+      const m = matchSolution(base([sheet('s', 'm1', sheetTitle)]), [res('moodle:1:1', 1, solTitle), res('moodle:1:2', 1, 'Sheet 4 solutions')], 's');
+      expect(m.confidence, `${sheetTitle} / ${solTitle}`).toBe('high');
+      expect(m.item?.id).toBe('moodle:1:1');
+    }
+  });
+
+  it('honours a manual choice, even when the title disagrees', () => {
+    const s = base([sheet('s', 'm1', 'Sheet 3', { solutionResourceId: 'moodle:1:9', solutionLink: 'manual' })]);
+    const m = matchSolution(s, [res('moodle:1:1', 1, 'Sheet 3 solutions'), res('moodle:1:9', 1, 'Misc solutions')], 's');
+    expect(m).toMatchObject({ confidence: 'high', item: { id: 'moodle:1:9' } });
+    // An auto link is not authoritative.
+    const auto = base([sheet('s', 'm1', 'Sheet 3', { solutionResourceId: 'moodle:1:9', solutionLink: 'auto' })]);
+    expect(matchSolution(auto, [res('moodle:1:1', 1, 'Sheet 3 solutions'), res('moodle:1:9', 1, 'Misc solutions')], 's').item?.id).toBe('moodle:1:1');
+  });
+
+  it('never crosses modules and ignores hidden/removed resources', () => {
+    const s = base([sheet('s', 'm1', 'Sheet 3')]);
+    expect(matchSolution(s, [res('moodle:2:1', 2, 'Sheet 3 solutions')], 's').confidence).toBe('none');
+    expect(matchSolution(s, [res('moodle:1:1', 1, 'Sheet 3 solutions', { removed: true })], 's').confidence).toBe('none');
+    const hidden = { ...s, resourceEdits: { 'moodle:1:1': { hidden: true } } };
+    expect(matchSolution(hidden, [res('moodle:1:1', 1, 'Sheet 3 solutions')], 's').confidence).toBe('none');
+  });
+
+  it('is none when the only solutions have a different number', () => {
+    const s = base([sheet('s', 'm1', 'Sheet 3')]);
+    const m = matchSolution(s, [res('moodle:1:1', 1, 'Sheet 1 solutions'), res('moodle:1:2', 1, 'Sheet 2 solutions')], 's');
+    expect(m.confidence).toBe('none');
+    expect(m.item).toBeUndefined();
+    expect(solutionsForSheet(s, [res('moodle:1:1', 1, 'Sheet 1 solutions')], 's')).toEqual([]);
+  });
+
+  it('is low for a single un-numbered candidate, none for several', () => {
+    const s = base([sheet('s', 'm1', 'Sheet 3')]);
+    expect(matchSolution(s, [res('moodle:1:1', 1, 'Model solutions')], 's')).toMatchObject({ confidence: 'low', item: { id: 'moodle:1:1' } });
+    const many = matchSolution(s, [res('moodle:1:1', 1, 'Model solutions'), res('moodle:1:2', 1, 'Worked answers')], 's');
+    expect(many.confidence).toBe('none');
+    expect(many.candidates).toHaveLength(2);
+  });
+
+  it('is low when duplicates or a different series share the number', () => {
+    const s = base([sheet('s', 'm1', 'Sheet 3')]);
+    const dup = matchSolution(s, [res('moodle:1:1', 1, 'Sheet 3 solutions'), res('moodle:1:2', 1, 'Sheet 3 solutions v2')], 's');
+    expect(dup.confidence).toBe('low');
+    expect(dup.candidates).toHaveLength(2);
+    const fam = matchSolution(base([sheet('s', 'm1', 'Assignment 3')]), [res('moodle:1:1', 1, 'Problem Sheet 3 solutions')], 's');
+    expect(fam.confidence).toBe('low');
+  });
+
+  it('uses the linked PDF and series to disambiguate', () => {
+    const s = base([sheet('s', 'm1', 'Assignment 3')]);
+    const m = matchSolution(s, [res('moodle:1:1', 1, 'Sheet 3 solutions'), res('moodle:1:2', 1, 'Assignment 3 solutions')], 's');
+    expect(m).toMatchObject({ confidence: 'high', item: { id: 'moodle:1:2' } });
+    // Number only on the linked resource.
+    const linked = base([sheet('s', 'm1', 'Hand-in', { resourceId: 'moodle:1:30' })]);
+    const m2 = matchSolution(linked, [res('moodle:1:30', 1, 'Problem Sheet 3'), res('moodle:1:31', 1, 'Sheet 3 solutions')], 's');
+    expect(m2).toMatchObject({ confidence: 'high', item: { id: 'moodle:1:31' } });
+  });
+
+  it('keeps solutionsForSheet consistent (best first)', () => {
+    const s = base([sheet('s', 'm1', 'Sheet 3')]);
+    const r = [res('moodle:1:1', 1, 'Sheet 3 solutions'), res('moodle:1:2', 1, 'Sheet 3 solutions v2')];
+    expect(solutionsForSheet(s, r, 's').map((x) => x.id)).toEqual(matchSolution(s, r, 's').candidates.map((x) => x.id));
+  });
+});
+
+describe('withSolutionChoice', () => {
+  it('sets a manual choice and clears it', () => {
+    const s = sheet('s', 'm1', 'Sheet 3', { solutionResourceId: 'a', solutionLink: 'auto', solutionRevealedAt: NOW });
+    const set = withSolutionChoice(s, 'b');
+    expect(set).toMatchObject({ solutionResourceId: 'b', solutionLink: 'manual', solutionRevealedAt: NOW });
+    expect(withSolutionChoice(set, 'b')).toBe(set);
+    const cleared = withSolutionChoice(set, undefined);
+    expect('solutionResourceId' in cleared).toBe(false);
+    expect('solutionLink' in cleared).toBe(false);
+    expect(cleared.solutionRevealedAt).toBe(NOW);
+    expect(s.solutionResourceId).toBe('a');
   });
 });

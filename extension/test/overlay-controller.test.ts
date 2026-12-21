@@ -189,6 +189,21 @@ describe('intro skip and outro advance', () => {
     h.ctl.destroy();
   });
 
+  it('offers the problem sheet this lecture unlocks on the end card', () => {
+    const h = setup(linkedState((s) => {
+      autoOn({ autoAdvance: false })(s);
+      const m = s.modules[0];
+      const first = s.lectures.filter((l) => l.moduleId === m.id).sort((a, b) => a.index - b.index)[0];
+      s.sheets = s.sheets.filter((x) => x.moduleId !== m.id);
+      s.sheets.push({ id: 'real-sheet', moduleId: m.id, title: 'Sheet 1', estMin: 90, afterLecture: first.index, progress: 0, done: false, source: 'manual' });
+    }));
+    h.ctl.tick();
+    h.st.currentTime = 3400;
+    h.v.dispatchEvent(new Event('seeked'));
+    expect(Array.from(h.shadow.querySelectorAll('.banner button')).map((b) => b.textContent)).toContain('Problem sheet');
+    h.ctl.destroy();
+  });
+
   it('the status line says how it was completed', () => {
     const h = setup(linkedState(autoOn({ autoAdvance: false })));
     h.ctl.tick();

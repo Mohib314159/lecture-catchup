@@ -11,6 +11,8 @@ import { today } from '../../../core/src/dates';
 import { prefsOf } from '../../../core/src/migrate';
 import {
   MSG_APP_HELLO,
+  MSG_ASSISTANT_HANDOFF,
+  MSG_ASSISTANT_WINDOW,
   MSG_ECHO_REFRESH,
   MSG_LESSON_CONTEXT,
   MSG_MOODLE_SESSION,
@@ -26,6 +28,8 @@ import {
   type NavReply,
 } from '../../../core/src/messages';
 import { resolveNav, lessonContext } from './nav';
+import { installAssistantWindow, onAssistantHandoff, onAssistantWindow } from './assistant-window';
+import { installCaptureCommand, MSG_CAPTURE_TAB, onCaptureTab } from './capture';
 import { APP_WINDOW_TYPES } from './registry';
 import { closeOrphanRefreshTabs, ensureApp, installRegistryCleanup, openApp, openManaged, openStudy, readState, withRegistry } from './workspace';
 import { echoRefresh, ensureMoodleSession, installSignInWatcher, onSectionSeen, prepareSites } from './sites';
@@ -36,7 +40,7 @@ type Sender = chrome.runtime.MessageSender;
 type Msg = Record<string, unknown> & { type?: unknown };
 type Handler = (msg: Msg, sender: Sender) => Promise<unknown>;
 
-const NAV_ACTIONS: NavAction[] = ['back', 'next-lecture', 'next-task'];
+const NAV_ACTIONS: NavAction[] = ['back', 'next-lecture', 'next-task', 'sheet'];
 const bad = (reason: string) => ({ ok: false, reason });
 
 /* ------------------------------------ handlers ------------------------------------ */
@@ -155,6 +159,10 @@ const ROUTES: Record<string, { from: SenderKind[]; handle: Handler }> = {
   [MSG_SECTION_SEEN]: { from: ['echo-content'], handle: onSectionSeenMsg },
   [MSG_NAV]: { from: ['echo-content'], handle: onNav },
   [MSG_LESSON_CONTEXT]: { from: ['echo-content', 'extension-page'], handle: onLessonContext },
+  // The single ChatGPT window (assistant-window.ts): the app's panel, and the lecture overlay's "Ask ChatGPT about this frame".
+  [MSG_ASSISTANT_WINDOW]: { from: ['extension-page'], handle: onAssistantWindow },
+  [MSG_ASSISTANT_HANDOFF]: { from: ['extension-page', 'echo-content'], handle: onAssistantHandoff },
+  [MSG_CAPTURE_TAB]: { from: ['echo-content'], handle: onCaptureTab }, // capture.ts: Ask's screenshot fallback
 };
 
 /** Exported for tests: does this route accept this sender kind? */
@@ -182,7 +190,9 @@ function onMessage(msg: unknown, sender: Sender, sendResponse: (r: unknown) => v
 export function installWorkspace(): void {
   chrome.runtime.onMessage.addListener(onMessage);
   installRegistryCleanup();
+  installAssistantWindow();
   installSignInWatcher();
+  installCaptureCommand();
 
   chrome.runtime.onInstalled.addListener((details) => {
     if (details.reason === 'install') void openApp().catch(() => undefined);

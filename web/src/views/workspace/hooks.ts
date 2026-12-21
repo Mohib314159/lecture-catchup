@@ -1,5 +1,10 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
-import { questionTimer } from '../../state/questions';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import type { ProblemSheet } from '@core';
+import { matchSolution, type SolutionMatch } from '@core/library';
+import { canAutoDetect } from '@core/questions';
+import { getState } from '../../state/store';
+import { useLibrary, useResource } from '../../state/library';
+import { detectSheetQuestions, type DetectResult } from '../../state/questions';
 
 /** Width of an element, kept up to date with a ResizeObserver. */
 export function useElementWidth(ref: RefObject<HTMLElement>): number {
@@ -64,31 +69,6 @@ export function useSplitter(containerWidth: number) {
   return { frac, handleProps: { onPointerDown, onPointerMove, onPointerUp, onPointerCancel: onPointerUp, onKeyDown } };
 }
 
-/**
- * Feeds the timer engine: any input counts as activity (throttled), and tab visibility is forwarded
- * so the 5 min idle / 2 min hidden rules work. Also restores a persisted timer on mount.
- */
-export function useTimerFeeds() {
-  useEffect(() => {
-    let last = 0;
-    const act = () => {
-      const n = Date.now();
-      if (n - last < 1000) return;
-      last = n;
-      questionTimer.activity();
-    };
-    const evs = ['pointermove', 'pointerdown', 'keydown', 'wheel', 'scroll', 'touchstart'] as const;
-    evs.forEach((ev) => window.addEventListener(ev, act, { capture: true, passive: true }));
-    const vis = () => questionTimer.setHidden(document.hidden);
-    document.addEventListener('visibilitychange', vis);
-    if (document.hidden) questionTimer.setHidden(true);
-    return () => {
-      evs.forEach((ev) => window.removeEventListener(ev, act, { capture: true }));
-      document.removeEventListener('visibilitychange', vis);
-    };
-  }, []);
-}
-
 /** Pixel height from the top of `ref` to the bottom of the window (accounts for banners above it). */
 export function useFillHeight(ref: RefObject<HTMLElement>, bottomGap = 0): number | undefined {
   const [h, setH] = useState<number>();
@@ -111,4 +91,44 @@ export function useFillHeight(ref: RefObject<HTMLElement>, bottomGap = 0): numbe
     };
   }, []);
   return h;
+}
+
+/**
+ * Runs automatic question detection when the sheet's PDF has not been read yet and nothing would
+ * be overwritten. `pending` stays true until detection settles, so the lap timer does not start on
+ * a list that is about to be replaced. A PDF that is not saved yet is retried once it arrives.
+ */
+export function useAutoDetect(sheet: ProblemSheet): { pending: boolean; working: boolean; last?: DetectResult['status'] } {
+  const resource = useResource(sheet.resourceId);
+  const cachedKey = resource?.cached?.hash ?? '';
+  const want = !!sheet.resourceId && sheet.questionsDetectedFrom?.resourceId !== sheet.resourceId && canAutoDetect(sheet.questions);
+  const [state, setState] = useState<{ key: string; status: 'working' | DetectResult['status'] } | null>(null);
+  const key = `${sheet.id}:${sheet.resourceId ?? ''}:${cachedKey}`;
+  useEffect(() => {
+    if (!want) return;
+    let live = true;
+    setState({ key, status: 'working' });
+    void detectSheetQuestions(sheet.id).then((r) => {
+      if (live) setState({ key, status: r.status });
+    });
+    return () => {
+      live = false;
+    };
+  }, [want, key, sheet.id]);
+  const status = state?.key === key ? state.status : want ? 'working' : undefined;
+  return {
+    pending: want && status !== 'unavailable',
+    working: want && status === 'working',
+    last: status === 'working' ? undefined : status,
+  };
+}
+
+/** The released solutions for a sheet (the user's choice first), recomputed when the library changes. */
+export function useSolutionMatch(sheet: ProblemSheet): SolutionMatch {
+  const resources = useLibrary();
+  return useMemo(
+    () => matchSolution(getState(), resources, sheet.id),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [resources, sheet.id, sheet.title, sheet.moduleId, sheet.solutionResourceId, sheet.solutionLink, sheet.resourceId],
+  );
 }

@@ -23,7 +23,7 @@ export function navFailureMessage(action: NavAction, d: { reason?: string; noRep
   if (d.noReply) return 'Catch-up was updated: reload this page';
   switch (d.reason) {
     case 'no-next':
-      return action === 'next-task' ? 'Nothing else is planned right now' : 'That was the last lecture in this module';
+      return action === 'next-task' ? 'Nothing else is planned right now' : action === 'sheet' ? 'No open problem sheet for this lecture' : 'That was the last lecture in this module';
     case 'no-url':
       return "Couldn't find a link for the next task";
     case 'no-lecture':
@@ -104,5 +104,6 @@ export async function navigate(action: NavAction, targets: NavTargets, deps: Nav
     // Sheets open in the app's workspace.
     return t ? openDashboard() : 'failed';
   }
+  if (action === 'sheet') return openDashboard();
   return openDashboard();
 }

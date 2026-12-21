@@ -57,6 +57,26 @@ export const MSG_MOODLE_SESSION = 'lc/moodle-session';
  */
 export const MSG_MOODLE_FETCH = 'lc/moodle-fetch';
 export const MOODLE_BYTES_PORT_PREFIX = 'lc-moodle-bytes:';
+/**
+ * Copy-and-focus handoff to the user's own ChatGPT window (no page automation, no tokens). The sender
+ * has already put the prompt (and any image) on the clipboard; the service worker opens or focuses one
+ * reusable chatgpt.com window and replies whether it could.
+ */
+export const MSG_ASSISTANT_HANDOFF = 'lc/assistant-handoff';
+
+export interface AssistantHandoffMsg {
+  type: typeof MSG_ASSISTANT_HANDOFF;
+  source: 'panel' | 'lecture';
+  /** 'side': a compact window docked to the top-right of the sender's window (above a full-screen lecture). */
+  placement?: 'default' | 'side';
+  /** What the clipboard holds now, so the window cue can say what to paste. */
+  clipboard: 'text' | 'image' | 'image+text';
+}
+
+export interface AssistantHandoffReply {
+  ok: boolean;
+  reason?: 'no-window' | 'error';
+}
 
 export interface OpenAppMsg {
   type: typeof MSG_OPEN_APP;
@@ -92,7 +112,9 @@ export type NavAction =
   /** Open the next lecture of the same module in the study window. */
   | 'next-lecture'
   /** Open the next planned task for today (lecture -> study window, sheet -> app workspace). */
-  | 'next-task';
+  | 'next-task'
+  /** Open the problem sheet this lecture unlocks, in the app's sheet workspace. */
+  | 'sheet';
 
 export interface NavMsg {
   type: typeof MSG_NAV;
@@ -144,7 +166,7 @@ export interface LessonContext {
   studyFactor?: number;
   resumeSec?: number;
   done?: boolean;
-  next?: { lecture?: { id: string; title: string }; task?: { kind: 'lecture' | 'sheet'; refId: string; title: string } };
+  next?: { lecture?: { id: string; title: string }; task?: { kind: 'lecture' | 'sheet'; refId: string; title: string }; sheet?: { id: string; title: string } };
 }
 
 export type RuntimeMsg =
@@ -159,6 +181,8 @@ export type RuntimeMsg =
   | LessonContextMsg
   | MoodleSessionMsg
   | MoodleFetchMsg
+  | AssistantHandoffMsg
+  | AssistantWindowMsg
   | { type: typeof MSG_TAB_URL }
   | { type: typeof MSG_OPEN_DASHBOARD };
 
@@ -271,4 +295,33 @@ export interface MoodleBytesChunk {
   seq: number;
   b64: string;
   last: boolean;
+}
+
+/* ---------------- Assistant: the managed ChatGPT window (owner: assistant agent) ---------------- */
+
+/**
+ * Extension page -> service worker: open or focus THE single ChatGPT window (a popup docked beside the
+ * app), or report what it shows. The worker never reads page content, cookies or storage of
+ * chatgpt.com; it only opens URLs and reads the URL of the tab it owns (to remember which ChatGPT
+ * conversation belongs to which question). Reply: AssistantWindowReply.
+ */
+export const MSG_ASSISTANT_WINDOW = 'lc/assistant-window';
+
+export interface AssistantWindowMsg {
+  type: typeof MSG_ASSISTANT_WINDOW;
+  /** 'open': open/focus (and navigate if `url` is given); 'status': report only, never opens anything. */
+  action: 'open' | 'status';
+  /** https://chatgpt.com/ (new chat) or a conversation URL on chatgpt.com to show. Omit to keep the current page. */
+  url?: string;
+  /** 'side': share the screen with the app window; 'float': place the window at the right, leave the app alone. */
+  dock?: 'side' | 'float';
+}
+
+export interface AssistantWindowReply {
+  ok: boolean;
+  /** Whether the managed ChatGPT window exists (after the action). */
+  open: boolean;
+  /** Current URL of the managed tab, only when it is on chatgpt.com. */
+  url?: string;
+  reason?: string;
 }

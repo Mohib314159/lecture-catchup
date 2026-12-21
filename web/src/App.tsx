@@ -25,6 +25,7 @@ import SheetWorkspace from './views/workspace/SheetWorkspace';
 import { AppEffects } from './state/effects';
 import { QuickCapture } from './components/notes/QuickCapture';
 import { SessionHost } from './components/session';
+import { AssistantHost } from './components/assistant/AssistantPanel';
 
 const VIEWS: Record<Route, ComponentType> = {
   today: TodayView,
@@ -112,6 +113,7 @@ export default function App() {
           </Suspense>
         </main>
       </div>
+      <AssistantHost />
       <MobileTabBar route={route} />
       <CommandPalette />
       <ProgressBreakdown progress={progress} plan={plan} />

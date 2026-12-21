@@ -63,6 +63,17 @@ describe('resolveNav', () => {
     expect(resolveNav(s, 'next-task', lesson(2), TODAY)).toEqual({ kind: 'sheet', sheetId: 'sh-1', title: 'Sheet 1' });
   });
 
+  it('sheet opens the problem sheet this lecture unlocks', () => {
+    const sh = (id: string, after: number, over: Partial<ProblemSheet> = {}): ProblemSheet => ({ id, moduleId: 'm1', title: id, estMin: 60, afterLecture: after, progress: 0, done: false, source: 'manual', ...over });
+    const s = state([lec(1), lec(2), lec(3)], [sh('early', 1), sh('exact', 2), sh('later', 3), sh('finished', 2, { done: true })]);
+    expect(resolveNav(s, 'sheet', lesson(2), TODAY)).toEqual({ kind: 'sheet', sheetId: 'exact', title: 'exact' });
+    // no sheet needs lecture 3 exactly once 'later' is done, so the earliest open one still due wins
+    const s2 = state([lec(1), lec(2), lec(3)], [sh('early', 1), sh('later', 3, { done: true })]);
+    expect(resolveNav(s2, 'sheet', lesson(3), TODAY)).toEqual({ kind: 'sheet', sheetId: 'early', title: 'early' });
+    expect(resolveNav(state([lec(1)], [sh('later', 3)]), 'sheet', lesson(1), TODAY)).toEqual({ kind: 'none', reason: 'no-next' });
+    expect(lessonContext(s, lesson(2), TODAY).next?.sheet).toEqual({ id: 'exact', title: 'exact' });
+  });
+
   it('finds a lecture by its URL when the lesson id was not linked', () => {
     const s = state([lec(1, { echoLessonId: undefined })]);
     expect(findLecture(s, lesson(1))?.id).toBe('m1-l1');
