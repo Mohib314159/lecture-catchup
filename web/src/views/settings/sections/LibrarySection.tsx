@@ -4,7 +4,7 @@ import { LoaderCircle, RefreshCw } from 'lucide-react';
 import { prefsOf } from '@core';
 import { describeSource } from '@core/syncstate';
 import { autoCacheModuleIds } from '@core/library';
-import { ModuleDot } from '../../../components/ui';
+import { ModuleDot, Segmented } from '../../../components/ui';
 import { toast } from '../../../lib/toast';
 import {
   clearCached,
@@ -15,6 +15,7 @@ import {
   useLibraryStatus,
 } from '../../../state/library';
 import { useAppState } from '../../../state/store';
+import { setSheetOpenMode, useSheetOpenMode } from '../../../state/libraryOpen';
 import { ConfirmModal } from '../../library/dialogs';
 import { formatBytes, relativeTime } from '../../library/present';
 import { Row, Section } from '../parts';
@@ -30,6 +31,7 @@ export default function LibrarySection() {
   const modules = useAppState((s) => s.modules);
   const lib = useMemo(() => prefsOf({ prefs: rawPrefs }).library, [rawPrefs]);
   const status = useLibraryStatus();
+  const openMode = useSheetOpenMode();
   const [cap, setCap] = useState(String(lib.maxCacheMB));
   const [confirm, setConfirm] = useState(false);
   const [now, setNow] = useState(() => Date.now());
@@ -73,6 +75,18 @@ export default function LibrarySection() {
           <span className="text-xs text-ink-3">Extension only</span>
         </Row>
       )}
+
+      <Row label="Library: open problem sheets in" help="Clicking a linked problem sheet starts its lap timer and question tools, or just shows the PDF. On this device only.">
+        <Segmented
+          size="sm"
+          options={[
+            { value: 'workspace', label: 'Timer workspace' },
+            { value: 'viewer', label: 'PDF viewer' },
+          ]}
+          value={openMode}
+          onChange={(v) => setSheetOpenMode(v as 'workspace' | 'viewer')}
+        />
+      </Row>
 
       <Row
         label="Save every PDF automatically"

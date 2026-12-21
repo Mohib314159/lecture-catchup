@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.2
+
+- Library: clicking a problem sheet opens the timer workspace (Hint and ChatGPT included); the eye icon is still the quick PDF view. Settings > Library can switch back to the viewer.
+- The Library PDF viewer has a "Start sheet" button for problem sheets.
+- Module by module: "Work through" on each module in the Library opens its next unfinished sheet, and finishing a sheet offers the next sheet in the same module.
+
 ## 0.3.1
 
 - Lecture "Ask" card copies only the picture (ChatGPT pasted the text instead of the image when both were copied). The question is printed under the frame.

@@ -1,6 +1,6 @@
 /** Library dialogs: PDF viewer, edit details, link to a sheet, confirm. */
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import { CloudDownload, Download, ExternalLink, FileWarning, Link2, RefreshCw, Unlink, X } from 'lucide-react';
+import { CloudDownload, Download, ExternalLink, FileWarning, Link2, RefreshCw, Timer, Unlink, X } from 'lucide-react';
 import type { ProblemSheet, ResourceKind } from '@core';
 import { isDownloadable, labelNumber, resolveModuleId, type LibraryItem } from '@core/library';
 import { Modal, ModuleDot } from '../../components/ui';
@@ -51,7 +51,7 @@ function updateHashPage(id: string, page: number) {
 /* Viewer                                                              */
 /* ------------------------------------------------------------------ */
 
-export function ViewerModal({ resource, initialPage, onClose }: { resource: LibraryItem; initialPage?: number; onClose: () => void }) {
+export function ViewerModal({ resource, initialPage, onClose, onStartSheet }: { resource: LibraryItem; initialPage?: number; onClose: () => void; onStartSheet?: () => void }) {
   const status = useLibraryStatus();
   const dl = useDownload(resource.id);
   const [blob, setBlob] = useState<Blob | null | undefined>(undefined);
@@ -89,6 +89,11 @@ export function ViewerModal({ resource, initialPage, onClose }: { resource: Libr
             <div className="truncate text-base font-medium text-ink">{resource.title}</div>
           </div>
           {page && <span className="num shrink-0 text-xs text-ink-3">Page {page.page} of {page.count}</span>}
+          {onStartSheet && (
+            <button type="button" className="btn-primary !h-7 shrink-0" onClick={onStartSheet} title="Open the sheet workspace and start the lap timer">
+              <Timer size={14} strokeWidth={1.75} /> Start sheet
+            </button>
+          )}
           {resource.cached?.stale && canDownload && (
             <button type="button" className="btn !h-7 shrink-0" onClick={() => download(true)} disabled={!!dl} title="Moodle has a newer version of this file">
               <RefreshCw size={14} strokeWidth={1.75} /> Get new version

@@ -4,7 +4,7 @@
  * Deep link: #/library/<resourceId>?page=N opens the viewer.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
-import { ChevronDown, FileUp, Library, LoaderCircle, RefreshCw, Search, Settings2 } from 'lucide-react';
+import { ChevronDown, FileUp, Library, LoaderCircle, RefreshCw, Search, Settings2, Timer } from 'lucide-react';
 import { prefsOf, type ProblemSheet } from '@core';
 import { isDownloadable, type LibraryItem } from '@core/library';
 import { EmptyState, ModuleDot, Segmented } from '../../components/ui';
@@ -35,6 +35,7 @@ import {
 } from '../../state/library';
 import { useAppState } from '../../state/store';
 import { openExternal, openSheet } from '../../state/workspace';
+import { getSheetOpenMode, nextOpenSheet, rowTarget } from '../../state/libraryOpen';
 import { ConfirmModal, EditModal, LinkModal, ViewerModal } from './dialogs';
 import { ResourceRow, type RowActions } from './ResourceRow';
 import {
@@ -146,6 +147,7 @@ export default function LibraryView() {
     } as Record<OfflineFilter, number>;
   }, [all, f, prefs.hideSolutions, moduleName]);
   const viewing = routeId ? all.find((r) => r.id === routeId) : undefined;
+  const viewingSheet = viewing?.kind === 'sheet' ? sheets.find((x) => x.resourceId === viewing.id) : undefined;
   const full = status.usage.bytes >= cap || !!status.autoCache.full;
   const autoMods = useMemo(() => autoCachedModules(), [rawPrefs, modules]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -167,13 +169,15 @@ export default function LibraryView() {
       });
   }, []);
 
+  const openResource = (r: LibraryItem) => {
+    const local = r.id.startsWith('local:');
+    if (r.cached || local || isDownloadable(r)) openInLibrary(r.id);
+    else openExternal(r.url, 'moodle');
+  };
+
   const actions: RowActions = useMemo(
     () => ({
-      open: (r) => {
-        const local = r.id.startsWith('local:');
-        if (r.cached || local || isDownloadable(r)) openInLibrary(r.id);
-        else openExternal(r.url, 'moodle');
-      },
+      open: openResource,
       download,
       cancel: (r) => cancelDownload(r.id),
       remove: (r) => {
@@ -191,6 +195,11 @@ export default function LibraryView() {
       edit: (r) => setDialog({ type: 'edit', id: r.id }),
       link: (r) => setDialog({ type: 'link', id: r.id }),
       openSheet,
+      openMain: (r, linked) => {
+        const t = rowTarget(r, linked, getSheetOpenMode());
+        if (t.to === 'sheet') openSheet(t.sheetId);
+        else openResource(r);
+      },
       openOriginal: (r) => openExternal(r.url, 'moodle'),
       saveCopy: (r) => void saveCopyToDisk(r.id),
       checkUpdate: (r) =>
@@ -557,6 +566,11 @@ export default function LibraryView() {
                     {t.count !== g.count ? `${g.count} of ${t.count}` : t.count} item{t.count === 1 ? '' : 's'} · {t.offline} offline{t.bytes ? ` · ${formatBytes(t.bytes)}` : ''}
                     {g.moduleId && s.available && !autoMods.has(g.moduleId) ? ' · auto-download off' : ''}
                   </span>
+                  {g.moduleId && nextOpenSheet(sheets, g.moduleId) && (
+                    <button type="button" className="btn-ghost !h-7 shrink-0 text-xs" onClick={() => openSheet(nextOpenSheet(sheets, g.moduleId)!.id)} title={`Open ${nextOpenSheet(sheets, g.moduleId)!.title} and start the timer`}>
+                      <Timer size={13} strokeWidth={1.75} /> Work through
+                    </button>
+                  )}
                   {canSave && (
                     <button type="button" className="btn-ghost !h-7 shrink-0 text-xs" onClick={() => downloadGroup(g)}>
                       Save all offline
@@ -639,7 +653,7 @@ export default function LibraryView() {
         </div>
       )}
 
-      {viewing && <ViewerModal key={viewing.id} resource={viewing} initialPage={initialPage} onClose={() => navigate('library')} />}
+      {viewing && <ViewerModal key={viewing.id} resource={viewing} initialPage={initialPage} onClose={() => navigate('library')} onStartSheet={viewingSheet ? () => openSheet(viewingSheet.id) : undefined} />}
       {dialog?.type === 'edit' && editing && <EditModal resource={editing} onClose={() => setDialog(null)} />}
       {dialog?.type === 'link' && editing && <LinkModal resource={editing} onClose={() => setDialog(null)} />}
       {dialog?.type === 'confirm' && <ConfirmModal title={dialog.title} body={dialog.body} confirm={dialog.confirm} onConfirm={dialog.run} onClose={() => setDialog(null)} />}

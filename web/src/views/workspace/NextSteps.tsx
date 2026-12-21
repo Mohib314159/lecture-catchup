@@ -6,6 +6,8 @@ import { getState } from '../../state/store';
 import { navigate } from '../../router';
 import { getSession, session } from '../../state/session';
 import { openTask } from '../../state/workspace';
+import { nextOpenSheet } from '../../state/libraryOpen';
+import { useAppState } from '../../state/store';
 
 function nextSheetOf(sheet: ProblemSheet): ProblemSheet | undefined {
   const all = getState().sheets.filter((s) => !s.done && s.id !== sheet.id);
@@ -19,6 +21,9 @@ function nextSheetOf(sheet: ProblemSheet): ProblemSheet | undefined {
 export function NextSteps({ sheet }: { sheet: ProblemSheet }) {
   const task = useMemo(() => nextPlannedTask(getState(), todayFn(), sheet.id), [sheet.id]);
   const nextSheet = useMemo(() => nextSheetOf(sheet), [sheet.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const sheets = useAppState((st) => st.sheets);
+  const moduleName = useAppState((st) => st.modules.find((m) => m.id === sheet.moduleId));
+  const sameModule = useMemo(() => nextOpenSheet(sheets, sheet.moduleId, sheet.id), [sheets, sheet.moduleId, sheet.id]);
   const s = getSession();
   const inSession = s.active && s.current?.kind === 'sheet' && s.current.refId === sheet.id && (s.phase === 'running' || s.phase === 'paused' || s.phase === 'transition');
   const next = () => {
@@ -34,7 +39,13 @@ export function NextSteps({ sheet }: { sheet: ProblemSheet }) {
             <ArrowRight size={16} strokeWidth={2} />
           </button>
         )}
-        {nextSheet && (!task || task.refId !== nextSheet.id) && (
+        {sameModule && task?.refId !== sameModule.id && (
+          <button type="button" className="btn-primary" onClick={() => navigate('sheet', sameModule.id)} title={sameModule.title}>
+            Next sheet in {moduleName?.code || moduleName?.name || 'this module'}: {sameModule.title}
+            <ArrowRight size={16} strokeWidth={2} />
+          </button>
+        )}
+        {nextSheet && nextSheet.id !== sameModule?.id && (!task || task.refId !== nextSheet.id) && (
           <button type="button" className="btn" onClick={() => navigate('sheet', nextSheet.id)} title={nextSheet.title}>
             Next sheet
           </button>

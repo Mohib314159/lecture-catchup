@@ -52,6 +52,8 @@ export interface RowActions {
   edit: (r: LibraryItem) => void;
   link: (r: LibraryItem) => void;
   openSheet: (sheetId: string) => void;
+  /** Title click: the sheet workspace for a linked problem sheet (per the device setting), else the viewer. */
+  openMain: (r: LibraryItem, linked?: ProblemSheet) => void;
   openOriginal: (r: LibraryItem) => void;
   saveCopy: (r: LibraryItem) => void;
   checkUpdate: (r: LibraryItem) => void;
@@ -211,7 +213,7 @@ function RowImpl({ r, sheets, progress, isNew, canDownload, now, actions }: Reso
         <div className="flex min-w-0 items-center gap-2">
           <button
             type="button"
-            onClick={() => actions.open(r)}
+            onClick={() => actions.openMain(r, linked)}
             className={`min-w-0 truncate text-left text-base hover:text-ink hover:underline decoration-line-strong underline-offset-2 ${r.removed ? 'text-ink-3 line-through decoration-ink-4' : 'text-ink'}`}
             title={r.fileName && r.fileName !== r.title ? `${r.title} (${r.fileName})` : r.title}
           >
