@@ -11,7 +11,7 @@ import { useAppState } from '../store';
 import { useLibrary, useResourceForSheet } from '../library';
 // The lap timer's live seconds and current question. Single coupling point to the workspace's timer.
 import { useLapTimer } from '../questions';
-import { useQuestionTextOverride } from './panel';
+import { useAssistantPanel, useQuestionTextOverride } from './panel';
 import { GENERAL_THREAD, questionThreadKey, sheetThreadKey, type ThreadKey } from './types';
 
 export interface AssistantScope {
@@ -52,7 +52,12 @@ export function useAssistantScope(): AssistantScope {
   const sheet = useAppState((s) => (sheetId ? s.sheets.find((x) => x.id === sheetId) : undefined));
   const moduleName = useAppState((s) => (sheet ? s.modules.find((m) => m.id === sheet.moduleId)?.name : undefined));
   const lap = useLapTimer();
-  const selectedId = sheet ? (sheet.selectedQuestionId ?? lap.sheets[sheet.id]?.questionId) : undefined;
+  const asked = useAssistantPanel().questionId;
+  const selectedId = sheet
+    ? sheet.questions?.some((q) => q.id === asked)
+      ? asked
+      : (sheet.selectedQuestionId ?? lap.sheets[sheet.id]?.questionId)
+    : undefined;
   const question = sheet?.questions?.find((q) => q.id === selectedId);
   const pushed = useQuestionTextOverride(question?.id);
   const sheetPdf = useResourceForSheet(sheet?.id);

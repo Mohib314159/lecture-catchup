@@ -10,7 +10,7 @@ import { migrateState } from '../../core/src/migrate';
 import type { AppState } from '../../core/src/types';
 
 const LESSON = 'LESSON-1';
-const HANDOFF = { type: 'lc/assistant-handoff', source: 'lecture', placement: 'side', clipboard: 'image+text' };
+const HANDOFF = { type: 'lc/assistant-handoff', source: 'lecture', placement: 'side', clipboard: 'image' };
 
 /* ---------------- canvas, clipboard and video fakes ---------------- */
 
@@ -250,7 +250,7 @@ describe('Ask card on the lecture overlay', () => {
     h.ctl.destroy();
   });
 
-  it('Copy writes ONE image+text ClipboardItem in the click, then sends the exact handoff and shows the paste cue', async () => {
+  it('Copy writes ONE image-only ClipboardItem in the click, then sends the exact handoff and shows the paste cue', async () => {
     const h = setup();
     pressAsk(h);
     const input = h.ask.querySelector('input.q') as HTMLInputElement;
@@ -262,15 +262,9 @@ describe('Ask card on the lecture overlay', () => {
     expect(h.write).toHaveBeenCalledTimes(1);
     const items = h.write.mock.calls[0][0] as FakeClipboardItem[];
     expect(items).toHaveLength(1);
-    expect(items[0].types).toEqual(['image/png', 'text/plain']);
+    expect(items[0].types).toEqual(['image/png']);
     const png = await items[0].items['image/png'];
     expect(png.type).toBe('image/png');
-    const text = await blobText(items[0].items['text/plain'] as Blob);
-    expect(text).toBe(
-      'The image is a frame from a university maths lecture (MA270 Real Analysis, Compactness, at 23:10). ' +
-        'Concisely tell me what to write in my notes from this slide: key definitions, statements and steps, LaTeX where needed, no padding.' +
-        '\n\nMy question: Why is K closed?',
-    );
     await vi.waitFor(() => expect(card(h).getAttribute('data-status')).toBe('sent'));
     expect(handoffCalls(h)).toHaveLength(1);
     expect(h.send).toHaveBeenCalledTimes(1);
@@ -287,7 +281,7 @@ describe('Ask card on the lecture overlay', () => {
     expect(h.ask.querySelector('[data-preset="step"]')!.getAttribute('aria-pressed')).toBe('true');
     button(h, 'Copy & open ChatGPT').click();
     const items = h.write.mock.calls[0][0] as FakeClipboardItem[];
-    expect(await blobText(items[0].items['text/plain'] as Blob)).toContain('Explain the step being worked on here');
+    expect(items[0].types).toEqual(['image/png']);
     h.ctl.destroy();
   });
 

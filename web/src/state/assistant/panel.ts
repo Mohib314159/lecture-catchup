@@ -10,6 +10,10 @@ interface PanelState {
   open: boolean;
   /** An action another screen asked for; the composer picks it up once. */
   requested?: AssistantAction;
+  /** Opened from a question's Hint button: that press counts as choosing to include its page. */
+  viaHint?: boolean;
+  /** Question the panel was opened for (does not touch the lap timer or the selected question). */
+  questionId?: string;
   /** Bumped by requests so the composer can focus. */
   seq: number;
 }
@@ -22,8 +26,8 @@ const subscribe = (l: () => void) => {
   return () => listeners.delete(l);
 };
 
-export function openAssistant(opts: { action?: AssistantAction } = {}): void {
-  state = { open: true, requested: opts.action ?? state.requested, seq: state.seq + 1 };
+export function openAssistant(opts: { action?: AssistantAction; questionId?: string; viaHint?: boolean } = {}): void {
+  state = { open: true, requested: opts.action ?? state.requested, viaHint: opts.viaHint, questionId: opts.questionId, seq: state.seq + 1 };
   emit();
 }
 
@@ -38,10 +42,12 @@ export function toggleAssistant(): void {
 }
 
 /** The composer took the requested action. */
-export function takeRequestedAction(): AssistantAction | undefined {
+export function takeRequestedAction(): { action: AssistantAction; includePage: boolean } | undefined {
   const a = state.requested;
-  if (a) state = { ...state, requested: undefined };
-  return a;
+  if (!a) return undefined;
+  const includePage = !!state.viaHint;
+  state = { ...state, requested: undefined, viaHint: undefined };
+  return { action: a, includePage };
 }
 
 export function useAssistantPanel(): PanelState {

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.1
+
+- Lecture "Ask" card copies only the picture (ChatGPT pasted the text instead of the image when both were copied). The question is printed under the frame.
+- Each question in a sheet has a Hint button that opens ChatGPT ready for that question, with its page as an image.
+- Help is always available; the wait before help is now an optional suggestion (off by default).
+- Fixed the Hint label overlapping the timing dot and the clipped Attempted icon.
+
 ## 0.3.0 (lap timer, ChatGPT, Ask about this frame)
 
 Update in the same folder and click Reload in edge://extensions. No new site access; your data is kept.

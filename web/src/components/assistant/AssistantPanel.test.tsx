@@ -24,7 +24,7 @@ describe('AssistantPanel', () => {
   let writeText: ReturnType<typeof vi.fn>;
   beforeEach(() => {
     _setThreadStore(memoryThreadStore());
-    setAssistantSettings({ target: 'window', dock: 'side', gate: true, hintOnlyDefault: true });
+    setAssistantSettings({ target: 'window', dock: 'side', suggestWait: false, hintOnlyDefault: true });
     writeText = vi.fn().mockResolvedValue(undefined);
     Object.assign(navigator, { clipboard: { writeText } });
     vi.spyOn(window, 'open').mockImplementation(() => null);
@@ -49,17 +49,19 @@ describe('AssistantPanel', () => {
     expect(screen.queryByLabelText('ChatGPT')).toBeNull();
   });
 
-  it('starts in hint-only mode for a question and gates hints with an Ask anyway override', () => {
+  it('starts in hint-only mode and never blocks hints; the wait is only a suggestion when turned on', () => {
     setup(0);
     render(<AssistantHost />);
     act(() => openAssistant());
     expect(screen.getByText('Question 1a')).toBeTruthy();
     expect(screen.getByRole('tab', { name: 'Hints only' }).getAttribute('aria-selected')).toBe('true');
     fireEvent.click(screen.getAllByRole('button', { name: /Hint only/ })[0]);
-    expect(screen.getByText(/opens after 10 min on this question/)).toBeTruthy();
-    expect((screen.getByRole('button', { name: /Send to ChatGPT/ }) as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.click(screen.getByText('Ask anyway'));
-    expect((screen.getByRole('button', { name: /Send to ChatGPT/ }) as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.queryByText(/Suggested wait/)).toBeNull();
+    expect((screen.getByRole('button', { name: /Copy & open ChatGPT/ }) as HTMLButtonElement).disabled).toBe(false);
+    act(() => setAssistantSettings({ suggestWait: true }));
+    expect(screen.getByText(/Suggested wait: 10 min/)).toBeTruthy();
+    expect((screen.getByRole('button', { name: /Copy & open ChatGPT/ }) as HTMLButtonElement).disabled).toBe(false);
+    act(() => setAssistantSettings({ suggestWait: false }));
   });
 
   it('a full solution needs an explicit confirmation', () => {
@@ -67,9 +69,9 @@ describe('AssistantPanel', () => {
     render(<AssistantHost />);
     act(() => openAssistant());
     fireEvent.click(screen.getByText('Full solution…'));
-    expect((screen.getByRole('button', { name: /Send to ChatGPT/ }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: /Copy & open ChatGPT/ }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(screen.getByText('Show full solution'));
-    expect((screen.getByRole('button', { name: /Send to ChatGPT/ }) as HTMLButtonElement).disabled).toBe(false);
+    expect((screen.getByRole('button', { name: /Copy & open ChatGPT/ }) as HTMLButtonElement).disabled).toBe(false);
   });
 
   it('copies the exact previewed prompt, opens ChatGPT and keeps the message in the question thread', async () => {
@@ -82,7 +84,7 @@ describe('AssistantPanel', () => {
     expect(shown).toContain('HINT-ONLY MODE');
     expect(shown).toContain('Question: 1a');
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: /Send to ChatGPT/ }));
+      fireEvent.click(screen.getByRole('button', { name: /Copy & open ChatGPT/ }));
     });
     expect(writeText).toHaveBeenCalledWith(shown);
     expect(window.open).toHaveBeenCalledWith('https://chatgpt.com/', 'catchup-chatgpt', expect.stringContaining('popup'));
@@ -97,7 +99,7 @@ describe('AssistantPanel', () => {
     act(() => openAssistant());
     fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'hello' } });
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: /Send to ChatGPT/ }));
+      fireEvent.click(screen.getByRole('button', { name: /Copy & open ChatGPT/ }));
     });
     fireEvent.click(screen.getByText(/Paste ChatGPT's reply/));
     fireEvent.change(screen.getByPlaceholderText(/press Ctrl\+V here/), { target: { value: 'Use \\(\\delta = \\varepsilon/2\\).' } });

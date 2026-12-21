@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { ArrowUp, Check, FileText, Lock, Paperclip, Square, X } from 'lucide-react';
+import { ArrowUp, Check, FileText, ImageIcon, Paperclip, Square, X } from 'lucide-react';
 import type { LibraryItem } from '@core';
 import {
   ACTION_LABEL,
@@ -14,13 +14,11 @@ import {
 } from '@core/tutor';
 import { preparePrompt, type SendInput, type SendScope } from '../../state/assistant/controller';
 import type { AttachmentRef, Thread } from '../../state/assistant/types';
-import type { AssistantSettings } from '../../state/assistant/settings';
+import { getAssistantSettings, type AssistantSettings } from '../../state/assistant/settings';
 import { formatClock } from '../../lib/format';
 
 const PREMADE: AssistantAction[] = ['hint', 'check', 'concept', 'proof'];
 
-/** Ask-anyway overrides of the timed gate, per thread, for this app session. */
-const overrides = new Set<string>();
 /** Drafts per thread, so switching questions keeps what you were typing. */
 const drafts = new Map<string, string>();
 
@@ -33,7 +31,7 @@ export interface ComposerProps {
   busy: boolean;
   streaming: boolean;
   /** An action picked elsewhere (empty state, another screen). */
-  pick?: { action: AssistantAction; seq: number };
+  pick?: { action: AssistantAction; seq: number; includePage?: boolean };
   onSend: (input: SendInput) => void;
   onStop: () => void;
 }
@@ -51,6 +49,8 @@ export function Composer({ scope, thread, mode, settings, unlockMin, busy, strea
   const [confirmSolution, setConfirmSolution] = useState(false);
   const [includeQuestion, setIncludeQuestion] = useState(true);
   const [attachSheet, setAttachSheet] = useState(false);
+  // The question's page as an image: on when the panel was opened from a Hint button or the device setting says so.
+  const [includePage, setIncludePage] = useState(settings.alwaysIncludePage);
   const [noteIds, setNoteIds] = useState<string[]>([]);
   const [notesOpen, setNotesOpen] = useState(false);
   const [fresh, setFresh] = useState(false);
@@ -65,6 +65,7 @@ export function Composer({ scope, thread, mode, settings, unlockMin, busy, strea
     setConfirmSolution(false);
     setIncludeQuestion(true);
     setAttachSheet(false);
+    setIncludePage(getAssistantSettings().alwaysIncludePage);
     setNoteIds([]);
     setFresh(false);
     setPreview(false);
@@ -74,18 +75,23 @@ export function Composer({ scope, thread, mode, settings, unlockMin, busy, strea
     if (!pick) return;
     if (pick.action === 'solution') choose('solution');
     else setAction(pick.action);
+    if (pick.includePage) setIncludePage(true);
     ta.current?.focus();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pick?.seq]);
 
   const hasQuestion = !!scope.question && includeQuestion;
-  const gated = settings.gate && hasQuestion && !overrides.has(key);
   const mins = normalizeUnlockMin(unlockMin);
-  const level = gated ? unlockLevel(scope.activeSec, mins) : 3;
-  const locked = !actionUnlocked(action, level);
+  // Optional and never blocking: only a quiet suggested wait when the device setting is on.
+  const suggest = settings.suggestWait && hasQuestion;
+  const level = suggest ? unlockLevel(scope.activeSec, mins) : 3;
   const need = actionUnlockLevel(action);
-  const waitSec = locked ? Math.max(0, Math.ceil(mins[need - 1] * 60 - scope.activeSec)) : 0;
-  const nextSec = gated ? nextUnlockInSec(scope.activeSec, mins) : null;
+  const early = suggest && !actionUnlocked(action, level);
+  const waitSec = early ? Math.max(0, Math.ceil(mins[need - 1] * 60 - scope.activeSec)) : 0;
+
+  const pageNo = scope.question?.page;
+  const pageAvailable = hasQuestion && !!pageNo && !!scope.sheetPdf?.cached;
+  const pageImage = includePage && pageAvailable && scope.sheetPdf ? { resourceId: scope.sheetPdf.id, page: pageNo as number } : undefined;
 
   const attachments: AttachmentRef[] = useMemo(() => {
     const out: AttachmentRef[] = [];
@@ -98,7 +104,7 @@ export function Composer({ scope, thread, mode, settings, unlockMin, busy, strea
   }, [attachSheet, noteIds, scope.sheetPdf, scope.notes]);
 
   const priorHint = thread?.messages.some((m) => m.role === 'user' && m.action === 'hint') ?? false;
-  const hintDepth: 1 | 2 = action === 'hint' && priorHint && level >= 2 ? 2 : 1;
+  const hintDepth: 1 | 2 = action === 'hint' && priorHint ? 2 : 1;
 
   const input: SendInput = {
     scope,
@@ -110,9 +116,10 @@ export function Composer({ scope, thread, mode, settings, unlockMin, busy, strea
     fresh,
     target: settings.target,
     hintDepth,
+    pageImage,
   };
   const prepared = preview ? preparePrompt(input, thread) : null;
-  const canSend = !busy && !locked && (text.trim().length > 0 || action !== 'chat') && (action !== 'solution' || confirmSolution);
+  const canSend = !busy && (text.trim().length > 0 || action !== 'chat') && (action !== 'solution' || confirmSolution);
 
   function choose(a: AssistantAction) {
     if (a === 'solution') {
@@ -131,6 +138,7 @@ export function Composer({ scope, thread, mode, settings, unlockMin, busy, strea
     setAction('chat');
     setConfirmSolution(false);
     setAttachSheet(false);
+    setIncludePage(getAssistantSettings().alwaysIncludePage);
     setNoteIds([]);
     setFresh(false);
     setPreview(false);
@@ -143,7 +151,7 @@ export function Composer({ scope, thread, mode, settings, unlockMin, busy, strea
     }
   }
 
-  const sendLabel = settings.target === 'desktop' ? 'Copy for the ChatGPT app' : 'Send to ChatGPT';
+  const sendLabel = settings.target === 'desktop' ? 'Copy for the ChatGPT app' : 'Copy & open ChatGPT';
 
   return (
     <div className="space-y-3 border-t border-line px-5 pb-5 pt-4">
@@ -151,7 +159,6 @@ export function Composer({ scope, thread, mode, settings, unlockMin, busy, strea
       <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="What kind of help">
         {PREMADE.map((a) => {
           const on = action === a;
-          const lockedA = !actionUnlocked(a, level);
           return (
             <button
               key={a}
@@ -162,8 +169,7 @@ export function Composer({ scope, thread, mode, settings, unlockMin, busy, strea
                 on ? 'border-accent bg-accent text-accent-ink' : 'border-line text-ink-2 hover:border-line-strong hover:text-ink'
               }`}
             >
-              {lockedA && !on && <Lock size={12} className="opacity-70" />}
-              {ACTION_LABEL[a]}
+                            {ACTION_LABEL[a]}
             </button>
           );
         })}
@@ -177,7 +183,7 @@ export function Composer({ scope, thread, mode, settings, unlockMin, busy, strea
         </button>
       </div>
 
-      {action === 'solution' && !locked && !confirmSolution && (
+      {action === 'solution' && !confirmSolution && (
         <div className="flex flex-wrap items-center gap-2 rounded-md border border-line bg-raised/50 px-3 py-2 text-sm text-ink-2">
           <span className="min-w-0 flex-1">Show a complete worked solution{scope.question ? ` for Q${scope.question.label}` : ''}? Hint-only is off for this one message.</span>
           <button type="button" className="btn h-8 text-xs" onClick={() => setConfirmSolution(true)}>
@@ -189,23 +195,10 @@ export function Composer({ scope, thread, mode, settings, unlockMin, busy, strea
         </div>
       )}
 
-      {locked && (
-        <div className="flex flex-wrap items-center gap-2 rounded-md border border-line bg-raised/50 px-3 py-2.5 text-sm text-ink-2">
-          <Lock size={14} className="shrink-0 text-ink-3" />
-          <span className="min-w-0 flex-1">
-            {ACTION_LABEL[action]} opens after {mins[need - 1]} min on this question. <span className="num text-ink">{formatClock(waitSec)}</span> to go.
-          </span>
-          <button
-            type="button"
-            className="btn h-8 text-xs"
-            onClick={() => {
-              overrides.add(key);
-              force((n) => n + 1);
-            }}
-          >
-            Ask anyway
-          </button>
-        </div>
+      {early && (
+        <p className="text-2xs text-ink-3">
+          Suggested wait: {mins[need - 1]} min on this question, <span className="num">{formatClock(waitSec)}</span> to go. You can ask now.
+        </p>
       )}
 
       {/* context and approved files */}
@@ -237,6 +230,20 @@ export function Composer({ scope, thread, mode, settings, unlockMin, busy, strea
           >
             {attachSheet ? <Check size={13} className="text-accent" /> : <Paperclip size={13} />}
             Sheet PDF
+          </button>
+        )}
+        {pageAvailable && (
+          <button
+            type="button"
+            aria-pressed={includePage}
+            onClick={() => setIncludePage((v) => !v)}
+            title={`Copies page ${pageNo} of the sheet as an image with the prompt, only when you press the send button`}
+            className={`inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-[13px] transition-colors ${
+              includePage ? 'border-accent text-ink' : 'border-line text-ink-3 hover:text-ink-2'
+            }`}
+          >
+            {includePage ? <Check size={13} className="text-accent" /> : <ImageIcon size={13} />}
+            Include the question's page as an image
           </button>
         )}
         {scope.notes.length > 0 && (
@@ -286,6 +293,8 @@ export function Composer({ scope, thread, mode, settings, unlockMin, busy, strea
         className="block max-h-56 min-h-[84px] w-full resize-y rounded-lg border border-line bg-raised px-3.5 py-3 text-[15px] leading-6 text-ink placeholder:text-ink-3 focus:border-accent focus:outline-none"
       />
 
+      {pageImage && <p className="text-2xs text-ink-3">Page {pageImage.page} is copied as an image with the prompt when you press {sendLabel}.</p>}
+
       {attachments.length > 0 && (
         <p className="text-2xs text-ink-3">
           Offered with this message: {attachments.map((a) => `${a.name}${a.size ? ` (${kb(a.size)})` : ''}`).join(', ')}. You add {attachments.length > 1 ? 'them' : 'it'} in ChatGPT yourself.
@@ -302,7 +311,6 @@ export function Composer({ scope, thread, mode, settings, unlockMin, busy, strea
             New ChatGPT chat
           </label>
         )}
-        {gated && nextSec != null && !locked && <span className="num text-2xs text-ink-4">next unlock {formatClock(nextSec)}</span>}
         <div className="ml-auto">
           {busy && streaming ? (
             <button type="button" className="btn h-10" onClick={onStop}>

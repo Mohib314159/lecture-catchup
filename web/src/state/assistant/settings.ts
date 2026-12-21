@@ -9,13 +9,15 @@ export interface AssistantSettings {
   target: 'window' | 'desktop';
   /** 'side': the app makes room for the ChatGPT window; 'float': ChatGPT sits on top at the right. */
   dock: 'side' | 'float';
-  /** Hints, checks and full solutions wait for active work on the question (prefs.tutor.unlockMin). */
-  gate: boolean;
+  /** Show a quiet "suggested wait" before hints, checks and solutions (prefs.tutor.unlockMin). Never blocks. */
+  suggestWait: boolean;
   /** Question conversations start in hint-only mode. */
   hintOnlyDefault: boolean;
+  /** Start every question message with its page (as an image) ticked. Off: only the Hint button does. */
+  alwaysIncludePage: boolean;
 }
 
-export const DEFAULT_ASSISTANT_SETTINGS: AssistantSettings = { target: 'window', dock: 'side', gate: true, hintOnlyDefault: true };
+export const DEFAULT_ASSISTANT_SETTINGS: AssistantSettings = { target: 'window', dock: 'side', suggestWait: false, hintOnlyDefault: true, alwaysIncludePage: false };
 const KEY = 'catchup.assistant';
 
 export function parseSettings(raw: unknown): AssistantSettings {
@@ -23,8 +25,10 @@ export function parseSettings(raw: unknown): AssistantSettings {
   return {
     target: r.target === 'desktop' ? 'desktop' : 'window',
     dock: r.dock === 'float' ? 'float' : 'side',
-    gate: typeof r.gate === 'boolean' ? r.gate : true,
+    // The old compulsory `gate` key is ignored on purpose: waiting is now optional and off unless turned on again.
+    suggestWait: r.suggestWait === true,
     hintOnlyDefault: typeof r.hintOnlyDefault === 'boolean' ? r.hintOnlyDefault : true,
+    alwaysIncludePage: r.alwaysIncludePage === true,
   };
 }
 

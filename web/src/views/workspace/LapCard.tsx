@@ -94,16 +94,16 @@ export function LapCard({ sheet, run, question, running, lapSec, onPause, onResu
             key={outcome}
             type="button"
             onClick={() => lapTimer.press(sheet.id, outcome)}
-            className="group flex h-14 items-center justify-center gap-2 rounded-lg text-[15px] font-semibold text-ink transition-[background-color,box-shadow,transform] duration-150 active:scale-[0.98]"
+            className="group flex h-14 min-w-0 items-center justify-center gap-2 rounded-lg px-2 text-[15px] font-semibold text-ink transition-[background-color,box-shadow,transform] duration-150 active:scale-[0.98]"
             style={{
               backgroundColor: `color-mix(in srgb, ${tint} 14%, transparent)`,
               boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${tint} 30%, transparent)`,
             }}
             title={`${label} (${key})`}
           >
-            <Icon size={18} strokeWidth={2.25} style={{ color: tint }} />
-            {label}
-            <span className="kbd ml-0.5 hidden h-5 min-w-[20px] border-transparent bg-canvas/40 opacity-70 group-hover:opacity-100 lg:inline-flex">{key}</span>
+            <Icon size={18} strokeWidth={2.25} className="shrink-0" style={{ color: tint }} />
+            <span className="truncate">{label}</span>
+            <span className="kbd ml-0.5 hidden h-5 min-w-[20px] shrink-0 border-transparent bg-canvas/40 opacity-70 group-hover:opacity-100 xl:inline-flex">{key}</span>
           </button>
         ))}
       </div>

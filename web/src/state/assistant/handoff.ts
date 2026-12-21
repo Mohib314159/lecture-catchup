@@ -9,6 +9,7 @@ import { MSG_ASSISTANT_WINDOW, type AssistantWindowReply } from '@core';
 import { isExtension } from '../store';
 import { sendToWorkerDetailed } from '../workspace';
 import { getResourceBlob } from '../library';
+import { renderPagePng } from './page-image';
 import type { AssistantProvider, ProviderRequest, SendResult } from './provider';
 import type { AttachmentRef } from './types';
 
@@ -39,6 +40,30 @@ export async function copyText(text: string): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+/**
+ * Copy the prompt together with the question's page as ONE clipboard item (image/png + text/plain).
+ * The write starts synchronously (inside the click's user activation) with the PNG still rendering as a
+ * Promise<Blob>. Any failure falls back to the plain text copy.
+ */
+export async function copyPromptWithImage(
+  text: string,
+  page: { resourceId: string; page: number },
+  deps: { render?: (resourceId: string, page: number) => Promise<Blob>; copy?: (t: string) => Promise<boolean> } = {},
+): Promise<{ copied: boolean; withImage: boolean }> {
+  try {
+    const Item = typeof ClipboardItem !== 'undefined' ? ClipboardItem : undefined;
+    if (Item && navigator.clipboard?.write) {
+      const png = (deps.render ?? renderPagePng)(page.resourceId, page.page);
+      png.catch(() => undefined);
+      await navigator.clipboard.write([new Item({ 'image/png': png, 'text/plain': new Blob([text], { type: 'text/plain' }) })]);
+      return { copied: true, withImage: true };
+    }
+  } catch {
+    /* fall back to text */
+  }
+  return { copied: await (deps.copy ?? copyText)(text), withImage: false };
 }
 
 export interface WindowDeps {
@@ -82,7 +107,7 @@ export interface HandoffSettings {
   dock: 'side' | 'float';
 }
 
-export function createHandoffProvider(getSettings: () => HandoffSettings, deps: WindowDeps & { copy?: (t: string) => Promise<boolean> } = {}): AssistantProvider {
+export function createHandoffProvider(getSettings: () => HandoffSettings, deps: WindowDeps & { copy?: (t: string) => Promise<boolean>; render?: (resourceId: string, page: number) => Promise<Blob> } = {}): AssistantProvider {
   return {
     id: 'handoff',
     label: 'Your ChatGPT',
@@ -90,11 +115,13 @@ export function createHandoffProvider(getSettings: () => HandoffSettings, deps: 
     async send(req: ProviderRequest): Promise<SendResult> {
       const { target, dock } = getSettings();
       // Copy first: once ChatGPT takes focus, this page may no longer write the clipboard.
-      const copied = await (deps.copy ?? copyText)(req.handoffText);
-      if (target === 'desktop') return { kind: 'handoff', target, copied, opened: false };
+      const { copied, withImage } = req.pageImage
+        ? await copyPromptWithImage(req.handoffText, req.pageImage, deps)
+        : { copied: await (deps.copy ?? copyText)(req.handoffText), withImage: false };
+      if (target === 'desktop') return { kind: 'handoff', target, copied, opened: false, withImage };
       const url = req.fresh || !req.resumeUrl ? CHATGPT_HOME : req.resumeUrl;
       const res = await openChatWindow({ url, dock }, deps).catch(() => ({ ok: false, open: false }) as AssistantWindowReply);
-      return { kind: 'handoff', target, copied, opened: res.ok };
+      return { kind: 'handoff', target, copied, opened: res.ok, withImage };
     },
   };
 }

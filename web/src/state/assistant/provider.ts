@@ -22,6 +22,8 @@ export interface ProviderRequest {
   resumeUrl?: string;
   /** Start a new ChatGPT chat. */
   fresh?: boolean;
+  /** The student chose to include a question's page: it goes on the clipboard as an image with the prompt. */
+  pageImage?: { resourceId: string; page: number };
 }
 
 export interface SendOptions {
@@ -32,7 +34,7 @@ export interface SendOptions {
 
 export type SendResult =
   | { kind: 'reply'; text: string }
-  | { kind: 'handoff'; target: 'window' | 'desktop'; copied: boolean; opened: boolean };
+  | { kind: 'handoff'; target: 'window' | 'desktop'; copied: boolean; opened: boolean; withImage?: boolean };
 
 export interface AssistantProvider {
   id: 'handoff' | 'helper';

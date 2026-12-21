@@ -51,7 +51,7 @@ function Panel() {
   const panel = useAssistantPanel();
   const [view, setView] = useState<'context' | 'general'>('context');
   const [busy, setBusy] = useState(false);
-  const [pick, setPick] = useState<{ action: AssistantAction; seq: number } | undefined>();
+  const [pick, setPick] = useState<{ action: AssistantAction; seq: number; includePage?: boolean } | undefined>();
   const abort = useRef<AbortController | null>(null);
 
   useEffect(() => {
@@ -63,8 +63,8 @@ function Panel() {
 
   // An action requested by another screen (openAssistant({ action })).
   useEffect(() => {
-    const a = takeRequestedAction();
-    if (a) setPick({ action: a, seq: panel.seq });
+    const r = takeRequestedAction();
+    if (r) setPick({ action: r.action, seq: panel.seq, includePage: r.includePage });
   }, [panel.seq]);
 
   const general = view === 'general' || scope.threadKey === GENERAL_THREAD;

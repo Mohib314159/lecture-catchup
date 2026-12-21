@@ -71,17 +71,27 @@ export default function TutorSection() {
           className="h-5 w-5 accent-accent"
         />
       </Row>
-      <Row label="Wait before help" help="Active minutes on the question. Ask anyway is always there.">
+      <Row label="Always include the question's page" help="Start every question message with its page from the sheet PDF ticked, as an image copied for you to paste. Off: only the Hint button does.">
         <input
           type="checkbox"
           role="switch"
-          aria-label="Wait before help"
-          checked={a.gate}
-          onChange={(e) => setAssistantSettings({ gate: e.target.checked })}
+          aria-label="Always include the question's page"
+          checked={a.alwaysIncludePage}
+          onChange={(e) => setAssistantSettings({ alwaysIncludePage: e.target.checked })}
           className="h-5 w-5 accent-accent"
         />
       </Row>
-      {a.gate &&
+      <Row label="Suggest a wait before help" help="Shows a quiet suggested wait in the panel. It never blocks: Hint and the rest are always available.">
+        <input
+          type="checkbox"
+          role="switch"
+          aria-label="Suggest a wait before help"
+          checked={a.suggestWait}
+          onChange={(e) => setAssistantSettings({ suggestWait: e.target.checked })}
+          className="h-5 w-5 accent-accent"
+        />
+      </Row>
+      {a.suggestWait &&
         STEPS.map((name, i) => (
           <Row key={name} label={`${name} after`}>
             <input
@@ -104,7 +114,7 @@ export default function TutorSection() {
           </Row>
         ))}
       <div className="flex flex-wrap items-center gap-2">
-        {a.gate && (
+        {a.suggestWait && (
           <button type="button" className="btn-ghost -ml-2 text-xs" disabled={off} onClick={() => setTutor({ unlockMin: [...DEFAULT_UNLOCK_MIN] as [number, number, number] })}>
             Reset to {DEFAULT_UNLOCK_MIN.join(' / ')}
           </button>

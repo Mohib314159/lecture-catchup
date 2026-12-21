@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { Plus } from 'lucide-react';
+import { MessageCircle, Plus } from 'lucide-react';
 import type { ProblemSheet, SheetQuestion } from '@core';
 import { STATUS_LABEL } from '@core/questions';
 import { questionActions } from '../../state/questions';
+import { openAssistant } from '../../state/assistant';
 import { STATUS_SHORT, STATUS_TINT, shortTime } from './labels';
 
 interface Props {
@@ -33,7 +34,7 @@ export function QuestionList({ sheet, currentId, running, liveSec, onRevisit }: 
           const sec = liveSec(q);
           const laps = q.laps?.length ?? 0;
           return (
-            <li key={q.id}>
+            <li key={q.id} className="group/row relative">
               <button
                 ref={cur ? curRef : undefined}
                 type="button"
@@ -62,6 +63,19 @@ export function QuestionList({ sheet, currentId, running, liveSec, onRevisit }: 
                 </span>
                 {cur && running && <span className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-accent" aria-label="timing" />}
                 <span className={`num w-14 shrink-0 text-right text-sm ${cur ? 'text-ink' : 'text-ink-3'}`}>{shortTime(sec)}</span>
+              </button>
+              {/* Opens the assistant for this question only. Does not revisit, change status or touch the timer. */}
+              <button
+                type="button"
+                aria-label={`Hint for question ${q.label}`}
+                title="Hint: opens ChatGPT with this question's page ready"
+                onClick={() => openAssistant({ action: 'hint', questionId: q.id, viaHint: true })}
+                className={`absolute right-[84px] top-1/2 inline-flex h-9 -translate-y-1/2 items-center gap-1 rounded-md px-2.5 text-xs font-medium text-ink-3 transition-opacity duration-150 hover:bg-raised hover:text-ink focus-visible:opacity-100 ${
+                  cur ? 'opacity-100' : 'opacity-0 group-hover/row:opacity-100'
+                }`}
+              >
+                <MessageCircle size={13} strokeWidth={1.75} className="shrink-0" />
+                Hint
               </button>
             </li>
           );

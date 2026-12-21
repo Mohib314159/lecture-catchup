@@ -39,6 +39,10 @@ export interface ChatMessage {
   error?: string;
   /** Handoff: whether the prompt reached the clipboard. */
   copied?: boolean;
+  /** Handoff: the question's page image was copied with the prompt. */
+  withImage?: boolean;
+  /** Handoff: the page was chosen but could not be copied, so only the text was. */
+  imageFallback?: boolean;
 }
 
 export interface Thread {

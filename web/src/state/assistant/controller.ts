@@ -46,6 +46,8 @@ export interface SendInput {
   fresh: boolean;
   target: 'window' | 'desktop';
   hintDepth?: 1 | 2;
+  /** The student chose to include the question's page (already checked: it has a page and a cached PDF). */
+  pageImage?: { resourceId: string; page: number };
 }
 
 export interface PreparedPrompt {
@@ -167,6 +169,7 @@ export async function sendMessage(input: SendInput, provider: AssistantProvider,
     attachments: input.attachments,
     resumeUrl: input.fresh ? undefined : getThread(key)?.chatUrl,
     fresh: input.fresh,
+    pageImage: input.pageImage,
   };
 
   if (provider.streaming) {
@@ -196,7 +199,7 @@ export async function sendMessage(input: SendInput, provider: AssistantProvider,
     if (res.kind !== 'handoff') return { ok: true };
     if (res.target === 'desktop') desktopSeen.add(key);
     const opened = res.target === 'desktop' || res.opened;
-    patchMessage(key, user.id, { copied: res.copied, status: opened ? 'done' : 'error', error: opened ? undefined : 'window-failed' });
+    patchMessage(key, user.id, { copied: res.copied, withImage: res.withImage, imageFallback: !!input.pageImage && !res.withImage, status: opened ? 'done' : 'error', error: opened ? undefined : 'window-failed' });
     updateThread(key, () => initThread(input.scope), (t) => ({ ...t, lastMode: prepared.mode }));
     return { ok: opened, handoff: { target: res.target, copied: res.copied, opened: res.opened }, error: opened ? undefined : new ProviderError('window-failed') };
   } catch (e) {

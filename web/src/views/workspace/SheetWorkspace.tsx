@@ -260,7 +260,7 @@ function Workspace({ sheet }: { sheet: ProblemSheet }) {
         {current && <QuestionDetail key={current.id} sheet={sheet} question={current} index={currentIndex} total={qs.length} totalSec={liveSec(current)} />}
 
         {current && (
-          <button type="button" className="btn-ghost -ml-2.5 h-9 text-ink-3" onClick={() => openAssistant({ action: 'hint' })} title="Open the assistant with a hint for this question">
+          <button type="button" className="btn-ghost -ml-2.5 h-9 text-ink-3" onClick={() => openAssistant({ action: 'hint', questionId: current.id })} title="Open the assistant with a hint for this question">
             <MessageCircle size={16} strokeWidth={1.75} />
             Ask ChatGPT
           </button>

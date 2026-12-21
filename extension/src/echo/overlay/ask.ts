@@ -4,7 +4,7 @@
  * Press Ask (the overlay's button, or Alt+Shift+W): the video pauses and the CURRENT frame is drawn
  * onto a canvas, in memory only (never on a timer, never in storage). A card at the top right of the
  * player shows exactly what will be copied. "Copy & open ChatGPT" writes ONE ClipboardItem inside that
- * click (image/png: the frame with a caption band carrying the question; text/plain: the full prompt),
+ * click (image/png only: the frame with a caption band carrying the question),
  * then sends MSG_ASSISTANT_HANDOFF so the service worker opens or focuses the ChatGPT window, and the
  * card says what to press. Playing the video again closes the card (they've understood); so does Esc.
  *
@@ -744,7 +744,8 @@ export class AskController {
       const png = this.pngFor(item);
       const clip = this.deps.clipboard ? this.deps.clipboard() : navigator.clipboard;
       if (!clip?.write || typeof ClipboardItem === 'undefined') throw new Error('no clipboard');
-      writing = clip.write([new ClipboardItem({ 'image/png': png.blob ?? png.promise, 'text/plain': new Blob([prompt], { type: 'text/plain' }) })]);
+      // Image only: ChatGPT pastes the text part instead of the picture when both are offered. The caption band carries the question.
+      writing = clip.write([new ClipboardItem({ 'image/png': png.blob ?? png.promise })]);
     } catch (e) {
       writing = Promise.reject(e);
     }
@@ -752,7 +753,7 @@ export class AskController {
     delete item.error;
     this.render();
     const gen = ++this.copyGen;
-    const msg: AssistantHandoffMsg = { type: MSG_ASSISTANT_HANDOFF, source: 'lecture', placement: 'side', clipboard: 'image+text' };
+    const msg: AssistantHandoffMsg = { type: MSG_ASSISTANT_HANDOFF, source: 'lecture', placement: 'side', clipboard: 'image' };
     return writing.then(
       async () => {
         const reply = await withTimeout(Promise.resolve().then(() => this.deps.send(msg)), this.deps.handoffTimeoutMs ?? 5000);

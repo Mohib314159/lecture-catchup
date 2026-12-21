@@ -103,8 +103,16 @@ function HandoffCue({ m, last, onPaste }: { m: ChatMessage; last: boolean; onPas
           </>
         ) : (
           <>
-            {m.copied ? 'Copied.' : 'Copying was blocked: use Copy prompt.'} {files.length ? 'Add the file in ChatGPT, then' : 'In ChatGPT,'} press <span className="kbd">Ctrl</span>{' '}
-            <span className="kbd">V</span> and send.
+            {m.copied ? (m.withImage ? 'Copied with the page.' : 'Copied.') : 'Copying was blocked: use Copy prompt.'}{' '}
+            {files.length ? 'Add the file in ChatGPT, then' : 'In ChatGPT,'} press <span className="kbd">Ctrl</span> <span className="kbd">V</span>
+            {m.withImage ? (
+              <>
+                , then <span className="kbd">Enter</span>.
+              </>
+            ) : (
+              ' and send.'
+            )}
+            {m.imageFallback && <span className="block text-2xs text-ink-3">The page could not be copied, so only the text was.</span>}
           </>
         )}
       </p>
