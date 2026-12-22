@@ -6,7 +6,7 @@ Catching up at university shouldn't mean opening dozens of tabs, hunting for pro
 
 Catch-up brings Moodle, Echo360, course PDFs and study planning into one connected desktop-style experience. It discovers your coursework, builds a realistic daily plan, and takes you from one task to the next. As you work, the plan adapts to your actual progress.
 
-Built by a Warwick mathematics student and already used by 10+ students in an early beta.
+Built by a Warwick mathematics student.
 
 > **Current beta:** Microsoft Edge / Chrome (unpacked extension). The Moodle integration currently targets the University of Warwick. No separate Catch-up account or hosted service is required.
 
