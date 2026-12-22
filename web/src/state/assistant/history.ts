@@ -13,7 +13,8 @@ export const MAX_TEXT = 20_000;
 
 export interface ThreadStore {
   all(): Promise<Thread[]>;
-  put(t: Thread): Promise<void>;
+  /** Write a thread merged with what is stored (another window may have added to it). Returns what was stored. */
+  put(t: Thread): Promise<Thread>;
   delete(key: ThreadKey): Promise<void>;
   clear(): Promise<void>;
 }
@@ -65,7 +66,16 @@ export function idbThreadStore(): ThreadStore {
       return ((await tx('readonly', (os) => os.getAll())) as Thread[] | undefined) ?? [];
     },
     async put(t) {
-      await tx('readwrite', (os) => os.put(t));
+      // Read and write in one transaction, so two windows cannot interleave.
+      let out = t;
+      await tx('readwrite', (os) => {
+        const got = os.get(t.key);
+        got.onsuccess = () => {
+          out = mergeThreads(got.result as Thread | undefined, t);
+          os.put(out);
+        };
+      });
+      return out;
     },
     async delete(key) {
       await tx('readwrite', (os) => os.delete(key));
@@ -84,7 +94,9 @@ export function memoryThreadStore(): ThreadStore & { data: Map<ThreadKey, Thread
       return [...data.values()].map((t) => structuredClone(t));
     },
     async put(t) {
-      data.set(t.key, structuredClone(t));
+      const out = structuredClone(mergeThreads(data.get(t.key), t));
+      data.set(t.key, out);
+      return structuredClone(out);
     },
     async delete(key) {
       data.delete(key);
@@ -110,6 +122,31 @@ export function boundMessage(m: ChatMessage): ChatMessage {
 export function boundThread(t: Thread): Thread {
   const msgs = t.messages.length > MAX_MESSAGES ? t.messages.slice(-MAX_MESSAGES) : t.messages;
   return { ...t, messages: msgs.map(boundMessage) };
+}
+
+/**
+ * Two copies of a thread: the union of their messages by id, in time order. `mine` wins a clash, except
+ * that a finished message is never replaced by a still-streaming copy. A "new chat" reset is newer than
+ * any conversation URL from before it.
+ */
+export function mergeThreads(stored: Thread | undefined, mine: Thread): Thread {
+  if (!stored || !Array.isArray(stored.messages)) return mine;
+  const byId = new Map(stored.messages.map((m) => [m.id, m]));
+  for (const m of mine.messages) {
+    const old = byId.get(m.id);
+    byId.set(m.id, old && m.status === 'streaming' && old.status !== 'streaming' ? old : { ...old, ...m });
+  }
+  const messages = [...byId.values()].sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
+  const a = mine.chatResetAt ?? '';
+  const b = stored.chatResetAt ?? '';
+  return boundThread({
+    ...stored,
+    ...mine,
+    messages,
+    lastMode: mine.lastMode ?? stored.lastMode,
+    chatUrl: a > b ? mine.chatUrl : b > a ? stored.chatUrl : (mine.chatUrl ?? stored.chatUrl),
+    chatResetAt: (a > b ? a : b) || undefined,
+  });
 }
 
 /** Keys of the threads to drop so at most `max` remain (least recently updated first; `keep` is never dropped). */
@@ -162,7 +199,16 @@ export function listThreads(): Thread[] {
 
 async function persist(t: Thread): Promise<void> {
   try {
-    await store.put(t);
+    const saved = await store.put(t);
+    // Show what the other window added, keeping anything changed here since the write began.
+    const now = threads.get(t.key);
+    if (now) {
+      const merged = mergeThreads(saved, now);
+      if (merged.messages.length !== now.messages.length || merged.chatUrl !== now.chatUrl) {
+        threads.set(t.key, merged);
+        emit();
+      }
+    }
     const drop = threadsToPrune([...threads.values()], MAX_THREADS, t.key);
     for (const k of drop) {
       threads.delete(k);

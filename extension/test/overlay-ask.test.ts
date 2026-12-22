@@ -438,3 +438,38 @@ describe('capture.ts', () => {
     expect(sendMessage.mock.calls).toEqual([[1, { type: 'lc/ask-frame' }]]);
   });
 });
+
+describe('screenshot rate limit', () => {
+  it('says to try again, not that the video can never be captured', async () => {
+    installFakes();
+    tainted = true;
+    const { v } = fakeVideo();
+    v.pause();
+    const ask = new AskController({ getVideo: () => v, lesson: () => ({}), send: vi.fn(), captureTab: async () => ({ ok: false, reason: 'busy' }) });
+    ask.mount(document.body);
+    await ask.open();
+    expect(ask.card.host.shadowRoot!.querySelector('.msg')!.textContent).toBe("Couldn't capture this frame. Try again.");
+    ask.destroy();
+    tainted = false;
+  });
+});
+
+describe('two asks in flight', () => {
+  it('the earlier one does not stay stuck on copying', async () => {
+    const replies: ((r: unknown) => void)[] = [];
+    const h = setup(vi.fn().mockImplementation(() => new Promise((r) => replies.push(r))));
+    pressAsk(h);
+    button(h, 'Copy & open ChatGPT').click();
+    await vi.waitFor(() => expect(replies).toHaveLength(1));
+    pressAsk(h); // close
+    (h.v as unknown as { currentTime: number }).currentTime += 60;
+    pressAsk(h); // open again at a new moment: a new ask
+    button(h, 'Copy & open ChatGPT').click();
+    await vi.waitFor(() => expect(replies).toHaveLength(2));
+    replies.forEach((r) => r({ ok: true }));
+    await new Promise((r) => setTimeout(r, 0));
+    button(h, 'Show last · 23:10').click();
+    expect(card(h).getAttribute('data-status')).toBe('sent');
+    h.ctl.destroy();
+  });
+});

@@ -201,3 +201,20 @@ describe('released solutions', () => {
     expect(out[0].title).toBe('Sheet 3 solutions');
   });
 });
+
+describe('a user due date on the same local day', () => {
+  it('is not reported as set by you when the UTC date differs', () => {
+    const env = (globalThis as unknown as { process: { env: Record<string, string | undefined> } }).process.env;
+    const tz = env.TZ;
+    env.TZ = 'Europe/London';
+    try {
+      const s = base();
+      const s2 = { ...s, sheets: [{ id: 'sh', moduleId: M0(s), title: 'Sheet 3', estMin: 90, progress: 0, done: false, source: 'moodle' as const, dueDate: '2027-05-02' }] };
+      const items = deriveInbox({ state: s2, ext: moodle([{ id: 7, name: 'Sheet 3', courseId: 100, dueISO: '2027-05-01T23:30:00.000Z', modulename: 'assign' }]), library: [], risks: [], now: '2027-04-30T12:00:00.000Z' });
+      expect(items.find((i) => i.kind === 'deadline')?.detail).not.toContain('set by you');
+    } finally {
+      if (tz === undefined) delete env.TZ;
+      else env.TZ = tz;
+    }
+  });
+});

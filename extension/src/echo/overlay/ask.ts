@@ -377,7 +377,6 @@ export class AskController {
   private last: AskItem | null = null;
   private nextId = 1;
   private captureGen = 0;
-  private copyGen = 0;
   private watched: HTMLVideoElement[] = [];
   private panelHidden: { el: HTMLElement; prev: string } | null = null;
   private typingTimer: ReturnType<typeof setTimeout> | undefined;
@@ -545,6 +544,8 @@ export class AskController {
       restore();
     }
     if (!reply?.ok || !reply.dataUrl) {
+      // 'busy' is the worker's rate limit: trying again works.
+      if (reply?.reason === 'busy') return { res: fail('error') };
       return { res: fail('tainted'), ...(reply?.reason === 'no-permission' ? { shortcut: reply.shortcut ?? '' } : {}) };
     }
     try {
@@ -752,19 +753,16 @@ export class AskController {
     item.status = 'copying';
     delete item.error;
     this.render();
-    const gen = ++this.copyGen;
     const msg: AssistantHandoffMsg = { type: MSG_ASSISTANT_HANDOFF, source: 'lecture', placement: 'side', clipboard: 'image' };
     return writing.then(
       async () => {
         const reply = await withTimeout(Promise.resolve().then(() => this.deps.send(msg)), this.deps.handoffTimeoutMs ?? 5000);
-        if (gen !== this.copyGen) return;
         const ok = !!reply && typeof reply === 'object' && (reply as AssistantHandoffReply).ok === true;
         item.status = ok ? 'sent' : 'error';
         if (!ok) item.error = handoffError(reply);
         this.render();
       },
       (e: unknown) => {
-        if (gen !== this.copyGen) return;
         item.status = 'error';
         item.error = clipboardError(e);
         this.render();

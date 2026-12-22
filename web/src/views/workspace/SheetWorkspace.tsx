@@ -4,7 +4,7 @@ import { today as todayFn } from '@core';
 import type { ProblemSheet, SheetQuestion } from '@core';
 import { isFresh, openLapSec, runSummary } from '@core/questions';
 import { EmptyState } from '../../components/ui';
-import { dialogOpen, isTypingTarget, modKey } from '../../lib/keys';
+import { dialogOpen, isTypingTarget } from '../../lib/keys';
 import { toast } from '../../lib/toast';
 import { navigate, useRouteParam, useRouteQuery } from '../../router';
 import { detectSheetQuestions, lapTimer, markSolutionsRevealed, setSubquestionTiming, subquestionTiming, useLapTimer, type DetectResult } from '../../state/questions';
@@ -273,7 +273,7 @@ function Workspace({ sheet }: { sheet: ProblemSheet }) {
         )}
 
         {qs.length > 0 && (
-          <footer className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line/70 pt-4 text-sm text-ink-3">
+          <footer className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line/70 pt-4 text-sm text-ink-3 empty:hidden">
             {!done && !revealed && summary.allAttempted && run?.lastPress?.outcome !== 'attempted' && solutionsOffer}
             {!done && !revealed && !summary.allAttempted && match.item && <SolutionsOffer sheet={sheet} match={match} mode="quiet" onReveal={reveal} />}
             {revealed && (
@@ -300,10 +300,6 @@ function Workspace({ sheet }: { sheet: ProblemSheet }) {
                 Time subquestions separately
               </label>
             )}
-            <span className="ml-auto hidden text-xs text-ink-4 lg:inline">
-              <span className="kbd">S</span> <span className="kbd">A</span> <span className="kbd">K</span> lap · <span className="kbd">Space</span> pause ·{' '}
-              <span className="kbd">U</span> or <span className="kbd">{modKey} Z</span> undo
-            </span>
           </footer>
         )}
       </div>

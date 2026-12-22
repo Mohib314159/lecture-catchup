@@ -196,6 +196,19 @@ if (isExtension) {
   });
 }
 
+/* --- Website: another tab saved newer state: adopt it, so this tab cannot overwrite it with a stale copy. --- */
+if (!isExtension && typeof window !== 'undefined') {
+  window.addEventListener('storage', (e) => {
+    if (e.key !== LS_KEY || !e.newValue) return;
+    try {
+      const other = migrateState(JSON.parse(e.newValue));
+      if (isNewer(other.updatedAt, state.updatedAt)) set(other, { save: false });
+    } catch {
+      /* ignore unreadable */
+    }
+  });
+}
+
 /* --- Website <-> extension bridge (only on the hosted site, never inside the extension) --- */
 if (!isExtension) {
   startBridge((ext, bridgeState) => {

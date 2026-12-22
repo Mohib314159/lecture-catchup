@@ -179,20 +179,7 @@ function Panel() {
                 ? `Ask about Q${sendScope.question.label}. Hints stay small unless you switch to Normal or ask for a full solution.`
                 : 'Ask anything. Nothing is sent until you press Send.'}
             </p>
-            <div className="grid grid-cols-2 gap-2">
-              {EMPTY_ACTIONS.map(({ action, blurb }) => (
-                <button
-                  key={action}
-                  type="button"
-                  onClick={() => setPick({ action, seq: Date.now() })}
-                  className="rounded-lg border border-line bg-surface/60 p-3.5 text-left transition-colors hover:border-line-strong hover:bg-raised/60"
-                >
-                  <div className="text-sm font-semibold text-ink">{ACTION_LABEL[action]}</div>
-                  <div className="mt-0.5 text-xs text-ink-3">{blurb}</div>
-                </button>
-              ))}
-            </div>
-            <p className="text-2xs leading-5 text-ink-4">
+            <p className="text-xs leading-5 text-ink-3">
               Goes to your own ChatGPT ({target}). The prompt is copied for you to paste; files are offered only when you tick them.
             </p>
           </div>

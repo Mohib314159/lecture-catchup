@@ -177,3 +177,27 @@ describe('THE ChatGPT window (fake browser)', () => {
     expect(b.wins.get(3)).toMatchObject({ state: 'maximized', width: 1600 });
   });
 });
+
+describe('re-docking after a full-screen lecture', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('does not shrink the app window again, and restores a non-maximised one on close', async () => {
+    const b = fakeChrome();
+    b.wins.set(1, { id: 1, type: 'popup', state: 'normal', left: 0, top: 0, width: 1920, height: 1040 });
+    b.tabs.set(10, { id: 10, windowId: 1, url: 'chrome-extension://ext/app/index.html#/today', active: true });
+    b.wins.set(2, { id: 2, type: 'popup', state: 'fullscreen', left: 0, top: 0, width: 1920, height: 1080 });
+    b.tabs.set(20, { id: 20, windowId: 2, url: 'https://echo360.org.uk/lesson/x/classroom', active: true });
+    vi.stubGlobal('chrome', b.api);
+    installAssistantWindow();
+    await openChatWindow({ dock: 'side', senderWindowId: 1 });
+    const shared = b.wins.get(1)!.width;
+    const chat = [...b.wins.values()].find((w) => w.id !== 1 && w.id !== 2)!;
+    await openChatWindow({ dock: 'compact', senderWindowId: 2 });
+    await openChatWindow({ dock: 'side', senderWindowId: 1 });
+    expect(b.wins.get(1)!.width).toBe(shared);
+    b.wins.delete(chat.id);
+    b.fireRemoved(chat.id);
+    await settle();
+    expect(b.wins.get(1)!.width).toBe(1920);
+  });
+});

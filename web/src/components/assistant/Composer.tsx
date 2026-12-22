@@ -165,11 +165,11 @@ export function Composer({ scope, thread, mode, settings, unlockMin, busy, strea
               type="button"
               onClick={() => choose(a)}
               aria-pressed={on}
-              className={`inline-flex h-8 items-center gap-1.5 rounded-md border px-3 text-[13px] font-medium transition-colors ${
+              className={`inline-flex h-9 items-center gap-1.5 rounded-md border px-3 text-[13px] font-medium transition-colors ${
                 on ? 'border-accent bg-accent text-accent-ink' : 'border-line text-ink-2 hover:border-line-strong hover:text-ink'
               }`}
             >
-                            {ACTION_LABEL[a]}
+              {ACTION_LABEL[a]}
             </button>
           );
         })}
@@ -177,7 +177,7 @@ export function Composer({ scope, thread, mode, settings, unlockMin, busy, strea
           type="button"
           onClick={() => choose('solution')}
           aria-pressed={action === 'solution'}
-          className={`h-8 px-2 text-[13px] ${action === 'solution' ? 'font-semibold text-ink underline underline-offset-4' : 'text-ink-3 hover:text-ink-2'}`}
+          className={`h-9 px-2 text-[13px] ${action === 'solution' ? 'font-semibold text-ink underline underline-offset-4' : 'text-ink-3 hover:text-ink-2'}`}
         >
           Full solution…
         </button>
@@ -302,7 +302,7 @@ export function Composer({ scope, thread, mode, settings, unlockMin, busy, strea
       )}
 
       <div className="flex items-center gap-3">
-        <button type="button" className="text-2xs text-ink-3 hover:text-ink-2" aria-expanded={preview} onClick={() => setPreview((v) => !v)}>
+        <button type="button" className="btn-ghost -ml-2.5 h-10 text-ink-3" aria-expanded={preview} onClick={() => setPreview((v) => !v)}>
           {preview ? 'Hide preview' : 'Preview'}
         </button>
         {(thread?.messages.length ?? 0) > 0 && (

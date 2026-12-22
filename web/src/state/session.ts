@@ -16,7 +16,7 @@ import { buildQueue, doNow, skipForToday, taskKey, type QueueItem } from '@core/
 import { today as todayFn } from '@core';
 import { actions, getState, mutate, subscribe as subscribeState } from './store';
 import { lapTimer, type PauseReason } from './questions';
-import { timer } from './timer';
+import { countedMs, timer } from './timer';
 import { openTask } from './workspace';
 
 export type SessionPhase = 'idle' | 'running' | 'paused' | 'transition' | 'break' | 'finished';
@@ -168,7 +168,7 @@ function reload() {
 
 /* ------------------------------ timer glue ------------------------------ */
 
-function persistedTimer(): { task: { kind: string; refId: string }; startedAt: number } | null {
+function persistedTimer(): { task: { kind: string; refId: string }; startedAt: number; gaps?: [number, number][] } | null {
   try {
     const raw = localStorage.getItem(TIMER_KEY);
     return raw ? JSON.parse(raw) : null;
@@ -658,7 +658,7 @@ export function _rehydrate() {
       data.runningSince = undefined;
       if (timerIsOurs(c) && p) {
         timer.discard();
-        const mins = Math.floor((Math.max(p.startedAt, end) - p.startedAt) / 60_000);
+        const mins = Math.floor(countedMs(p, end) / 60_000);
         if (c && mins >= 1) actions.logSession(c.kind, c.refId, mins, 'timer');
       }
     }

@@ -125,7 +125,7 @@ function RowMenu({ label, items }: { label: string; items: (MenuItem | false | u
       <button
         ref={btn}
         type="button"
-        className="btn-ghost !h-7 !w-7 !justify-center !px-0"
+        className="btn-ghost !h-9 !w-9 !justify-center !px-0"
         aria-label={label}
         title={label}
         aria-haspopup="menu"
@@ -172,7 +172,7 @@ function RowMenu({ label, items }: { label: string; items: (MenuItem | false | u
 
 function IconBtn({ label, onClick, children, disabled }: { label: string; onClick: () => void; children: ReactNode; disabled?: boolean }) {
   return (
-    <button type="button" className="btn-ghost !h-7 !w-7 !justify-center !px-0" aria-label={label} title={label} onClick={onClick} disabled={disabled}>
+    <button type="button" className="btn-ghost !h-9 !w-9 !justify-center !px-0" aria-label={label} title={label} onClick={onClick} disabled={disabled}>
       {children}
     </button>
   );
@@ -204,8 +204,8 @@ function RowImpl({ r, sheets, progress, isNew, canDownload, now, actions }: Reso
   ].filter(Boolean);
 
   return (
-    <li className={`group grid grid-cols-[28px_minmax(0,1fr)_118px_minmax(0,176px)_100px] items-center gap-x-3 px-4 py-2 ${r.hidden ? 'opacity-55' : ''}`} data-resource-id={r.id}>
-      <span className="flex h-7 w-7 items-center justify-center rounded-sm bg-raised text-ink-2" title={KIND_LABEL[r.kind]}>
+    <li className={`group grid grid-cols-[32px_minmax(0,1fr)_100px_minmax(0,120px)_112px] items-center gap-x-3 px-4 py-2.5 xl:grid-cols-[32px_minmax(0,1fr)_118px_minmax(0,176px)_112px] ${r.hidden ? 'opacity-55' : ''}`} data-resource-id={r.id}>
+      <span className="flex h-8 w-8 items-center justify-center rounded-sm bg-raised text-ink-2" title={KIND_LABEL[r.kind]}>
         <Icon size={15} strokeWidth={1.75} />
       </span>
 
@@ -214,7 +214,7 @@ function RowImpl({ r, sheets, progress, isNew, canDownload, now, actions }: Reso
           <button
             type="button"
             onClick={() => actions.openMain(r, linked)}
-            className={`min-w-0 truncate text-left text-base hover:text-ink hover:underline decoration-line-strong underline-offset-2 ${r.removed ? 'text-ink-3 line-through decoration-ink-4' : 'text-ink'}`}
+            className={`line-clamp-2 min-w-0 break-words text-left text-base hover:text-ink hover:underline decoration-line-strong underline-offset-2 ${r.removed ? 'text-ink-3 line-through decoration-ink-4' : 'text-ink'}`}
             title={r.fileName && r.fileName !== r.title ? `${r.title} (${r.fileName})` : r.title}
           >
             {r.title}
@@ -273,7 +273,7 @@ function RowImpl({ r, sheets, progress, isNew, canDownload, now, actions }: Reso
         {linked ? (
           <button
             type="button"
-            className="flex min-w-0 max-w-full items-center gap-1.5 truncate text-left text-xs text-ink-2 hover:text-ink"
+            className="flex h-9 min-w-0 max-w-full items-center gap-1.5 truncate text-left text-[13px] text-ink-2 hover:text-ink"
             onClick={() => actions.openSheet(linked.id)}
             title={`${linked.resourceLink === 'manual' ? 'Linked by you' : 'Linked automatically'}: ${sheets!.map((s) => s.title).join(', ')}`}
           >
@@ -282,7 +282,7 @@ function RowImpl({ r, sheets, progress, isNew, canDownload, now, actions }: Reso
             {sheets!.length > 1 && <span className="shrink-0 text-ink-3">+{sheets!.length - 1}</span>}
           </button>
         ) : r.kind === 'sheet' && !r.removed ? (
-          <button type="button" className="inline-flex items-center gap-1.5 text-xs text-ink-3 hover:text-ink" onClick={() => actions.link(r)}>
+          <button type="button" className="inline-flex h-9 items-center gap-1.5 text-[13px] text-ink-3 hover:text-ink" onClick={() => actions.link(r)}>
             <Link2 size={12} strokeWidth={1.75} /> Link to sheet
           </button>
         ) : null}
@@ -303,7 +303,7 @@ function RowImpl({ r, sheets, progress, isNew, canDownload, now, actions }: Reso
             <RefreshCw size={14} strokeWidth={1.75} />
           </IconBtn>
         ) : (
-          <span className="h-7 w-7" />
+          <span className="h-9 w-9" />
         )}
         <RowMenu
           label="More actions"

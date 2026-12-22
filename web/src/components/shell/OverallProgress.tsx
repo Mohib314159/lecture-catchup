@@ -82,7 +82,7 @@ export function HeaderProgress({ progress, plan }: { progress: Progress; plan: P
       <button
         type="button"
         onClick={ui.openProgress}
-        className="group hidden w-[clamp(240px,30vw,380px)] flex-col gap-1.5 rounded-md px-2 py-1.5 text-left transition-colors duration-150 hover:bg-raised/60 md:flex"
+        className="group hidden w-[clamp(350px,30vw,380px)] [@container(max-width:700px)]:w-[240px] flex-col gap-1.5 rounded-md px-2 py-1.5 text-left transition-colors duration-150 hover:bg-raised/60 md:flex"
         aria-label={`Overall progress: ${text}. ${status.label}. Show breakdown`}
       >
         <div className="flex w-full items-center gap-2">

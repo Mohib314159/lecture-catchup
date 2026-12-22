@@ -13,6 +13,7 @@ import {
   detectSheetQuestions,
   lapTimer,
   questionActions,
+  LapTimer,
   RELOAD_GRACE_MS,
   SLEEP_GAP_MS,
   type Segment,
@@ -518,5 +519,56 @@ describe('committing to the store', () => {
     const n = getState().sessions.length;
     commitSegment(seg('gone', Date.now(), 300));
     expect(getState().sessions.length).toBe(n);
+  });
+});
+
+describe('lap timer: several windows and midnight', () => {
+  it('splits a lap across local midnight between the two days', () => {
+    vi.setSystemTime(new Date('2026-12-18T23:50:00').getTime());
+    lapTimer.open(sheetId);
+    run(25 * MIN);
+    lapTimer.pause(sheetId, 'user');
+    const mine = getState().sessions.filter((s) => s.refId === sheetId);
+    expect(mine.map((s) => [s.date, s.minutes])).toEqual([
+      ['2026-12-18', 10],
+      ['2026-12-19', 15],
+    ]);
+    expect(q(0).activeSec).toBe(25 * 60);
+  });
+
+  it('a second window ticks a lap it learns about from storage', () => {
+    const other = new LapTimer();
+    lapTimer.open(sheetId);
+    other.external();
+    const seen = vi.fn();
+    other.subscribe(seen);
+    run(3 * SEC);
+    expect(seen).toHaveBeenCalled();
+    other._reset();
+  });
+
+  it('closing the workspace window while another stays open ends the lap at the close', () => {
+    lapTimer.open(sheetId);
+    const other = new LapTimer();
+    other.restore();
+    run(30 * SEC);
+    lapTimer.pageHide();
+    clearInterval((lapTimer as unknown as { interval: ReturnType<typeof setInterval> }).interval); // that window is gone
+    other.external();
+    run(5 * MIN);
+    expect(other.running()).toBeNull();
+    expect(q(0).activeSec).toBe(30);
+  });
+});
+
+describe('lap timer: throttled hidden tab', () => {
+  it('a second window opened a minute after the last tick does not pause the lap', () => {
+    lapTimer.open(sheetId);
+    run(10 * SEC);
+    jump(60 * SEC); // a hidden tab's timers are throttled: no heartbeat
+    const other = new LapTimer();
+    other.restore();
+    expect(other.running()).not.toBeNull();
+    other._reset();
   });
 });

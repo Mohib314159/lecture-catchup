@@ -94,16 +94,16 @@ export function LapCard({ sheet, run, question, running, lapSec, onPause, onResu
             key={outcome}
             type="button"
             onClick={() => lapTimer.press(sheet.id, outcome)}
-            className="group flex h-14 min-w-0 items-center justify-center gap-2 rounded-lg px-2 text-[15px] font-semibold text-ink transition-[background-color,box-shadow,transform] duration-150 active:scale-[0.98]"
+            className="group relative flex h-[76px] min-w-0 flex-col items-center justify-center gap-1.5 rounded-lg px-1 text-[15px] font-semibold text-ink transition-[background-color,box-shadow,transform] duration-150 active:scale-[0.98]"
             style={{
               backgroundColor: `color-mix(in srgb, ${tint} 14%, transparent)`,
               boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${tint} 30%, transparent)`,
             }}
             title={`${label} (${key})`}
           >
-            <Icon size={18} strokeWidth={2.25} className="shrink-0" style={{ color: tint }} />
-            <span className="truncate">{label}</span>
-            <span className="kbd ml-0.5 hidden h-5 min-w-[20px] shrink-0 border-transparent bg-canvas/40 opacity-70 group-hover:opacity-100 xl:inline-flex">{key}</span>
+            <Icon size={20} strokeWidth={2.25} className="shrink-0" style={{ color: tint }} />
+            <span className="max-w-full truncate">{label}</span>
+            <span className="kbd absolute right-1.5 top-1.5 hidden h-5 min-w-[20px] border-transparent bg-canvas/40 opacity-70 group-hover:opacity-100 xl:inline-flex">{key}</span>
           </button>
         ))}
       </div>
@@ -124,7 +124,7 @@ export function LapCard({ sheet, run, question, running, lapSec, onPause, onResu
                     role="radio"
                     aria-checked={lastQ.difficulty === n}
                     onClick={() => lapTimer.rate(sheet.id, lastQ.id, lastQ.difficulty === n ? undefined : n)}
-                    className={`num h-7 w-7 rounded-md text-xs font-semibold transition-colors ${
+                    className={`num h-9 w-9 rounded-md text-sm font-semibold transition-colors ${
                       lastQ.difficulty === n ? 'bg-accent text-accent-ink' : 'bg-canvas/50 text-ink-2 hover:bg-overlay hover:text-ink'
                     }`}
                     title={`${n} of 5${n === 1 ? ' (easy)' : n === 5 ? ' (very hard)' : ''}`}
@@ -136,7 +136,7 @@ export function LapCard({ sheet, run, question, running, lapSec, onPause, onResu
             </>
           )}
           {run?.undo && (
-            <button type="button" className="btn-ghost ml-auto h-8 px-2" onClick={() => lapTimer.undo(sheet.id)} title="Undo the last press (U)">
+            <button type="button" className="btn-ghost ml-auto h-9 px-2" onClick={() => lapTimer.undo(sheet.id)} title="Undo the last press (U)">
               <Undo2 size={15} strokeWidth={2} />
               Undo
               <span className="kbd h-5">U</span>
@@ -152,10 +152,10 @@ export function LapCard({ sheet, run, question, running, lapSec, onPause, onResu
           <span className="min-w-0 flex-1">
             Paused while your computer was asleep. {Math.round(slept.sec / 60)} min were not counted.
           </span>
-          <button type="button" className="btn-ghost h-7 px-2 text-xs" onClick={() => lapTimer.countSleep(sheet.id)}>
+          <button type="button" className="btn-ghost h-9 px-2 text-sm" onClick={() => lapTimer.countSleep(sheet.id)}>
             I was working, count it
           </button>
-          <button type="button" className="btn-ghost h-7 w-7 justify-center px-0" onClick={() => lapTimer.dismissNote(sheet.id)} aria-label="Dismiss">
+          <button type="button" className="btn-ghost h-9 w-9 justify-center px-0" onClick={() => lapTimer.dismissNote(sheet.id)} aria-label="Dismiss">
             <X size={14} />
           </button>
         </div>

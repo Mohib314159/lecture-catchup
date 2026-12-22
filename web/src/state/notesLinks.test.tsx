@@ -71,3 +71,11 @@ describe('relevant notes', () => {
     expect(state.lectures[2].notesLink).toMatchObject({ resourceId: 'w2', source: 'manual' });
   });
 });
+
+describe('manual notes link whose file is missing', () => {
+  it('is not overwritten by a confident auto match', async () => {
+    setNotesLink({ kind: 'lecture', id: 'l1' }, { resourceId: 'gone' });
+    expect((await relevantNotes({ kind: 'lecture', id: 'l1' })).link?.resourceId).toBe('w1');
+    expect(state.lectures[0].notesLink).toMatchObject({ resourceId: 'gone', source: 'manual' });
+  });
+});

@@ -156,7 +156,7 @@ function ThroughPicker({ rows, onPick }: { rows: Lecture[]; onPick: (n: number) 
     <label className="flex items-center gap-1.5 text-xs text-ink-3">
       <span className="whitespace-nowrap">Done through</span>
       <select
-        className="input w-[108px] num"
+        className="input num w-[132px]"
         aria-label="Mark lectures done through lecture number"
         value=""
         onChange={(e) => e.target.value && onPick(+e.target.value)}

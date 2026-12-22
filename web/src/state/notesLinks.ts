@@ -89,7 +89,8 @@ export async function relevantNotes(ref: NotesRef): Promise<RelevantNotes> {
   if (match.confidence !== 'high' || !match.best) return { match };
   // The user may have chosen by hand while the PDFs were being read.
   const now = itemOf(ref)?.notesLink;
-  if (now?.source === 'manual' && getResource(now.resourceId)) return { link: now, match };
+  // A manual link whose file is missing right now is kept too: it may come back.
+  if (now?.source === 'manual') return { link: getResource(now.resourceId) ? now : match.best, match };
   setNotesLink(ref, { ...match.best, source: 'auto' });
   return { link: match.best, match };
 }

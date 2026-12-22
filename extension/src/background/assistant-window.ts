@@ -95,6 +95,8 @@ interface DockRecord {
   chatWindowId: number;
   /** The app window's state before we resized it. */
   appState: string;
+  /** Its bounds before we resized it. */
+  area?: Bounds;
 }
 
 async function readDock(): Promise<DockRecord | undefined> {
@@ -157,18 +159,18 @@ export function openChatWindow(opts: OpenOptions): Promise<AssistantWindowReply>
         // A compact request (from a full-screen lecture) moves the window on top of that lecture; the
         // next request from the app docks it beside the app again. Otherwise a size the user chose stays.
         const wasCompact = (await readPlacement()) === 'compact';
-        let share: { appWindowId: number; bounds: Bounds; state?: string } | undefined;
+        let share: { appWindowId: number; bounds: Bounds; state?: string; area?: Bounds } | undefined;
         if (opts.dock === 'compact' || wasCompact) {
           const anchored = await planFor(reg, opts, opts.dock !== 'compact');
           if (anchored) {
             Object.assign(upd, anchored.plan.chat, { state: 'normal' });
-            if (anchored.plan.app && reg.app) share = { appWindowId: reg.app.windowId, bounds: anchored.plan.app, state: anchored.state };
+            if (anchored.plan.app && reg.app) share = { appWindowId: reg.app.windowId, bounds: anchored.plan.app, state: anchored.state, area: anchored.area };
           }
           await setPlacement(opts.dock === 'compact' ? 'compact' : 'docked');
         }
         if (share) {
           await shareScreen(share.appWindowId, share.bounds);
-          await rememberDock({ appWindowId: share.appWindowId, chatWindowId: existing.windowId, appState: share.state ?? 'maximized' });
+          await rememberDock({ appWindowId: share.appWindowId, chatWindowId: existing.windowId, appState: share.state ?? 'maximized', area: share.area });
         }
         await chrome.windows.update(existing.windowId, upd);
         return { ok: true, open: true, url: conversationUrl(opts.url ?? cur) };
@@ -184,7 +186,7 @@ export function openChatWindow(opts: OpenOptions): Promise<AssistantWindowReply>
       const w = await chrome.windows.create({ url, type: 'popup', focused: true, ...(plan?.chat ?? { width: 1100, height: 900 }) });
       reg.tabs.chatgpt = firstTab(w);
       await setPlacement(opts.dock === 'compact' ? 'compact' : 'docked');
-      if (plan?.app && reg.app) await rememberDock({ appWindowId: reg.app.windowId, chatWindowId: reg.tabs.chatgpt.windowId, appState: anchored?.state ?? 'maximized' });
+      if (plan?.app && reg.app) await rememberDock({ appWindowId: reg.app.windowId, chatWindowId: reg.tabs.chatgpt.windowId, appState: anchored?.state ?? 'maximized', area: anchored?.area });
       return { ok: true, open: true };
     } catch {
       try {
@@ -198,13 +200,17 @@ export function openChatWindow(opts: OpenOptions): Promise<AssistantWindowReply>
 }
 
 /** Work out the dock plan against the sender's window. Only THE app window may be resized (side mode). */
-async function planFor(reg: WorkspaceRegistry, opts: OpenOptions, allowResize: boolean): Promise<{ plan: DockPlan; state?: string } | undefined> {
+async function planFor(reg: WorkspaceRegistry, opts: OpenOptions, allowResize: boolean): Promise<{ plan: DockPlan; state?: string; area: Bounds } | undefined> {
   const anchorId = opts.senderWindowId ?? reg.app?.windowId;
   if (anchorId === undefined) return undefined;
   const w = await chrome.windows.get(anchorId).catch(() => undefined);
   const b = w && boundsOf(w);
   if (!b) return undefined;
-  return { plan: dockPlan(b, opts.dock, allowResize && reg.app?.windowId === anchorId), state: b.state };
+  // An app window we already narrowed is planned from its original area, or each re-dock would shrink it again.
+  const rec = opts.dock === 'compact' ? undefined : await readDock();
+  const orig = rec?.appWindowId === anchorId && rec.area ? { ...rec.area, state: rec.appState } : b;
+  const area = { left: orig.left, top: orig.top, width: orig.width, height: orig.height };
+  return { plan: dockPlan(orig, opts.dock, allowResize && reg.app?.windowId === anchorId), state: orig.state, area };
 }
 
 async function shareScreen(appWindowId: number, bounds: Bounds): Promise<void> {
@@ -273,6 +279,7 @@ export function installAssistantWindow(): void {
       const app = await chrome.windows.get(rec.appWindowId).catch(() => undefined);
       if (!app || app.state === 'minimized' || app.state === 'fullscreen') return;
       if (rec.appState === 'maximized' || rec.appState === 'fullscreen') await chrome.windows.update(rec.appWindowId, { state: 'maximized' }).catch(() => undefined);
+      else if (rec.area) await chrome.windows.update(rec.appWindowId, { ...rec.area }).catch(() => undefined);
     })().catch(() => undefined);
   });
 }

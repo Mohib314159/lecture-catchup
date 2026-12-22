@@ -20,7 +20,7 @@ export function SheetSummary({ sheet, onRevisit, solutions }: { sheet: ProblemSh
         {qs.length > 0 && ` · ${clock(Math.round(s.totalSec / qs.length))} per question on average`}
       </div>
 
-      <ul className="mt-5 space-y-1.5" aria-label="Time per question">
+      <ul className="mt-4 space-y-0" aria-label="Time per question">
         {qs.map((q) => (
           <Row key={q.id} q={q} max={max} onRevisit={onRevisit} />
         ))}
@@ -45,13 +45,13 @@ function Row({ q, max, onRevisit }: { q: SheetQuestion; max: number; onRevisit: 
   const sec = q.activeSec || 0;
   return (
     <li>
-      <button type="button" onClick={() => onRevisit(q.id)} className="group flex h-7 w-full items-center gap-3 text-left" title={`Work on ${q.label} again`}>
+      <button type="button" onClick={() => onRevisit(q.id)} className="group flex h-9 w-full items-center gap-3 text-left" title={`Work on ${q.label} again`}>
         <span className="num w-12 shrink-0 truncate text-sm font-semibold text-ink-2 group-hover:text-ink">{q.label}</span>
         <span className="relative h-1.5 flex-1 overflow-hidden rounded-full bg-canvas/60">
           <span className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${Math.max(2, (sec / max) * 100)}%`, backgroundColor: STATUS_TINT[q.status], opacity: 0.8 }} />
         </span>
-        <span className="w-20 shrink-0 truncate text-xs text-ink-3">{STATUS_SHORT[q.status]}</span>
-        <span className="num w-14 shrink-0 text-right text-xs text-ink-2">{clock(sec)}</span>
+        <span className="w-20 shrink-0 truncate text-sm text-ink-3">{STATUS_SHORT[q.status]}</span>
+        <span className="num w-14 shrink-0 text-right text-sm text-ink-2">{clock(sec)}</span>
       </button>
     </li>
   );

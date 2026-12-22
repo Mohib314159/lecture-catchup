@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.1 (polish: UI and reliability)
+
+- Sheet page: Solved / Attempted / Skip are large stacked buttons that no longer truncate; the clipped keyboard-hint footer is gone; bigger targets for difficulty, Undo and question rows; one clear next-step button.
+- ChatGPT panel tidier (no duplicate starter cards); header keeps the page title whole when the panel is open. Library and Revisit buttons are larger; long titles wrap.
+- Lap timer: a lap across midnight is split between the two days; closing the workspace window no longer leaves a lap running; a second app window shows live time correctly.
+- Website: one tab can no longer overwrite another tab's saved laps.
+- ChatGPT window: no longer shrinks the app window each time you return from a lecture, and restores it on close. Page pictures refresh when the sheet PDF is updated. Chat history merges between two open windows.
+- Lecture Ask card: a second copy no longer leaves the first stuck; clearer "try again" message when busy.
+- Study timer: time while the laptop slept (30+ minutes of silence) is left out, with a note saying how much.
+- A notes link you chose is never replaced by an automatic match; summer-time deadlines just after midnight are labelled correctly.
+
 ## 0.4.0 (new materials daily, relevant notes, revisit queue)
 
 - Daily check: on the first launch each day the existing Moodle sync runs once; new problem sheets, notes and released solutions appear in the Inbox. Solutions are linked to their sheet only when the match is certain, never over your own choice. "Checked today · N new" with Check now in the Library and Today. Running it twice finds nothing new.

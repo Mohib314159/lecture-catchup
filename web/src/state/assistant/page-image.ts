@@ -4,7 +4,7 @@
  * The image only leaves this page by being copied to the clipboard when the student presses send.
  */
 import { openPdf } from '../../lib/pdf';
-import { getResourceBlob } from '../library';
+import { getResource, getResourceBlob } from '../library';
 
 export const TARGET_WIDTH_PX = 1600;
 /** Memory cap: no canvas above this many pixels (about 48 MB of RGBA). */
@@ -47,7 +47,8 @@ async function render(resourceId: string, page: number): Promise<Blob> {
 
 /** PNG of one page of a cached PDF. Rejects when the PDF is not cached or rendering fails. */
 export function renderPagePng(resourceId: string, page: number): Promise<Blob> {
-  const k = `${resourceId}:${page}`;
+  // The hash is part of the key, so an updated PDF is rendered again.
+  const k = `${resourceId}:${getResource(resourceId)?.cached?.hash ?? ''}:${page}`;
   const hit = cache.get(k);
   if (hit) return Promise.resolve(hit);
   let p = pending.get(k);

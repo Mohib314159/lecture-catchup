@@ -41,7 +41,7 @@ export function QuestionList({ sheet, currentId, running, liveSec, onRevisit }: 
                 aria-current={cur ? 'true' : undefined}
                 onClick={() => onRevisit(q.id)}
                 title={cur ? `Question ${q.label}: ${STATUS_LABEL[q.status]}` : `Work on ${q.label} now`}
-                className={`group relative flex h-11 w-full items-center gap-3 rounded-lg pr-3 text-left transition-colors duration-150 ${
+                className={`group relative flex h-12 w-full items-center gap-3 rounded-lg pr-3 text-left transition-colors duration-150 ${
                   q.parentLabel ? 'pl-7' : 'pl-3'
                 } ${cur ? 'bg-overlay' : 'hover:bg-raised/70'}`}
               >
@@ -70,7 +70,7 @@ export function QuestionList({ sheet, currentId, running, liveSec, onRevisit }: 
                 aria-label={`Hint for question ${q.label}`}
                 title="Hint: opens ChatGPT with this question's page ready"
                 onClick={() => openAssistant({ action: 'hint', questionId: q.id, viaHint: true })}
-                className={`absolute right-[84px] top-1/2 inline-flex h-9 -translate-y-1/2 items-center gap-1 rounded-md px-2.5 text-xs font-medium text-ink-3 transition-opacity duration-150 hover:bg-raised hover:text-ink focus-visible:opacity-100 ${
+                className={`absolute right-[84px] top-1/2 inline-flex h-9 -translate-y-1/2 items-center gap-1 rounded-md px-2.5 text-[13px] font-medium text-ink-3 transition-opacity duration-150 hover:bg-raised hover:text-ink focus-visible:opacity-100 ${
                   cur ? 'opacity-100' : 'opacity-0 group-hover/row:opacity-100'
                 }`}
               >
@@ -90,14 +90,14 @@ export function QuestionList({ sheet, currentId, running, liveSec, onRevisit }: 
         }}
       >
         <input
-          className="input h-8 min-w-0 flex-1 border-transparent bg-transparent px-0 text-sm hover:border-transparent focus:border-transparent"
+          className="input h-10 min-w-0 flex-1 border-transparent bg-transparent px-0 text-sm hover:border-transparent focus:border-transparent"
           placeholder="Add a question"
           value={label}
           onChange={(e) => setLabel(e.target.value)}
           aria-label="New question label"
         />
         {label.trim() && (
-          <button type="submit" className="btn-ghost h-8" aria-label="Add question">
+          <button type="submit" className="btn-ghost h-9" aria-label="Add question">
             <Plus size={16} strokeWidth={2} />
             Add
           </button>

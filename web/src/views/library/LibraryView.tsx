@@ -369,10 +369,10 @@ export default function LibraryView() {
           tone="warn"
           actions={
             <>
-              <button type="button" className="btn !h-7" onClick={() => void signInMoodle()}>
+              <button type="button" className="btn !h-9" onClick={() => void signInMoodle()}>
                 Sign in to Moodle
               </button>
-              <button type="button" className="btn-ghost !h-7" onClick={() => void syncLibraryNow()}>
+              <button type="button" className="btn-ghost !h-9" onClick={() => void syncLibraryNow()}>
                 Try again
               </button>
             </>
@@ -385,7 +385,7 @@ export default function LibraryView() {
         <Banner
           tone="bad"
           actions={
-            <button type="button" className="btn-ghost !h-7" onClick={() => void syncLibraryNow()}>
+            <button type="button" className="btn-ghost !h-9" onClick={() => void syncLibraryNow()}>
               Try again
             </button>
           }
@@ -398,12 +398,12 @@ export default function LibraryView() {
           tone="warn"
           actions={
             <>
-              <button type="button" className="btn !h-7" onClick={() => void retryFailedDownloads()}>
+              <button type="button" className="btn !h-9" onClick={() => void retryFailedDownloads()}>
                 Retry failed downloads
               </button>
               <button
                 type="button"
-                className="btn-ghost !h-7"
+                className="btn-ghost !h-9"
                 onClick={() => void copyDownloadReport().then(() => toast('Download report copied. It has no names, links or IDs.'))}
               >
                 Copy download report
@@ -420,7 +420,7 @@ export default function LibraryView() {
           tone="warn"
           actions={
             <>
-              <button type="button" className="btn !h-7" onClick={() => navigate('settings')}>
+              <button type="button" className="btn !h-9" onClick={() => navigate('settings')}>
                 <Settings2 size={14} strokeWidth={1.75} /> Settings
               </button>
             </>
@@ -564,22 +564,22 @@ export default function LibraryView() {
                     <span className="truncate text-base font-medium text-ink">{g.title}</span>
                     {g.subtitle && <span className="shrink-0 text-xs text-ink-3">{g.subtitle}</span>}
                   </button>
-                  <span className="num hidden shrink-0 text-xs text-ink-3 sm:inline">
+                  <span className="num hidden shrink-0 text-xs text-ink-3 lg:inline">
                     {t.count !== g.count ? `${g.count} of ${t.count}` : t.count} item{t.count === 1 ? '' : 's'} · {t.offline} offline{t.bytes ? ` · ${formatBytes(t.bytes)}` : ''}
                     {g.moduleId && s.available && !autoMods.has(g.moduleId) ? ' · auto-download off' : ''}
                   </span>
                   {g.moduleId && nextOpenSheet(sheets, g.moduleId) && (
-                    <button type="button" className="btn-ghost !h-7 shrink-0 text-xs" onClick={() => openSheet(nextOpenSheet(sheets, g.moduleId)!.id)} title={`Open ${nextOpenSheet(sheets, g.moduleId)!.title} and start the timer`}>
-                      <Timer size={13} strokeWidth={1.75} /> Work through
+                    <button type="button" className="btn !h-9 shrink-0" onClick={() => openSheet(nextOpenSheet(sheets, g.moduleId)!.id)} title={`Open ${nextOpenSheet(sheets, g.moduleId)!.title} and start the timer`}>
+                      <Timer size={16} strokeWidth={1.75} /> Work through
                     </button>
                   )}
                   {canSave && (
-                    <button type="button" className="btn-ghost !h-7 shrink-0 text-xs" onClick={() => downloadGroup(g)}>
+                    <button type="button" className="btn-ghost !h-9 shrink-0" onClick={() => downloadGroup(g)}>
                       Save all offline
                     </button>
                   )}
                   {(cachedIdsByGroup.get(g.key)?.length ?? 0) > 0 && (
-                    <button type="button" className="btn-ghost !h-7 shrink-0 text-xs" onClick={() => confirmClear(g)} title="Remove this module's offline copies">
+                    <button type="button" className="btn-ghost !h-9 shrink-0" onClick={() => confirmClear(g)} title="Remove this module's offline copies">
                       Clear
                     </button>
                   )}
@@ -633,11 +633,11 @@ export default function LibraryView() {
             {s.available ? (autoMods.size ? `New PDFs are saved automatically for ${autoMods.size} module${autoMods.size === 1 ? '' : 's'}.` : 'Automatic downloads are off.') : 'Stored in this browser only.'}
           </div>
           <div className="flex items-center gap-1">
-            <button type="button" className="btn-ghost !h-7 text-xs" onClick={() => navigate('settings')}>
+            <button type="button" className="btn-ghost !h-9" onClick={() => navigate('settings')}>
               Settings
             </button>
             {offlineCount > 0 && (
-              <button type="button" className="btn-ghost !h-7 text-xs text-bad" onClick={() => confirmClear()}>
+              <button type="button" className="btn-ghost !h-9 text-bad" onClick={() => confirmClear()}>
                 Clear all
               </button>
             )}

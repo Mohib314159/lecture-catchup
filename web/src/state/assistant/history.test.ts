@@ -83,3 +83,23 @@ describe('assistant history', () => {
     expect(store.data.size).toBe(0);
   });
 });
+
+describe('two windows', () => {
+  it('a window with an older copy does not overwrite newer messages', async () => {
+    const store = memoryThreadStore();
+    _setThreadStore(store);
+    updateThread('k', init('k'), (t) => ({ ...t, messages: [msg('a')] }));
+    await flush();
+    // Another window adds a reply and learns the conversation.
+    await store.put({ key: 'k', title: 'k', updatedAt: 'z', chatUrl: 'https://chatgpt.com/c/1', messages: [{ ...msg('b', 'theirs'), at: '2099-01-01' }] });
+    updateThread('k', init('k'), (t) => ({ ...t, messages: [...t.messages, msg('c', 'mine')] }));
+    await flush();
+    expect(store.data.get('k')!.messages.map((m) => m.id)).toEqual(['a', 'c', 'b']);
+    expect(getThread('k')!.messages).toHaveLength(3);
+    expect(store.data.get('k')!.chatUrl).toBe('https://chatgpt.com/c/1');
+    // Starting a new chat still forgets the old conversation.
+    updateThread('k', init('k'), (t) => ({ ...t, chatUrl: undefined, chatResetAt: new Date().toISOString() }));
+    await flush();
+    expect(store.data.get('k')!.chatUrl).toBeUndefined();
+  });
+});

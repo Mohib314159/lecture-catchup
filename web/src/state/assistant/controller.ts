@@ -159,6 +159,7 @@ export async function sendMessage(input: SendInput, provider: AssistantProvider,
     messages: [...t.messages, user],
     // A new ChatGPT chat gets a new conversation URL; forget the old one.
     chatUrl: input.fresh ? undefined : t.chatUrl,
+    chatResetAt: input.fresh ? user.at : t.chatResetAt,
   }));
   recordHelp(input);
 

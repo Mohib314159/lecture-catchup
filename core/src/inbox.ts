@@ -26,6 +26,7 @@ import type {
   ModuleId,
   ProblemSheet,
 } from './types';
+import { toISODate } from './dates';
 import { matchSolution } from './library';
 import type { DeadlineRisk } from './risk';
 
@@ -301,7 +302,8 @@ export function deriveInbox(input: InboxInput): InboxItem[] {
     let date = d.dueISO;
     let dueStatus: DueStatus = hasDue ? 'confirmed' : 'missing';
     let overridden = false;
-    if (userDue && (!hasDue || userDue !== d.dueISO?.slice(0, 10))) {
+    // Compare local days: a deadline just after midnight is a different UTC date.
+    if (userDue && (!hasDue || userDue !== toISODate(new Date(dueMs)))) {
       date = userDue;
       dueStatus = hasDue ? 'confirmed' : 'estimated';
       overridden = true;

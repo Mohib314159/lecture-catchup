@@ -40,17 +40,17 @@ export function NextSteps({ sheet }: { sheet: ProblemSheet }) {
           </button>
         )}
         {sameModule && task?.refId !== sameModule.id && (
-          <button type="button" className="btn-primary" onClick={() => navigate('sheet', sameModule.id)} title={sameModule.title}>
+          <button type="button" className={task || inSession ? 'btn h-10' : 'btn-primary'} onClick={() => navigate('sheet', sameModule.id)} title={sameModule.title}>
             Next sheet in {moduleName?.code || moduleName?.name || 'this module'}: {sameModule.title}
             <ArrowRight size={16} strokeWidth={2} />
           </button>
         )}
         {nextSheet && nextSheet.id !== sameModule?.id && (!task || task.refId !== nextSheet.id) && (
-          <button type="button" className="btn" onClick={() => navigate('sheet', nextSheet.id)} title={nextSheet.title}>
+          <button type="button" className="btn h-10" onClick={() => navigate('sheet', nextSheet.id)} title={nextSheet.title}>
             Next sheet
           </button>
         )}
-        <button type="button" className="btn-ghost" onClick={() => navigate('today')}>
+        <button type="button" className="btn-ghost h-10" onClick={() => navigate('today')}>
           Back to plan
         </button>
       </div>

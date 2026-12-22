@@ -13,6 +13,8 @@ const ANALYSIS = {
   items: [],
 };
 
+const ANALYSIS_MODULE = { id: 'other-tab', name: 'Other tab', code: 'MA1', colour: '#000' } as never;
+
 /** What the extension's bridge content script posts to the website. */
 function extensionSends(ext: ExtensionData) {
   window.dispatchEvent(new MessageEvent('message', { data: { source: 'lc-ext', type: 'data', ext, state: null }, source: window, origin: location.origin }));
@@ -63,5 +65,16 @@ describe('store boot and sample handling', () => {
     expect(getState().isSample).toBe(false);
     expect(getState().modules.map((m) => m.moodleCourseId)).toEqual([101]);
     expect(getState().modules[0].archived).toBeUndefined();
+  });
+});
+
+describe('another website tab', () => {
+  it('adopts newer state saved by another tab, and ignores older', () => {
+    const newer = { ...getState(), updatedAt: '2099-01-01T00:00:00.000Z', isSample: false, modules: [ANALYSIS_MODULE] };
+    const send = (s: unknown) => window.dispatchEvent(new StorageEvent('storage', { key: 'lc:state', newValue: JSON.stringify(s) }));
+    send(newer);
+    expect(getState().modules.map((m) => m.id)).toEqual(['other-tab']);
+    send({ ...newer, updatedAt: '2000-01-01T00:00:00.000Z', modules: [] });
+    expect(getState().modules).toHaveLength(1);
   });
 });

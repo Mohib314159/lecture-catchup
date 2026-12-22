@@ -21,8 +21,8 @@ export function Header({ route, progress, plan }: { route: Route; progress: Over
   const canWiden = route === 'backlog' || route === 'plan';
   useAppearanceSync();
   return (
-    <header className={`sticky top-0 z-30 flex h-16 shrink-0 items-center gap-4 px-4 md:px-6 ${BAR}`}>
-      <div className="flex min-w-0 flex-1 basis-0 items-baseline gap-2.5">
+    <header className={`[container-type:inline-size] sticky top-0 z-30 flex h-16 shrink-0 items-center gap-4 px-4 md:px-6 ${BAR}`}>
+      <div className="flex min-w-0 flex-1 basis-0 items-baseline gap-2.5 [&>h1]:shrink-0">
         <span className="md:hidden">
           <Mark size={16} />
         </span>
@@ -34,11 +34,11 @@ export function Header({ route, progress, plan }: { route: Route; progress: Over
         type="button"
         onClick={ui.openPalette}
         aria-label="Search and commands"
-        className="hidden h-10 min-w-0 flex-1 max-w-[380px] items-center gap-2.5 rounded-full border border-line bg-raised/40 px-4 text-sm text-ink-3 transition-colors duration-150 hover:border-line-strong hover:bg-raised/70 hover:text-ink-2 md:flex"
+        className="hidden h-10 min-w-0 flex-1 max-w-[380px] items-center gap-2.5 rounded-full border border-line bg-raised/40 px-4 [@container(max-width:820px)]:w-10 [@container(max-width:820px)]:flex-none [@container(max-width:820px)]:justify-center [@container(max-width:820px)]:px-0 text-sm text-ink-3 transition-colors duration-150 hover:border-line-strong hover:bg-raised/70 hover:text-ink-2 md:flex"
       >
-        <Search size={18} strokeWidth={1.75} />
-        <span className="min-w-0 flex-1 truncate text-left">Search lectures, sheets, notes</span>
-        <span className="kbd whitespace-nowrap">{modKey === '⌘' ? '⌘K' : 'Ctrl K'}</span>
+        <Search size={18} strokeWidth={1.75} className="shrink-0" />
+        <span className="min-w-0 flex-1 truncate text-left [@container(max-width:820px)]:hidden">Search lectures, sheets, notes</span>
+        <span className="kbd whitespace-nowrap [@container(max-width:820px)]:hidden">{modKey === '⌘' ? '⌘K' : 'Ctrl K'}</span>
       </button>
       <div className="flex shrink-0 items-center justify-end gap-2 md:gap-3">
         {canWiden && (

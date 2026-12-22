@@ -55,6 +55,8 @@ export interface Thread {
   updatedAt: string;
   /** The ChatGPT conversation (managed window) this thread continues in, once known. */
   chatUrl?: string;
+  /** When the user last started a new chat (an older chatUrl from another window is then dropped). */
+  chatResetAt?: string;
   /** Effective mode of the last message handed to that ChatGPT conversation. */
   lastMode?: AssistantMode;
 }

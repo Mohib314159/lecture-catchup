@@ -72,6 +72,14 @@ function makeSegment(sheetId: string, questionId: string, startedAt: number, end
  */
 export function commitSegment(seg: Segment) {
   if (seg.sec <= 0) return;
+  // A lap across local midnight belongs to both days.
+  const midnight = new Date(seg.endedAt).setHours(0, 0, 0, 0);
+  if (seg.startedAt < midnight && seg.endedAt > midnight) {
+    const sec = Math.min(seg.sec, Math.floor((midnight - seg.startedAt) / 1000));
+    commitSegment({ ...seg, endedAt: midnight - 1, sec });
+    commitSegment({ ...seg, startedAt: midnight, sec: seg.sec - sec });
+    return;
+  }
   mutate((s) => {
     const sheet = s.sheets.find((x) => x.id === seg.sheetId);
     const q = sheet?.questions?.find((x) => x.id === seg.questionId);
@@ -92,7 +100,7 @@ export function commitSegment(seg: Segment) {
       }
       const prev = k >= 0 ? sessions[k] : undefined;
       const prevEnd = prev?.endedAt ? Date.parse(prev.endedAt) : NaN;
-      if (prev && Number.isFinite(prevEnd) && seg.startedAt - prevEnd <= MERGE_GAP_MS && seg.startedAt >= prevEnd - 1000) {
+      if (prev && prev.date === toISODate(new Date(seg.endedAt)) && Number.isFinite(prevEnd) && seg.startedAt - prevEnd <= MERGE_GAP_MS && seg.startedAt >= prevEnd - 1000) {
         const merged: StudySession = { ...prev, minutes: prev.minutes + minutes, endedAt: endedISO };
         sessions = sessions.map((x, i) => (i === k ? merged : x));
       } else {
@@ -169,6 +177,8 @@ function keepManualProgress(sheet: ProblemSheet): Partial<ProblemSheet> {
 
 /** No heartbeat for this long means the computer slept: the gap is not counted. */
 export const SLEEP_GAP_MS = 30 * 60_000;
+/** Without a page-close mark a lap is given this long: hidden tabs may tick only once a minute. */
+export const THROTTLE_GRACE_MS = 90_000;
 /** Back within this long after the page went away (a reload): the lap keeps running from its start. */
 export const RELOAD_GRACE_MS = 20_000;
 /** The rating chips stay up this long after a press. */
@@ -223,6 +233,8 @@ interface Persisted {
   sheets: Record<string, SheetRun>;
   /** Set when the page went away while a lap was running. */
   closedAt?: number;
+  /** The window showing the running sheet's workspace went away (closed or reloading). */
+  left?: { sheetId: string; at: number };
 }
 
 export interface LapSnapshot {
@@ -248,6 +260,8 @@ export class LapTimer {
   private snap: LapSnapshot = { running: null, sheets: {} };
   private listeners = new Set<() => void>();
   private interval: ReturnType<typeof setInterval> | null = null;
+  /** Sheets whose workspace this window has open. */
+  private viewing = new Set<string>();
 
   constructor(opts: LapEngineOptions = {}) {
     this.now = opts.now ?? (() => Date.now());
@@ -308,6 +322,11 @@ export class LapTimer {
     const t = this.now();
     const st = this.load();
     const qs = questionsOf(sheetId);
+    this.viewing.add(sheetId);
+    if (st.left?.sheetId === sheetId) {
+      delete st.left;
+      this.save(st);
+    }
     if (qs.length === 0) return;
     const run = st.sheets[sheetId] ?? emptyRun(t);
     if (run.since !== undefined && has(qs, run.questionId)) return;
@@ -332,6 +351,7 @@ export class LapTimer {
 
   /** The workspace closed (navigated away): pause, resuming when it is opened again. */
   leave(sheetId: string) {
+    this.viewing.delete(sheetId);
     this.pause(sheetId, 'left');
   }
 
@@ -623,6 +643,7 @@ export class LapTimer {
       this.sleepPause(r.sheetId, hb, t);
       return;
     }
+    if (this.mem.left && this.settleLeft(r.sheetId, t)) return;
     this.writeHB(t);
     this.emit();
   }
@@ -641,8 +662,8 @@ export class LapTimer {
       if (run.since === undefined || !run.questionId) continue;
       const alive = Math.max(hb ?? 0, run.updatedAt, run.since);
       const age = t - alive;
-      if (age <= RELOAD_GRACE_MS) continue;
       const closed = st.closedAt !== undefined && st.closedAt >= alive - 2000;
+      if (age <= (closed ? RELOAD_GRACE_MS : THROTTLE_GRACE_MS)) continue;
       const asleep = !closed && age > SLEEP_GAP_MS;
       segs.push(makeSegment(sheetId, run.questionId, run.since, alive));
       st.sheets[sheetId] = {
@@ -662,22 +683,26 @@ export class LapTimer {
     if (changed) this.save(st, false);
     else this.mem = st;
     if (this.running()) this.writeHB(t);
+    this.syncInterval(); // another window's lap may be running: tick it here too
     segs.forEach(commitSegment);
     this.emit();
   }
 
-  /** The page is going away (closed, reloaded, navigated off the app). */
-  pageHide() {
-    if (!this.running()) return;
+  /** The page is going away (closed, reloaded, navigated off the app), or frozen (`unload` false). */
+  pageHide(unload = true) {
+    const r = this.running();
+    if (!r) return;
     const t = this.now();
     const st = this.load();
     st.closedAt = t;
+    if (unload && this.viewing.has(r.sheetId)) st.left = { sheetId: r.sheetId, at: t };
     this.save(st, true);
   }
 
   /** Another window changed the lap state. */
   external() {
     this.mem = this.load();
+    this.syncInterval();
     this.emit();
   }
 
@@ -704,11 +729,13 @@ export class LapTimer {
 
   /** Simulate a page reload: forget memory, re-read storage, apply the restore rules. */
   _reload() {
+    this.viewing.clear();
     this.mem = this.load();
     this.restore();
   }
 
   _reset() {
+    this.viewing.clear();
     this.mem = { v: 1, sheets: {} };
     try {
       this.storage?.removeItem(KEY);
@@ -775,6 +802,30 @@ export class LapTimer {
     const mins = focusTimer.stop();
     toast(`Stopped the timer on ${f.task.title}${mins ? ` (${mins} min logged)` : ''}`);
     return 0;
+  }
+
+  /**
+   * The window that had this workspace open went away while other windows stayed: unless it (or another
+   * view of the sheet) comes back within the reload grace, the lap ends when it left.
+   */
+  private settleLeft(sheetId: string, t: number): boolean {
+    const st = this.load();
+    const left = st.left;
+    const run = st.sheets[sheetId];
+    if (!left || !run || run.since === undefined || !run.questionId) return false;
+    const stale = left.sheetId !== sheetId || run.since > left.at || this.viewing.has(sheetId);
+    if (!stale && t - left.at <= RELOAD_GRACE_MS) return false;
+    delete st.left;
+    if (stale) {
+      this.save(st);
+      return false;
+    }
+    const seg = makeSegment(sheetId, run.questionId, run.since, left.at);
+    st.sheets[sheetId] = { ...run, since: undefined, paused: 'closed', pausedAt: left.at, updatedAt: t };
+    this.save(st);
+    commitSegment(seg);
+    this.emit();
+    return true;
   }
 
   private sleepPause(sheetId: string, hb: number, t: number) {
@@ -896,7 +947,7 @@ if (typeof window !== 'undefined') {
   lapTimer.restore();
   window.addEventListener('pagehide', () => lapTimer.pageHide());
   // A frozen or throttled tab may not tick for a while: record when it stopped.
-  document.addEventListener('freeze', () => lapTimer.pageHide());
+  document.addEventListener('freeze', () => lapTimer.pageHide(false));
   window.addEventListener('storage', (e) => {
     if (e.key === KEY) lapTimer.external();
   });
