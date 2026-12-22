@@ -26,6 +26,7 @@ import type {
   ModuleId,
   ProblemSheet,
 } from './types';
+import { matchSolution } from './library';
 import type { DeadlineRisk } from './risk';
 
 export type InboxKind = 'recording' | 'deadline' | 'resource' | 'changed' | 'removed' | 'risk';
@@ -409,14 +410,29 @@ export function deriveInbox(input: InboxInput): InboxItem[] {
     }
     const initial = !Number.isNaN(baseline) && firstMs - baseline < INITIAL_IMPORT_MS;
     if (!initial && !Number.isNaN(firstMs) && nowMs - firstMs <= RESOURCE_WINDOW_MS) {
+      // Released solutions are named after the sheet they belong to, attempted or not.
+      const solved =
+        r.kind === 'solutions'
+          ? (state.sheets.find((s) => s.solutionResourceId === r.id) ??
+            state.sheets.find((s) => {
+              if (s.moduleId !== moduleId) return false;
+              const m = matchSolution(state, live, s.id);
+              return m.confidence === 'high' && m.item?.id === r.id;
+            }))
+          : undefined;
       drafts.push({
         ...base,
+        ...(solved ? { title: `Solutions released for ${solved.title}`, sheetId: solved.id } : {}),
         id: `res-new:${r.id}`,
         aliases: [],
         kind: 'resource',
-        detail: sheet ? 'New on Moodle. It is in your plan.' : `New ${r.kind === 'other' ? 'resource' : r.kind} on Moodle.`,
+        detail: solved
+          ? `${r.title} on Moodle.`
+          : sheet
+            ? 'New on Moodle. It is in your plan.'
+            : `New ${r.kind === 'other' ? 'resource' : r.kind === 'notes' ? 'lecture notes' : r.kind} on Moodle.`,
         date: r.firstSeenAt,
-        inPlan: !!sheet,
+        inPlan: !!(sheet ?? solved),
         canAddToPlan: !sheet && sheetLike && !!moduleId,
       });
     }

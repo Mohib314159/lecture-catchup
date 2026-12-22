@@ -54,6 +54,15 @@ describe('sheet workspace', () => {
     expect(sheet().questions![1].status).toBe('attempting');
   });
 
+  it('starts the question named by ?q= instead of the first one', () => {
+    questionActions.quickSetup(sheetId, 3);
+    const third = sheet().questions![2].id;
+    location.hash = `#/sheet/${sheetId}?q=${third}`;
+    render(<SheetWorkspace />);
+    expect(lapTimer.isRunningOn(sheetId, third)).toBe(true);
+    expect(location.hash).toBe(`#/sheet/${sheetId}`);
+  });
+
   it('shows the summary once every question is pressed, and pauses when the workspace closes', () => {
     questionActions.quickSetup(sheetId, 2);
     const view = render(<SheetWorkspace />);

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0 (new materials daily, relevant notes, revisit queue)
+
+- Daily check: on the first launch each day the existing Moodle sync runs once; new problem sheets, notes and released solutions appear in the Inbox. Solutions are linked to their sheet only when the match is certain, never over your own choice. "Checked today · N new" with Check now in the Library and Today. Running it twice finds nothing new.
+- Open relevant notes: on a sheet, a Backlog lecture or a Today task, opens the matching notes PDF at the right page (weekly notes, or a chapter of a whole-module PDF from its contents). When unsure you pick, and the choice is remembered. Never opens on its own or during a video.
+- Revisit: a new page listing Attempted and Skipped questions (Due / Later), with Try again (opens that question with its timer), Snooze and Dismiss. Today shows "Revisit · n due". Days before a question comes back is a setting (default 3).
+
 ## 0.3.2
 
 - Library: clicking a problem sheet opens the timer workspace (Hint and ChatGPT included); the eye icon is still the quick PDF view. Settings > Library can switch back to the viewer.

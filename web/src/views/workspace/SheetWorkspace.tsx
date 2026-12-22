@@ -6,7 +6,7 @@ import { isFresh, openLapSec, runSummary } from '@core/questions';
 import { EmptyState } from '../../components/ui';
 import { dialogOpen, isTypingTarget, modKey } from '../../lib/keys';
 import { toast } from '../../lib/toast';
-import { navigate, useRouteParam } from '../../router';
+import { navigate, useRouteParam, useRouteQuery } from '../../router';
 import { detectSheetQuestions, lapTimer, markSolutionsRevealed, setSubquestionTiming, subquestionTiming, useLapTimer, type DetectResult } from '../../state/questions';
 import { openAssistant, setQuestionText } from '../../state/assistant';
 import { getSession, session } from '../../state/session';
@@ -85,10 +85,6 @@ function Workspace({ sheet }: { sheet: ProblemSheet }) {
   const detect = useAutoDetect(sheet);
   const hasFresh = qs.some((q) => isFresh(q.status));
   const needsStart = qs.length > 0 && !current && hasFresh;
-  useEffect(() => {
-    if (!detect.pending) lapTimer.open(sheet.id);
-  }, [detect.pending, needsStart, sheet.id]);
-
   // Leaving the workspace pauses (StrictMode remounts immediately, so wait a tick).
   useEffect(() => {
     const id = sheet.id;
@@ -119,6 +115,16 @@ function Workspace({ sheet }: { sheet: ProblemSheet }) {
     },
     [sheet.id, sheet.questions],
   );
+
+  /* ---- start on its own; ?q=<questionId> (from Revisit) starts that question instead ---- */
+  const wanted = useRouteQuery().get('q');
+  useEffect(() => {
+    if (detect.pending) return;
+    const q = wanted ? (sheet.questions ?? []).find((x) => x.id === wanted) : undefined;
+    if (wanted) history.replaceState(null, '', `#/sheet/${encodeURIComponent(sheet.id)}`); // used once
+    if (q && q.status !== 'solved' && q.status !== 'solved-with-help') revisit(q.id);
+    else lapTimer.open(sheet.id);
+  }, [detect.pending, needsStart, sheet.id, wanted]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* ---- solutions ---- */
   const match = useSolutionMatch(sheet);

@@ -183,3 +183,21 @@ describe('status and sorting', () => {
     expect(run(base(), e1)).toEqual(run(base(), e2));
   });
 });
+
+describe('released solutions', () => {
+  const sheet = (over = {}) => ({ id: 's3', title: 'Sheet 3', estMin: 60, progress: 100, done: true, source: 'manual' as const, ...over });
+  const sols = res('moodle:100:7', { title: 'Sheet 3 solutions', kind: 'solutions' });
+
+  it('notes them against the sheet, even a finished one', () => {
+    const s = base();
+    const out = run({ ...s, sheets: [sheet({ moduleId: M0(s) })] as AppState['sheets'] }, null, [OLD, sols]);
+    expect(out).toHaveLength(1);
+    expect(out[0]).toMatchObject({ title: 'Solutions released for Sheet 3', sheetId: 's3', canAddToPlan: false });
+  });
+
+  it('keeps the plain title when the number does not match', () => {
+    const s = base();
+    const out = run({ ...s, sheets: [sheet({ moduleId: M0(s), title: 'Sheet 4' })] as AppState['sheets'] }, null, [OLD, sols]);
+    expect(out[0].title).toBe('Sheet 3 solutions');
+  });
+});

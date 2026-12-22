@@ -43,6 +43,8 @@ export interface Module {
 export type ItemSource = 'manual' | 'echo360' | 'moodle';
 
 export interface Lecture {
+  /** The lecture-notes document (and page) most relevant to this lecture. A manual choice is never replaced. */
+  notesLink?: NotesLink;
   /** Created by the demo sample (sampleState). Never counts as real progress; removed when real data arrives. */
   sample?: true;
   id: string;
@@ -143,6 +145,17 @@ export interface ProblemSheet {
   solutionLink?: 'manual' | 'auto';
   /** When the user deliberately revealed the solutions. */
   solutionRevealedAt?: ISODateTime;
+  /** The lecture-notes document (and page) most relevant to this sheet. A manual choice is never replaced. */
+  notesLink?: NotesLink;
+}
+
+/** A lecture or sheet's most relevant lecture-notes PDF, found automatically or chosen by the user. */
+export interface NotesLink {
+  resourceId: string;
+  /** 1-based page in that PDF, when known. */
+  page?: number;
+  source: 'auto' | 'manual';
+  at: ISODateTime;
 }
 
 export type QuestionStatus =
@@ -179,6 +192,8 @@ export interface SheetQuestion {
   parentLabel?: string;
   /** Lap-timer history, oldest first. `activeSec` stays the running total of all laps. */
   laps?: QuestionLap[];
+  /** Local date (YYYY-MM-DD) to try this attempted/skipped question again; '9999-12-31' means dismissed. Unset: last attempt + N days. */
+  revisitAt?: string;
 }
 
 /** One lap of the sheet lap timer: the time spent on a question until Solved / Attempted / Skip. */

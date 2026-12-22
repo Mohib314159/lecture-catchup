@@ -5,6 +5,7 @@ import type { Lecture, ProblemSheet } from '@core';
 import { actions, useAppState } from '../../state/store';
 import { setLectureComplete } from '../../state/completion';
 import { Modal } from '../../components/ui';
+import { useRelevantNotes } from '../../components/notes/RelevantNotes';
 import { Confirm } from './shared';
 
 export interface MenuItem {
@@ -86,11 +87,15 @@ export function LectureRowMenu({ lecture: l, title }: { lecture: Lecture; title:
   const [edit, setEdit] = useState(false);
   const [del, setDel] = useState(false);
   const items: MenuItem[] = [{ label: l.done ? 'Mark not done' : 'Mark done', onSelect: () => setLectureComplete(l.id, !l.done) }];
+  const notes = useRelevantNotes({ kind: 'lecture', id: l.id }, l.moduleId, l.notesLink?.resourceId);
+  if (notes.hasLink) items.unshift({ label: 'Change notes', onSelect: notes.change });
+  if (notes.available) items.unshift({ label: 'Open relevant notes', onSelect: () => void notes.open() });
   if (l.source === 'manual') items.unshift({ label: 'Edit duration…', onSelect: () => setEdit(true) });
   items.push({ label: 'Delete', danger: true, onSelect: () => setDel(true) });
   return (
     <>
       <RowMenu label={`${title}: more actions`} items={items} />
+      {notes.modal}
       {edit && <EditLectureModal lecture={l} onClose={() => setEdit(false)} />}
       <Confirm open={del} title={`Delete ${title}?`} body="This removes it from your backlog. It can't be undone." confirmLabel="Delete" onConfirm={() => actions.removeLecture(l.id)} onClose={() => setDel(false)} />
     </>

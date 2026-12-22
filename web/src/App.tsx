@@ -21,6 +21,7 @@ import LibraryView from './views/library/LibraryView';
 import NotesView from './views/notes/NotesView';
 import InboxView from './views/inbox/InboxView';
 import SearchView from './views/search/SearchView';
+import RevisitView from './views/revisit/RevisitView';
 import SheetWorkspace from './views/workspace/SheetWorkspace';
 import { AppEffects } from './state/effects';
 import { QuickCapture } from './components/notes/QuickCapture';
@@ -38,6 +39,7 @@ const VIEWS: Record<Route, ComponentType> = {
   inbox: InboxView,
   search: SearchView,
   sheet: SheetWorkspace,
+  revisit: RevisitView,
 };
 
 function useGlobalKeys() {

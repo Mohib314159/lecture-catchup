@@ -7,12 +7,13 @@ import DesktopSection from './DesktopSection';
 import LibrarySection from './LibrarySection';
 import CalendarSection from './CalendarSection';
 import TutorSection from './TutorSection';
+import RevisitSection from './RevisitSection';
 import DataSection from './DataSection';
 import DiagnosticsSection from './DiagnosticsSection';
 import ModulesSection from './ModulesSection';
 import AppearanceSection from './AppearanceSection';
 
-export const EXTRA_SECTIONS = [ModulesSection, AppearanceSection, TrackingSection, DesktopSection, LibrarySection, CalendarSection, TutorSection, DataSection, DiagnosticsSection];
+export const EXTRA_SECTIONS = [ModulesSection, AppearanceSection, TrackingSection, DesktopSection, LibrarySection, CalendarSection, TutorSection, RevisitSection, DataSection, DiagnosticsSection];
 
 export function ExtraSettings() {
   return (

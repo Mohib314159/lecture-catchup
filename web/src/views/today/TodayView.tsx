@@ -20,9 +20,11 @@ import { RiskBanner } from './RiskBanner';
 import { MvdModal, clearShortDay } from './MvdModal';
 import { SummaryCard, dueSummaryDate, rememberPlanned } from './SummaryCard';
 import { ReviewsCard } from './ReviewsCard';
+import { RevisitCard } from './RevisitCard';
 import { todayStats } from './stats';
 import { TaskGroup } from './TaskList';
 import { TomorrowCard } from './RightRail';
+import { DiscoveryStatus } from '../../components/DiscoveryStatus';
 import { TodaySkeleton } from './TodaySkeleton';
 
 function isTyping(e: KeyboardEvent) {
@@ -199,6 +201,8 @@ export default function TodayView() {
 
   if (model.status === 'caught-up') {
     return wrap(
+      <>
+      <RevisitCard state={state} today={model.today} />
       <EmptyState
         className="py-24"
         title="All caught up"
@@ -208,7 +212,8 @@ export default function TodayView() {
             See insights
           </button>
         }
-      />,
+      />
+      </>,
     );
   }
 
@@ -252,6 +257,8 @@ export default function TodayView() {
         <RiskBanner risks={risks} today={model.today} moduleName={(id) => (id ? modules.get(id)?.name : undefined)} />
       </div>
 
+      <RevisitCard state={state} today={model.today} />
+
       {sessionActive && (
         <div className="mt-8">
           <QueuePanel />
@@ -282,8 +289,10 @@ export default function TodayView() {
         </section>
       )}
 
+      <DiscoveryStatus className="mt-10" />
+
       <Disclosure
-        className="mt-14"
+        className="mt-4"
         label="More"
         hint={reviews > 0 ? `${reviews} to review` : 'Overview, tomorrow, recent activity'}
         storageKey="lc:today-more"

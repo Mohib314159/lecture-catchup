@@ -1,6 +1,8 @@
-import { Check, ExternalLink, Play, Square } from 'lucide-react';
+import { BookOpen, Check, ExternalLink, Play, Square } from 'lucide-react';
 import { completionLabel } from '@core';
 import { formatClock, formatMin } from '../../lib/format';
+import { useRelevantNotes } from '../../components/notes/RelevantNotes';
+import { useAppState } from '../../state/store';
 import { ModuleDot, ProgressBar, hue } from '../../components/ui';
 import type { TimerSnapshot } from '../../state/timer';
 import type { Row } from './model';
@@ -65,6 +67,9 @@ function TaskRow({ row, selected, running, elapsedSec, onSelect, onToggle, onSto
       : null;
   // How a finished lecture was completed (automatic vs ticked), same wording as the Backlog.
   const how = row.done && row.kind === 'lecture' && row.lecture ? completionLabel(row.lecture.completion, row.lecture.watchedFraction) : null;
+
+  const item = useAppState((s) => (row.kind === 'lecture' ? s.lectures.find((l) => l.id === row.refId) : s.sheets.find((x) => x.id === row.refId)));
+  const notes = useRelevantNotes({ kind: row.kind === 'lecture' ? 'lecture' : 'sheet', id: row.refId }, item?.moduleId, item?.notesLink?.resourceId);
 
   return (
     <li
@@ -143,6 +148,21 @@ function TaskRow({ row, selected, running, elapsedSec, onSelect, onToggle, onSto
           selected || running ? 'opacity-100' : 'opacity-0'
         }`}
       >
+        {notes.available && !row.done && (
+          <button
+            type="button"
+            aria-label="Open relevant notes"
+            title="Open relevant notes"
+            disabled={notes.busy}
+            onClick={(e) => {
+              e.stopPropagation();
+              void notes.open();
+            }}
+            className="flex h-9 w-9 items-center justify-center rounded-md text-ink-3 transition-colors duration-150 hover:bg-overlay hover:text-ink disabled:opacity-50"
+          >
+            <BookOpen size={16} strokeWidth={1.75} />
+          </button>
+        )}
         {(row.kind === 'sheet' || row.url) && !row.done && (
           <button
             type="button"
@@ -191,6 +211,7 @@ function TaskRow({ row, selected, running, elapsedSec, onSelect, onToggle, onSto
       <span className={`num w-14 shrink-0 text-right text-sm ${row.done ? 'text-ink-3' : 'text-ink-2'}`}>
         {formatMin(row.minutes)}
       </span>
+      {notes.modal}
     </li>
   );
 }

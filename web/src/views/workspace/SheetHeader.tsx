@@ -1,5 +1,6 @@
 import type { Module, ProblemSheet } from '@core';
 import { summarize } from '@core/questions';
+import { useRelevantNotes } from '../../components/notes/RelevantNotes';
 import { ModuleDot, ProgressBar } from '../../components/ui';
 import { formatDate, formatMin, pct } from '../../lib/format';
 import { questionActions } from '../../state/questions';
@@ -11,6 +12,8 @@ export function SheetHeader({ sheet, module, today, liveSec }: { sheet: ProblemS
   const color = module?.color ?? 'rgb(var(--c-accent))';
   const overdue = !!sheet.dueDate && !sheet.done && sheet.dueDate < today;
   const spentMin = qs.length ? Math.floor(liveSec / 60) : (sheet.actualMin ?? 0);
+
+  const notes = useRelevantNotes({ kind: 'sheet', id: sheet.id }, sheet.moduleId, sheet.notesLink?.resourceId);
 
   const bits: string[] = [];
   if (qs.length) bits.push(`${sum.finished} of ${qs.length - sum.skipped} solved`);
@@ -36,6 +39,19 @@ export function SheetHeader({ sheet, module, today, liveSec }: { sheet: ProblemS
           {pct(sheet.progress)} · {bits.join(' · ')}
         </span>
       </div>
+      {notes.available && (
+        <div className="mt-2 flex items-center gap-3 text-sm">
+          <button type="button" className="text-ink-2 transition-colors duration-150 hover:text-ink disabled:text-ink-3" disabled={notes.busy} onClick={() => void notes.open()}>
+            {notes.busy ? 'Finding notes…' : 'Open relevant notes'}
+          </button>
+          {notes.hasLink && (
+            <button type="button" className="text-xs text-ink-3 transition-colors duration-150 hover:text-ink" onClick={notes.change}>
+              Change notes
+            </button>
+          )}
+        </div>
+      )}
+      {notes.modal}
       {sheet.progressOverride && qs.length > 0 && (
         <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-ink-3">
           <span>Progress is set by hand.</span>

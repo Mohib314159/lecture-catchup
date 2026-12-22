@@ -187,3 +187,20 @@ describe('velocity feeds the plan', () => {
     expect(learned.totals.remainingLectureMin).toBe(Math.round(180 * 1.6));
   });
 });
+
+describe('per-module sheet pace', () => {
+  const state = (sheets: ProblemSheet[]) => ({ modules: [mod(), mod({ id: 'm2' })], lectures: [], sheets }) as unknown as AppState;
+  const done = (i: number, actualMin: number, over: Partial<ProblemSheet> = {}) =>
+    sheet(i, { done: true, estMin: 60, actualMin, doneAt: `2026-12-1${i}T10:00:00Z`, ...over });
+
+  it('is learned per module from actualMin / estMin, shrunk towards 1', () => {
+    const v = computeVelocity(state([done(1, 120), done(2, 120)]));
+    expect(v.m1.sheet).toBeCloseTo(1.5);
+    expect(v.m2.sheet).toBe(1);
+  });
+
+  it('ignores outlier ratios and sheets without logged time', () => {
+    const v = computeVelocity(state([done(1, 600), done(2, 5), done(3, 0)]));
+    expect(v.m1).toMatchObject({ sheet: 1, samples: 0 });
+  });
+});

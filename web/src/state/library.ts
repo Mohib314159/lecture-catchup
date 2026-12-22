@@ -458,6 +458,14 @@ export function useDownload(id: string | undefined): DownloadProgress | undefine
   return useSyncExternalStore(subscribeLibrary, get, get);
 }
 
+/** Non-hook reads for other background work. */
+export function getLibraryStatus(): LibraryStatusView {
+  return view;
+}
+export function whenLibraryLoaded(): Promise<void> {
+  return ensureLoaded();
+}
+
 /** Offline storage cap in bytes (from prefs). */
 export function useCacheCap(): number {
   const get = () => capBytesNow();

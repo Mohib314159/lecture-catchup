@@ -26,3 +26,5 @@ export * from './titles';
 export * from './history';
 export * from './academic-year';
 export * from './question-extract';
+export * from './notes-match';
+export * from './revisit';

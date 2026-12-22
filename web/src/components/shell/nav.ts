@@ -1,4 +1,4 @@
-import { CalendarCheck2, CalendarRange, ChartLine, Inbox, Layers, Library, NotebookPen, Settings2, type LucideIcon } from 'lucide-react';
+import { CalendarCheck2, CalendarRange, ChartLine, Inbox, Layers, Library, NotebookPen, RotateCcw, Settings2, type LucideIcon } from 'lucide-react';
 import type { Route } from '../../router';
 
 export interface NavItem {
@@ -19,6 +19,7 @@ export const NAV: NavItem[] = [
   { route: 'library', label: 'Library', icon: Library, key: '5', g: 'L' },
   { route: 'notes', label: 'Notes', icon: NotebookPen, key: '6', g: 'N' },
   { route: 'inbox', label: 'Inbox', icon: Inbox, key: '7', g: 'A' },
+  { route: 'revisit', label: 'Revisit', icon: RotateCcw, key: '9', g: 'R' },
   { route: 'settings', label: 'Settings', icon: Settings2, key: '8', g: 'S' },
 ];
 
@@ -33,4 +34,5 @@ export const TITLES: Record<Route, string> = {
   inbox: 'Inbox',
   search: 'Search',
   sheet: 'Problem sheet',
+  revisit: 'Revisit',
 };

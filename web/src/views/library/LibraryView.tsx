@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } fro
 import { ChevronDown, FileUp, Library, LoaderCircle, RefreshCw, Search, Settings2, Timer } from 'lucide-react';
 import { prefsOf, type ProblemSheet } from '@core';
 import { isDownloadable, type LibraryItem } from '@core/library';
+import { DiscoveryStatus } from '../../components/DiscoveryStatus';
 import { EmptyState, ModuleDot, Segmented } from '../../components/ui';
 import { toast } from '../../lib/toast';
 import { navigate, useRouteParam, useRouteQuery } from '../../router';
@@ -313,6 +314,7 @@ export default function LibraryView() {
           <p className="text-sm text-ink-3" aria-live="polite">
             {statusLine(s, visible.length, offlineCount, now)}
           </p>
+          <DiscoveryStatus className="mt-0.5" />
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <input
