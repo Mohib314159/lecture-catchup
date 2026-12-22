@@ -1,64 +1,134 @@
 # Catch-up
 
-Catch-up is a study planner for recorded lectures. You tell it which lectures and problem sheets you have to get through and when your deadlines are. It works out a realistic plan for each day, watches how much of each Echo360 lecture you actually watch, and learns how fast you really get through material. Then it re-plans.
+**Behind on lectures? Stop organising your backlog. Start clearing it.**
 
-The loop:
+Catching up at university shouldn't mean opening dozens of tabs, hunting for problem sheets, manually counting recordings and spending an evening working out what to study next.
 
-1. Import lectures (from Echo360 and Moodle, or type them in).
-2. Plan the day.
-3. Track real viewing while you watch.
-4. Learn your pace.
-5. Re-plan from today.
+Catch-up brings Moodle, Echo360, course PDFs and study planning into one connected desktop-style experience. It discovers your coursework, builds a realistic daily plan, and takes you from one task to the next. As you work, the plan adapts to your actual progress.
 
-There is no server and no account. Your data stays in your browser.
+Built by a Warwick mathematics student and already used by 10+ students in an early beta.
 
-## Quick start: the website
+> **Current beta:** Microsoft Edge / Chrome (unpacked extension). The Moodle integration currently targets the University of Warwick. No separate Catch-up account or hosted service is required.
 
-Open the site (link: `RENDER_LINK_HERE`, replace once deployed) and add courses, lectures and sheets by hand. It works fully without the extension.
+## From a semester-long backlog to a single study session
 
-## Install the extension
+1. **Connect.** Sign in to your university platforms as usual. Catch-up discovers your modules, recordings, problem sheets, notes and deadlines.
+2. **Plan.** See what to study today, how much work remains and when you can realistically finish.
+3. **Start.** Open a lecture or problem sheet directly from your plan, without hunting through university websites.
+4. **Study.** Track actual lecture coverage, time individual questions, capture notes and ask for contextual hints.
+5. **Continue.** Move straight to the next task. The schedule updates as you complete work, fall behind or change your availability.
 
-The extension reads your lecture list and tracks viewing using your own logged-in session. It never sees your university password.
+## What you can do
 
-Step by step for Windows and Edge, including how to update without losing data: `docs/WINDOWS-EDGE.md`. The short version:
+### Watch lectures without the admin
 
-1. Get the built extension. Either download the `catch-up-extension` artifact from the latest passing run in the GitHub Actions tab and unzip it, or build it yourself (needs Node 22 LTS):
+- Import lecture recordings from Echo360, with reviewable suggestions for recordings you previously opened.
+- Open lectures in a dedicated fullscreen study window, resume where you left off and move directly to the next lecture or relevant problem sheet.
+- Use playback speeds up to 4×, configurable intro skipping and optional completion near the end of a recording.
+- See the time remaining at your chosen speed. Actual viewing coverage is tracked separately from completion.
+- Bookmark a moment, flag something confusing or capture a note without leaving the lecture.
+
+### Your course materials in one place
+
+- Discover and download authorised Moodle PDFs into a searchable offline library: problem sheets, lecture notes and solutions.
+- Find newly uploaded materials on the daily check, without manually visiting every module.
+- Open the relevant notes, including a suggested page when the match is confident. Review or correct uncertain matches.
+- Keep solutions out of sight until you're ready to use them. PDFs can be viewed inside Catch-up.
+
+### Work through problem sheets question by question
+
+- Detect questions and subparts from the PDF automatically, with manual corrections when needed.
+- Start a timer for the current question. Mark it **Solved**, **Attempted** or **Skip** to record the time and advance to the next question.
+- Record difficulty, resume a partially completed sheet, and revisit questions you couldn't solve.
+- Discover matching solutions and return to difficult questions through the revisit queue.
+
+### Get AI help without breaking your train of thought
+
+- Ask about a lecture frame or a specific problem-sheet question without repeatedly taking screenshots and typing out mathematical notation.
+- Prepare context-specific prompts for hints, explanations, checking your reasoning or a full solution when explicitly requested.
+- Open a dedicated ChatGPT window using your own account. You review, paste and send the prepared context yourself; Catch-up does not automatically submit messages or need an API key.
+
+### Make a plan that adjusts to real life
+
+- Estimate remaining work using playback speed, time spent studying and your progress.
+- Replan around deadlines, daily study capacity and imported calendar commitments.
+- See deadline risk, choose a shorter plan on a busy day and review what you've accomplished.
+- Search across lectures, sheets, PDF text, bookmarks and notes.
+
+## Privacy and control
+
+Catch-up runs locally in your browser. There is no application server to create an account with, and your study history, saved PDFs and notes are stored locally. University access uses your existing authorised browser session; Catch-up does not collect university passwords.
+
+AI assistance is an optional handoff to ChatGPT, not an automatic upload. Only share course material with external services when you have permission to do so.
+
+You can export your study data, restore backups and control which modules are imported. PDF files are not included in the data backup, so keep separate copies of any imported files you cannot download again.
+
+## Get started
+
+### Install in Edge or Chrome
+
+The extension includes the dashboard and opens in its own app window; a separate website is not needed.
+
+**Option A — Download the built extension (no coding required)**
+
+1. Open the [GitHub Actions runs](https://github.com/Mohib314159/lecture-catchup/actions) and select the latest successful CI run.
+2. Download the `catch-up-extension` artifact and extract it to a permanent folder. GitHub sign-in may be required to download artifacts.
+3. Open `edge://extensions` in Edge (or `chrome://extensions` in Chrome).
+4. Enable Developer mode, select **Load unpacked** and choose the extracted folder containing `manifest.json`.
+5. Pin Catch-up to your toolbar and select **Open dashboard**.
+
+**Option B — Build from source**
+
+Install [Node.js 22](https://nodejs.org/) and Git, then clone and build:
 
 ```bash
+git clone https://github.com/Mohib314159/lecture-catchup.git
+cd lecture-catchup
 npm run install:all
 npm run build
 ```
 
-2. In Edge or Chrome, go to `edge://extensions` (or `chrome://extensions`).
-3. Turn on Developer mode.
-4. Click Load unpacked and choose the `extension/dist` folder.
-5. Click the Catch-up icon, then Open dashboard.
-6. Open your Echo360 course once via the EchoVideo block on Moodle, so it can read the lecture list.
-7. Watch lectures as normal. Viewing is tracked automatically.
-8. For problem sheets and deadlines, visit `moodle.warwick.ac.uk/#lc-sync`.
+On Windows PowerShell, use `npm.cmd` instead of `npm` if PowerShell blocks the npm script.
 
-### Updating
+Follow steps 3–5 above, selecting `extension/dist` as the unpacked extension folder.
 
-Export a backup first (Settings, Data). Then in the same folder run `git pull`, `npm run install:all`, `npm run build`, and click Reload on the extensions page. Always load from the same folder, otherwise the browser treats it as a new extension with empty data. Details in `docs/WINDOWS-EDGE.md`. Changes are listed in `CHANGELOG.md`; third-party licences are in `THIRD_PARTY_NOTICES.md`.
+### First launch
 
-## Using the website and the extension together
+Sign in to Moodle and Echo360 normally if prompted. Catch-up uses your existing session to discover your courses in the background. Check the modules and library, and review any suggested historical lecture completions before applying them.
 
-The extension's own app window (toolbar icon) is the main way to use Catch-up and needs no website. If you also host the dashboard, build the extension with your site's exact origin (see below); the site then connects by itself, your Echo360 and Moodle data and your plan sync both ways, and the newest edit wins. Without that, the site still works and keeps its own data in that browser.
+If a course is missing, use the sync controls in Settings or Backlog. You can also open its Echo360 class list from Moodle to help the extension discover it.
 
-- "Sync Moodle now" in Settings opens Moodle with `#lc-sync`, which imports sheets and deadlines.
-- The website bridge is off in the shipped extension (a wildcard host would let any site on it read your data). To pair a hosted copy, build the extension with its exact origin: `LC_BRIDGE_ORIGINS=https://your-site.onrender.com npm --prefix extension run build`.
-- The first time you use it on your real Warwick account, if lectures or sheets don't import, Settings has "Download diagnostics": send that file and the readers can be fixed for Warwick's pages.
+See the [Windows and Edge guide](docs/WINDOWS-EDGE.md) for detailed setup and troubleshooting.
 
-## Deploy to Render
+### Updating without losing data
 
-1. Push this repo to GitHub.
-2. On render.com: New, then Blueprint.
-3. Connect the repo. Render reads `render.yaml`.
-4. Choose the free plan and apply.
+Export a backup from **Settings → Data** first. Then, from the same source folder:
 
-See `docs/DEPLOY.md` for details and other hosts.
+```bash
+git pull
+npm run install:all
+npm run build
+```
 
-## Development
+Reload Catch-up on the browser's extensions page. If you installed a CI artifact, replace the files in the same extracted folder instead.
+
+**Keep the installation folder the same.** Loading it from a different folder creates a separate unpacked extension with its own local data.
+
+## Under the hood
+
+Catch-up is a TypeScript/React application packaged as a Manifest V3 browser extension.
+
+| Component | Purpose |
+| --- | --- |
+| `core/` | Shared data model, progress tracking and adaptive scheduling |
+| `web/` | Dashboard, planner, PDF workspace and local study interface |
+| `extension/` | Authenticated course discovery, Echo360 integration, background sync and desktop-style study windows |
+
+The scheduler distinguishes actual playback coverage, estimated remaining workload and explicit completion. Background readers import and reconcile course data, deduplicate materials and provide diagnostics when a sync fails.
+
+See the [architecture documentation](docs/ARCHITECTURE.md), [changelog](CHANGELOG.md) and [third-party notices](THIRD_PARTY_NOTICES.md).
+
+### Development
 
 ```bash
 npm run install:all
@@ -66,9 +136,29 @@ npm test
 npm run build
 ```
 
-Parts: `core/` (data model and scheduler), `web/` (dashboard), `extension/` (Chrome extension). See `docs/ARCHITECTURE.md`.
+GitHub Actions runs type checks, unit tests, browser checks and builds the installable extension.
+
+### Optional hosted dashboard
+
+The planner can also run as a standalone website with manually entered courses, lectures and sheets. This is optional: the full integrated workflow works from the extension itself.
+
+Render deployment instructions and alternative hosts are in [docs/DEPLOY.md](docs/DEPLOY.md). To deploy on Render, connect this repository as a Blueprint and use the included `render.yaml`.
+
+The extension's website bridge is disabled by default. To connect a separately hosted dashboard, build the extension with the exact trusted site origin:
+
+```bash
+LC_BRIDGE_ORIGINS=https://your-site.onrender.com npm --prefix extension run build
+```
+
+The connected site and extension can then synchronise study data, with the newest edit winning. Never enable a wildcard of untrusted websites.
+
+## Feedback
+
+Catch-up is in active development. If you're a Warwick student trying it out, feedback on onboarding, lecture tracking and the problem-sheet workflow is especially useful. Open an [issue](https://github.com/Mohib314159/lecture-catchup/issues) with the steps to reproduce a problem. If sharing diagnostics from Settings, review the file first and remove personal information.
 
 ## Credits
 
 - Echo360 Speed Control by WeiChongDevelops (MIT).
 - The Echo360 lecture-list approach is informed by soraxas/echo360 (MIT).
+
+Catch-up is an independent student project, not an official University of Warwick, Moodle, Echo360 or OpenAI product.
