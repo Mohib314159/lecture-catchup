@@ -5,6 +5,7 @@
  *  - Moodle library: background sync on launch (bounded, authenticated, no visible tabs)
  *  - automatic backups
  *  - daily check for new course material
+ *  - reading saved PDFs ahead of the first search
  *  - error capture for the redacted diagnostics report
  */
 import { useEffect } from 'react';
@@ -15,10 +16,11 @@ import { startBackupEffects } from './backup';
 import { startDiscoveryEffects } from './discovery';
 import { installErrorCapture } from './diagnostics';
 import { startOnboardingEffects } from './onboarding';
+import { startSearchEffects } from './search';
 
 export function AppEffects() {
   useEffect(() => {
-    const stops = [installErrorCapture(), startWorkspaceEffects(), listenForFollow(), startLibraryEffects(), startBackupEffects(), startDiscoveryEffects(), startOnboardingEffects()];
+    const stops = [installErrorCapture(), startWorkspaceEffects(), listenForFollow(), startLibraryEffects(), startBackupEffects(), startDiscoveryEffects(), startOnboardingEffects(), startSearchEffects()];
     return () => stops.forEach((s) => s?.());
   }, []);
   return null;

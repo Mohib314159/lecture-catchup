@@ -1,10 +1,14 @@
 # Changelog
 
-## 0.7.0 (your timetable on Today, sharper pictures)
+## 0.7.0 (your timetable on Today, faster search, sharper pictures)
 
 - A timetable file from Tabula (Export as iCal) now shows today's classes on Today, with their time and place, and each lecture's recording once it is posted.
 - Working from home: a switch on Today and in Settings. Lectures stop taking study time, because you watch the recordings. Seminars and labs still do.
 - For anything in a calendar that isn't a class, only the busy time is kept, as before. The calendar link itself is never asked for or stored.
+- Search gets through your PDFs several times faster. It reuses one PDF reader instead of starting a new one for every file, takes the smallest files first, and loads everything it has read before in one go.
+- Saved PDFs are read quietly in the background, one at a time, so Search is usually ready before you open it. Nothing extra is downloaded.
+- Search forgives typing mistakes: a word that is found nowhere shows the closest spellings, and says so. Words in "quotes" still have to match exactly.
+- When nothing is found, Search says how many PDFs are still being read, or that the match is in your other material.
 - Problem sheet pages copied for ChatGPT leave out the empty margins and are drawn sharper, so the writing is larger.
 - "Ask about this frame" says when Echo360 is playing at a low quality, which makes any picture of it soft.
 

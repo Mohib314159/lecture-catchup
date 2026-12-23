@@ -24,11 +24,10 @@ export function Marked({ text, ranges }: { text: string; ranges: Range[] }) {
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-/** The summary shown under the results: what is searchable and what is not. */
+/** The summary shown above the search box: what is searchable and what is not. */
 export function coverageText(s: SearchStatus): string {
-  const parts = [`${plural(s.pdfsIndexed, 'PDF')} indexed`];
+  const parts = [s.pdfsPending ? `Reading your PDFs: ${s.pdfsIndexed} of ${s.pdfsIndexed + s.pdfsPending} done` : `${plural(s.pdfsIndexed, 'PDF')} indexed`];
   parts.push(s.pagesNoText ? `${plural(s.pagesNoText, 'page')} without text` : 'no pages without text');
-  if (s.pdfsPending) parts.push(`${s.pdfsPending} reading now`);
   if (s.pdfsFailed) parts.push(`${plural(s.pdfsFailed, 'PDF')} unreadable`);
   if (s.pdfsUncached) parts.push(`${s.pdfsUncached} not cached`);
   parts.push(`${s.docs} items`);

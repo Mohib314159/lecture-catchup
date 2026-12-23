@@ -429,6 +429,9 @@ function subscribeLibrary(cb: () => void) {
 }
 
 /** All known resources with user edits applied (title/kind/module/hidden). Hidden ones only with includeHidden. */
+/** Non-hook subscription, for background work. */
+export const onLibraryChange = (cb: () => void): (() => void) => subscribeLibrary(cb);
+
 export function useLibrary(opts?: { includeHidden?: boolean }): LibraryItem[] {
   const all = !!opts?.includeHidden;
   const get = () => (all ? items().all : items().visible);

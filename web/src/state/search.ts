@@ -20,9 +20,9 @@ import {
 import { matchSolution } from '@core/library';
 import { LIBRARY_DB } from '@core';
 import { getState, mutate, useAppState } from './store';
-import { getResourceBlob, useLibrary } from './library';
+import { getLibrary, getResourceBlob, onLibraryChange, useLibrary } from './library';
 import { openLecture, openSheet } from './workspace';
-import { extractPdfText } from '../lib/pdf';
+import { pdfTextReader } from '../lib/pdf';
 import { idbKeyValueStore } from '../lib/idb';
 import { navigate } from '../router';
 
@@ -173,6 +173,8 @@ export interface IndexerDeps {
   texts: TextStore;
   blob: (resourceId: string) => Promise<Blob | null>;
   extract: (b: Blob) => Promise<PageText[]>;
+  /** Pause between files read ahead. Default 100 ms. */
+  restMs?: number;
 }
 
 const isPdfLike = (r: LibraryResource) =>
@@ -210,6 +212,11 @@ export function withoutHiddenPages(hits: SearchHit[], hidden: Set<string>): Sear
   return hits.filter((h) => h.doc.type !== 'page' || !hidden.has(h.doc.id.slice('page:'.length, h.doc.id.lastIndexOf(':'))));
 }
 
+/** Stored text loaded per step, so a big library doesn't hold it all in flight. */
+const LOAD_BATCH = 24;
+/** While PDFs are being read, the index takes in what is new at most this often. */
+const REFRESH_MS = 400;
+
 const sig = (d: SearchDoc) => JSON.stringify([d.type, d.moduleId, d.title, d.body, d.label, d.source, d.target]);
 
 export class Indexer {
@@ -219,6 +226,11 @@ export class Indexer {
   private textByHash = new Map<string, PageText[]>();
   private failed = new Set<string>();
   private pumping = false;
+  private readingAhead = false;
+  /** Hashes whose text is known to be stored, so reading ahead has nothing to do for them. */
+  private stored = new Set<string>();
+  /** Tail of the one-at-a-time queue of PDFs being read. */
+  private reading: Promise<unknown> = Promise.resolve();
   private chain: Promise<unknown> = Promise.resolve();
   private latest: { state: AppState; resources: LibraryResource[] } | null = null;
   private listeners = new Set<() => void>();
@@ -345,39 +357,104 @@ export class Indexer {
     void this.pump();
   }
 
-  /** Extract text for cached PDFs we have not seen, one at a time, yielding to the UI in between. */
+  /** One saved copy of each PDF not read in this session, smallest first so most of the library is ready soonest. */
+  private unread(resources: LibraryResource[]): LibraryResource[] {
+    const byHash = new Map<string, LibraryResource>();
+    for (const r of resources) {
+      const h = r.cached?.hash;
+      if (h && !r.removed && isPdfLike(r) && !this.textByHash.has(h) && !this.failed.has(h) && !byHash.has(h)) byHash.set(h, r);
+    }
+    return [...byHash.values()].sort((a, b) => (a.cached!.size ?? 0) - (b.cached!.size ?? 0));
+  }
+
+  /** Read one PDF and keep its text. One at a time, whoever asks, so the computer stays usable. */
+  private read(r: LibraryResource): Promise<PageText[]> {
+    const hash = r.cached!.hash;
+    const run = this.reading.then(async () => {
+      const stored = await this.deps.texts.get(hash).catch(() => null);
+      if (stored) return stored;
+      const blob = await this.deps.blob(r.id);
+      if (!blob) throw new Error('not cached');
+      const pages = await this.deps.extract(blob);
+      await this.deps.texts.put(hash, pages).catch(() => {});
+      return pages;
+    });
+    this.reading = run.catch(() => undefined);
+    return run;
+  }
+
+  private wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+  /** Take in the text of every saved PDF: first what was read before, all at once, then the rest one by one. */
   private async pump() {
     if (this.pumping) return;
     this.pumping = true;
+    const refresh = () => this.sync(this.latest!.state, this.latest!.resources);
     try {
+      const tried = new Set<string>();
+      let refreshed = 0;
       for (;;) {
-        const latest = this.latest;
-        if (!latest) break;
-        const todo = latest.resources.find(
-          (r) => !r.removed && isPdfLike(r) && r.cached?.hash && !this.textByHash.has(r.cached.hash) && !this.failed.has(r.cached.hash),
-        );
-        if (!todo) break;
-        const hash = todo.cached!.hash;
-        this.emit({ working: true });
-        try {
-          let pages = await this.deps.texts.get(hash).catch(() => null);
-          if (!pages) {
-            const blob = await this.deps.blob(todo.id);
-            if (!blob) throw new Error('not cached');
-            pages = await this.deps.extract(blob);
-            await this.deps.texts.put(hash, pages).catch(() => {});
+        const todo = this.latest ? this.unread(this.latest.resources) : [];
+        if (!todo.length) break;
+        const fresh = todo.filter((r) => !tried.has(r.cached!.hash));
+        if (fresh.length) {
+          this.emit({ working: true }, false);
+          for (let i = 0; i < fresh.length; i += LOAD_BATCH) {
+            await Promise.all(
+              fresh.slice(i, i + LOAD_BATCH).map(async (r) => {
+                const hash = r.cached!.hash;
+                tried.add(hash);
+                const pages = await this.deps.texts.get(hash).catch(() => null);
+                if (pages) this.textByHash.set(hash, pages);
+              }),
+            );
           }
-          this.textByHash.set(hash, pages);
-        } catch {
-          this.failed.add(hash);
+          await refresh();
+          continue;
         }
-        await this.sync(this.latest!.state, this.latest!.resources);
-        await new Promise((r) => setTimeout(r, 0));
+        const next = todo[0];
+        try {
+          this.textByHash.set(next.cached!.hash, await this.read(next));
+        } catch {
+          this.failed.add(next.cached!.hash);
+        }
+        if (todo.length === 1 || Date.now() - refreshed >= REFRESH_MS) {
+          await refresh();
+          refreshed = Date.now();
+        }
+        await this.wait(0);
       }
       await this.purge();
     } finally {
       this.pumping = false;
       this.emit({}, false);
+    }
+  }
+
+  /**
+   * Read PDFs that were never read, and keep their text, before Search is opened. Builds no index.
+   * Stops as soon as Search is opened, which then carries on with the rest. After that, new files go straight in.
+   */
+  async readAhead(resources: LibraryResource[]): Promise<void> {
+    const todo = this.unread(resources).filter((r) => !this.stored.has(r.cached!.hash));
+    if (!todo.length) return;
+    if (this.latest) return this.sync(this.latest.state, resources);
+    if (this.readingAhead) return;
+    this.readingAhead = true;
+    try {
+      for (const h of await this.deps.texts.keys().catch(() => [] as string[])) this.stored.add(h);
+      for (const r of todo) {
+        const hash = r.cached!.hash;
+        if (this.latest) return;
+        if (this.stored.has(hash)) continue;
+        await this.read(r).then(
+          () => this.stored.add(hash),
+          () => this.failed.add(hash),
+        );
+        await this.wait(this.deps.restMs ?? 100);
+      }
+    } finally {
+      this.readingAhead = false;
     }
   }
 
@@ -421,11 +498,31 @@ function indexer(): Indexer {
       engine: () => makeEngine(() => ref.ix?.fallback()),
       texts: typeof indexedDB === 'undefined' ? noTextStore : idbTextStore,
       blob: getResourceBlob,
-      extract: extractPdfText,
+      extract: pdfTextReader(),
     });
     ref.ix = singleton;
   }
   return singleton;
+}
+
+/** After the app has settled, and again when new files arrive, read saved PDFs so Search is ready when opened. */
+const READ_AHEAD_AFTER_MS = 5_000;
+
+export function startSearchEffects(): () => void {
+  if (typeof indexedDB === 'undefined') return () => undefined;
+  let t: ReturnType<typeof setTimeout> | undefined;
+  const soon = () => {
+    t ??= setTimeout(() => {
+      t = undefined;
+      void indexer().readAhead(getLibrary());
+    }, READ_AHEAD_AFTER_MS);
+  };
+  const off = onLibraryChange(soon);
+  soon();
+  return () => {
+    clearTimeout(t);
+    off();
+  };
 }
 
 export function useSearchStatus(): SearchStatus {

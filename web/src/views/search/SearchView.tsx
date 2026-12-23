@@ -87,6 +87,8 @@ export default function SearchView() {
   const { results, status, searching } = useSearch(input, filters);
 
   const onlyTranscripts = chip === 'transcript';
+  // Nothing under the chosen filter: see whether it is found elsewhere.
+  const elsewhere = useSearch(results.length === 0 && !searching && chip !== 'all' && !onlyTranscripts ? input : '', useMemo(() => ({ moduleId: moduleId || undefined, limit: 100 }), [moduleId])).results.length;
   const transcripts = useTranscriptResults(input, moduleId, chip === 'all' || onlyTranscripts);
   const saving = useSaveTranscripts();
 
@@ -189,13 +191,25 @@ export default function SearchView() {
           <EmptyState
             title={`Nothing found for “${query}”`}
             body={
-              !onlyTranscripts && (status.pagesNoText > 0 || status.pdfsPending > 0 || status.pdfsUncached > 0)
-                ? 'Scanned pages and PDFs that are not cached yet cannot be searched by content. See the coverage line below.'
-                : 'Try fewer words, or check the spelling. Only exact words and their plurals match.'
+              elsewhere > 0
+                ? `Nothing in ${CHIPS.find((c) => c.id === chip)?.label}, but it is in your other material.`
+                : !onlyTranscripts && status.pdfsPending > 0
+                  ? `Still reading ${status.pdfsPending} of your PDFs. Anything found in them appears here by itself.`
+                  : !onlyTranscripts && (status.pagesNoText > 0 || status.pdfsUncached > 0)
+                    ? 'Scanned pages and PDFs that are not saved on this device cannot be searched by content.'
+                    : 'Try fewer words, or check the spelling.'
+            }
+            action={
+              elsewhere > 0 ? (
+                <button type="button" className="btn" onClick={() => setChip('all')}>
+                  Search everything
+                </button>
+              ) : undefined
             }
           />
         ) : (
           <>
+          {!onlyTranscripts && results[0]?.close && <p className="mb-3 px-1 text-sm text-ink-3">No exact match for “{query}”{status.pdfsPending > 0 ? ' yet' : ''}. Showing close spellings.</p>}
           {groups.map((g) => {
             const shown = expanded[g.id] ? g.hits : g.hits.slice(0, PER_GROUP);
             return (

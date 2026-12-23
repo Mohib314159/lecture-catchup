@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SearchIndex, buildDocs, buildPageDocs, fold, stem, terms, type SearchDoc } from '../src/search';
+import { SearchIndex, buildDocs, buildPageDocs, editDistance, fold, stem, terms, type SearchDoc } from '../src/search';
 import { sampleState } from '../src/sample';
 import type { AppState, LibraryResource } from '../src/types';
 
@@ -52,6 +52,26 @@ describe('search', () => {
     expect(ix.search('')).toEqual([]);
     expect(ix.search('   ')).toEqual([]);
     expect(ix.search('normal zzzz')).toEqual([]);
+  });
+
+  it('falls back to close spellings only for a word found nowhere, and says so', () => {
+    const ix = new SearchIndex();
+    ix.add(doc('a', { title: 'Sequential continuity' }));
+    ix.add(doc('b', { title: 'Uniform continuity' }));
+    ix.add(doc('c', { title: 'Metric spaces' }));
+    ix.add(doc('d', { title: 'Matrices' }));
+    const found = (q: string) => ix.search(q).map((h) => [h.doc.id, h.close ?? false]);
+    expect(found('sequential contunuity')).toEqual([['a', true]]);
+    expect(found('sequential continuity')).toEqual([['a', false]]);
+    expect(found('contun').map((x) => x[0]).sort()).toEqual(['a', 'b']); // still typing
+    expect(found('metirc ')).toEqual([['c', true]]); // two letters swapped
+    expect(ix.search('contunuity')[0].titleRanges).toHaveLength(1);
+    expect(found('"contunuity"')).toEqual([]); // quotes mean exactly this
+    expect(found('zontinuity')).toEqual([]); // the first letter has to be right
+    expect(found('mitrc')).toEqual([]);
+    expect(found('contunuity zzzz')).toEqual([]);
+    expect(editDistance('contunuity', 'continuity', 2)).toBe(1);
+    expect(editDistance('abc', 'abcdef', 2)).toBe(3);
   });
 
   it('supports exact phrases', () => {

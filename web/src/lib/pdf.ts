@@ -7,7 +7,7 @@
  * nothing is fetched from a CDN and nothing evaluates PDF scripts.
  */
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
-import type { PDFDocumentLoadingTask, PDFDocumentProxy } from 'pdfjs-dist';
+import type { PDFDocumentLoadingTask, PDFDocumentProxy, PDFWorker } from 'pdfjs-dist';
 
 export interface PdfPageText {
   /** 1-based page number. */
@@ -246,14 +246,18 @@ export class PdfPasswordError extends Error {
   }
 }
 
-/** Open a document with the hardened option set. Caller must `destroy()` the returned task. */
-export async function openPdf(data: Blob | ArrayBuffer): Promise<{ task: PDFDocumentLoadingTask; doc: PDFDocumentProxy }> {
+/**
+ * Open a document with the hardened option set. Caller must `destroy()` the returned task.
+ * Without `worker`, pdf.js starts a new one for this document, which takes far longer than opening it.
+ */
+export async function openPdf(data: Blob | ArrayBuffer, worker?: PDFWorker): Promise<{ task: PDFDocumentLoadingTask; doc: PDFDocumentProxy }> {
   const pdfjs = await loadPdfjs();
   // pdf.js transfers the buffer to its worker, so hand it a private copy of any caller-owned buffer.
   const bytes = data instanceof Blob ? new Uint8Array(await data.arrayBuffer()) : new Uint8Array(data.slice(0));
   const base = assetBase();
   const task = pdfjs.getDocument({
     data: bytes,
+    ...(worker ? { worker } : {}),
     // pdfjs 6 has no eval/new Function path at all (the old isEvalSupported option is gone), and we never load the
     // scripting sandbox (pdf.sandbox.mjs / quickjs), so PDF JavaScript cannot run.
     enableXfa: false,
@@ -275,25 +279,67 @@ export async function openPdf(data: Blob | ArrayBuffer): Promise<{ task: PDFDocu
   }
 }
 
+const PAGES_AT_ONCE = 8;
+
 /** Extract text per page. Scanned/handwritten pages return ''. Never evaluates PDF scripts. */
-export async function extractPdfText(data: Blob | ArrayBuffer): Promise<PdfPageText[]> {
-  const { task, doc } = await openPdf(data);
+export async function extractPdfText(data: Blob | ArrayBuffer, worker?: PDFWorker): Promise<PdfPageText[]> {
+  const { task, doc } = await openPdf(data, worker);
   try {
-    const out: PdfPageText[] = [];
-    for (let p = 1; p <= doc.numPages; p++) {
-      let text = '';
+    const read = async (p: number): Promise<PdfPageText> => {
       try {
         const page = await doc.getPage(p);
         const tc = await page.getTextContent();
-        text = itemsToText(tc.items.filter((i): i is typeof i & { str: string } => 'str' in i) as TextItemLike[]);
+        const text = itemsToText(tc.items.filter((i): i is typeof i & { str: string } => 'str' in i) as TextItemLike[]);
         page.cleanup();
+        return { page: p, text };
       } catch {
-        text = '';
+        return { page: p, text: '' };
       }
-      out.push({ page: p, text });
+    };
+    const out: PdfPageText[] = [];
+    // A few pages are asked for together, so the worker never waits for the next request.
+    for (let p = 1; p <= doc.numPages; p += PAGES_AT_ONCE) {
+      out.push(...(await Promise.all(Array.from({ length: Math.min(PAGES_AT_ONCE, doc.numPages - p + 1) }, (_, i) => read(p + i)))));
     }
     return out;
   } finally {
     await task.destroy();
   }
+}
+
+/** A file that takes longer than this is given up on, so one bad PDF can't hold up the rest. */
+const READ_TIMEOUT_MS = 60_000;
+const IDLE_CLOSE_MS = 5_000;
+
+/**
+ * extractPdfText for many files, on one pdf.js worker that stays open between them and closes when idle.
+ * Call it for one file at a time.
+ */
+export function pdfTextReader(): (data: Blob | ArrayBuffer) => Promise<PdfPageText[]> {
+  let worker: PDFWorker | null = null;
+  let idle: ReturnType<typeof setTimeout> | undefined;
+  const close = () => {
+    worker?.destroy();
+    worker = null;
+  };
+  return async (data) => {
+    clearTimeout(idle);
+    const pdfjs = await loadPdfjs();
+    if (!worker || worker.destroyed) worker = new pdfjs.PDFWorker();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      return await Promise.race([
+        extractPdfText(data, worker),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => {
+            close(); // stuck: the next file gets a fresh one
+            reject(new Error('This PDF took too long to read.'));
+          }, READ_TIMEOUT_MS);
+        }),
+      ]);
+    } finally {
+      clearTimeout(timer);
+      idle = setTimeout(close, IDLE_CLOSE_MS);
+    }
+  };
 }

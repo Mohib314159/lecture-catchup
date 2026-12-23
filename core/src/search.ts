@@ -7,7 +7,8 @@
  * - All query terms must match (AND). "double quotes" require the exact phrase. The last bare
  *   term is also a prefix match, so results appear while typing.
  * - Field boosts: title > body (notes etc.) > text (PDF pages).
- * - Never invents matches: a document is returned only if every term really occurs in it.
+ * - A term that occurs nowhere (a typo) falls back to the closest spellings that do, and the hits say so.
+ * - Never invents matches otherwise: a document is returned only if every term really occurs in it.
  */
 import type { AppState, LibraryResource, ModuleId, NoteTarget } from './types';
 
@@ -54,6 +55,8 @@ export interface SearchHit {
   titleRanges: Range[];
   /** Best non-title excerpt, if the match is (also) in body or text. */
   snippet?: { field: SearchField; text: string; ranges: Range[] };
+  /** Found through a close spelling of something typed, not the word itself. */
+  close?: true;
 }
 
 export interface SearchFilters {
@@ -197,6 +200,32 @@ type Posting = [number, number, number]; // tf per field: title, body, text
 
 const clean = (s: string | undefined) => (s ?? '').replace(/\s+/g, ' ').trim();
 
+/** Shortest word that is ever matched by a close spelling. */
+const MIN_CLOSE_LEN = 5;
+const MAX_CLOSE_TERMS = 5;
+
+/** Letters to change, add, drop or swap to turn a into b; anything over `max` is returned as max + 1. */
+export function editDistance(a: string, b: string, max: number): number {
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  let before: number[] = [];
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    let low = i;
+    for (let j = 1; j <= b.length; j++) {
+      const same = a[i - 1] === b[j - 1];
+      let d = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (same ? 0 : 1));
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d = Math.min(d, before[j - 2] + 1);
+      cur.push(d);
+      if (d < low) low = d;
+    }
+    if (low > max) return max + 1;
+    before = prev;
+    prev = cur;
+  }
+  return Math.min(prev[b.length], max + 1);
+}
+
 export class SearchIndex {
   private docs = new Map<string, Stored>();
   private post = new Map<string, Map<string, Posting>>();
@@ -285,6 +314,28 @@ export class SearchIndex {
     this.totalLen = 0;
   }
 
+  /**
+   * The indexed terms spelled most like a word that occurs nowhere, commonest first. One letter may differ,
+   * two in long words, never the first. While a word is still being typed, the start of a term counts.
+   */
+  private closeTerms(word: string, typing: boolean): string[] {
+    if (word.length < MIN_CLOSE_LEN || /[\d_^]/.test(word)) return [];
+    let best = word.length >= 8 ? 2 : 1;
+    let found: string[] = [];
+    for (const term of this.post.keys()) {
+      if (term[0] !== word[0] || term.length < word.length - best) continue;
+      let d = editDistance(word, term, best);
+      if (typing && d > 0 && term.length > word.length) d = Math.min(d, editDistance(word, term.slice(0, word.length), best));
+      if (d > best) continue;
+      if (d < best) {
+        best = d;
+        found = [];
+      }
+      found.push(term);
+    }
+    return found.sort((a, b) => this.post.get(b)!.size - this.post.get(a)!.size).slice(0, MAX_CLOSE_TERMS);
+  }
+
   search(query: string, filters: SearchFilters = {}): SearchHit[] {
     const pq = parseQuery(query);
     const groups: { terms: string[]; exact: boolean; word: boolean }[] = []; // each group: alternatives for one required term
@@ -298,9 +349,18 @@ export class SearchIndex {
       if (this.post.has(term) && !out.includes(term)) out.push(term);
       return out;
     };
+    let close = false;
     pq.words.forEach((w, i) => {
       const isPrefix = pq.prefix?.kind === 'word' && pq.prefix.index === i;
-      groups.push({ terms: expand(w, isPrefix), exact: !isPrefix, word: true });
+      let ts = expand(w, isPrefix);
+      if (!ts.some((t) => this.post.has(t))) {
+        const near = this.closeTerms(w, isPrefix);
+        if (near.length) {
+          ts = near;
+          close = true;
+        }
+      }
+      groups.push({ terms: ts, exact: !isPrefix, word: true });
     });
     pq.phrases.forEach((ph, pi) => {
       ph.forEach((w, i) => {
@@ -356,7 +416,7 @@ export class SearchIndex {
       }
       // A phrase that occurs verbatim in the title is a strong signal.
       if (pq.phrases.length && pq.phrases.every((ph) => findPhrase(tokenize(st.f.title), ph, false).length)) score *= 1.25;
-      hits.push({ doc: st.doc, score, titleRanges: [], snippet: undefined });
+      hits.push({ doc: st.doc, score, titleRanges: [], snippet: undefined, ...(close ? { close: true as const } : {}) });
     }
 
     hits.sort((a, b) => b.score - a.score || typeOrder(a.doc.type) - typeOrder(b.doc.type) || (a.doc.id < b.doc.id ? -1 : 1));

@@ -88,6 +88,50 @@ describe('Indexer', () => {
     expect(extract).toHaveBeenCalledTimes(1);
   });
 
+  it('reads one file at a time, smallest first, and tells the index in few steps', async () => {
+    const engine = new LocalEngine();
+    const apply = vi.spyOn(engine, 'apply');
+    const order: string[] = [];
+    let busy = 0;
+    let most = 0;
+    const extract = vi.fn(async () => {
+      most = Math.max(most, ++busy);
+      await new Promise((r) => setTimeout(r, 1));
+      busy--;
+      return [{ page: 1, text: 'orbit stabiliser' }];
+    });
+    const store = memStore();
+    for (let i = 0; i < 60; i++) store.data.set(`old${i}`, [{ page: 1, text: 'read before' }]);
+    const sized = (id: string, size: number) => ({ ...res(id, id), cached: { hash: id, size, mimeType: 'application/pdf', cachedAt: '' } });
+    const ix = new Indexer({ engine: () => engine, texts: store, blob: async (id) => (order.push(id), new Blob(['x'])), extract });
+    await ix.sync(state, [sized('big', 900), sized('small', 10), sized('middle', 50), ...Array.from({ length: 60 }, (_, i) => res(`old${i}`, `old${i}`))]);
+    await vi.waitFor(() => expect(ix.status.pdfsIndexed).toBe(63));
+    await vi.waitFor(() => expect(ix.status.working).toBe(false));
+    expect(order).toEqual(['small', 'middle', 'big']);
+    expect(most).toBe(1);
+    expect(apply.mock.calls.length).toBeLessThanOrEqual(6); // was one per file
+    expect((await ix.query('stabiliser', { types: ['page'] })).length).toBe(3);
+  });
+
+  it('reads files before Search is opened, without building the index, and hands over when it is', async () => {
+    const store = memStore();
+    store.data.set('h1', [{ page: 1, text: 'read before' }]);
+    const extract = vi.fn(async () => [{ page: 1, text: 'orbit' }]);
+    const engine = new LocalEngine();
+    const apply = vi.spyOn(engine, 'apply');
+    const ix = new Indexer({ engine: () => engine, texts: store, blob: async () => new Blob(['x']), extract, restMs: 5 });
+    const resources = [res('r1', 'h1'), res('r2', 'h2'), res('r3', 'h3'), res('r4', 'h4')];
+    const ahead = ix.readAhead(resources);
+    await vi.waitFor(() => expect(store.data.has('h2')).toBe(true));
+    expect(apply).not.toHaveBeenCalled();
+    await ix.sync(state, resources);
+    await ahead;
+    await vi.waitFor(() => expect(ix.status.pdfsIndexed).toBe(4));
+    expect(extract).toHaveBeenCalledTimes(3); // each once, whoever read it
+    await ix.readAhead([...resources, res('r5', 'h5')]);
+    await vi.waitFor(() => expect(ix.status.pdfsIndexed).toBe(5));
+  });
+
   it('only sends changed documents', async () => {
     const engine = new LocalEngine();
     const apply = vi.spyOn(engine, 'apply');
