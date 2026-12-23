@@ -310,7 +310,10 @@ export function agoLabel(at: number, now: number): string {
 /* ------------------------------------------------------------------ */
 
 if (typeof window !== 'undefined') {
-  window.addEventListener('pagehide', flushResume);
+  // Only a waiting note: writing without one would put this window's old copy over another window's newer place.
+  window.addEventListener('pagehide', () => {
+    if (pending) flushResume();
+  });
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden' && pending) flushResume();
   });

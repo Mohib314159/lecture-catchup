@@ -58,6 +58,15 @@ describe('resume record', () => {
     expect(stored().place.page).toBe(3);
   });
 
+  it('a window closing with nothing new to write leaves another window\'s newer place alone', () => {
+    noteSheet('s1', { page: 3 });
+    vi.advanceTimersByTime(600);
+    const other = { v: 1, place: { kind: 'sheet', sheetId: 's2', page: 9, at: T0 + MIN } };
+    localStorage.setItem('lc:resume', JSON.stringify(other));
+    window.dispatchEvent(new Event('pagehide'));
+    expect(stored()).toEqual(other);
+  });
+
   it('a different sheet starts a new place; leaving stamps the time but keeps page and question', () => {
     noteSheet('s1', { page: 5, questionId: 'q1' });
     noteSheet('s2', { questionId: 'q9' });

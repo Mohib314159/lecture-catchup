@@ -64,7 +64,7 @@ function EdgeSelect({ module: m, edge, tracking }: { module: Module; edge: 'intr
   return (
     <select
       aria-label={`${edge === 'introMin' ? 'Intro' : 'Outro'} length for ${m.name}`}
-      className="input num w-[132px]"
+      className="input num w-[160px]"
       value={own === undefined ? '' : String(own)}
       onChange={(e) => setModuleEdge(m.id, edge, e.target.value === '' ? undefined : Number(e.target.value))}
     >
@@ -106,6 +106,40 @@ export default function TrackingSection() {
         />
       </Row>
       <Row
+        label="Leave intro and outro out of the watched %"
+        help="100% then means you played everything in between."
+      >
+        <Segmented size="sm" options={ON_OFF} value={t.contentCoverage === false ? 'off' : 'on'} onChange={(v) => setTracking({ contentCoverage: v === 'on' })} />
+      </Row>
+      <Row
+        label="Intro"
+        help={
+          introMode === 'button'
+            ? 'A Skip intro button appears on the player while the intro plays. Nothing moves until you press it.'
+            : introMode === 'auto'
+              ? 'A fresh start jumps past the intro, with an undo on the player. Resuming never skips.'
+              : 'Recordings start from the beginning.'
+        }
+      >
+        <Segmented
+          size="sm"
+          options={INTRO_MODES}
+          value={introMode}
+          // Old settings used 0 minutes for "off": give the intro a length again when it is turned on.
+          onChange={(v) => setTracking({ introMode: v as IntroMode, ...(v !== 'off' && !t.skipIntroMin ? { skipIntroMin: 5 } : {}) })}
+        />
+      </Row>
+      <Row label="Intro length" help="Only for recordings longer than 15 minutes.">
+        <div className={introMode === 'off' ? 'opacity-50 pointer-events-none' : ''} aria-disabled={introMode === 'off'}>
+          <Segmented
+            size="sm"
+            options={withCurrent([2, 5, 8], introMin, (v) => `${v} min`)}
+            value={String(introMin)}
+            onChange={(v) => setTracking({ skipIntroMin: Number(v) })}
+          />
+        </div>
+      </Row>
+      <Row
         label="Outro length"
         help="The last minutes of a recording, where Mark complete appears on the player. Short recordings use at most their last quarter."
       >
@@ -143,40 +177,6 @@ export default function TrackingSection() {
         </div>
       </Row>
 
-      <Row
-        label="Intro"
-        help={
-          introMode === 'button'
-            ? 'A Skip intro button appears on the player while the intro plays. Nothing moves until you press it.'
-            : introMode === 'auto'
-              ? 'A fresh start jumps past the intro, with an undo on the player. Resuming never skips.'
-              : 'Recordings start from the beginning.'
-        }
-      >
-        <Segmented
-          size="sm"
-          options={INTRO_MODES}
-          value={introMode}
-          // Old settings used 0 minutes for "off": give the intro a length again when it is turned on.
-          onChange={(v) => setTracking({ introMode: v as IntroMode, ...(v !== 'off' && !t.skipIntroMin ? { skipIntroMin: 5 } : {}) })}
-        />
-      </Row>
-      <Row label="Intro length" help="Only for recordings longer than 15 minutes.">
-        <div className={introMode === 'off' ? 'opacity-50 pointer-events-none' : ''} aria-disabled={introMode === 'off'}>
-          <Segmented
-            size="sm"
-            options={withCurrent([2, 5, 8], introMin, (v) => `${v} min`)}
-            value={String(introMin)}
-            onChange={(v) => setTracking({ skipIntroMin: Number(v) })}
-          />
-        </div>
-      </Row>
-      <Row
-        label="Leave intro and outro out of the watched %"
-        help="100% then means you played everything in between."
-      >
-        <Segmented size="sm" options={ON_OFF} value={t.contentCoverage === false ? 'off' : 'on'} onChange={(v) => setTracking({ contentCoverage: v === 'on' })} />
-      </Row>
       {active.length > 0 && (
         <details className="group rounded border border-line">
           <summary className="flex h-11 cursor-pointer list-none items-center justify-between px-3 text-sm text-ink [&::-webkit-details-marker]:hidden">
@@ -186,15 +186,13 @@ export default function TrackingSection() {
           <ul className="divide-y divide-line border-t border-line">
             {active.map((m) => (
               <li key={m.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-3 py-2 text-sm">
-                <span className="flex min-w-0 flex-1 basis-40 items-center gap-2">
+                <span className="flex min-w-0 flex-1 basis-28 items-center gap-2">
                   <ModuleDot color={m.color} />
                   <span className="truncate text-ink">{m.code ? `${m.code} ` : ''}{m.name}</span>
                 </span>
                 <span className="flex items-center gap-2 text-ink-3">
                   Intro <EdgeSelect module={m} edge="introMin" tracking={t} />
-                </span>
-                <span className="flex items-center gap-2 text-ink-3">
-                  Outro <EdgeSelect module={m} edge="outroMin" tracking={t} />
+                  <span className="ml-1">Outro</span> <EdgeSelect module={m} edge="outroMin" tracking={t} />
                 </span>
               </li>
             ))}
