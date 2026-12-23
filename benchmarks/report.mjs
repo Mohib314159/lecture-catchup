@@ -62,6 +62,76 @@ for (const m of s.actions.metrics) {
   lines.push(`| ${label} | ${m.value}${detail} | ${m.kind} |`);
 }
 
+if (s.byHand) {
+  const ready = (id) => s.tasks.metrics.find((m) => m.id === `${id}/ready`);
+  lines.push(
+    '',
+    '### Everyday tasks: in the app and by hand',
+    '',
+    'App presses are counted on simulated pages, and "ready after" is timed there. By-hand steps and all hands-on seconds are **modelled**.',
+    '',
+    '| Task | App: presses | App: ready after, median (range) | App: hands-on s | Ordinary by hand: steps | hands-on s | Fast by hand: steps | hands-on s |',
+    '| --- | --- | --- | --- | --- | --- | --- | --- |',
+  );
+  for (const r of s.byHand.rows) {
+    const m = ready(r.id);
+    lines.push(`| ${r.label} | ${r.app.operations} | ${Math.round(m.value)} ms (${Math.round(m.min)} to ${Math.round(m.max)}) | ${r.app.seconds} | ${r.ordinary.operations} | ${r.ordinary.seconds} | ${r.fast.operations} | ${r.fast.seconds} |`);
+  }
+  for (const r of s.byHand.rows.filter((r) => r.note)) lines.push('', `${r.label}: ${r.note}`);
+}
+
+if (s.tracking) {
+  const t = s.tracking;
+  const names = { tracker: "The app's tracker", playTimeTimesSpeed: 'Playing time x speed', furthestPoint: 'Furthest point reached' };
+  const replay = t.groups.find((g) => g.group === 'replay a section');
+  lines.push('', '### How much of a lecture was watched (observed-synthetic)', '', `Error in percentage points of the lecture, ${t.overall.sessions} simulated viewing sessions with a known answer.`, '', '| Method | Median | Worst | Worst when a section is replayed |', '| --- | --- | --- | --- |');
+  for (const [k, name] of Object.entries(names)) lines.push(`| ${name} | ${t.overall[k].medianAbsErrorPoints.toFixed(2)} | ${t.overall[k].worstAbsErrorPoints.toFixed(1)} | ${replay[k].worstAbsErrorPoints.toFixed(1)} |`);
+  lines.push('', `The tracker's largest miss is an undercount: many small skips lose up to about a second each. It never overcounted by more than ${t.overall.tracker.mostOverPoints.toFixed(1)} points.`);
+}
+
+if (s.planning) {
+  const get = (id) => s.planning.metrics.find((m) => m.id === id);
+  const n = (x) => Math.round(x).toLocaleString('en-GB');
+  const r = (x) => `${n(x.median)} (${n(x.min)} to ${n(x.max)})`;
+  lines.push(
+    '',
+    '### Planning against simple rules (observed-synthetic)',
+    '',
+    `${get('missed-day/items-planned').fixture}. Median (range) per plan.`,
+    '',
+    '| Method | Overloaded days | Minutes over the free time | Sheets before their lectures | Missed deadlines |',
+    '| --- | --- | --- | --- | --- |',
+  );
+  for (const m of s.planning.metrics.filter((m) => m.id.startsWith('method/'))) lines.push(`| ${m.id.slice(7)} | ${r(m.overloadedDays)} | ${r(m.overloadMin)} | ${r(m.sheetsBeforeLectures)} | ${r(m.missedDeadlines)} |`);
+  lines.push(
+    '',
+    `After one missed day, ${r(get('missed-day/items-on-that-day'))} items need a new day at the very least. The app's new plan moves ${r(get('missed-day/items-that-change-day'))} of ${r(get('missed-day/items-planned'))} items and its finish date by ${r(get('missed-day/finish-moves'))} days.`,
+  );
+}
+
+if (s.library) {
+  const l = s.library;
+  const mb = (b) => `${(b / 1e6).toFixed(1)} MB`;
+  const row = (name, x) => `| ${name} | ${x.fileRequests} | ${x.notModified} | ${mb(x.fileBytes)} | ${x.stored?.files ?? ''} |`;
+  lines.push(
+    '',
+    '### PDFs: requests and copies (observed-synthetic, stand-in Moodle on this machine)',
+    '',
+    '| Case | File requests | of which "not changed" | File bytes | Files stored |',
+    '| --- | --- | --- | --- | --- |',
+    row('Same sheet opened 10 times', l.sameSheetTenTimes),
+    row('Same file behind a second link', l.sameFileSecondLink),
+    row('Sync again, nothing changed', l.resyncNothingChanged),
+    row('Check for updates, 32 files, nothing changed', l.checkNothingChanged),
+    row('The same, when the server gives no version tag', l.checkNothingChangedNoValidators),
+    row('Default settings: first sync, before anything is opened', l.defaultSyncBeforeAnythingIsOpened),
+    '',
+    `Opening a file the first time took ${Math.round(l.timingMs.firstOpen.median)} ms (median of ${l.timingMs.firstOpen.n}), later times ${Math.round(l.timingMs.laterOpen.median)} ms. All ${l.timingMs.opens} opens showed the right file.`,
+    '',
+    'With the default settings every PDF is fetched once up front, so the app can use more data than opening a few files by hand.',
+  );
+}
+
 const text = readFileSync(doc, 'utf8');
 const out = text.replace(/(<!-- results:start -->\n)[\s\S]*?(<!-- results:end -->)/, (_, a, b) => `${a}${lines.join('\n')}\n${b}`);
 writeFileSync(doc, out);

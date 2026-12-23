@@ -67,7 +67,7 @@ export function stats(samples) {
 
 const git = (...args) => {
   try {
-    return execFileSync('git', args, { cwd: ROOT, encoding: 'utf8' }).trim();
+    return execFileSync('git', args, { cwd: ROOT, encoding: 'utf8' }).trimEnd();
   } catch {
     return '';
   }

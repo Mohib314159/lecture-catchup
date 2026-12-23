@@ -12,7 +12,7 @@ const quiet = loadBefore <= QUIET_LOAD;
 if (!quiet) console.warn(`Load average is ${loadBefore}: timings will be marked as taken on a busy machine.\n`);
 
 const env = { ...process.env, BENCH_RESULTS: resultsFile() };
-for (const script of ['scheduler', 'questions', 'app-timings', 'actions']) {
+for (const script of ['scheduler', 'questions', 'planning', 'tracking', 'app-timings', 'actions', 'tasks', 'library', 'by-hand']) {
   console.log(`\n== ${script}`);
   execFileSync(process.execPath, [fileURLToPath(new URL(`./${script}.mjs`, import.meta.url))], { stdio: 'inherit', env });
 }
