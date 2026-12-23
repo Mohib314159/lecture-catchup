@@ -8,7 +8,7 @@ Nothing here shows time saved for any real student.
 Needs the packages installed (`npm install` in `web/` and `extension/`), Playwright and its Chromium.
 
 ```bash
-node benchmarks/run-all.mjs       # everything, about 5 minutes
+node benchmarks/run-all.mjs       # everything, about 3 minutes
 ```
 
 ```bash
@@ -43,66 +43,55 @@ Every figure has one of three kinds:
 ## Results
 
 <!-- results:start -->
-From `results/2026-12-23-8839cf7.json`: commit 8839cf7 with 98 uncommitted files, Node v22.23.5, Chromium 158.0.8127.88, 4 x Intel(R) Xeon(R) Processor @ 2.10GHz, Linux 6.18.44-fc-v5705 x64.
-
-**Taken on a busy machine** (load average 7.48 at the start). Rerun on an idle one before quoting any timing.
+From `results/2026-12-23-d5b1a1f.json`: commit d5b1a1f, Node v22.23.5, Chromium 158.0.8127.88, 4 x Intel(R) Xeon(R) Processor @ 2.10GHz, Linux 6.18.44-fc-v5705 x64.
 
 ### Planner compute time (observed-synthetic)
 
 | Backlog | Case | n | Median ms | p95 ms | Max ms | Failed checks |
 | --- | --- | --- | --- | --- | --- | --- |
-| 5-modules | first plan | 3 x 500 | 4.799 | 14.287 | 22.128 | 0 |
-| 5-modules | replan after a missed day | 3 x 200 | 5.169 | 13.923 | 19.183 | 2 |
-| 5-modules | replan after availability changed | 3 x 200 | 5.152 | 16.251 | 25.994 | 0 |
-| 5-modules | replan after a lecture was completed | 3 x 200 | 5.219 | 11.92 | 17.23 | 0 |
-| 20-modules | first plan | 3 x 60 | 112.432 | 202.203 | 316.8 | 0 |
-| 20-modules | replan after a missed day | 3 x 30 | 80.778 | 171.579 | 173.068 | 0 |
-| 20-modules | replan after availability changed | 3 x 30 | 93.427 | 172.642 | 183.801 | 2 |
-| 20-modules | replan after a lecture was completed | 3 x 30 | 97.645 | 176.563 | 231.969 | 0 |
+| 5-modules | first plan | 3 x 500 | 4.275 | 5.015 | 12.51 | 0 |
+| 5-modules | replan after a missed day | 3 x 200 | 4.223 | 5.597 | 6.533 | 0 |
+| 5-modules | replan after availability changed | 3 x 200 | 4.548 | 5.365 | 8.289 | 0 |
+| 5-modules | replan after a lecture was completed | 3 x 200 | 4.214 | 5.17 | 6.009 | 0 |
+| 20-modules | first plan | 3 x 60 | 72.147 | 81.832 | 94.956 | 0 |
+| 20-modules | replan after a missed day | 3 x 30 | 71.614 | 93.513 | 131.144 | 0 |
+| 20-modules | replan after availability changed | 3 x 30 | 71.362 | 78.971 | 84.452 | 0 |
+| 20-modules | replan after a lecture was completed | 3 x 30 | 73.487 | 77.695 | 78.721 | 0 |
 
 Median is the middle of three separate processes. p95 and max are from the worst of the three.
-
-Failed checks:
-
-- 5-modules, replan after a missed day: says it does not fit, but every item is planned and there is no finish date past the target; warns that sheets depend on missing lectures, but no sheet is left unplanned.
-- 20-modules, replan after availability changed: says it does not fit, but every item is planned and there is no finish date past the target; warns that sheets depend on missing lectures, but no sheet is left unplanned.
 
 ### Question detection (observed-synthetic, seed 7301, not real-world accuracy)
 
 | Group | Exact sheets | Main precision | Main recall | Subpart precision | Subpart recall | Page |
 | --- | --- | --- | --- | --- | --- | --- |
-| Predicted to pass | 52 of 57 | 95% | 91% | 100% | 100% | 100% |
-| Predicted to fail | 3 of 21 | 56% | 28% | n/a | n/a | 100% |
-| All | 55 of 78 | 88% | 72% | 100% | 100% | 100% |
+| Predicted to pass | 57 of 57 | 100% | 100% | 100% | 100% | 100% |
+| Predicted to fail | 6 of 21 | 63% | 38% | n/a | n/a | 100% |
+| All | 63 of 78 | 93% | 81% | 100% | 100% | 100% |
 
 Layouts that did not come out exactly:
 
 | Layout | Predicted | Exact | Main precision | Main recall |
 | --- | --- | --- | --- | --- |
-| three pages with running header and footer | pass | 1 of 3 | 100% | 54% |
-| indented numbered steps inside printed solutions | pass | 0 of 3 | 0% | 0% |
 | two columns | fail | 0 of 3 | 100% | 50% |
 | numbered list at the question margin inside a question | fail | 0 of 3 | 0% | 0% |
 | numbering that starts at 5 | fail | 0 of 3 | n/a | 0% |
-| starred question "3*." | fail | 0 of 3 | 100% | 40% |
 | lettered questions "Question A" | fail | 0 of 3 | n/a | 0% |
 | numbering restarts in each section | fail | 0 of 3 | 0% | 0% |
 
 Why, in short:
 
-- A numbered list longer than the real numbering (printed solution steps, a list of conditions) is taken as the questions, even when indented. The labels look right and point at the wrong lines.
-- A question line at the top of a page that matches another page apart from its digits is dropped as a running header, and every later question goes with it. Here it happens because the fixtures reuse sentences.
 - Two columns are read straight across, so the second column is lost.
-- Numbering that does not start at 1, a starred number, lettered questions and numbering that restarts per section are not handled.
-- One prediction was wrong the other way: a number set slightly above its text is detected.
+- A numbered list at the same margin as the questions, and longer than their numbering, is taken as the questions.
+- Numbering that does not start at 1, lettered questions and numbering that restarts per section are not handled.
+- Two layouts were predicted to fail and pass: a number set slightly above its text, and starred questions (supported since the first run).
 
 ### Web app timings (observed-synthetic, headless Chromium)
 
 | From | To | n | Median ms | p95 ms | Max ms |
 | --- | --- | --- | --- | --- | --- |
-| Opening the dashboard (empty cache) | Today's list on screen | 25 | 395 | 484.8 | 578.8 |
-| Click Open sheet | First question timer running | 25 | 110.5 | 162.2 | 193.4 |
-| Keystroke in Search (index ready) | First result on screen | 25 | 84.8 | 107.7 | 108.4 |
+| Opening the dashboard (empty cache) | Today's list on screen | 25 | 249.5 | 276.2 | 289.1 |
+| Click Open sheet | First question timer running | 25 | 84.8 | 99.6 | 105.7 |
+| Keystroke in Search (index ready) | First result on screen | 25 | 95.1 | 104 | 105.5 |
 
 Fixture: 5 modules, 153 lectures, 50 sheets.
 
@@ -111,7 +100,6 @@ Fixture: 5 modules, 153 lectures, 50 sheets.
 | Way of working | Operations | Kind |
 | --- | --- | --- |
 | Catch-up, default settings | 28 (21 performed by the script, 7 assumed) | counted-on-simulated-pages |
-| Catch-up, session auto-advance switched on | 21 (14 performed by the script, 7 assumed) | counted-on-simulated-pages |
 | By hand, ordinary user | 89 | modelled |
 | By hand, fast user | 44 | modelled |
 <!-- results:end -->

@@ -1,0 +1,1536 @@
+{
+  "schema": 1,
+  "sections": {
+    "scheduler": {
+      "recordedAt": "2026-12-23T20:47:11.186Z",
+      "note": "Core compute time in Node, not UI latency. median = median of the three per-process medians; p95 and max = worst process.",
+      "today": "2026-12-23",
+      "environment": {
+        "commit": "d5b1a1f3ee3539461fa47302bf5e99d402153561",
+        "uncommittedChanges": false,
+        "uncommittedFilesOutsideBenchmarks": 0,
+        "node": "v22.23.5",
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+        "cpuCount": 4,
+        "os": "Linux 6.18.44-fc-v5705 x64",
+        "loadAverage": [
+          0.56,
+          0.92,
+          0.65
+        ],
+        "loadAverageAtEnd": [
+          0.95,
+          0.97,
+          0.68
+        ]
+      },
+      "metrics": [
+        {
+          "id": "scheduler/5-modules/first plan",
+          "kind": "observed-synthetic",
+          "fixture": "5 modules, 153 lectures, 50 sheets",
+          "seed": 1501,
+          "warmups": 50,
+          "iterations": 500,
+          "processes": 3,
+          "unit": "ms",
+          "value": {
+            "median": 4.275,
+            "p95": 5.015,
+            "max": 12.51,
+            "min": 3.259
+          },
+          "perProcess": [
+            {
+              "median": 4.275,
+              "p95": 4.915,
+              "max": 7.89,
+              "min": 3.558
+            },
+            {
+              "median": 4.154,
+              "p95": 4.836,
+              "max": 12.51,
+              "min": 3.322
+            },
+            {
+              "median": 4.285,
+              "p95": 5.015,
+              "max": 8.244,
+              "min": 3.259
+            }
+          ],
+          "plansChecked": 1500,
+          "identicalPlans": true,
+          "violationCount": 0,
+          "violations": [],
+          "plan": {
+            "days": 28,
+            "feasible": true,
+            "shortfallMin": 0,
+            "unscheduledItems": 0,
+            "sheetsFlaggedLate": 1
+          }
+        },
+        {
+          "id": "scheduler/5-modules/replan after a missed day",
+          "kind": "observed-synthetic",
+          "fixture": "5 modules, 153 lectures, 50 sheets",
+          "seed": 1501,
+          "warmups": 50,
+          "iterations": 200,
+          "processes": 3,
+          "unit": "ms",
+          "value": {
+            "median": 4.223,
+            "p95": 5.597,
+            "max": 6.533,
+            "min": 3.495
+          },
+          "perProcess": [
+            {
+              "median": 4.223,
+              "p95": 4.879,
+              "max": 5.4,
+              "min": 3.578
+            },
+            {
+              "median": 4.183,
+              "p95": 5.266,
+              "max": 6.382,
+              "min": 3.495
+            },
+            {
+              "median": 4.828,
+              "p95": 5.597,
+              "max": 6.533,
+              "min": 4.362
+            }
+          ],
+          "plansChecked": 600,
+          "identicalPlans": true,
+          "violationCount": 0,
+          "violations": [],
+          "plan": {
+            "days": 28,
+            "feasible": false,
+            "shortfallMin": 176,
+            "unscheduledItems": 0,
+            "sheetsFlaggedLate": 1
+          }
+        },
+        {
+          "id": "scheduler/5-modules/replan after availability changed",
+          "kind": "observed-synthetic",
+          "fixture": "5 modules, 153 lectures, 50 sheets",
+          "seed": 1501,
+          "warmups": 50,
+          "iterations": 200,
+          "processes": 3,
+          "unit": "ms",
+          "value": {
+            "median": 4.548,
+            "p95": 5.365,
+            "max": 8.289,
+            "min": 3.553
+          },
+          "perProcess": [
+            {
+              "median": 4.548,
+              "p95": 5.227,
+              "max": 6.445,
+              "min": 4.012
+            },
+            {
+              "median": 4.404,
+              "p95": 5.088,
+              "max": 8.289,
+              "min": 3.553
+            },
+            {
+              "median": 4.669,
+              "p95": 5.365,
+              "max": 6.13,
+              "min": 4.321
+            }
+          ],
+          "plansChecked": 600,
+          "identicalPlans": true,
+          "violationCount": 0,
+          "violations": [],
+          "plan": {
+            "days": 31,
+            "feasible": false,
+            "shortfallMin": 959,
+            "unscheduledItems": 0,
+            "sheetsFlaggedLate": 1
+          }
+        },
+        {
+          "id": "scheduler/5-modules/replan after a lecture was completed",
+          "kind": "observed-synthetic",
+          "fixture": "5 modules, 153 lectures, 50 sheets",
+          "seed": 1501,
+          "warmups": 50,
+          "iterations": 200,
+          "processes": 3,
+          "unit": "ms",
+          "value": {
+            "median": 4.214,
+            "p95": 5.17,
+            "max": 6.009,
+            "min": 3.298
+          },
+          "perProcess": [
+            {
+              "median": 4.214,
+              "p95": 4.877,
+              "max": 5.139,
+              "min": 3.828
+            },
+            {
+              "median": 4.039,
+              "p95": 4.982,
+              "max": 5.747,
+              "min": 3.298
+            },
+            {
+              "median": 4.411,
+              "p95": 5.17,
+              "max": 6.009,
+              "min": 3.98
+            }
+          ],
+          "plansChecked": 600,
+          "identicalPlans": true,
+          "violationCount": 0,
+          "violations": [],
+          "plan": {
+            "days": 28,
+            "feasible": true,
+            "shortfallMin": 0,
+            "unscheduledItems": 0,
+            "sheetsFlaggedLate": 1
+          }
+        },
+        {
+          "id": "scheduler/20-modules/first plan",
+          "kind": "observed-synthetic",
+          "fixture": "20 modules, 612 lectures, 200 sheets",
+          "seed": 2001,
+          "warmups": 10,
+          "iterations": 60,
+          "processes": 3,
+          "unit": "ms",
+          "value": {
+            "median": 72.147,
+            "p95": 81.832,
+            "max": 94.956,
+            "min": 57.674
+          },
+          "perProcess": [
+            {
+              "median": 67.993,
+              "p95": 72.446,
+              "max": 75.162,
+              "min": 57.674
+            },
+            {
+              "median": 72.147,
+              "p95": 75.844,
+              "max": 78.596,
+              "min": 63.3
+            },
+            {
+              "median": 72.705,
+              "p95": 81.832,
+              "max": 94.956,
+              "min": 58.152
+            }
+          ],
+          "plansChecked": 180,
+          "identicalPlans": true,
+          "violationCount": 0,
+          "violations": [],
+          "plan": {
+            "days": 111,
+            "feasible": false,
+            "shortfallMin": 4346,
+            "unscheduledItems": 0,
+            "sheetsFlaggedLate": 3
+          }
+        },
+        {
+          "id": "scheduler/20-modules/replan after a missed day",
+          "kind": "observed-synthetic",
+          "fixture": "20 modules, 612 lectures, 200 sheets",
+          "seed": 2001,
+          "warmups": 10,
+          "iterations": 30,
+          "processes": 3,
+          "unit": "ms",
+          "value": {
+            "median": 71.614,
+            "p95": 93.513,
+            "max": 131.144,
+            "min": 59.361
+          },
+          "perProcess": [
+            {
+              "median": 67.654,
+              "p95": 75.228,
+              "max": 76.377,
+              "min": 59.361
+            },
+            {
+              "median": 71.614,
+              "p95": 76.259,
+              "max": 76.479,
+              "min": 64.577
+            },
+            {
+              "median": 74.233,
+              "p95": 93.513,
+              "max": 131.144,
+              "min": 60.412
+            }
+          ],
+          "plansChecked": 90,
+          "identicalPlans": true,
+          "violationCount": 0,
+          "violations": [],
+          "plan": {
+            "days": 111,
+            "feasible": false,
+            "shortfallMin": 4808,
+            "unscheduledItems": 0,
+            "sheetsFlaggedLate": 4
+          }
+        },
+        {
+          "id": "scheduler/20-modules/replan after availability changed",
+          "kind": "observed-synthetic",
+          "fixture": "20 modules, 612 lectures, 200 sheets",
+          "seed": 2001,
+          "warmups": 10,
+          "iterations": 30,
+          "processes": 3,
+          "unit": "ms",
+          "value": {
+            "median": 71.362,
+            "p95": 78.971,
+            "max": 84.452,
+            "min": 59.38
+          },
+          "perProcess": [
+            {
+              "median": 73.756,
+              "p95": 78.971,
+              "max": 84.452,
+              "min": 68.259
+            },
+            {
+              "median": 71.362,
+              "p95": 76.828,
+              "max": 79.655,
+              "min": 62.362
+            },
+            {
+              "median": 61.761,
+              "p95": 78.245,
+              "max": 79.29,
+              "min": 59.38
+            }
+          ],
+          "plansChecked": 90,
+          "identicalPlans": true,
+          "violationCount": 0,
+          "violations": [],
+          "plan": {
+            "days": 115,
+            "feasible": false,
+            "shortfallMin": 5744,
+            "unscheduledItems": 0,
+            "sheetsFlaggedLate": 4
+          }
+        },
+        {
+          "id": "scheduler/20-modules/replan after a lecture was completed",
+          "kind": "observed-synthetic",
+          "fixture": "20 modules, 612 lectures, 200 sheets",
+          "seed": 2001,
+          "warmups": 10,
+          "iterations": 30,
+          "processes": 3,
+          "unit": "ms",
+          "value": {
+            "median": 73.487,
+            "p95": 77.695,
+            "max": 78.721,
+            "min": 59.968
+          },
+          "perProcess": [
+            {
+              "median": 73.487,
+              "p95": 75.065,
+              "max": 75.519,
+              "min": 66.113
+            },
+            {
+              "median": 68.492,
+              "p95": 74.547,
+              "max": 75.417,
+              "min": 61.9
+            },
+            {
+              "median": 73.755,
+              "p95": 77.695,
+              "max": 78.721,
+              "min": 59.968
+            }
+          ],
+          "plansChecked": 90,
+          "identicalPlans": true,
+          "violationCount": 0,
+          "violations": [],
+          "plan": {
+            "days": 111,
+            "feasible": false,
+            "shortfallMin": 4257,
+            "unscheduledItems": 0,
+            "sheetsFlaggedLate": 2
+          }
+        }
+      ]
+    },
+    "questions": {
+      "recordedAt": "2026-12-23T20:47:11.321Z",
+      "note": "Hand-built synthetic layouts, not real-world accuracy. PDF.js itself is not exercised; the app line grouping and core detector are.",
+      "kind": "observed-synthetic",
+      "seed": 7301,
+      "warmups": null,
+      "iterations": null,
+      "unit": "ratio",
+      "environment": {
+        "commit": "d5b1a1f3ee3539461fa47302bf5e99d402153561",
+        "uncommittedChanges": true,
+        "uncommittedFilesOutsideBenchmarks": 0,
+        "node": "v22.23.5",
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+        "cpuCount": 4,
+        "os": "Linux 6.18.44-fc-v5705 x64",
+        "loadAverage": [
+          0.95,
+          0.97,
+          0.68
+        ]
+      },
+      "all": {
+        "sheets": 78,
+        "exactSheets": 63,
+        "main": {
+          "truth": 321,
+          "found": 282,
+          "correct": 261,
+          "precision": 0.926,
+          "recall": 0.813
+        },
+        "sub": {
+          "truth": 202,
+          "found": 202,
+          "correct": 202,
+          "precision": 1,
+          "recall": 1
+        },
+        "pageAccuracy": 1
+      },
+      "predictedPass": {
+        "sheets": 57,
+        "exactSheets": 57,
+        "main": {
+          "truth": 225,
+          "found": 225,
+          "correct": 225,
+          "precision": 1,
+          "recall": 1
+        },
+        "sub": {
+          "truth": 202,
+          "found": 202,
+          "correct": 202,
+          "precision": 1,
+          "recall": 1
+        },
+        "pageAccuracy": 1
+      },
+      "predictedFail": {
+        "sheets": 21,
+        "exactSheets": 6,
+        "main": {
+          "truth": 96,
+          "found": 57,
+          "correct": 36,
+          "precision": 0.632,
+          "recall": 0.375
+        },
+        "sub": {
+          "truth": 0,
+          "found": 0,
+          "correct": 0,
+          "precision": null,
+          "recall": null
+        },
+        "pageAccuracy": 1
+      },
+      "byLayout": [
+        {
+          "layout": "plain \"1.\"",
+          "predicted": "pass",
+          "sheets": 3,
+          "exactSheets": 3,
+          "main": {
+            "truth": 13,
+            "found": 13,
+            "correct": 13,
+            "precision": 1,
+            "recall": 1
+          },
+          "sub": {
+            "truth": 0,
+            "found": 0,
+            "correct": 0,
+            "precision": null,
+            "recall": null
+          },
+          "pageAccuracy": 1
+        },
+        {
+          "layout": "\"1)\" markers",
+          "predicted": "pass",
+          "sheets": 3,
+          "exactSheets": 3,
+          "main": {
+            "truth": 17,
+            "found": 17,
+            "correct": 17,
+            "precision": 1,
+            "recall": 1
+          },
+          "sub": {
+            "truth": 0,
+            "found": 0,
+            "correct": 0,
+            "precision": null,
+            "recall": null
+          },
+          "pageAccuracy": 1
+        },
+        {
+          "layout": "\"Q1\" markers",
+          "predicted": "pass",
+          "sheets": 3,
+          "exactSheets": 3,
+          "main": {
+            "truth": 14,
+            "found": 14,
+            "correct": 14,
+            "precision": 1,
+            "recall": 1
+          },
+          "sub": {
+            "truth": 0,
+            "found": 0,
+            "correct": 0,
+            "precision": null,
+            "recall": null
+          },
+          "pageAccuracy": 1
+        },
+        {
+          "layout": "\"Question 1\" on its own line",
+          "predicted": "pass",
+          "sheets": 3,
+          "exactSheets": 3,
+          "main": {
+            "truth": 14,
+            "found": 14,
+            "correct": 14,
+            "precision": 1,
+            "recall": 1
+          },
+          "sub": {
+            "truth": 0,
+            "found": 0,
+            "correct": 0,
+            "precision": null,
+            "recall": null
+          },
+          "pageAccuracy": 1
+        },
+        {
+          "layout": "\"Exercise 1.2\" dotted",
+          "predicted": "pass",
+          "sheets": 3,
+          "exactSheets": 3,
+          "main": {
+            "truth": 18,
+            "found": 18,
+            "correct": 18,
+            "precision": 1,
+            "recall": 1
+          },
+          "sub": {
+            "truth": 0,
+            "found": 0,
+            "correct": 0,
+            "precision": null,
+            "recall": null
+          },
+          "pageAccuracy": 1
+        },
+        {
+          "layout": "bold \"**1.**\" markers",
+          "predicted": "pass",
+          "sheets": 3,
+          "exactSheets": 3,
+          "main": {
+            "truth": 14,
+            "found": 14,
+            "correct": 14,
+            "precision": 1,
+            "recall": 1
+          },
+          "sub": {
+            "truth": 0,
+            "found": 0,
+            "correct": 0,
+            "precision": null,
+            "recall": null
+          },
+          "pageAccuracy": 1
+        },
+        {
+          "layout": "bare \"1 Let ...\" numbers",
+          "predicted": "pass",
+          "sheets": 3,
+          "exactSheets": 3,
+          "main": {
+            "truth": 13,
+            "found": 13,
+            "correct": 13,
+            "precision": 1,
+            "recall": 1
+          },
+          "sub": {
+            "truth": 0,
+            "found": 0,
+            "correct": 0,
+            "precision": null,
+            "recall": null
+          },
+          "pageAccuracy": 1
+        },
+        {
+          "layout": "(a)(b) subparts, indented",
+          "predicted": "pass",
+          "sheets": 3,
+          "exactSheets": 3,
+          "main": {
+            "truth": 11,
+            "found": 11,
+            "correct": 11,
+            "precision": 1,
+            "recall": 1
+          },
+          "sub": {
+            "truth": 33,
+            "found": 33,
+            "correct": 33,
+            "precision": 1,
+            "recall": 1
+          },
+          "pageAccuracy": 1
+        },
+        {
+          "layout": "\"1. (a)\" on the marker line",
+          "predicted": "pass",
+          "sheets": 3,
+          "exactSheets": 3,
+          "main": {
+            "truth": 10,
+            "found": 10,
+            "correct": 10,
+            "precision": 1,
+            "recall": 1
+          },
+          "sub": {
+            "truth": 30,
+            "found": 30,
+            "correct": 30,
+            "precision": 1,
+            "recall": 1
+          },
+          "pageAccuracy": 1
+        },
+        {
+          "layout": "(i)(ii) directly under a question",
+          "predicted": "pass",
+          "sheets": 3,
+          "exactSheets": 3,
+          "main": {
+            "truth": 10,
+            "found": 10,
+            "correct": 10,
+            "precision": 1,
+            "recall": 1
+          },
+          "sub": {
+            "truth": 28,
+            "found": 28,
+            "correct": 28,
+            "precision": 1,
+            "recall": 1
+          },
+          "pageAccuracy": 1
+        },
+        {
+          "layout": "roman numerals nested under letters",
+          "predicted": "pass",
+          "sheets": 3,
+          "exactSheets": 3,
+          "main": {
+            "truth": 9,
+            "found": 9,
+            "correct": 9,
+            "precision": 1,
+            "recall": 1
+          },
+          "sub": {
+            "truth": 45,
+            "found": 45,
+            "correct": 45,
+            "precision": 1,
+            "recall": 1
+          },
+          "pageAccuracy": 1
+        },
+        {
+          "layout": "letters running (a) to (j), past (i)",
+          "predicted": "pass",
+          "sheets": 3,
+          "exactSheets": 3,
+          "main": {
+            "truth": 6,
+            "found": 6,
+            "correct": 6,
+            "precision": 1,
+            "recall": 1
+          },
+          "sub": {
+            "truth": 60,
+            "found": 60,
+            "correct": 60,
+            "precision": 1,
+            "recall": 1
+          },
+          "pageAccuracy": 1
+        },
+        {
+          "layout": "three pages with running header and footer",
+          "predicted": "pass",
+          "sheets": 3,
+          "exactSheets": 3,
+          "main": {
+            "truth": 24,
+            "found": 24,
+            "correct": 24,
+            "precision": 1,
+            "recall": 1
+          },
+          "sub": {
+            "truth": 0,
+            "found": 0,
+            "correct": 0,
+            "precision": null,
+            "recall": null
+          },
+          "pageAccuracy": 1
+        },
+        {
+          "layout": "question continuing over a page break",
+          "predicted": "pass",
+          "sheets": 3,
+          "exactSheets": 3,
+          "main": {
+            "truth": 9,
+            "found": 9,
+            "correct": 9,
+            "precision": 1,
+            "recall": 1
+          },
+          "sub": {
+            "truth": 6,
+            "found": 6,
+            "correct": 6,
+            "precision": 1,
+            "recall": 1
+          },
+          "pageAccuracy": 1
+        },
+        {
+          "layout": "date and marks in the header",
+          "predicted": "pass",
+          "sheets": 3,
+          "exactSheets": 3,
+          "main": {
+            "truth": 13,
+            "found": 13,
+            "correct": 13,
+            "precision": 1,
+            "recall": 1
+          },
+          "sub": {
+            "truth": 0,
+            "found": 0,
+            "correct": 0,
+            "precision": null,
+            "recall": null
+          },
+          "pageAccuracy": 1
+        },
+        {
+          "layout": "equation numbers at the right margin",
+          "predicted": "pass",
+          "sheets": 3,
+          "exactSheets": 3,
+          "main": {
+            "truth": 12,
+            "found": 12,
+            "correct": 12,
+            "precision": 1,
+            "recall": 1
+          },
+          "sub": {
+            "truth": 0,
+            "found": 0,
+            "correct": 0,
+            "precision": null,
+            "recall": null
+          },
+          "pageAccuracy": 1
+        },
+        {
+          "layout": "indented numbered list inside a hint",
+          "predicted": "pass",
+          "sheets": 3,
+          "exactSheets": 3,
+          "main": {
+            "truth": 9,
+            "found": 9,
+            "correct": 9,
+            "precision": 1,
+            "recall": 1
+          },
+          "sub": {
+            "truth": 0,
+            "found": 0,
+            "correct": 0,
+            "precision": null,
+            "recall": null
+          },
+          "pageAccuracy": 1
+        },
+        {
+          "layout": "indented numbered steps inside printed solutions",
+          "predicted": "pass",
+          "sheets": 3,
+          "exactSheets": 3,
+          "main": {
+            "truth": 9,
+            "found": 9,
+            "correct": 9,
+            "precision": 1,
+            "recall": 1
+          },
+          "sub": {
+            "truth": 0,
+            "found": 0,
+            "correct": 0,
+            "precision": null,
+            "recall": null
+          },
+          "pageAccuracy": 1
+        },
+        {
+          "layout": "no numbering at all",
+          "predicted": "pass",
+          "sheets": 3,
+          "exactSheets": 3,
+          "main": {
+            "truth": 0,
+            "found": 0,
+            "correct": 0,
+            "precision": null,
+            "recall": null
+          },
+          "sub": {
+            "truth": 0,
+            "found": 0,
+            "correct": 0,
+            "precision": null,
+            "recall": null
+          },
+          "pageAccuracy": null
+        },
+        {
+          "layout": "two columns",
+          "predicted": "fail",
+          "sheets": 3,
+          "exactSheets": 0,
+          "main": {
+            "truth": 18,
+            "found": 9,
+            "correct": 9,
+            "precision": 1,
+            "recall": 0.5
+          },
+          "sub": {
+            "truth": 0,
+            "found": 0,
+            "correct": 0,
+            "precision": null,
+            "recall": null
+          },
+          "pageAccuracy": 1
+        },
+        {
+          "layout": "numbered list at the question margin inside a question",
+          "predicted": "fail",
+          "sheets": 3,
+          "exactSheets": 0,
+          "main": {
+            "truth": 9,
+            "found": 12,
+            "correct": 0,
+            "precision": 0,
+            "recall": 0
+          },
+          "sub": {
+            "truth": 0,
+            "found": 0,
+            "correct": 0,
+            "precision": null,
+            "recall": null
+          },
+          "pageAccuracy": null
+        },
+        {
+          "layout": "numbering that starts at 5",
+          "predicted": "fail",
+          "sheets": 3,
+          "exactSheets": 0,
+          "main": {
+            "truth": 12,
+            "found": 0,
+            "correct": 0,
+            "precision": null,
+            "recall": 0
+          },
+          "sub": {
+            "truth": 0,
+            "found": 0,
+            "correct": 0,
+            "precision": null,
+            "recall": null
+          },
+          "pageAccuracy": null
+        },
+        {
+          "layout": "starred question \"3*.\"",
+          "predicted": "fail",
+          "sheets": 3,
+          "exactSheets": 3,
+          "main": {
+            "truth": 15,
+            "found": 15,
+            "correct": 15,
+            "precision": 1,
+            "recall": 1
+          },
+          "sub": {
+            "truth": 0,
+            "found": 0,
+            "correct": 0,
+            "precision": null,
+            "recall": null
+          },
+          "pageAccuracy": 1
+        },
+        {
+          "layout": "lettered questions \"Question A\"",
+          "predicted": "fail",
+          "sheets": 3,
+          "exactSheets": 0,
+          "main": {
+            "truth": 12,
+            "found": 0,
+            "correct": 0,
+            "precision": null,
+            "recall": 0
+          },
+          "sub": {
+            "truth": 0,
+            "found": 0,
+            "correct": 0,
+            "precision": null,
+            "recall": null
+          },
+          "pageAccuracy": null
+        },
+        {
+          "layout": "numbering restarts in each section",
+          "predicted": "fail",
+          "sheets": 3,
+          "exactSheets": 0,
+          "main": {
+            "truth": 18,
+            "found": 9,
+            "correct": 0,
+            "precision": 0,
+            "recall": 0
+          },
+          "sub": {
+            "truth": 0,
+            "found": 0,
+            "correct": 0,
+            "precision": null,
+            "recall": null
+          },
+          "pageAccuracy": null
+        },
+        {
+          "layout": "number in the margin, slightly above its text",
+          "predicted": "fail",
+          "sheets": 3,
+          "exactSheets": 3,
+          "main": {
+            "truth": 12,
+            "found": 12,
+            "correct": 12,
+            "precision": 1,
+            "recall": 1
+          },
+          "sub": {
+            "truth": 0,
+            "found": 0,
+            "correct": 0,
+            "precision": null,
+            "recall": null
+          },
+          "pageAccuracy": 1
+        }
+      ],
+      "failures": [
+        {
+          "layout": "two columns",
+          "expected": "fail",
+          "missed": [
+            "4@1",
+            "5@1",
+            "6@1"
+          ],
+          "extra": []
+        },
+        {
+          "layout": "numbered list at the question margin inside a question",
+          "expected": "fail",
+          "missed": [
+            "1@1",
+            "2@1",
+            "3@1"
+          ],
+          "extra": [
+            "1@1(wrong line)",
+            "2@1(wrong line)",
+            "3@1(wrong line)",
+            "4@1(wrong line)"
+          ]
+        },
+        {
+          "layout": "numbering that starts at 5",
+          "expected": "fail",
+          "missed": [
+            "5@1",
+            "6@1",
+            "7@1",
+            "8@1"
+          ],
+          "extra": []
+        },
+        {
+          "layout": "lettered questions \"Question A\"",
+          "expected": "fail",
+          "missed": [
+            "A@1",
+            "B@1",
+            "C@1",
+            "D@1"
+          ],
+          "extra": []
+        },
+        {
+          "layout": "numbering restarts in each section",
+          "expected": "fail",
+          "missed": [
+            "A1@1",
+            "A2@1",
+            "A3@1",
+            "B1@1",
+            "B2@1",
+            "B3@1"
+          ],
+          "extra": [
+            "1@1(wrong line)",
+            "2@1(wrong line)",
+            "3@1(wrong line)"
+          ]
+        }
+      ]
+    },
+    "appTimings": {
+      "recordedAt": "2026-12-23T20:48:09.677Z",
+      "note": "Headless Chromium on Linux, web build served from 127.0.0.1. Not Edge on Windows, not the extension. No sign-in, first import, network or PDF rendering. Ends are on a painted frame (about 16 ms steps).",
+      "environment": {
+        "commit": "d5b1a1f3ee3539461fa47302bf5e99d402153561",
+        "uncommittedChanges": true,
+        "uncommittedFilesOutsideBenchmarks": 0,
+        "node": "v22.23.5",
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+        "cpuCount": 4,
+        "os": "Linux 6.18.44-fc-v5705 x64",
+        "loadAverage": [
+          0.95,
+          0.97,
+          0.68
+        ],
+        "chromium": "158.0.8127.88",
+        "viewport": {
+          "width": 1440,
+          "height": 900
+        },
+        "loadAverageAtEnd": [
+          0.88,
+          0.94,
+          0.69
+        ]
+      },
+      "pageErrors": [],
+      "metrics": [
+        {
+          "id": "app/cold-open-to-today-plan",
+          "kind": "observed-synthetic",
+          "fixture": "5 modules, 153 lectures, 50 sheets (6 questions on each unfinished sheet)",
+          "seed": 1501,
+          "warmups": 2,
+          "iterations": 25,
+          "unit": "ms",
+          "start": "navigation start, empty cache",
+          "end": "first painted frame with section[aria-label=\"Today's list\"] li[role=\"option\"]",
+          "value": {
+            "median": 249.5,
+            "p95": 276.2,
+            "max": 289.1,
+            "min": 187.7
+          }
+        },
+        {
+          "id": "app/open-sheet-to-timer-running",
+          "kind": "observed-synthetic",
+          "fixture": "5 modules, 153 lectures, 50 sheets (6 questions on each unfinished sheet)",
+          "seed": 1501,
+          "warmups": 2,
+          "iterations": 25,
+          "unit": "ms",
+          "start": "click on Open sheet in Today",
+          "end": "first painted frame with section[aria-label=\"Question timer\"] button[title^=\"Pause\"]",
+          "value": {
+            "median": 84.8,
+            "p95": 99.6,
+            "max": 105.7,
+            "min": 75
+          }
+        },
+        {
+          "id": "app/search-keystroke-to-results",
+          "kind": "observed-synthetic",
+          "fixture": "5 modules, 153 lectures, 50 sheets (6 questions on each unfinished sheet)",
+          "seed": 1501,
+          "warmups": 2,
+          "iterations": 25,
+          "unit": "ms",
+          "start": "input event, index already built",
+          "end": "first painted frame with [data-hit=\"0\"]",
+          "value": {
+            "median": 95.1,
+            "p95": 104,
+            "max": 105.5,
+            "min": 51.4
+          }
+        }
+      ]
+    },
+    "actions": {
+      "recordedAt": "2026-12-23T20:48:50.643Z",
+      "note": "App counts come from one scripted run each on simulated pages, not real Warwick or Echo360. Manual counts are a model, not observations. Neither counts sign-in, first import, setup, scrolling or thinking.",
+      "environment": {
+        "commit": "d5b1a1f3ee3539461fa47302bf5e99d402153561",
+        "uncommittedChanges": true,
+        "uncommittedFilesOutsideBenchmarks": 0,
+        "node": "v22.23.5",
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+        "cpuCount": 4,
+        "os": "Linux 6.18.44-fc-v5705 x64",
+        "loadAverage": [
+          0.9,
+          0.94,
+          0.69
+        ],
+        "chromium": "158.0.8127.88"
+      },
+      "metrics": [
+        {
+          "id": "app/default-settings",
+          "label": "Catch-up, default settings",
+          "kind": "counted-on-simulated-pages",
+          "fixture": "six lectures from six modules, then two sheets of six questions",
+          "seed": null,
+          "warmups": null,
+          "iterations": 1,
+          "unit": "operations",
+          "value": 28,
+          "observedPresses": 21,
+          "assumedPresses": 7,
+          "order": [
+            "lecture:a-l1",
+            "lecture:b-l1",
+            "lecture:c-l1",
+            "lecture:d-l1",
+            "lecture:e-l1",
+            "lecture:f-l1",
+            "sheet:a-s1",
+            "sheet:b-s1"
+          ],
+          "recorded": {
+            "lecturesDone": 6,
+            "sheetsDone": 2,
+            "questionLaps": 12
+          },
+          "actions": [
+            {
+              "what": "click the toolbar icon",
+              "how": "assumed (cannot be clicked headless)"
+            },
+            {
+              "what": "popup: open dashboard",
+              "how": "observed"
+            },
+            {
+              "what": "Today: Start studying",
+              "how": "observed"
+            },
+            {
+              "what": "lecture:a-l1: press play on the player",
+              "how": "assumed (the simulated player has no play button)"
+            },
+            {
+              "what": "lecture:a-l1: Start next (Enter)",
+              "how": "observed"
+            },
+            {
+              "what": "lecture:b-l1: press play on the player",
+              "how": "assumed (the simulated player has no play button)"
+            },
+            {
+              "what": "lecture:b-l1: Start next (Enter)",
+              "how": "observed"
+            },
+            {
+              "what": "lecture:c-l1: press play on the player",
+              "how": "assumed (the simulated player has no play button)"
+            },
+            {
+              "what": "lecture:c-l1: Start next (Enter)",
+              "how": "observed"
+            },
+            {
+              "what": "lecture:d-l1: press play on the player",
+              "how": "assumed (the simulated player has no play button)"
+            },
+            {
+              "what": "lecture:d-l1: Start next (Enter)",
+              "how": "observed"
+            },
+            {
+              "what": "lecture:e-l1: press play on the player",
+              "how": "assumed (the simulated player has no play button)"
+            },
+            {
+              "what": "lecture:e-l1: Start next (Enter)",
+              "how": "observed"
+            },
+            {
+              "what": "lecture:f-l1: press play on the player",
+              "how": "assumed (the simulated player has no play button)"
+            },
+            {
+              "what": "lecture:f-l1: Start next (Enter)",
+              "how": "observed"
+            },
+            {
+              "what": "sheet:a-s1: question 1 solved (S)",
+              "how": "observed"
+            },
+            {
+              "what": "sheet:a-s1: question 2 solved (S)",
+              "how": "observed"
+            },
+            {
+              "what": "sheet:a-s1: question 3 solved (S)",
+              "how": "observed"
+            },
+            {
+              "what": "sheet:a-s1: question 4 solved (S)",
+              "how": "observed"
+            },
+            {
+              "what": "sheet:a-s1: question 5 solved (S)",
+              "how": "observed"
+            },
+            {
+              "what": "sheet:a-s1: question 6 solved (S)",
+              "how": "observed"
+            },
+            {
+              "what": "sheet:a-s1: Start next (Enter)",
+              "how": "observed"
+            },
+            {
+              "what": "sheet:b-s1: question 1 solved (S)",
+              "how": "observed"
+            },
+            {
+              "what": "sheet:b-s1: question 2 solved (S)",
+              "how": "observed"
+            },
+            {
+              "what": "sheet:b-s1: question 3 solved (S)",
+              "how": "observed"
+            },
+            {
+              "what": "sheet:b-s1: question 4 solved (S)",
+              "how": "observed"
+            },
+            {
+              "what": "sheet:b-s1: question 5 solved (S)",
+              "how": "observed"
+            },
+            {
+              "what": "sheet:b-s1: question 6 solved (S)",
+              "how": "observed"
+            }
+          ]
+        },
+        {
+          "id": "manual/ordinary",
+          "kind": "modelled",
+          "fixture": "six lectures from six modules, then two sheets of six questions",
+          "seed": null,
+          "warmups": null,
+          "iterations": null,
+          "unit": "operations",
+          "value": 89,
+          "assumptions": "Signed in. One tracker (spreadsheet) open in a tab. Speed is chosen again for each recording. Per-question results are typed in after each sheet. Phone used as a lap timer.",
+          "steps": [
+            {
+              "what": "open the tracker",
+              "times": 1
+            },
+            {
+              "what": "lecture: open the module page from a bookmark",
+              "times": 6
+            },
+            {
+              "what": "lecture: open the Echo360 link",
+              "times": 6
+            },
+            {
+              "what": "lecture: click the next recording",
+              "times": 6
+            },
+            {
+              "what": "lecture: open the speed menu",
+              "times": 6
+            },
+            {
+              "what": "lecture: choose the speed",
+              "times": 6
+            },
+            {
+              "what": "lecture: press play",
+              "times": 6
+            },
+            {
+              "what": "lecture: go to the tracker",
+              "times": 6
+            },
+            {
+              "what": "lecture: tick it off",
+              "times": 6
+            },
+            {
+              "what": "sheet: open the module page from a bookmark",
+              "times": 2
+            },
+            {
+              "what": "sheet: open the sheet PDF",
+              "times": 2
+            },
+            {
+              "what": "sheet: open the phone stopwatch",
+              "times": 2
+            },
+            {
+              "what": "sheet: start it",
+              "times": 2
+            },
+            {
+              "what": "sheet: lap at the end of each question",
+              "times": 12
+            },
+            {
+              "what": "sheet: stop it",
+              "times": 2
+            },
+            {
+              "what": "sheet: go to the tracker",
+              "times": 2
+            },
+            {
+              "what": "sheet: mark each question",
+              "times": 12
+            },
+            {
+              "what": "sheet: type the total time",
+              "times": 2
+            },
+            {
+              "what": "sheet: tick the sheet",
+              "times": 2
+            }
+          ]
+        },
+        {
+          "id": "manual/fast",
+          "kind": "modelled",
+          "fixture": "six lectures from six modules, then two sheets of six questions",
+          "seed": null,
+          "warmups": null,
+          "iterations": null,
+          "unit": "operations",
+          "value": 44,
+          "assumptions": "Every class list and sheet PDF already open in tabs, keyboard shortcuts, speed remembered, a paper list or one-key tick, phone lap timer. No per-question record beyond the lap times.",
+          "steps": [
+            {
+              "what": "lecture: switch to the module tab",
+              "times": 6
+            },
+            {
+              "what": "lecture: click the next recording",
+              "times": 6
+            },
+            {
+              "what": "lecture: press play",
+              "times": 6
+            },
+            {
+              "what": "lecture: tick it off",
+              "times": 6
+            },
+            {
+              "what": "sheet: switch to the PDF tab",
+              "times": 2
+            },
+            {
+              "what": "sheet: start the phone stopwatch",
+              "times": 2
+            },
+            {
+              "what": "sheet: lap at the end of each question",
+              "times": 12
+            },
+            {
+              "what": "sheet: stop it",
+              "times": 2
+            },
+            {
+              "what": "sheet: tick the sheet",
+              "times": 2
+            }
+          ]
+        }
+      ]
+    },
+    "run": {
+      "recordedAt": "2026-12-23T20:48:50.669Z",
+      "environment": {
+        "commit": "d5b1a1f3ee3539461fa47302bf5e99d402153561",
+        "uncommittedChanges": true,
+        "uncommittedFilesOutsideBenchmarks": 0,
+        "node": "v22.23.5",
+        "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+        "cpuCount": 4,
+        "os": "Linux 6.18.44-fc-v5705 x64",
+        "loadAverage": [
+          0.55,
+          0.85,
+          0.67
+        ]
+      },
+      "loadAverageBeforeRun": 0.56,
+      "quietMachine": true
+    },
+    "notMeasured": {
+      "recordedAt": "2026-12-23T20:48:50.673Z",
+      "metrics": [
+        {
+          "id": "real/warwick-first-import",
+          "value": null,
+          "unit": "s",
+          "kind": null,
+          "reason": "needs a real signed-in Warwick account on Edge"
+        },
+        {
+          "id": "real/time-to-first-playable-lecture",
+          "value": null,
+          "unit": "s",
+          "kind": null,
+          "reason": "needs a real account and network"
+        },
+        {
+          "id": "real/manual-timetable-time",
+          "value": null,
+          "unit": "s",
+          "kind": null,
+          "reason": "needs people timing themselves"
+        },
+        {
+          "id": "real/user-time-saved",
+          "value": null,
+          "unit": "min",
+          "kind": null,
+          "reason": "needs a study with real users"
+        }
+      ]
+    }
+  }
+}
