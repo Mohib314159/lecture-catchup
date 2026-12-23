@@ -1,5 +1,6 @@
 /** Transcript hits in the search view, grouped by lecture. */
 import { useEffect, useMemo, useState } from 'react';
+import { useViewState } from '../../state/viewState';
 import { searchTranscripts, type TranscriptGroup, type TranscriptHit } from '@core';
 import { formatSec } from '@core/search';
 import { openLecture } from '../../state/workspace';
@@ -23,14 +24,15 @@ export function useTranscriptResults(query: string, moduleId: string, active: bo
   const records = useTranscripts();
   const lectures = useAppState((s) => s.lectures);
   const [term, setTerm] = useState(query);
-  const [open, setOpen] = useState<Record<string, boolean>>({});
-  const [all, setAll] = useState(false);
+  const [open, setOpen] = useViewState<Record<string, boolean>>('search.lectureOpen', {});
+  // "Show more" holds for the search it was pressed on.
+  const [allFor, setAllFor] = useViewState('search.allFor', '');
+  const all = allFor === `${moduleId}|${query}`;
   // Scanning every cue is cheap, but not needed on every keystroke.
   useEffect(() => {
     const t = setTimeout(() => setTerm(query), 90);
     return () => clearTimeout(t);
   }, [query]);
-  useEffect(() => setAll(false), [query, moduleId]);
 
   const groups = useMemo(
     () => (active && term.trim() ? searchTranscripts(records, lectures, term.trim(), moduleId || undefined) : []),
@@ -53,7 +55,7 @@ export function useTranscriptResults(query: string, moduleId: string, active: bo
     saved: [...records.values()].filter((r) => r.status === 'ok').length,
     isOpen: (id: string) => !!open[id],
     toggle: (id: string) => setOpen((o) => ({ ...o, [id]: !o[id] })),
-    showAll: () => setAll(true),
+    showAll: () => setAllFor(`${moduleId}|${query}`),
     hidden: all ? 0 : Math.max(0, groups.length - GROUPS_SHOWN),
   };
 }

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { today, type AppState, type BookmarkTag, type NoteTarget } from '@core';
 import { dueReviews } from '@core/captures';
 import { Bookmark as BookmarkIcon, Plus, Search } from 'lucide-react';
@@ -9,17 +9,18 @@ import { openQuickCapture } from '../../components/notes/useQuickCapture';
 import { jumpToLecture, jumpToTarget } from '../../components/notes/targets';
 import { useAppState } from '../../state/store';
 import { useRouteQuery } from '../../router';
+import { useViewState } from '../../state/viewState';
 
 type Tab = 'bookmarks' | 'notes' | 'confusion' | 'weak';
 const EMPTY: never[] = [];
 
 export default function NotesView() {
   const q0 = useRouteQuery().get('tab');
-  const [tab, setTab] = useState<Tab>((['bookmarks', 'notes', 'confusion', 'weak'] as const).find((t) => t === q0) ?? 'bookmarks');
-  const [query, setQuery] = useState('');
-  const [mod, setMod] = useState('all');
-  const [tag, setTag] = useState<'all' | BookmarkTag>('all');
-  const [status, setStatus] = useState<'open' | 'resolved' | 'all'>('open');
+  const [tab, setTab] = useViewState<Tab>('notes.tab', (['bookmarks', 'notes', 'confusion', 'weak'] as const).find((t) => t === q0) ?? 'bookmarks');
+  const [query, setQuery] = useViewState('notes.query', '');
+  const [mod, setMod] = useViewState('notes.module', 'all');
+  const [tag, setTag] = useViewState<'all' | BookmarkTag>('notes.tag', 'all');
+  const [status, setStatus] = useViewState<'open' | 'resolved' | 'all'>('notes.status', 'open');
 
   const state = useAppState((s) => s);
   const bookmarks = state.bookmarks ?? EMPTY;

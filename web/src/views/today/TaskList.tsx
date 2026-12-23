@@ -5,7 +5,7 @@ import { useRelevantNotes } from '../../components/notes/RelevantNotes';
 import { useAppState } from '../../state/store';
 import { ModuleDot, ProgressBar, hue } from '../../components/ui';
 import type { TimerSnapshot } from '../../state/timer';
-import type { Row } from './model';
+import { progressWords, type Row } from './model';
 import { openRow, startTimerFor } from './NextUpCard';
 
 interface ListProps {
@@ -141,7 +141,7 @@ function TaskRow({ row, selected, running, elapsedSec, onSelect, onToggle, onSto
           {showWatched && (
             <>
               <span aria-hidden className="text-ink-4">·</span>
-              <span className="num shrink-0">{Math.round(row.watchedFraction * 100)}% done</span>
+              <span className="num shrink-0">{progressWords(row)}</span>
             </>
           )}
         </div>

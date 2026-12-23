@@ -622,7 +622,7 @@ export default function PdfViewer({ data, initialPage = 1, onPageChange, onSelec
           }}
           onBlur={() => setPageInput(String(page))}
         />
-        <span className="text-xs text-ink-3 tabular-nums w-10" aria-label="Page count">
+        <span className="text-xs text-ink-3 tabular-nums min-w-10 shrink-0 whitespace-nowrap" aria-label="Page count">
           / {pageCount || '–'}
         </span>
         <button className="btn-ghost !px-1.5" onClick={() => goToPage(page + 1)} disabled={!doc || page >= pageCount} title="Next page (PgDn)" aria-label="Next page">

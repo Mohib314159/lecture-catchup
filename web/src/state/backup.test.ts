@@ -13,7 +13,7 @@ vi.mock('./store', () => ({
   actions: { importJSON: (j: string) => importJSON(j) },
 }));
 
-import { backupNow, deleteBackup, restoreBackup, startBackupEffects, withBackup, BACKUP_INTERVAL_MS } from './backup';
+import { backupNow, deleteBackup, missingLocalPdfs, restoreBackup, startBackupEffects, withBackup, BACKUP_INTERVAL_MS } from './backup';
 
 const read = () => JSON.parse(localStorage.getItem(STORAGE_KEYS.backups) ?? '[]') as { reason: string; state: AppState; bytes: number }[];
 const real = (n = 1): AppState => {
@@ -130,5 +130,25 @@ describe('startBackupEffects', () => {
     await vi.advanceTimersByTimeAsync(BACKUP_INTERVAL_MS * 2);
     expect(read()).toHaveLength(2);
     vi.useRealTimers();
+  });
+});
+
+describe('missingLocalPdfs', () => {
+  const r = (id: string, title: string, extra = {}) => ({ id, title, ...extra });
+  const library = {
+    resources: {
+      'local:a': r('local:a', 'B sheet'),
+      'local:b': r('local:b', 'Already here'),
+      'local:c': r('local:c', 'Old name'),
+      'local:d': r('local:d', 'Hidden'),
+      'local:e': r('local:e', 'Removed', { removed: true }),
+      'moodle:1': r('moodle:1', 'From Moodle'),
+    },
+  } as never;
+
+  it('lists hand-added PDFs not in this browser, using your titles', () => {
+    const state = { ...current, resourceEdits: { 'local:c': { title: 'A notes' }, 'local:d': { hidden: true } } };
+    expect(missingLocalPdfs(library, state, new Set(['local:b']))).toEqual(['A notes', 'B sheet']);
+    expect(missingLocalPdfs(undefined, state, new Set())).toEqual([]);
   });
 });

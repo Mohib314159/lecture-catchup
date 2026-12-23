@@ -18,7 +18,7 @@ export function connectionProblem(online: boolean, status: SyncStatus): Connecti
   if (!online) {
     return { kind: 'offline', sources, text: "You're offline. Planning and tracking still work; syncing resumes when you reconnect." };
   }
-  if (overall.state === 'signed-out') return { kind: 'signed-out', sources, text: `Sign in to ${names} to keep your lectures and sheets up to date.` };
+  if (overall.state === 'signed-out') return { kind: 'signed-out', sources, text: `Sign in to ${names} again to keep your lectures and sheets up to date. Warwick may ask for your usual second step (your authenticator).` };
   if (overall.state === 'offline') return { kind: 'unreachable', sources, text: `${names} can't be reached right now. Your saved data is all here.` };
   if (overall.state === 'error') return { kind: 'error', sources, text: `${names} didn't sync last time. Your saved data is safe.` };
   return null;

@@ -150,6 +150,29 @@ Question 2 of the exam used this.
   });
 });
 
+describe('detectQuestions: what must not hide a question', () => {
+  it('keeps questions at the top of two pages that differ only in their number', () => {
+    const p = pages('1. Show that f is continuous.\n2. State the theorem.\nDiscuss.', '3. Show that f is continuous.\n4. Give an example.\nDiscuss.');
+    expect(labels(p)).toEqual(['1', '2', '3', '4']);
+  });
+
+  it('still drops a real running header, numbered or not', () => {
+    const p = pages('1 Algebra Sheet\n1. Aaa\n2. Bbb\nx\nPage 1 of 2', '2 Algebra Sheet\n3. Ccc\n4. Ddd\ny\nPage 2 of 2');
+    expect(labels(p)).toEqual(['1', '2', '3', '4']);
+    expect(labels(pages('Exercise 5\n1. Aaa\n2. Bbb\nx\ny', 'Exercise 5\n3. Ccc\n4. Ddd\nx\ny'))).toEqual(['1', '2', '3', '4']);
+  });
+
+  it('a longer list indented inside one question is not the numbering', () => {
+    const r = detectQuestions(pages('1. First.\n2. Check each axiom:\n    1. closure\n    2. identity\n    3. inverses\n    4. associativity\n3. Third.'));
+    expect(r.map((q) => [q.label, q.text])).toEqual([['1', 'First.'], ['2', expect.stringContaining('Check each axiom')], ['3', 'Third.']]);
+  });
+
+  it('reads a starred number as its question', () => {
+    expect(labels(pages('1. A\n2*. B\n*3. C\n4. D'))).toEqual(['1', '2', '3', '4']);
+    expect(labels(pages('**1.** A\n**2.** B'))).toEqual(['1', '2']);
+  });
+});
+
 describe('detectQuestions: subquestions', () => {
   it('handles a) style and roman numerals under a question', () => {
     const r = detectQuestions(pages('1. Do the following.\na) First\nb) Second\n2. More.\n(i) Show this\n(ii) Show that\n(iii) Done'));

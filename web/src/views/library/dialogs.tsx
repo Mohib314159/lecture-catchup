@@ -39,9 +39,13 @@ export function DownloadBar({ loaded, total, className = '' }: { loaded: number;
   );
 }
 
-function updateHashPage(id: string, page: number) {
+/** Keep the page in this PDF's own address. The viewer can report a page just after it was closed: by then the
+ *  address belongs to the screen it was opened from, and must be left alone. Exported for tests. */
+export function updateHashPage(id: string, page: number) {
   try {
-    const target = `#/library/${encodeURIComponent(id)}${page > 1 ? `?page=${page}` : ''}`;
+    const own = `#/library/${encodeURIComponent(id)}`;
+    if (location.hash.split('?')[0] !== own) return;
+    const target = `${own}${page > 1 ? `?page=${page}` : ''}`;
     if (location.hash !== target) history.replaceState(history.state, '', target);
   } catch {
     /* ignore */

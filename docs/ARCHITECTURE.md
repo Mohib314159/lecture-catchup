@@ -27,11 +27,19 @@ Reads lecture rows from the course page: `div.class-row[data-test-lessonid]`. Th
 
 ## Playback tracker
 
-A content script in the isolated world samples the `<video>` element. It records covered intervals (so skipping and rewatching are handled), active watch time, and marks a lecture complete at 90% or more covered.
+A content script in the isolated world samples the `<video>` element. It records covered intervals (so skipping and rewatching are handled), active watch time, and content coverage (intro and outro left out by default). A lecture is ticked when coverage reaches the threshold (default 90%), or on reaching the final minutes with enough watched (default 5 minutes and 50%). An explicit untick is never overridden. Rules: `core/src/coverage.ts`, `extension/src/echo/completion-rules.ts`.
 
 ## Moodle import
 
-Courses and deadlines come from Moodle's AJAX `service.php` using the page's sesskey. Problem sheets come from parsing course pages. The calendar iCal export is a fallback.
+Courses and deadlines come from Moodle's AJAX `service.php` using the page's sesskey. Problem sheets, notes and solutions come from parsing course pages; PDFs are cached in IndexedDB (`web/src/integrations/moodle/`).
+
+## Calendar
+
+An `.ics` file (for example a Tabula timetable export) can be imported for busy time. There is no live Tabula connection (`core/src/ics.ts`).
+
+## Windows and messaging
+
+The service worker manages one app window, one study window and a minimised helper window (`extension/src/background/`). Content scripts never write `lc:state`; the app merges their records.
 
 ## Scheduler (core/)
 
@@ -45,10 +53,10 @@ Courses and deadlines come from Moodle's AJAX `service.php` using the page's ses
 chrome.storage.local (`STORAGE_KEYS` in core/src/types.ts):
 
 - `lc:state` dashboard state
-- `lc:echoSections`
-- `lc:watch`
-- `lc:moodle`
-- `lc:diagnostics`
+- `lc:echoSections`, `lc:watch`, `lc:moodle`, `lc:captures` (read from university pages and the player)
+- `lc:library` (resource metadata), `lc:syncStatus`, `lc:workspace`, `lc:backups`, `lc:echoCourseMap`, `lc:diagnostics`
+
+PDF bytes and extracted text are in IndexedDB; opt-in transcripts are in a separate database (`docs/TRANSCRIPTS.md`). Lap, resume and some device settings are in localStorage. Backups hold study state, not PDFs or transcripts.
 
 ## Verified vs untested
 

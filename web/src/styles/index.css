@@ -203,6 +203,15 @@
    comfortable wide-screen value (and removes it entirely for pages in "full width" mode), and
    uses fluid gutters so nothing hugs the edge on a 1920 window or crowds it at 1280. */
 @layer components {
+  /* A running timer needs the room more than the short date and the percentage do (both are on the page). */
+  @container (max-width: 480px) {
+    .lc-header:has(.lc-timer-chip) .lc-header-date,
+    .lc-header:has(.lc-timer-chip) .lc-header-progress { display: none !important; }
+  }
+  @container (max-width: 1000px) {
+    .lc-header:has(.lc-timer-chip) .lc-search { width: 2.5rem; flex: none; justify-content: center; padding-inline: 0; }
+    .lc-header:has(.lc-timer-chip) .lc-search > span { display: none; }
+  }
   .lc-main { --lc-max: 1720px; --lc-gutter: clamp(16px, 2.4vw, 48px); }
   .lc-main[data-wide='true'] { --lc-max: none; }
   .lc-main > div[class*='max-w-'] { max-width: var(--lc-max); padding-inline: var(--lc-gutter); }

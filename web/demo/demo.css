@@ -1,0 +1,44 @@
+/* Demo-only styles. None of this is part of the product. */
+:root { --demo-h: 36px; }
+
+#demo-bar {
+  position: fixed; inset: 0 0 auto 0; z-index: 35;
+  display: flex; align-items: center; justify-content: center; gap: 16px;
+  min-height: 36px; padding: 0 12px;
+  background: #121826; border-bottom: 1px solid #262f45; color: #c9d1e3;
+  font: 13px/1.35 'Inter Variable', system-ui, sans-serif;
+}
+#demo-bar p { margin: 0; padding: 4px 0; }
+#demo-bar div { display: flex; gap: 4px; flex: none; }
+#demo-bar button, #demo-bar a {
+  display: inline-flex; align-items: center; height: 36px; padding: 0 10px;
+  border: 0; border-radius: 8px; background: none; cursor: pointer;
+  color: #fff; font: inherit; font-weight: 500; text-decoration: none; white-space: nowrap;
+}
+#demo-bar button:hover, #demo-bar a:hover { background: rgba(255, 255, 255, 0.08); }
+@media (max-width: 560px) {
+  #demo-bar { justify-content: space-between; gap: 8px; font-size: 12px; }
+  #demo-bar div { flex-direction: column; gap: 0; }
+  #demo-bar button, #demo-bar a { height: 32px; justify-content: flex-end; }
+}
+
+#demo-notice {
+  position: fixed; left: 50%; bottom: 72px; transform: translateX(-50%); z-index: 70;
+  width: max-content; max-width: calc(100vw - 24px); padding: 10px 14px;
+  background: #1c2438; border: 1px solid #36415c; border-radius: 10px; color: #fff;
+  font: 14px/1.4 'Inter Variable', system-ui, sans-serif;
+}
+
+/* Make room for the label above the product's own sticky parts. */
+body { padding-top: var(--demo-h); box-sizing: border-box; }
+#root header.sticky { top: var(--demo-h); }
+#root aside.sticky { top: var(--demo-h); height: calc(100vh - var(--demo-h)); }
+@media (min-width: 1024px) {
+  #root .lg\:sticky.lg\:h-screen { top: var(--demo-h); height: calc(100vh - var(--demo-h)); }
+  #root .lg\:sticky.lg\:top-\[72px\] { top: calc(72px + var(--demo-h)); }
+}
+#root .sticky.top-14 { top: calc(3.5rem + var(--demo-h)); }
+/* A web page has no extension to be connected to, so the sidebar does not warn about it. */
+#root button[aria-label='Extension not connected'] { display: none; }
+
+.demo-blocked { max-width: 520px; margin: 15vh auto; padding: 0 20px; color: #c9d1e3; font: 15px/1.6 system-ui, sans-serif; }

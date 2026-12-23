@@ -191,6 +191,17 @@ export async function readLibrarySnapshot(): Promise<LibrarySnapshot | null> {
   return null;
 }
 
+/**
+ * Titles of PDFs a backup lists as added by hand (`local:<hash>`) that this browser does not have.
+ * Backups hold no file bytes, so nothing is restored for them; adding the same file again gives the same id.
+ */
+export function missingLocalPdfs(library: LibrarySnapshot | undefined, state: AppState, have: ReadonlySet<string>): string[] {
+  return Object.values(library?.resources ?? {})
+    .filter((r) => r.id.startsWith('local:') && !r.removed && !have.has(r.id) && !state.resourceEdits?.[r.id]?.hidden)
+    .map((r) => state.resourceEdits?.[r.id]?.title ?? r.title)
+    .sort((a, b) => a.localeCompare(b));
+}
+
 export function saveBlob(name: string, data: BlobPart, type: string): void {
   const url = URL.createObjectURL(new Blob([data], { type }));
   const a = document.createElement('a');

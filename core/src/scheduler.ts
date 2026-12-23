@@ -386,8 +386,11 @@ export function buildPlan(state: AppState, today: ISODate, opts: PlanOptions = {
       }
 
       const newWork = usedL + usedS - doneToday;
-      lecLeft = [...mods.values()].reduce((a, ms) => a + ms.queue.reduce((b, w) => b + w.remaining, 0), 0);
-      sheetLeft = sheetsLeft.reduce((a, w) => a + w.remaining, 0);
+      // An item within EPS of done counts as done here too: otherwise the crumbs of several items add up to
+      // "work left" that nothing can plan, and a plan that fits is called impossible.
+      const left = (w: { remaining: number }) => (w.remaining > EPS ? w.remaining : 0);
+      lecLeft = [...mods.values()].reduce((a, ms) => a + ms.queue.reduce((b, w) => b + left(w), 0), 0);
+      sheetLeft = sheetsLeft.reduce((a, w) => a + left(w), 0);
       if (overTarget) scheduledAfterTarget += newWork;
     }
 

@@ -7,6 +7,7 @@
     "test": "npm --prefix core test && npm --prefix web test && npm --prefix extension test",
     "build:web": "npm --prefix web run build",
     "build:extension": "npm --prefix extension run build",
-    "build": "npm run build:web && npm run build:extension"
+    "build": "npm run build:web && npm run build:extension",
+    "bench": "node benchmarks/run-all.mjs"
   }
 }

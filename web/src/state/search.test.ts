@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { sampleState, type AppState, type LibraryResource } from '@core';
-import { Indexer, LocalEngine, openSearchTarget, type TextStore } from './search';
+import { migrateState, sampleState, type AppState, type LibraryResource } from '@core';
+import { Indexer, LocalEngine, hiddenSolutionIds, openSearchTarget, withoutHiddenPages, type TextStore } from './search';
 import { actions, getState } from '../state/store';
 
 function memStore(): TextStore & { data: Map<string, { page: number; text: string }[]> } {
@@ -125,5 +125,64 @@ describe('openSearchTarget', () => {
     expect(location.hash).toContain('page=7');
     openSearchTarget({ kind: 'notes' });
     expect(location.hash).toBe('#/notes');
+  });
+});
+
+describe('hidden solutions', () => {
+  const setup = async (over: Partial<LibraryResource> = {}) => {
+    const state: AppState = migrateState(JSON.parse(JSON.stringify(sampleState())));
+    state.prefs!.library.hideSolutions = true;
+    const sheet = state.sheets[0];
+    sheet.title = 'Problem Sheet 3';
+    delete sheet.solutionRevealedAt;
+    delete sheet.solutionResourceId;
+    delete sheet.solutionLink;
+    const sol: LibraryResource = { ...res('sol', 'hs'), title: 'Sheet 3 solutions', kind: 'solutions', moduleId: sheet.moduleId, ...over };
+    const store = memStore();
+    store.data.set('hs', [{ page: 1, text: 'zebrafish lemma' }]);
+    const ix = new Indexer({ engine: () => new LocalEngine(), texts: store, blob: async () => null, extract: async () => [] });
+    const pages = async (s: AppState, r: LibraryResource[] = [sol]) => {
+      await ix.sync(s, r);
+      await vi.waitFor(() => expect(ix.status.working).toBe(false));
+      return ix.query('zebrafish', {});
+    };
+    return { state, sheet, sol, ix, pages };
+  };
+  const show = (s: AppState): AppState => ({ ...s, prefs: { ...s.prefs!, library: { ...s.prefs!.library, hideSolutions: false } } });
+
+  it('keeps page text out, keeps the title, and follows the preference both ways', async () => {
+    const { state, ix, pages } = await setup();
+    expect(await pages(state)).toEqual([]);
+    const title = await ix.query('solutions', { types: ['resource'] });
+    expect(title[0].doc.source).toContain('solutions');
+    expect((await pages(show(state))).map((h) => h.doc.type)).toEqual(['page']);
+    expect(await pages(state)).toEqual([]); // turning it back on removes the indexed page
+  });
+
+  it('shows text after a reveal, for an automatically matched file with no solutionResourceId', async () => {
+    const { state, sheet, pages } = await setup();
+    expect(await pages(state)).toEqual([]);
+    const revealed = { ...state, sheets: state.sheets.map((s) => (s.id === sheet.id ? { ...s, solutionRevealedAt: '2026-01-01T00:00:00Z' } : s)) };
+    expect((await pages(revealed)).length).toBe(1);
+  });
+
+  it('follows a kind edit, a sheet linked to the file, and a chosen solutions file of another kind', async () => {
+    const { state, sheet, sol, pages } = await setup({ kind: 'notes', title: 'Handout' });
+    expect((await pages(state)).length).toBe(1);
+    const edited: AppState = { ...state, resourceEdits: { sol: { kind: 'solutions' } } };
+    expect(await pages(edited)).toEqual([]);
+    sheet.resourceId = sol.id;
+    expect(await pages({ ...edited })).toEqual([]);
+    delete sheet.resourceId;
+    sheet.solutionResourceId = sol.id;
+    expect(await pages({ ...state })).toEqual([]);
+  });
+
+  it('hides identical copies and filters hits the index has not dropped yet', async () => {
+    const { state, sol, ix, pages } = await setup();
+    const copy = { ...res('copy', 'hs'), title: 'Handout' };
+    expect(await pages(state, [sol, copy])).toEqual([]);
+    expect((await pages(show(state))).length).toBeGreaterThan(0);
+    expect(withoutHiddenPages(await ix.query('zebrafish', {}), hiddenSolutionIds(state, [sol]))).toEqual([]);
   });
 });

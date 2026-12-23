@@ -3,7 +3,7 @@ import { toISODate, type AppState, type Lecture } from '@core';
 import { getState, mutate } from '../../state/store';
 import { toggleRow } from './complete';
 import { ledger } from './ledger';
-import { buildTodayModel } from './model';
+import { buildTodayModel, progressWords } from './model';
 import { recentActivity, timeAgo, todayStats } from './stats';
 import { buildPlan } from '@core';
 
@@ -143,5 +143,17 @@ describe('Today stats', () => {
     const now = new Date(Date.parse(at(12)) + 30 * 60_000);
     expect(timeAgo({ at: Date.parse(at(12)), date: TODAY }, now, TODAY, (d) => d)).toBe('30 min ago');
     expect(timeAgo({ at: null, date: '2000-01-01' }, now, TODAY, () => 'Sat 1 Jan')).toBe('Sat 1 Jan');
+  });
+});
+
+describe('Today: the words for a part-done lecture', () => {
+  it('says watched for measured coverage and marked done for a partial tick', () => {
+    mutate(() => base({ lectures: [lec(1, { watchedFraction: 0.42 }), lec(2, { manualFraction: 0.42 }), lec(3, { watchedFraction: 0.6, manualFraction: 0.42 })] }));
+    const s = getState();
+    const rows = buildTodayModel(s, buildPlan(s, TODAY), [], null).rows;
+    const words = (id: string) => progressWords(rows.find((r) => r.refId === id)!);
+    expect(words('l1')).toBe('42% watched');
+    expect(words('l2')).toBe('42% marked done');
+    expect(words('l3')).toBe('60% watched');
   });
 });

@@ -1,0 +1,17 @@
+html { background: #070b14; }
+body { margin: 0; color: #c9d1e3; font: 14px/1.5 'Inter Variable', system-ui, sans-serif; }
+.player { max-width: 1000px; margin: 0 auto; padding: 20px 20px 48px; }
+h1 { margin: 0 0 12px; font-size: 20px; color: #fff; }
+video { display: block; width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: 10px; }
+.controls { display: flex; flex-wrap: wrap; align-items: center; min-height: 36px; margin-top: 8px; font-variant-numeric: tabular-nums; }
+.speeds { display: flex; flex-wrap: wrap; gap: 6px; }
+.speeds button {
+  min-width: 56px; height: 36px; border: 1px solid #2b344b; border-radius: 8px; background: none;
+  color: #c9d1e3; font: inherit; cursor: pointer;
+}
+.speeds button[aria-pressed='true'] { background: #e8ecf6; border-color: #e8ecf6; color: #0b0f1a; }
+.about { max-width: 620px; color: #8b95ad; }
+a { display: inline-flex; align-items: center; min-height: 36px; color: #fff; }
+/* Keep the video clear of the study panel, which starts at the top right: beside it, or below it on a narrow screen. */
+@media (max-width: 899px) { .player { padding-top: 320px; } }
+@media (min-width: 900px) { .player { margin: 0; padding-right: 352px; max-width: 1352px; } }

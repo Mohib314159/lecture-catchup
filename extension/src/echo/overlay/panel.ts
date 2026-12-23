@@ -61,7 +61,9 @@ export interface TransitionSpec {
   heading: string;
   stat?: string;
   delta?: { text: string; tone: 'ahead' | 'behind' | 'even' };
-  actions: BannerAction[];
+  actions: (BannerAction & { quiet?: boolean })[];
+  /** One quiet line under the buttons. */
+  note?: string;
   /** Seconds until `onCountdownDone`; omitted = no countdown. */
   countdownSec?: number;
   countdownLabel?: string;
@@ -275,6 +277,7 @@ export class OverlayPanel {
         this.hideBanner(spec.id);
       });
       b.append(x);
+      b.classList.add('can-close'); // the × keeps the corner however the buttons wrap
     }
     b.hidden = false;
     if (spec.timeoutMs) this.bannerTimer = setTimeout(() => this.hideBanner(spec.id), spec.timeoutMs);
@@ -304,7 +307,7 @@ export class OverlayPanel {
     if (t.delta) card.append(h('div', { class: t.delta.tone === 'even' ? 'stat' : t.delta.tone, text: t.delta.text }));
     const row = h('div', { class: 'row' });
     for (const a of t.actions) {
-      const btn = h('button', { class: a.primary ? 'b primary' : 'b', type: 'button', text: a.label });
+      const btn = h('button', { class: a.primary ? 'b primary' : a.quiet ? 'b ghost' : 'b', type: 'button', text: a.label });
       btn.addEventListener('click', (ev) => {
         ev.stopPropagation();
         this.stopCountdown();
@@ -319,6 +322,7 @@ export class OverlayPanel {
     });
     row.append(stay);
     card.append(row);
+    if (t.note) card.append(h('div', { class: 'stat', role: 'status', text: t.note }));
     if (t.countdownSec && t.countdownSec > 0 && t.onCountdownDone) {
       let left = Math.round(t.countdownSec);
       const label = h('span', { 'data-countdown': '' });

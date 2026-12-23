@@ -4,11 +4,13 @@
  * only the part that is.
  *
  * How it works
- *  1. Drop page headers/footers (page numbers, lines repeated on several pages).
+ *  1. Drop page headers/footers (page numbers, lines repeated on several pages). "4. Show that ..." and
+ *     "7. Show that ..." are two questions, not a header: numbered lines go only when repeated exactly.
  *  2. Parse every line as a possible top-level marker ("1.", "1)", "Q1", "Question 1", "Exercise 1.2",
  *     "**1.**", "1 Let ...").
  *  3. Keep the longest *consecutive* chain 1,2,3,... (or 1.1,1.2,2.1,...) whose markers share a left
- *     margin. Stray numbers (dates, lists inside proofs, equation numbers) fall out of the chain.
+ *     margin. Stray numbers (dates, lists inside proofs, equation numbers) fall out of the chain, and
+ *     so does a longer numbered list indented inside one question.
  *  4. Inside each question, find sub-markers the same way: letters (a),(b),... and, when clearly
  *     consistent (at least (i),(ii)), roman numerals, nested under a letter ("1(a)(i)") or directly
  *     under the question ("2(ii)").
@@ -47,6 +49,9 @@ const MAX_TEXT = 120;
 const MONTHS = /^(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\b/i;
 const PAGE_NUMBER_RE = /^(?:page\s+\d+(?:\s*(?:of|\/)\s*\d+)?|[-–—]?\s*\d{1,3}\s*[-–—]?|\d{1,3}\s*(?:\/|of)\s*\d{1,3})$/i;
 
+/** A question number with its punctuation or word ("4. ", "4) ", "Question 4"), not a bare "4 Algebra" page header. */
+const NUMBERED_RE = /^(?:\*\*|__)?(?:\d{1,2}(?:\.\d{1,2})?[.)]\s|(?:question|exercise|problem|q)\s*\d)/i;
+
 function clean(s: string): string {
   return s.replace(/[\u00a0\u2009\u202f]/g, ' ').replace(/\s+/g, ' ').trim();
 }
@@ -61,16 +66,26 @@ function prepare(pages: PageLines[]): Line[] {
   const cleaned = pages.map((p) => ({ page: p.page, lines: p.lines.map((l) => ({ text: clean(l.text), x: l.x })).filter((l) => l.text) }));
   // Skeletons of the first/last two lines of each page; repeated on >= 2 pages => header/footer.
   const edgeCount = new Map<string, number>();
+  const exactCount = new Map<string, number>();
   for (const p of cleaned) {
     const seen = new Set<string>();
-    for (const l of [...p.lines.slice(0, 2), ...p.lines.slice(-2)]) seen.add(skeleton(l.text));
+    const exact = new Set<string>();
+    for (const l of [...p.lines.slice(0, 2), ...p.lines.slice(-2)]) {
+      seen.add(skeleton(l.text));
+      exact.add(l.text);
+    }
     for (const k of seen) edgeCount.set(k, (edgeCount.get(k) ?? 0) + 1);
+    for (const k of exact) exactCount.set(k, (exactCount.get(k) ?? 0) + 1);
   }
+  const repeated = (text: string) => {
+    if (cleaned.length < 2 || (edgeCount.get(skeleton(text)) ?? 0) < 2) return false;
+    return (exactCount.get(text) ?? 0) >= 2 || !NUMBERED_RE.test(text);
+  };
   const out: Line[] = [];
   for (const p of cleaned) {
     p.lines.forEach((l, i) => {
       const edge = i < 2 || i >= p.lines.length - 2;
-      if (edge && (PAGE_NUMBER_RE.test(l.text) || (cleaned.length > 1 && (edgeCount.get(skeleton(l.text)) ?? 0) >= 2))) return;
+      if (edge && (PAGE_NUMBER_RE.test(l.text) || repeated(l.text))) return;
       out.push({ text: l.text, x: l.x, page: p.page, idx: out.length });
     });
   }
@@ -87,7 +102,7 @@ interface Cand {
   x?: number;
 }
 
-function longestChain<T extends Cand>(cands: T[], startOK: (c: T) => boolean, nextOK: (prev: T, c: T) => boolean): T[] {
+function longestChain<T extends Cand>(cands: T[], startOK: (c: T) => boolean, nextOK: (prev: T, c: T) => boolean, all?: { chain: T[]; x: number }[]): T[] {
   const anchors = [...new Set(cands.filter((c) => c.x !== undefined).map((c) => c.x as number))];
   if (!anchors.length) anchors.push(0);
   let best: T[] = [];
@@ -112,6 +127,7 @@ function longestChain<T extends Cand>(cands: T[], startOK: (c: T) => boolean, ne
     if (end < 0) continue;
     const chain: T[] = [];
     for (let i = end; i >= 0; i = back[i]) chain.unshift(sub[i]);
+    all?.push({ chain, x: ax });
     if (chain.length > best.length || (chain.length === best.length && ax < bestX)) {
       best = chain;
       bestX = ax;
@@ -136,7 +152,8 @@ interface TopCand extends Cand {
 }
 
 const KEYWORD_RE = /^(?:\*\*|__)?(question|qu|q|exercise|ex|problem|solution)\s*[.:]?\s*(\d{1,2})(?:\.(\d{1,2}))?(?![\d])\s*(?:[.):\-–—]|\*\*|__)?\s*(.*)$/i;
-const PLAIN_RE = /^(?:\*\*|__)?(\d{1,2})(?:\.(\d{1,2}))?(?:([.)])(?=\s|\*|_|$)|(?=\s|\*|_))\s*(?:\*\*|__)?\s*(.*)$/;
+// A star on the number ("3*.", "*3.") marks a harder question.
+const PLAIN_RE = /^(?:\*\*|__|[*†]\s?)?(\d{1,2})(?:\.(\d{1,2}))?(?:[*†](?=[.)]))?(?:([.)])(?=\s|\*|_|$)|(?=\s|\*|_))\s*(?:\*\*|__)?\s*(.*)$/;
 
 function parseTop(line: Line): TopCand | undefined {
   const k = KEYWORD_RE.exec(line.text);
@@ -171,14 +188,22 @@ function topLevelChain(lines: Line[]): TopCand[] {
     groups.set(key, [...(groups.get(key) ?? []), c]);
   }
   let best: TopCand[] = [];
+  const all: { chain: TopCand[]; x: number }[] = [];
   for (const g of groups.values()) {
-    const chain = longestChain(g, topStart, topNext);
+    const chain = longestChain(g, topStart, topNext, all);
     // A lone bare "1 Let ..." is not evidence of a question.
     if (chain.length < (chain.every((c) => c.bare) ? 2 : 1)) continue;
     const better = chain.length > best.length || (chain.length === best.length && chain.some((c) => c.keyword) && !best.some((c) => c.keyword));
     if (better) best = chain;
   }
-  return best;
+  // A numbered list inside one question (steps, axioms) can be longer than the sheet's own numbering.
+  const from = best[0]?.line.idx;
+  const to = best[best.length - 1]?.line.idx;
+  const bestX = Math.min(...best.map((c) => c.x ?? Infinity));
+  const outer = all.find(
+    ({ chain, x }) => chain.length >= 3 && chain.every((c) => !c.bare) && x < bestX - X_TOL && chain.some((c, i) => i + 1 < chain.length && c.line.idx < from && chain[i + 1].line.idx > to),
+  );
+  return outer?.chain ?? best;
 }
 
 /* ------------------------------------------------------------------ */

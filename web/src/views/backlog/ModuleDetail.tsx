@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Archive, ChevronRight, Minus, Plus, Trash2 } from 'lucide-react';
 import { MODULE_COLORS, type Module } from '@core';
 import { actions, useAppState } from '../../state/store';
+import { useViewState } from '../../state/viewState';
 import { formatHours } from '../../lib/format';
 import { Segmented, hue } from '../../components/ui';
 import { Confirm, Disclosure, InlineText, Swatches, lectureMin, sheetMin } from './shared';
@@ -14,7 +15,7 @@ import ManualTools from './ManualTools';
 
 export default function ModuleDetail({ module: m, onDeleted }: { module: Module; onDeleted: () => void }) {
   const [confirmDel, setConfirmDel] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useViewState(`backlog.settings:${m.id}`, false);
   const [through, setThrough] = useState<number | null>(null);
   const lectures = useAppState((s) => s.lectures);
   const sheets = useAppState((s) => s.sheets);
@@ -42,7 +43,7 @@ export default function ModuleDetail({ module: m, onDeleted }: { module: Module;
             type="button"
             aria-expanded={settingsOpen}
             onClick={() => setSettingsOpen((v) => !v)}
-            className="flex h-8 shrink-0 items-center gap-1.5 rounded px-2 text-sm text-ink-2 transition-colors duration-150 hover:bg-raised/60 hover:text-ink"
+            className="flex h-9 shrink-0 items-center gap-1.5 rounded px-2 text-sm text-ink-2 transition-colors duration-150 hover:bg-raised/60 hover:text-ink"
           >
             Module settings
             <ChevronRight size={14} strokeWidth={1.75} className={`transition-transform duration-150 ${settingsOpen ? 'rotate-90' : ''}`} />

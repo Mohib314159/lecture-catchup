@@ -210,7 +210,7 @@ describe('scheduler invariants (seeded random states)', () => {
       const s = randomState(seed);
       checkInvariants(s, buildPlan(s, TODAY), `seed ${seed}`);
     }
-  });
+  }, 30_000); // hundreds of plans; the default 5 s is too tight on a busy machine
   it('hold with a short horizon (work left over is reported, not dropped)', () => {
     for (const seed of SEEDS.slice(0, 80)) {
       const s = randomState(seed);

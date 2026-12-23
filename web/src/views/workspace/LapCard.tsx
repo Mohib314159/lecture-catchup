@@ -53,7 +53,7 @@ export function LapCard({ sheet, run, question, running, lapSec, onPause, onResu
   const slept = run?.slept;
 
   return (
-    <section aria-label="Question timer" className="rounded-xl border border-line bg-raised/40 p-5">
+    <section aria-label="Question timer" className="[container-type:inline-size] rounded-xl border border-line bg-raised/40 p-5">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex items-baseline gap-2 text-sm text-ink-3">
@@ -94,7 +94,7 @@ export function LapCard({ sheet, run, question, running, lapSec, onPause, onResu
             key={outcome}
             type="button"
             onClick={() => lapTimer.press(sheet.id, outcome)}
-            className="group relative flex h-[76px] min-w-0 flex-col items-center justify-center gap-1.5 rounded-lg px-1 text-[15px] font-semibold text-ink transition-[background-color,box-shadow,transform] duration-150 active:scale-[0.98]"
+            className="group relative flex h-[76px] min-w-0 flex-col items-center justify-center gap-1.5 rounded-lg px-1 text-[15px] [@container(max-width:270px)]:text-[13px] font-semibold text-ink transition-[background-color,box-shadow,transform] duration-150 active:scale-[0.98]"
             style={{
               backgroundColor: `color-mix(in srgb, ${tint} 14%, transparent)`,
               boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${tint} 30%, transparent)`,
@@ -115,7 +115,7 @@ export function LapCard({ sheet, run, question, running, lapSec, onPause, onResu
               <span>
                 {lastQ.label} {PAST[last.outcome]} in <span className="num text-ink">{clock(last.sec)}</span>
               </span>
-              <span className="flex items-center gap-1" role="radiogroup" aria-label={`How hard was ${lastQ.label}?`}>
+              <span className="flex flex-wrap items-center gap-1" role="radiogroup" aria-label={`How hard was ${lastQ.label}?`}>
                 <span className="mr-1 text-ink-3">How hard?</span>
                 {([1, 2, 3, 4, 5] as const).map((n) => (
                   <button

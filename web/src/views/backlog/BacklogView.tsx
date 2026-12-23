@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { MoreHorizontal } from 'lucide-react';
 import { useAppState, actions } from '../../state/store';
 import { withBackup } from '../../state/backup';
+import { useViewState } from '../../state/viewState';
 import { ModuleDot, ProgressBar } from '../../components/ui';
 import { formatHours } from '../../lib/format';
 import { Confirm, lectureMin, sheetMin } from './shared';
@@ -15,7 +16,7 @@ export default function BacklogView() {
   const lectures = useAppState((s) => s.lectures);
   const sheets = useAppState((s) => s.sheets);
   const isSample = useAppState((s) => !!s.isSample);
-  const [sel, setSel] = useState<string | null>(null);
+  const [sel, setSel] = useViewState<string | null>('backlog.module', null);
   const [adding, setAdding] = useState(false);
   const [clearing, setClearing] = useState(false);
   const [menu, setMenu] = useState(false);

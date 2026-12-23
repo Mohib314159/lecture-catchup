@@ -19,6 +19,7 @@ import { CoverageLine, Marked } from './parts';
 import { openTranscriptRow, TranscriptResults, useTranscriptResults } from './TranscriptResults';
 import { useSaveTranscripts } from '../../state/transcripts';
 import { navigate } from '../../router';
+import { useViewState } from '../../state/viewState';
 
 export const TYPE_META: Record<SearchType, { label: string; plural: string; icon: LucideIcon; action: string }> = {
   lecture: { label: 'Lecture', plural: 'Lectures', icon: Play, action: 'Open recording' },
@@ -54,9 +55,9 @@ export default function SearchView() {
   const urlQ = params.get('q') ?? '';
   const [input, setInput] = useState(urlQ);
   const lastPushed = useRef(urlQ);
-  const [chip, setChip] = useState('all');
-  const [moduleId, setModuleId] = useState('');
-  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  const [chip, setChip] = useViewState('search.chip', 'all');
+  const [moduleId, setModuleId] = useViewState('search.module', '');
+  const [expanded, setExpanded] = useViewState<Record<string, boolean>>('search.expanded', {});
   const [sel, setSel] = useState(0);
   const allModules = useAppState((s) => s.modules);
   const modules = useMemo(() => allModules.filter((m) => !m.archived), [allModules]);
@@ -76,7 +77,7 @@ export default function SearchView() {
     setInput(v);
     lastPushed.current = v;
     const hash = v ? `#/search?q=${encodeURIComponent(v)}` : '#/search';
-    if (location.hash !== hash) history.replaceState(null, '', hash);
+    if (location.hash !== hash) history.replaceState(history.state, '', hash);
   };
 
   const filters = useMemo(

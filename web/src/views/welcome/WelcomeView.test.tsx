@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { describe, expect, it } from 'vitest';
 import WelcomeView from './WelcomeView';
 import { actions, getState } from '../../state/store';
+import { migrateState, sampleState, today } from '@core';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -35,5 +36,38 @@ describe('welcome steps', () => {
     await press('Go to Today');
     expect(location.hash).toBe('#/today');
     act(() => root.unmount());
+  });
+});
+
+describe('welcome Today step figures', () => {
+  const open = async () => {
+    location.hash = '#/welcome/4';
+    const el = document.body.appendChild(document.createElement('div'));
+    const root = createRoot(el);
+    act(() => root.render(<WelcomeView />));
+    await tick();
+    const text = el.textContent!;
+    const figures = el.querySelector('[aria-label="Your backlog"]')?.textContent;
+    act(() => root.unmount());
+    el.remove();
+    return { text, figures };
+  };
+  const real = (targetWeeks: number) => {
+    const s = migrateState(sampleState());
+    actions.importJSON(JSON.stringify({ ...s, isSample: false, settings: { ...s.settings, startDate: today(), targetWeeks } }));
+  };
+
+  it('shows nothing for sample data', async () => {
+    actions.resetToSample();
+    expect((await open()).figures).toBeUndefined();
+  });
+
+  it('shows what is left, hours and a finish date, and says when the target is out of reach', async () => {
+    real(52);
+    const fine = await open();
+    expect(fine.figures).toMatch(/Left to do\d+ lectures?.*Hours left[\d.]+hExpected finish/);
+    expect(fine.text).not.toContain('more a day');
+    actions.importJSON(JSON.stringify({ ...getState(), availability: { weekly: [5, 5, 5, 5, 5, 5, 5], overrides: {} } }));
+    expect((await open()).text).toMatch(/About .+ more a day would meet /);
   });
 });

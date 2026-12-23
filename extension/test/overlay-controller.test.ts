@@ -134,6 +134,16 @@ describe('intro skip and outro advance', () => {
     h.ctl.destroy();
   });
 
+  it('resumes from the place the app remembers when the player has no record of its own (restored backup)', () => {
+    const remembered = linkedState((s) => (s.prefs!.tracking.skipIntroMin = 5));
+    remembered.lectures.find((l) => l.echoLessonId === LESSON)!.positionSec = 1500;
+    const h = setup(remembered, { positionSec: 0.4 }); // this visit's own position, a moment after loading
+    h.ctl.tick();
+    expect(h.st.currentTime).toBe(1500);
+    expect(banner(h)).toBe('resume');
+    h.ctl.destroy();
+  });
+
   it('the skipped intro counts as covered (coverage over the content range)', () => {
     // 3600 s, 90% = 3240: the intro (300 s) plus 2940 s watched is enough.
     const h = setup(linkedState((s) => (s.prefs!.tracking.skipIntroMin = 5)), { coveredSec: 2940, intervals: [[300, 3240]] });
@@ -237,6 +247,32 @@ describe('intro skip and outro advance', () => {
     h.st.currentTime = 3450;
     h.v.dispatchEvent(new Event('seeked'));
     expect(h.events).toHaveLength(1);
+    h.ctl.destroy();
+  });
+
+  it('Take a break stops the countdown, keeps Next lecture ready and never advances afterwards', async () => {
+    vi.useFakeTimers();
+    const h = setup(linkedState(autoOn({ autoAdvanceDelaySec: 3 })));
+    h.ctl.tick();
+    h.st.paused = false;
+    h.st.currentTime = 3400;
+    h.v.dispatchEvent(new Event('seeked'));
+    expect(q(h, '[data-countdown]')).not.toBeNull();
+    clickText(h, '.card', 'Take a break');
+    expect(q(h, '[data-countdown]')).toBeNull();
+    const card = q(h, '.card')!;
+    expect(card.textContent).toContain("Paused. Start the next lecture when you're ready.");
+    expect(card.textContent).not.toContain('Take a break');
+    expect(Array.from(card.querySelectorAll('button')).find((b) => b.textContent === 'Next lecture')!.classList.contains('primary')).toBe(true);
+    // The recording then ends: no countdown of either kind, and nothing is navigated.
+    h.st.ended = true;
+    h.ctl.tick();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(q(h, '[data-countdown]')).toBeNull();
+    expect(h.send).not.toHaveBeenCalled();
+    clickText(h, '.card', 'Next lecture');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.send).toHaveBeenCalled();
     h.ctl.destroy();
   });
 

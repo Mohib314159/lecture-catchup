@@ -1,10 +1,12 @@
 import { useMemo } from 'react';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, Coffee } from 'lucide-react';
 import { nextPlannedTask, today as todayFn } from '@core';
 import type { ProblemSheet } from '@core';
 import { getState } from '../../state/store';
 import { navigate } from '../../router';
-import { getSession, session } from '../../state/session';
+import { leaveSheetScreen, sheetOrigin } from '../../state/viewState';
+import { TITLES } from '../../components/shell/nav';
+import { session, useSession } from '../../state/session';
 import { openTask } from '../../state/workspace';
 import { nextOpenSheet } from '../../state/libraryOpen';
 import { useAppState } from '../../state/store';
@@ -24,7 +26,7 @@ export function NextSteps({ sheet }: { sheet: ProblemSheet }) {
   const sheets = useAppState((st) => st.sheets);
   const moduleName = useAppState((st) => st.modules.find((m) => m.id === sheet.moduleId));
   const sameModule = useMemo(() => nextOpenSheet(sheets, sheet.moduleId, sheet.id), [sheets, sheet.moduleId, sheet.id]);
-  const s = getSession();
+  const s = useSession();
   const inSession = s.active && s.current?.kind === 'sheet' && s.current.refId === sheet.id && (s.phase === 'running' || s.phase === 'paused' || s.phase === 'transition');
   const next = () => {
     if (inSession) session.next();
@@ -40,18 +42,23 @@ export function NextSteps({ sheet }: { sheet: ProblemSheet }) {
           </button>
         )}
         {sameModule && task?.refId !== sameModule.id && (
-          <button type="button" className={task || inSession ? 'btn h-10' : 'btn-primary'} onClick={() => navigate('sheet', sameModule.id)} title={sameModule.title}>
-            Next sheet in {moduleName?.code || moduleName?.name || 'this module'}: {sameModule.title}
+          <button type="button" className={`max-w-full min-w-0 [&>svg]:shrink-0 ${task || inSession ? 'btn h-10' : 'btn-primary'}`} onClick={() => navigate('sheet', sameModule.id)} title={sameModule.title}>
+            <span className="truncate">Next sheet in {moduleName?.code || moduleName?.name || 'this module'}: {sameModule.title}</span>
             <ArrowRight size={16} strokeWidth={2} />
           </button>
         )}
-        {nextSheet && nextSheet.id !== sameModule?.id && (!task || task.refId !== nextSheet.id) && (
+        {nextSheet && !sameModule && (!task || task.refId !== nextSheet.id) && (
           <button type="button" className="btn h-10" onClick={() => navigate('sheet', nextSheet.id)} title={nextSheet.title}>
             Next sheet
           </button>
         )}
-        <button type="button" className="btn-ghost h-10" onClick={() => navigate('today')}>
-          Back to plan
+        {(inSession || !s.active) && (
+          <button type="button" className="btn-ghost h-10" onClick={() => session.startBreak()}>
+            <Coffee size={16} strokeWidth={1.75} /> Take a break
+          </button>
+        )}
+        <button type="button" className="btn-ghost h-10" onClick={leaveSheetScreen}>
+          Back to {TITLES[sheetOrigin() as keyof typeof TITLES] ?? 'Today'}
         </button>
       </div>
       {task && <div className="mt-2 truncate text-xs text-ink-3">Up next: {task.title}</div>}

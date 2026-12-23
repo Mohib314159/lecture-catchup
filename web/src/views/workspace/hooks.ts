@@ -4,7 +4,7 @@ import { matchSolution, type SolutionMatch } from '@core/library';
 import { canAutoDetect } from '@core/questions';
 import { getState } from '../../state/store';
 import { useLibrary, useResource } from '../../state/library';
-import { detectSheetQuestions, type DetectResult } from '../../state/questions';
+import { detectSheetQuestions, fileReplaced, type DetectResult } from '../../state/questions';
 
 /** Width of an element, kept up to date with a ResizeObserver. */
 export function useElementWidth(ref: RefObject<HTMLElement>): number {
@@ -94,14 +94,15 @@ export function useFillHeight(ref: RefObject<HTMLElement>, bottomGap = 0): numbe
 }
 
 /**
- * Runs automatic question detection when the sheet's PDF has not been read yet and nothing would
- * be overwritten. `pending` stays true until detection settles, so the lap timer does not start on
+ * Runs automatic question detection when the sheet's PDF has not been read yet (or has been
+ * replaced since) and nothing would be overwritten. `pending` stays true until detection settles, so the lap timer does not start on
  * a list that is about to be replaced. A PDF that is not saved yet is retried once it arrives.
  */
-export function useAutoDetect(sheet: ProblemSheet): { pending: boolean; working: boolean; last?: DetectResult['status'] } {
+export function useAutoDetect(sheet: ProblemSheet): { pending: boolean; working: boolean; stale: boolean; last?: DetectResult['status'] } {
   const resource = useResource(sheet.resourceId);
   const cachedKey = resource?.cached?.hash ?? '';
-  const want = !!sheet.resourceId && sheet.questionsDetectedFrom?.resourceId !== sheet.resourceId && canAutoDetect(sheet.questions);
+  const changed = fileReplaced(sheet, resource?.cached?.hash);
+  const want = !!sheet.resourceId && (sheet.questionsDetectedFrom?.resourceId !== sheet.resourceId || changed) && canAutoDetect(sheet.questions);
   const [state, setState] = useState<{ key: string; status: 'working' | DetectResult['status'] } | null>(null);
   const key = `${sheet.id}:${sheet.resourceId ?? ''}:${cachedKey}`;
   useEffect(() => {
@@ -119,6 +120,8 @@ export function useAutoDetect(sheet: ProblemSheet): { pending: boolean; working:
   return {
     pending: want && status !== 'unavailable',
     working: want && status === 'working',
+    /** The file was replaced but there is work on the list: the student decides when to update it. */
+    stale: changed && !canAutoDetect(sheet.questions),
     last: status === 'working' ? undefined : status,
   };
 }

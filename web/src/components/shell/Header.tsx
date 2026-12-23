@@ -21,20 +21,20 @@ export function Header({ route, progress, plan }: { route: Route; progress: Over
   const canWiden = route === 'backlog' || route === 'plan';
   useAppearanceSync();
   return (
-    <header className={`[container-type:inline-size] sticky top-0 z-30 flex h-16 shrink-0 items-center gap-4 px-4 md:px-6 ${BAR}`}>
+    <header className={`[container-type:inline-size] sticky top-0 z-30 flex h-16 shrink-0 items-center gap-4 px-4 md:px-6 lc-header ${BAR}`}>
       <div className="flex min-w-0 flex-1 basis-0 items-baseline gap-2.5 [&>h1]:shrink-0">
         <span className="md:hidden">
           <Mark size={16} />
         </span>
         <h1 className="truncate text-lg font-semibold text-ink">{TITLES[route]}</h1>
         <span className="hidden truncate text-sm text-ink-3 2xl:inline">{formatDate(today, 'long')}</span>
-        <span className="truncate text-sm text-ink-3 sm:hidden">{formatDate(today, 'short')}</span>
+        <span className="lc-header-date truncate text-sm text-ink-3 sm:hidden">{formatDate(today, 'short')}</span>
       </div>
       <button
         type="button"
         onClick={ui.openPalette}
         aria-label="Search and commands"
-        className="hidden h-10 min-w-0 flex-1 max-w-[380px] items-center gap-2.5 rounded-full border border-line bg-raised/40 px-4 [@container(max-width:820px)]:w-10 [@container(max-width:820px)]:flex-none [@container(max-width:820px)]:justify-center [@container(max-width:820px)]:px-0 text-sm text-ink-3 transition-colors duration-150 hover:border-line-strong hover:bg-raised/70 hover:text-ink-2 md:flex"
+        className="lc-search hidden h-10 min-w-0 flex-1 max-w-[380px] items-center gap-2.5 rounded-full border border-line bg-raised/40 px-4 [@container(max-width:820px)]:w-10 [@container(max-width:820px)]:flex-none [@container(max-width:820px)]:justify-center [@container(max-width:820px)]:px-0 [@container(max-width:440px)]:!hidden text-sm text-ink-3 transition-colors duration-150 hover:border-line-strong hover:bg-raised/70 hover:text-ink-2 md:flex"
       >
         <Search size={18} strokeWidth={1.75} className="shrink-0" />
         <span className="min-w-0 flex-1 truncate text-left [@container(max-width:820px)]:hidden">Search lectures, sheets, notes</span>

@@ -72,7 +72,9 @@ input[type="text"] { min-height: 0; height: 28px; }
   margin: 0 10px 10px; padding: 8px 9px; border-radius: 8px;
   background: #141826; border: 1px solid #2C3248; display: flex; gap: 8px; align-items: center; flex-wrap: wrap;
 }
-.banner .bt { flex: 1 1 140px; min-width: 0; }
+.banner.can-close { position: relative; padding-right: 34px; }
+.banner.can-close > .icon { position: absolute; top: 7px; right: 5px; }
+.banner .bt { flex: 1 1 100px; min-width: 0; }
 .banner.good { background: #122019; border-color: #275238; }
 .card { padding: 10px; display: grid; gap: 8px; }
 .card h3 { margin: 0; font-size: 14px; font-weight: 600; }

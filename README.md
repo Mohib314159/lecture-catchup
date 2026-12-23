@@ -27,6 +27,7 @@ Built by a Warwick mathematics student.
 - Use playback speeds up to 4×, configurable intro skipping and optional completion near the end of a recording.
 - See the time remaining at your chosen speed. Actual viewing coverage is tracked separately from completion.
 - Bookmark a moment, flag something confusing or capture a note without leaving the lecture.
+- Optionally save a lecture's transcript on your device and search it by timestamp (off by default).
 
 ### Your course materials in one place
 
@@ -137,6 +138,9 @@ npm run build
 ```
 
 GitHub Actions runs type checks, unit tests, browser checks and builds the installable extension.
+
+- [Try it on made-up data](docs/DEMO.md): the whole app in a browser, no install or sign-in.
+- [Benchmarks](benchmarks/BENCHMARKS.md): what was measured, how, and what it does not show.
 
 ### Optional hosted dashboard
 

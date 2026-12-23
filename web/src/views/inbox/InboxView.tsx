@@ -1,10 +1,11 @@
 import { CheckCheck, ChevronDown, Inbox } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import type { InboxItem } from '@core/inbox';
 import { EmptyState, Segmented } from '../../components/ui';
 import { toast } from '../../lib/toast';
 import { addToPlan, dismiss, markAllSeen, markSeen, undismiss, useInbox, useSyncTimes } from '../../state/inbox';
 import { useAppState } from '../../state/store';
+import { useViewState } from '../../state/viewState';
 import { openExternal, openLecture, openSheet } from '../../state/workspace';
 import { InboxRow } from './InboxRow';
 import { FILTERS, matchesFilter, type FilterId } from './present';
@@ -14,9 +15,9 @@ export default function InboxView() {
   const items = useInbox();
   const modules = useAppState((s) => s.modules);
   const sync = useSyncTimes();
-  const [filter, setFilter] = useState<FilterId>('all');
-  const [moduleId, setModuleId] = useState('');
-  const [showDismissed, setShowDismissed] = useState(false);
+  const [filter, setFilter] = useViewState<FilterId>('inbox.filter', 'all');
+  const [moduleId, setModuleId] = useViewState('inbox.module', '');
+  const [showDismissed, setShowDismissed] = useViewState('inbox.showDismissed', false);
   const now = Date.now();
 
   const byModule = useMemo(() => new Map(modules.map((m) => [m.id, m])), [modules]);

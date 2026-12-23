@@ -36,6 +36,7 @@ import {
 } from '../../state/library';
 import { useAppState } from '../../state/store';
 import { openExternal, openSheet } from '../../state/workspace';
+import { closeToPrevious, useViewState } from '../../state/viewState';
 import { getSheetOpenMode, nextOpenSheet, rowTarget } from '../../state/libraryOpen';
 import { ConfirmModal, EditModal, LinkModal, ViewerModal } from './dialogs';
 import { ResourceRow, type RowActions } from './ResourceRow';
@@ -103,9 +104,9 @@ export default function LibraryView() {
   const query = useRouteQuery();
   const initialPage = pageParam(query.get('page'));
 
-  const [f, setF] = useState<Filters>(EMPTY_FILTERS);
+  const [f, setF] = useViewState<Filters>('library.filters', EMPTY_FILTERS);
   const [dialog, setDialog] = useState<Dialog>(null);
-  const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
+  const [collapsed, setCollapsed] = useViewState<string[]>('library.collapsed', []);
   const [dragging, setDragging] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const dragDepth = useRef(0);
@@ -540,7 +541,7 @@ export default function LibraryView() {
       ) : (
         <div className="space-y-3">
           {groups.map((g) => {
-            const open = !collapsed.has(g.key) || filtered;
+            const open = !collapsed.includes(g.key) || filtered;
             const t = totals.get(g.key) ?? g;
             const canSave = s.available && g.sections.some((x) => x.items.some((r) => !r.cached && isDownloadable(r) && !r.removed && !r.id.startsWith('local:')));
             return (
@@ -551,12 +552,7 @@ export default function LibraryView() {
                     className="flex min-w-0 flex-1 items-center gap-2 text-left"
                     aria-expanded={open}
                     onClick={() =>
-                      setCollapsed((c) => {
-                        const n = new Set(c);
-                        if (n.has(g.key)) n.delete(g.key);
-                        else n.add(g.key);
-                        return n;
-                      })
+                      setCollapsed((c) => (c.includes(g.key) ? c.filter((k) => k !== g.key) : [...c, g.key]))
                     }
                   >
                     <ChevronDown size={14} strokeWidth={1.75} className={`shrink-0 text-ink-3 transition-transform ${open ? '' : '-rotate-90'}`} />
@@ -655,7 +651,7 @@ export default function LibraryView() {
         </div>
       )}
 
-      {viewing && <ViewerModal key={viewing.id} resource={viewing} initialPage={initialPage} onClose={() => navigate('library')} onStartSheet={viewingSheet ? () => openSheet(viewingSheet.id) : undefined} />}
+      {viewing && <ViewerModal key={viewing.id} resource={viewing} initialPage={initialPage} onClose={() => closeToPrevious(() => navigate('library'))} onStartSheet={viewingSheet ? () => openSheet(viewingSheet.id) : undefined} />}
       {dialog?.type === 'edit' && editing && <EditModal resource={editing} onClose={() => setDialog(null)} />}
       {dialog?.type === 'link' && editing && <LinkModal resource={editing} onClose={() => setDialog(null)} />}
       {dialog?.type === 'confirm' && <ConfirmModal title={dialog.title} body={dialog.body} confirm={dialog.confirm} onConfirm={dialog.run} onClose={() => setDialog(null)} />}

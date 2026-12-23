@@ -139,7 +139,8 @@ export interface ProblemSheet {
   lastPage?: number;
   selectedQuestionId?: string;
   /** Question detection ran on this PDF (once per resource; re-run only on request). */
-  questionsDetectedFrom?: { resourceId: string; at: ISODateTime; count: number };
+  /** `hash` is the file that was read, so a replaced PDF is noticed (absent on older data). */
+  questionsDetectedFrom?: { resourceId: string; hash?: string; at: ISODateTime; count: number };
   /** Released solutions PDF for this sheet: matched automatically or chosen by the user (a manual choice is kept). */
   solutionResourceId?: string;
   solutionLink?: 'manual' | 'auto';

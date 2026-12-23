@@ -15,4 +15,9 @@ describe('connectionProblem', () => {
     expect(connectionProblem(true, { moodle: { state: 'offline' }, library: { state: 'offline' } })!.text).toMatch(/^Moodle can't be reached/);
     expect(connectionProblem(false, status)!.kind).toBe('offline');
   });
+  it('asks to sign in again and mentions the usual second step without claiming to have seen it', () => {
+    const { text } = connectionProblem(true, { moodle: { state: 'signed-out' } })!;
+    expect(text).toBe('Sign in to Moodle again to keep your lectures and sheets up to date. Warwick may ask for your usual second step (your authenticator).');
+    expect(text).not.toMatch(/detected|MFA/i);
+  });
 });

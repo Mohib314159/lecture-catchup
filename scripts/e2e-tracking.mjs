@@ -78,7 +78,9 @@ try {
   ctx = await chromium.launchPersistentContext(userDir, {
     headless: true,
     ...(existsSync(CHROME) ? { executablePath: CHROME } : { channel: 'chromium' }),
-    args: [`--disable-extensions-except=${dist}`, `--load-extension=${dist}`, '--headless=new', '--autoplay-policy=no-user-gesture-required'],
+    args: [`--disable-extensions-except=${dist}`, `--load-extension=${dist}`, '--headless=new', '--autoplay-policy=no-user-gesture-required', 
+      // Hermetic: nothing may reach the real sites.
+      '--no-proxy-server', '--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost'],
     ignoreDefaultArgs: ['--headless'],
   });
   await ctx.addInitScript(() => { try { localStorage.setItem('lc:welcomeSeen', '1'); } catch {} });
@@ -114,6 +116,8 @@ try {
   const record = async () => (await store())['lc:watch']?.[LESSON];
   const lectureInState = async () => (await store())['lc:state']?.lectures?.find((l) => l.id === 'm1-l1');
   const setState = (s) => sw.evaluate((st) => chrome.storage.local.set({ 'lc:state': st }), s);
+  // A new install opens the app, which saves an empty start state. Let that finish before seeding.
+  await waitFor(() => sw.evaluate(async () => !!(await chrome.storage.local.get('lc:state'))['lc:state']), 20000);
   await setState(seedState());
 
   // ---------------------------------------------------------------- lesson page + overlay

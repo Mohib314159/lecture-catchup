@@ -24,11 +24,13 @@ import {
   downloadAllCsvZip,
   downloadBackupFile,
   downloadCsv,
+  missingLocalPdfs,
   restoreBackup,
   saveBlob,
   useBackups,
   withBackup,
 } from '../../../state/backup';
+import { useLibrary } from '../../../state/library';
 import { Modal, Segmented } from '../../../components/ui';
 import { toast } from '../../../lib/toast';
 import { deleteAllTranscripts } from '../../../state/transcripts';
@@ -83,10 +85,27 @@ function DiffTable({ diff, mode }: { diff: StateDiff; mode: 'merge' | 'replace' 
 
 /* ---------------- import backup ---------------- */
 
+function MissingPdfs({ titles }: { titles: string[] }) {
+  if (!titles.length) return null;
+  return (
+    <div className="mt-4">
+      <p className="text-sm text-ink max-w-xl">These PDFs are not in this browser. Add the same files again in Library and they link back.</p>
+      <ul className="mt-2 max-h-40 overflow-y-auto rounded-md border border-line divide-y divide-line" aria-label="PDFs to add again">
+        {titles.map((t, i) => (
+          <li key={i} className="px-3 py-1.5 text-sm text-ink-2 truncate">{t}</li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 function ImportModal({ parsed, name, onClose }: { parsed: ParsedImport; name: string; onClose: () => void }) {
   const [mode, setMode] = useState<'merge' | 'replace'>('merge');
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState('');
+  const [done, setDone] = useState(false);
+  const library = useLibrary({ includeHidden: true });
+  const missing = missingLocalPdfs(parsed.library, parsed.state, new Set(library.map((r) => r.id)));
   const local = getState();
   const diff = diffStates(local, parsed.state);
 
@@ -99,11 +118,23 @@ function ImportModal({ parsed, name, onClose }: { parsed: ParsedImport; name: st
         withBackup('before-import', () => actions.importJSON(JSON.stringify(parsed.state)));
         toast('Replaced. A backup of your previous data was saved.');
       }
-      onClose();
+      if (missing.length) setDone(true);
+      else onClose();
     } catch (e) {
       setError(errText(e));
     }
   };
+
+  if (done) {
+    return (
+      <Modal open onClose={onClose} title="Backup imported" width={560}>
+        <MissingPdfs titles={missing} />
+        <div className="flex justify-end mt-5">
+          <button className="btn-primary" onClick={onClose}>Done</button>
+        </div>
+      </Modal>
+    );
+  }
 
   return (
     <Modal open onClose={onClose} title="Import preview" width={640}>
@@ -139,6 +170,7 @@ function ImportModal({ parsed, name, onClose }: { parsed: ParsedImport; name: st
           <DiffTable diff={diff} mode={mode} />
         </>
       )}
+      {diff.identical && <div className="mb-4"><MissingPdfs titles={missing} /></div>}
       {mode === 'replace' && confirming && !diff.identical && (
         <p className="text-sm text-warn mt-3">This replaces everything in this browser with the file. Your current data is backed up first and can be restored below.</p>
       )}
@@ -349,6 +381,7 @@ export default function DataSection() {
       {error && <p className="text-sm text-bad">{error}</p>}
 
       <Sub>Export</Sub>
+      <p className="text-sm text-ink-2 max-w-xl">Backups do not include PDF files. Keep copies of any you added yourself.</p>
       <Row label="Backup file" help="Everything as readable JSON. Contains no cookies or login details.">
         <button className="btn" onClick={() => void downloadBackupFile(date)}>Export JSON</button>
       </Row>

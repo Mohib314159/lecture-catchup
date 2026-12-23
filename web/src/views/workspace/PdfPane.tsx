@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Download, ExternalLink, FileUp, Link2, Maximize2, Minimize2, Search } from 'lucide-react';
-import type { LibraryResource, ProblemSheet } from '@core';
+import type { DetectedQuestion, LibraryResource, ProblemSheet, SheetQuestion } from '@core';
 import PdfViewer from '../../components/pdf/PdfViewer';
 import { EmptyState } from '../../components/ui';
 import * as library from '../../state/library';
 import { ensureResourceBlob, getResourceBlob, useDownloadFailure, useLibrary } from '../../state/library';
-import { linkSheetResource, saveLastPage } from '../../state/questions';
+import { linkSheetResource, readSolutionQuestions, saveLastPage, solutionPage } from '../../state/questions';
 import { noteSheet } from '../../state/resume';
 import { openExternal } from '../../state/workspace';
 import { toast } from '../../lib/toast';
@@ -48,6 +48,15 @@ export function suggest(sheet: ProblemSheet, all: LibraryResource[]): LibraryRes
 
 type Source = { state: 'loading' } | { state: 'ready'; blob: Blob; temporary?: boolean } | { state: 'uncached' } | { state: 'none' };
 
+interface SolutionView {
+  resourceId: string;
+  title: string;
+  /** Question number the solutions are positioned at, and the one being worked on now. */
+  at?: string;
+  current?: string;
+  onAt: (label: string) => void;
+}
+
 interface Props {
   sheet: ProblemSheet;
   onSelectText: (text: string) => void;
@@ -56,7 +65,7 @@ interface Props {
   /** Jump the sheet PDF to a page (the question being worked on). */
   goTo?: { page: number; seq: number };
   /** Revealed solutions: shown in a second view of this pane, never a new tab. */
-  solution?: { resourceId: string; title: string };
+  solution?: SolutionView;
   view?: 'sheet' | 'solutions';
   onView?: (v: 'sheet' | 'solutions') => void;
 }
@@ -287,21 +296,21 @@ export function PdfPane({ sheet, onSelectText, fullscreen, onToggleFullscreen, g
         />
         {sug.length > 0 && (
           <div className="w-full max-w-md">
-            <div className="label mb-2">Suggested</div>
-            <ResourceList items={sug} onPick={(id) => linkSheetResource(sheet.id, id)} />
+            <div className="label mb-2 text-center">Suggested</div>
+            <ResourceList items={sug} centred onPick={(id) => linkSheetResource(sheet.id, id)} />
           </div>
         )}
         <div className="flex flex-wrap justify-center gap-2">
-          <button type="button" className="btn-primary" onClick={() => setPicking(true)}>
+          <button type="button" className="btn-primary h-10" onClick={() => setPicking(true)}>
             <Link2 size={14} strokeWidth={1.75} />
             Choose from library
           </button>
-          <button type="button" className="btn" onClick={() => fileRef.current?.click()}>
+          <button type="button" className="btn h-10" onClick={() => fileRef.current?.click()}>
             <FileUp size={14} strokeWidth={1.75} />
             Import PDF
           </button>
           {original && (
-            <button type="button" className="btn" onClick={() => openExternal(original, 'original')}>
+            <button type="button" className="btn h-10" onClick={() => openExternal(original, 'original')}>
               <ExternalLink size={14} strokeWidth={1.75} />
               Open original
             </button>
@@ -322,7 +331,7 @@ export function PdfPane({ sheet, onSelectText, fullscreen, onToggleFullscreen, g
         </div>
         {solution && view === 'solutions' && (
           <div className="absolute inset-0">
-            <ResourcePdf key={solution.resourceId} resourceId={solution.resourceId} />
+            <SolutionPdf key={solution.resourceId} solution={solution} questions={sheet.questions ?? []} />
           </div>
         )}
       </div>
@@ -330,22 +339,32 @@ export function PdfPane({ sheet, onSelectText, fullscreen, onToggleFullscreen, g
   );
 }
 
-/** A library PDF (the solutions): opens from the cache, downloading it first if needed. */
-function ResourcePdf({ resourceId }: { resourceId: string }) {
+/**
+ * The solutions PDF: from the cache (downloading it first if needed), opened at the question being
+ * worked on when that page is certain. Moving on to another question offers a button, never a jump.
+ */
+function SolutionPdf({ solution, questions }: { solution: SolutionView; questions: SheetQuestion[] }) {
+  const { resourceId, current, onAt } = solution;
+  const at = solution.at ?? current;
   const [blob, setBlob] = useState<Blob | null>(null);
+  const [found, setFound] = useState<DetectedQuestion[] | null>(null);
   const [state, setState] = useState<{ pct?: number; error?: string } | null>(null);
+  const [goTo, setGoTo] = useState<{ page: number; seq: number }>();
+  useEffect(() => {
+    if (!solution.at && current) onAt(current);
+  }, [solution.at, current, onAt]);
   useEffect(() => {
     let live = true;
     (async () => {
       try {
-        const cached = await getResourceBlob(resourceId);
-        if (cached) {
-          if (live) setBlob(cached);
-          return;
+        let b = await getResourceBlob(resourceId);
+        if (!b) {
+          if (live) setState({});
+          b = await ensureResourceBlob(resourceId, (p) => live && setState({ pct: p <= 1 ? p * 100 : p }));
         }
-        if (live) setState({});
-        const b = await ensureResourceBlob(resourceId, (p) => live && setState({ pct: p <= 1 ? p * 100 : p }));
+        const read = await readSolutionQuestions(resourceId);
         if (live) {
+          setFound(read);
           setBlob(b);
           setState(null);
         }
@@ -357,15 +376,47 @@ function ResourcePdf({ resourceId }: { resourceId: string }) {
       live = false;
     };
   }, [resourceId]);
-  if (blob) return <PdfViewer data={blob} className="h-full w-full" />;
+
+  if (!blob || !found) {
+    return (
+      <div className="flex h-full items-center justify-center p-6 text-sm text-ink-3">
+        {state?.error ?? (state ? `Downloading the solutions${state.pct !== undefined ? ` ${Math.round(state.pct)}%` : '…'}` : 'Opening the solutions…')}
+      </div>
+    );
+  }
+
+  const pageFor = (label: string | undefined) => (label ? solutionPage(found, questions, label) : undefined);
+  const moved = !!current && current !== at;
+  const next = moved ? pageFor(current) : undefined;
+  const lost = moved ? (next ? undefined : current) : at && !pageFor(at) ? at : undefined;
   return (
-    <div className="flex h-full items-center justify-center p-6 text-sm text-ink-3">
-      {state?.error ?? (state ? `Downloading the solutions${state.pct !== undefined ? ` ${Math.round(state.pct)}%` : '…'}` : 'Opening the solutions…')}
+    <div className="flex h-full min-h-0 flex-col">
+      {(next || lost) && (
+        <div className="flex min-h-11 shrink-0 items-center gap-3 px-3 py-1 text-sm text-ink-2" role="status">
+          {next ? (
+            <button
+              type="button"
+              className="btn h-9"
+              onClick={() => {
+                onAt(current!);
+                setGoTo((g) => ({ page: next, seq: (g?.seq ?? 0) + 1 }));
+              }}
+            >
+              Go to Question {current}
+            </button>
+          ) : (
+            <span>
+              Couldn't find Question {lost} in the solutions{moved ? '.' : ', so this starts at page 1.'}
+            </span>
+          )}
+        </div>
+      )}
+      <PdfViewer data={blob} initialPage={pageFor(at) ?? 1} goTo={goTo} className="min-h-0 w-full flex-1" />
     </div>
   );
 }
 
-function ResourceList({ items, onPick }: { items: LibraryResource[]; onPick: (id: string) => void }) {
+function ResourceList({ items, onPick, centred }: { items: LibraryResource[]; onPick: (id: string) => void; centred?: boolean }) {
   return (
     <ul className="space-y-1">
       {items.map((r) => (
@@ -373,7 +424,7 @@ function ResourceList({ items, onPick }: { items: LibraryResource[]; onPick: (id
           <button
             type="button"
             onClick={() => onPick(r.id)}
-            className="flex w-full items-center gap-3 rounded-md px-3 py-2 text-left transition-colors hover:bg-raised"
+            className={`flex w-full items-center gap-3 rounded-md px-3 py-2 transition-colors hover:bg-raised ${centred ? 'text-center' : 'text-left'}`}
           >
             <span className="min-w-0 flex-1">
               <span className="block truncate text-sm text-ink">{r.title}</span>

@@ -50,6 +50,19 @@ export function ShortcutsModal() {
       ],
     },
     {
+      title: 'Problem sheet',
+      rows: [
+        ['Solved', ['S']],
+        ['Attempted', ['A']],
+        ['Skip', ['K']],
+        ['Pause or resume', ['Space']],
+        ['Rate difficulty, just after a question', ['1', '–', '5']],
+        ['Undo the last press', ['U']],
+        ['Leave full screen', ['Esc']],
+        ['Back', ['Alt', '←']],
+      ],
+    },
+    {
       title: 'Plan',
       rows: [
         ['Scroll the board a day', ['←', '→']],

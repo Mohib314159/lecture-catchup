@@ -40,6 +40,7 @@ import {
 import { withSolutionChoice } from '@core/library';
 import { useSyncExternalStore } from 'react';
 import { toast } from '../lib/toast';
+import { getResource } from './library';
 import { getState, mutate } from './store';
 import { focusTimerState, setFocusTimerDelegate, timer as focusTimer, type TimerTask } from './timer';
 
@@ -984,13 +985,15 @@ const inflight = new Map<string, Promise<DetectResult>>();
 /**
  * Find the questions in the sheet's linked PDF (read locally; nothing leaves the computer).
  * Automatic runs happen once per PDF and only replace untouched questions; `force` ("Detect
- * again") merges, keeping manual questions and anything with time, laps, status or notes.
+ * again") merges, keeping manual questions and anything with time, laps, status or notes. A PDF
+ * whose file has been replaced counts as not read yet.
  */
 export function detectSheetQuestions(sheetId: string, opts: { force?: boolean; subquestions?: boolean } = {}): Promise<DetectResult> {
   const sheet = sheetOf(sheetId);
   const rid = sheet?.resourceId;
   if (!sheet || !rid) return Promise.resolve({ status: 'no-pdf' });
-  if (!opts.force && (sheet.questionsDetectedFrom?.resourceId === rid || !canAutoDetect(sheet.questions))) return Promise.resolve({ status: 'skipped' });
+  const read = sheet.questionsDetectedFrom?.resourceId === rid && !fileReplaced(sheet, getResource(rid)?.cached?.hash);
+  if (!opts.force && (read || !canAutoDetect(sheet.questions))) return Promise.resolve({ status: 'skipped' });
   const key = `${sheetId}:${rid}:${opts.force ? 'f' : 'a'}`;
   const running = inflight.get(key);
   if (running) return running;
@@ -1001,17 +1004,20 @@ export function detectSheetQuestions(sheetId: string, opts: { force?: boolean; s
 
 async function runDetection(sheetId: string, rid: string, force: boolean, subq: boolean): Promise<DetectResult> {
   let found: DetectedQuestion[] | null;
+  let hash: string | undefined;
   try {
     // Loaded on demand: it pulls in pdf.js.
     const { detectQuestionsForResource } = await import('../integrations/pdf/detect-questions');
     found = await detectQuestionsForResource(rid);
+    hash = getResource(rid)?.cached?.hash;
   } catch {
     found = null;
   }
   if (found === null) return { status: 'unavailable' };
   const sheet = sheetOf(sheetId);
   if (!sheet || sheet.resourceId !== rid) return { status: 'skipped' };
-  const stamp = { questionsDetectedFrom: { resourceId: rid, at: nowISO(), count: found.length } };
+  const stamp = { questionsDetectedFrom: { resourceId: rid, ...(hash ? { hash } : {}), at: nowISO(), count: found.length } };
+  const replaced = fileReplaced(sheet, hash);
   if (found.length === 0) {
     mapSheet(sheetId, (sh) => ({ ...sh, ...stamp }));
     return { status: 'none-found' };
@@ -1023,6 +1029,11 @@ async function runDetection(sheetId: string, rid: string, force: boolean, subq: 
   }
   if (force) lapTimer.bank(sheetId);
   const merged = mergeDetected(force ? questionsOf(sheetId) : [], found, subq);
+  // A replaced file moves questions about: kept ones take their new page, or none if they are gone.
+  if (replaced) {
+    const pages = new Map(found.map((d) => [d.label, d.page]));
+    merged.questions = merged.questions.map((q) => (q.page === undefined || q.page === pages.get(q.label) ? q : { ...q, page: pages.get(q.label) }));
+  }
   mapSheet(sheetId, (sh) => {
     const sel = merged.questions.some((q) => q.id === sh.selectedQuestionId) ? sh.selectedQuestionId : merged.questions[0]?.id;
     return withQuestions(sh, merged.questions, { ...stamp, ...keepManualProgress(sh), selectedQuestionId: sel });
@@ -1030,6 +1041,12 @@ async function runDetection(sheetId: string, rid: string, force: boolean, subq: 
   if (!force) lapTimer.abandon(sheetId);
   else lapTimer.reconcile(sheetId);
   return { status: 'done', count: merged.questions.length, added: merged.added, removed: merged.removed, kept: merged.kept };
+}
+
+/** The sheet's PDF is a different file from the one its questions were read from. */
+export function fileReplaced(sheet: Pick<ProblemSheet, 'resourceId' | 'questionsDetectedFrom'>, hash: string | undefined): boolean {
+  const from = sheet.questionsDetectedFrom;
+  return !!from?.hash && !!hash && from.resourceId === sheet.resourceId && from.hash !== hash;
 }
 
 /** Switch subquestion timing and rebuild the list from the PDF (touched questions are kept). */
@@ -1049,6 +1066,34 @@ export function setSubquestionTiming(sheetId: string | undefined, on: boolean): 
 /** Remember the user's solutions choice (a correction is kept over the automatic match). */
 export function chooseSolution(sheetId: string, resourceId: string | undefined) {
   mapSheet(sheetId, (sh) => withSolutionChoice(sh, resourceId));
+}
+
+/** The question a lap unit belongs to: '2(ii)' and '2a' are part of '2'; '1.2' is its own question. */
+export function parentNumber(q: Pick<SheetQuestion, 'label' | 'parentLabel'>): string {
+  return q.parentLabel ?? q.label.replace(/\(.*$/, '').replace(/(\d)[a-z]+$/i, '$1');
+}
+
+/** The questions found in a saved solutions PDF, or [] when it cannot be read. */
+export async function readSolutionQuestions(resourceId: string): Promise<DetectedQuestion[]> {
+  try {
+    const { detectQuestionsForResource } = await import('../integrations/pdf/detect-questions');
+    return (await detectQuestionsForResource(resourceId)) ?? [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * The page of the solutions where `label` starts, or undefined unless that is certain: the solutions
+ * must be numbered exactly like the sheet (no missing or extra numbers) and name the question once.
+ * Anything else could be a numbered list inside an answer.
+ */
+export function solutionPage(found: readonly DetectedQuestion[], questions: readonly SheetQuestion[], label: string): number | undefined {
+  const top = found.filter((d) => !d.parentLabel);
+  const wanted = new Set(questions.map(parentNumber));
+  if (top.length !== wanted.size || !top.every((d) => wanted.has(d.label))) return undefined;
+  const hits = top.filter((d) => d.label === label);
+  return hits.length === 1 ? hits[0].page : undefined;
 }
 
 /** The user deliberately opened the solutions. The first time is kept. */

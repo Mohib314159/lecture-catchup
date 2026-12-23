@@ -11,7 +11,7 @@ import { formatClock, formatDate, formatMin, pct } from '../../lib/format';
 import { ModuleDot, ProgressBar, Tooltip, tok } from '../../components/ui';
 import { timer, type TimerSnapshot } from '../../state/timer';
 import { session, type SessionSnapshot } from '../../state/session';
-import type { Row } from './model';
+import { progressWords, type Row } from './model';
 import { openTask } from '../../state/workspace';
 
 const ICON = { size: 16, strokeWidth: 1.75 } as const;
@@ -32,7 +32,7 @@ export function detailLine(row: Row): string {
     const parts = [`Recording ${formatMin(row.lecture.durationMin)} at ${speedLabel(speed)}`];
     const w = row.watchedFraction;
     if (row.coverageNote) parts.push(row.coverageNote);
-    else if (w > 0.01 && w < 0.99) parts.push(`${pct(w)} done`, `~${formatMin(row.minutes)} left with notes`);
+    else if (w > 0.01 && w < 0.99) parts.push(progressWords(row), `~${formatMin(row.minutes)} left with notes`);
     else parts.push(`~${formatMin(row.minutes)} with notes`);
     return parts.join(' · ');
   }
@@ -196,7 +196,7 @@ export function NextUpCard({ row, t, lectureCount, flash, canStartSession, onTog
       {running ? (
         <ProgressBar value={t.elapsedSec / plannedSec} color={over ? tok('warn') : tok('accent')} height={3} className="mt-5 max-w-md" label="Time against plan" />
       ) : isLecture && row.watchedFraction > 0.01 && row.watchedFraction < 0.99 ? (
-        <ProgressBar value={row.watchedFraction} color={row.color} height={3} className="mt-5 max-w-md" label="Watched" />
+        <ProgressBar value={row.watchedFraction} color={row.color} height={3} className="mt-5 max-w-md" label={row.markedByHand ? 'Marked done' : 'Watched'} />
       ) : null}
 
       <div className="mt-7 flex flex-wrap items-center gap-x-1 gap-y-2">

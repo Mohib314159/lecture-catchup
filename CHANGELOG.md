@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.6.0 (back button, safer solutions, try-it demo)
+
+- Problem sheets have a Back button (also Alt+Left and the browser's back). It returns to the screen you came from with the scroll position, filters and open groups as you left them. The question timer stops while you are away and keeps its time.
+- Library, Search, Backlog, Notes and Inbox remember their filters and open groups when you come back to them.
+- Solutions stay out of Search until you choose to reveal them. They then open at the question you are on, or at page 1 with a note when the numbering does not match. Moving to another question offers "Go to Question N" instead of jumping.
+- When Moodle replaces a sheet's PDF, the question list can be updated without losing worked questions, times or laps.
+- A lecture restored from a backup resumes at the place the app remembers.
+- "Take a break" on the card at the end of a lecture and after a finished sheet, also without a study session running.
+- Today says "42% watched" (or "marked done" for your own ticks) instead of "42% done".
+- The plan no longer says "does not fit" when only a few seconds were left over on several part-done sheets.
+- Question detection: a numbered list inside a question no longer replaces the real questions, a question at the top of a page is no longer mistaken for a header, and starred questions are found.
+- "Copy & open ChatGPT" with the page's picture is ready before you press it, so the copy no longer fails when another window opens at that moment.
+- The study session bar no longer covers buttons on the sheet page or in the ChatGPT panel, and is readable on a narrow window. The header no longer overlaps itself on narrow windows.
+- Backups say plainly that PDF files are not inside them; after an import you get a list of the ones to add again.
+- The watched pill in the Echo360 list says what its % means.
+- The shortcuts window lists the problem-sheet keys. Player messages keep their close button in the corner.
+- Demo: the whole app on made-up data in a browser, no install or sign-in. See docs/DEMO.md.
+- Benchmarks on made-up data, with their method and limits: benchmarks/BENCHMARKS.md. Run them with `npm run bench`.
+
 ## 0.5.0 (transcripts, exact resume, intro and outro, first-run setup)
 
 - Pick up where you left off: Today offers the sheet (question and page), PDF page or lecture position you were last on, with one Resume button. Shown once per launch, for places under three days old. No time is logged for the gap.

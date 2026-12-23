@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Demo lecture · Catch-up</title>
+  </head>
+  <body>
+    <main class="player">
+      <h1 id="title">Demo lecture</h1>
+      <video id="video" controls muted autoplay playsinline preload="auto"></video>
+      <div class="controls">
+        <span id="player-controls">0:00 / 50:00</span>
+      </div>
+      <div class="speeds" role="group" aria-label="Playback speed"></div>
+      <p class="about">
+        Demo player. Every lecture here plays the same made-up slides, without sound. With the extension installed, the
+        Catch-up panel sits on your Echo360 recording instead.
+      </p>
+      <p><a id="home" href="./#/today">Back to Catch-up</a></p>
+    </main>
+    <script type="module" src="./lecture.ts"></script>
+  </body>
+</html>

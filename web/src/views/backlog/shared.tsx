@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useViewState } from '../../state/viewState';
 import { ChevronRight } from 'lucide-react';
 import { lectureProgress, type ItemSource, type Lecture, type Module, type ProblemSheet } from '@core';
 import { Modal, hue } from '../../components/ui';
@@ -233,14 +234,14 @@ export function Disclosure({
   defaultOpen?: boolean;
   children: React.ReactNode;
 }) {
-  const [open, setOpen] = useState(defaultOpen);
+  const [open, setOpen] = useViewState(`backlog.open:${label}`, defaultOpen);
   return (
     <div>
       <button
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
-        className="flex h-8 items-center gap-1.5 rounded px-1.5 text-sm text-ink-2 transition-colors duration-150 hover:bg-raised/60 hover:text-ink"
+        className="flex h-9 items-center gap-1.5 rounded px-1.5 text-sm text-ink-2 transition-colors duration-150 hover:bg-raised/60 hover:text-ink"
       >
         <ChevronRight size={14} strokeWidth={1.75} className={`transition-transform duration-150 ${open ? 'rotate-90' : ''}`} />
         {label}

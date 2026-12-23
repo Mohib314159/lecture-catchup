@@ -109,6 +109,24 @@ describe('session machine', () => {
     expect(getSession().current?.key).toBe(c);
   });
 
+  it('a break with no session around it counts down, logs nothing, and ends in no session', () => {
+    session.startBreak();
+    expect(getSession()).toMatchObject({ phase: 'break', soloBreak: true, breakRemainingSec: 600 });
+    advance(11);
+    expect(getSession()).toMatchObject({ phase: 'break', breakOver: true });
+    expect(logged()).toBe(0);
+    session.endBreak();
+    expect(getSession().active).toBe(false);
+    expect(localStorage.getItem('lc:session')).toBeNull();
+  });
+
+  it('starting to study from a break on its own starts a normal session', () => {
+    session.startBreak();
+    session.start();
+    expect(getSession()).toMatchObject({ phase: 'running', soloBreak: false });
+    expect(getSession().current).toBeTruthy();
+  });
+
   it('suggests a break after about 90 minutes of work, can snooze, and resumes the same task after a break', () => {
     session.start();
     const cur = getSession().current!;

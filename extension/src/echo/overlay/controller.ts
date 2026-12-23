@@ -79,6 +79,8 @@ function suppressIntro(lessonId: string): void {
 export class LessonOverlayController {
   /** The outro countdown to the next lecture is running (the video keeps playing, so it is not an 'ended' countdown). */
   private advancing = false;
+  /** "Take a break" was pressed on the end card: nothing moves on by itself again on this page. */
+  private onBreak = false;
   private readonly panel: OverlayPanel;
   /** "Ask ChatGPT about this frame": its card, capture and handoff. */
   private readonly ask: AskController;
@@ -274,7 +276,7 @@ export class LessonOverlayController {
   private onAutoTicked(): void {
     const set = skipSettings(this.ctx.prefs.tracking);
     const next = this.ctx.next.lecture;
-    const mode = decideOutro({ hasNextLecture: !!next, autoAdvance: set.autoAdvance });
+    const mode = decideOutro({ hasNextLecture: !!next, autoAdvance: set.autoAdvance && !this.onBreak });
     if (mode === 'countdown' && next) {
       this.panel.hideBanner('prompt');
       this.advancing = true;
@@ -361,7 +363,10 @@ export class LessonOverlayController {
     if (this.deps.storageReady && !this.deps.storageReady()) return; // decide once the stored position is known
     this.resumeChecked = true;
     if (hasPendingSeek(this.deps.lessonId)) return; // a requested jump to a moment wins over resume and intro skip
-    const stored = this.deps.storedPositionSec?.() ?? view?.positionSec ?? this.ctx.lecture?.positionSec;
+    // This page's own position is near 0 on a fresh visit: it must not hide the place the app remembers
+    // (a restored backup has that place but no player record).
+    const here = view?.positionSec;
+    const stored = this.deps.storedPositionSec?.() ?? (here !== undefined && here >= RESUME_MIN_SEC ? here : (this.ctx.lecture?.positionSec ?? here));
     const target = resumeTarget(stored, duration, video.currentTime);
     if (target === undefined) {
       this.maybeSkipIntro(video, duration, stored);
@@ -467,7 +472,7 @@ export class LessonOverlayController {
     const activeMin = (view?.activeSec ?? 0) / 60;
     const est = this.ctx.estimateMin;
     const delta = aheadBehindText(activeMin, est);
-    const actions: { label: string; primary?: boolean; run: () => void }[] = [];
+    const actions: { label: string; primary?: boolean; quiet?: boolean; run: () => void }[] = [];
     if (!status.done) actions.push({ label: 'Mark complete', primary: true, run: () => this.setComplete(true, true) });
     if (this.ctx.next.lecture) actions.push({ label: 'Next lecture', primary: status.done, run: () => void this.nav('next-lecture') });
     const sheet = this.ctx.next.sheet;
@@ -478,13 +483,26 @@ export class LessonOverlayController {
     actions.push({ label: 'Back to Catch-up', primary: status.done && actions.every((a) => !a.primary), run: () => void this.nav('back') });
     // Every completion, manual or automatic, can be taken back from the card itself (stops any countdown).
     if (status.done) actions.push({ label: 'Undo', run: () => this.setComplete(false, false) });
+    if (this.ctx.next.lecture && !this.onBreak) {
+      actions.push({
+        label: 'Take a break',
+        quiet: true,
+        run: () => {
+          this.onBreak = true;
+          this.advancing = false;
+          this.showCard(ended); // the same card, without a countdown
+        },
+      });
+    }
     const desk = this.ctx.prefs.desktop;
     this.panel.showTransition({
       heading: status.done ? 'Lecture complete' : 'Recording finished',
       stat: est !== undefined ? `Active ${fmtMin(activeMin)} · estimate ${fmtMin(est)}` : `Active ${fmtMin(activeMin)}`,
       ...(delta ? { delta: { text: delta, tone: delta.includes('ahead') ? 'ahead' : delta.includes('behind') ? 'behind' : 'even' } } : {}),
       actions,
-      ...(opts.advance
+      ...(this.onBreak
+        ? { note: "Paused. Start the next lecture when you're ready." }
+        : opts.advance
         ? { countdownSec: opts.advance.sec, countdownLabel: `Next: ${opts.advance.title}`, onCountdownDone: () => void this.nav('next-lecture') }
         : ended && desk.autoReturn
         ? { countdownSec: desk.autoReturnSec > 0 ? desk.autoReturnSec : 10, countdownLabel: 'Back to Catch-up', onCountdownDone: () => void this.nav('back') }

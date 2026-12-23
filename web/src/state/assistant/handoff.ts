@@ -61,7 +61,11 @@ export async function copyPromptWithImage(
       return { copied: true, withImage: true };
     }
   } catch {
-    /* fall back to text */
+    // Usually another window took focus while the page was being drawn: take it back, then copy the text alone.
+    if (!document.hasFocus()) {
+      window.focus();
+      await new Promise((r) => setTimeout(r, 150));
+    }
   }
   return { copied: await (deps.copy ?? copyText)(text), withImage: false };
 }

@@ -574,3 +574,18 @@ describe('12. task invariants', () => {
     expect(p.totals.capacityToTargetMin).toBeGreaterThan(0);
   });
 });
+
+describe('leftovers of under half a minute', () => {
+  // Part-done sheets whose blocks end a few seconds short. Those seconds used to add up across sheets and
+  // read as work nobody could plan: "does not fit", no finish date, and a warning about missing lectures.
+  it.each([
+    [71, [[146, 0.91], [104, 0.44], [105, 0.86], [100, 0.16], [125, 0.65]]],
+    [110, [[131, 0.15], [145, 0.25], [118, 0.8], [129, 0.2], [58, 0.61], [106, 0.33]]],
+  ])('never turn a plan that fits into "does not fit" (%i min a day)', (minutes, sheets) => {
+    const st = mk({ modules: 1, lectures: 0, targetWeeks: 8, weekly: FLAT(minutes) });
+    st.sheets = sheets.map(([estMin, progress], i) => ({ id: `s${i}`, moduleId: 'm1', title: `S${i}`, estMin, progress, done: false, source: 'manual' }));
+    const p = buildPlan(st, TODAY);
+    expect(p).toMatchObject({ unscheduled: [], warnings: [], feasible: true, shortfallMin: 0 });
+    expect(p.finishDate).not.toBeNull();
+  });
+});

@@ -4,7 +4,8 @@
  */
 import { useState, type ReactNode } from 'react';
 import { prefsOf, today, withCourseDiscovery, type Module } from '@core';
-import { formatMin } from '../../lib/format';
+import { formatDate, formatHours, formatMin } from '../../lib/format';
+import { todayStats } from '../today/stats';
 import { navigate, useRouteParam } from '../../router';
 import { actions, isExtension, mutate, useAppState, useExtensionData, usePlan } from '../../state/store';
 import { useBridgeStatus } from '../../state/bridge';
@@ -188,6 +189,40 @@ function HoursStep() {
   );
 }
 
+/** The whole backlog in three figures from the existing plan. Nothing for sample or empty data. */
+function Backlog() {
+  const day = today();
+  const plan = usePlan(undefined, day);
+  const state = useAppState((s) => s);
+  const s = todayStats(state, plan, day, null);
+  if (state.isSample || s.leftMin <= 0) return null;
+  const count = (n: number, one: string) => (n ? `${n} ${one}${n === 1 ? '' : 's'}` : '');
+  const figures = [
+    ['Left to do', [count(s.lecturesLeft, 'lecture'), count(s.sheetsLeft, 'sheet')].filter(Boolean).join(', ')],
+    ['Hours left', formatHours(s.leftMin)],
+    ['Expected finish', s.finishDate ? formatDate(s.finishDate, 'short') : 'Not in reach'],
+  ];
+  const target = formatDate(s.targetDate, 'short');
+  const extra = formatMin(s.extraMinPerDay);
+  return (
+    <div className="mb-8">
+      <dl className="card grid gap-4 px-5 py-4 sm:grid-cols-3" aria-label="Your backlog">
+        {figures.map(([label, value]) => (
+          <div key={label}>
+            <dt className="label">{label}</dt>
+            <dd className="num mt-1 text-lg font-semibold text-ink">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      {!s.feasible && (
+        <p className="mt-2 text-sm text-warn">
+          {s.finishDate ? `That is after your target of ${target}.` : `It does not all fit at these hours.`} About {extra} more a day would meet {target}.
+        </p>
+      )}
+    </div>
+  );
+}
+
 function TodayStep() {
   const day = today();
   const plan = usePlan(undefined, day);
@@ -203,6 +238,7 @@ function TodayStep() {
           ? `About ${formatMin(total)} of work. It re-plans itself every day, so a missed day just moves forward.`
           : 'Nothing is scheduled yet. Your plan appears on Today as soon as there are lectures or sheets to do.'}
       </Heading>
+      <Backlog />
       {tasks.length > 0 && (
         <ul className="card divide-y divide-line">
           {tasks.map((t) => (

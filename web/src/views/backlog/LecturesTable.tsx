@@ -1,9 +1,10 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { ChevronRight, Play, Search, X } from 'lucide-react';
 import { coverageThresholdOf, type Lecture, type Module } from '@core';
 import { useAppState } from '../../state/store';
 import { setLectureComplete } from '../../state/completion';
 import { openLecture } from '../../state/workspace';
+import { useViewState } from '../../state/viewState';
 import { Checkbox } from './shared';
 import { LectureRowMenu } from './RowActions';
 import { cleanLectureTitle, lectureSubtitle } from './present';
@@ -12,8 +13,8 @@ export default function LecturesTable({ module: m, onThrough }: { module: Module
   const all = useAppState((s) => s.lectures);
   const threshold = useAppState((s) => coverageThresholdOf(s.prefs?.tracking));
   const rows = useMemo(() => all.filter((l) => l.moduleId === m.id).sort((a, b) => a.index - b.index), [all, m.id]);
-  const [q, setQ] = useState('');
-  const [showDone, setShowDone] = useState(false);
+  const [q, setQ] = useViewState(`backlog.q:${m.id}`, '');
+  const [showDone, setShowDone] = useViewState(`backlog.done:${m.id}`, false);
 
   const query = q.trim().toLowerCase();
   const match = (l: Lecture) =>

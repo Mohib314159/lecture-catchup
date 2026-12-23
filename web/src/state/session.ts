@@ -86,6 +86,8 @@ interface Data {
   breaksTaken: number;
   breakEndsAt?: number;
   breakOver?: boolean;
+  /** A break on its own (after a sheet, say), with no study session around it. */
+  soloBreak?: boolean;
   transition?: TransitionInfo;
   /** Last time a window saw the session alive. */
   seenAt: number;
@@ -105,6 +107,8 @@ export interface SessionSnapshot {
   breakSuggested: boolean;
   breakRemainingSec: number;
   breakOver: boolean;
+  /** The break stands alone: ending it goes back to no session. */
+  soloBreak: boolean;
   transition?: TransitionInfo;
   /** Seconds left on the auto-advance countdown, if one is running. */
   countdownSec?: number;
@@ -319,9 +323,10 @@ export const session = {
    * Start (or continue) the session. `fromKey` makes a specific task the first one ("do something else now").
    * If a session is already active it just returns to it.
    */
-  start(opts: { fromKey?: string } = {}) {
+  start(opts: { fromKey?: string } = {}): void {
     reload();
     if (data.phase === 'paused') return session.resume();
+    if (data.phase === 'break' && data.soloBreak) data = freshData();
     if (data.phase === 'running' || data.phase === 'transition' || data.phase === 'break') return;
     const date = todayFn();
     if (opts.fromKey) mutate((s) => doNow(s, date, opts.fromKey!));
@@ -346,9 +351,9 @@ export const session = {
     commit();
   },
 
-  resume() {
+  resume(): void {
     reload();
-    if (data.phase === 'break') return session.endBreak();
+    if (data.phase === 'break') return data.soloBreak ? session.start() : session.endBreak();
     if (data.phase !== 'paused' || !data.current) return;
     if (currentDone()) {
       enterTransition('done');
@@ -396,10 +401,13 @@ export const session = {
   /** Start a break now. Also valid straight from running or from the transition card. */
   startBreak(minutes?: number) {
     reload();
+    const solo = data.phase === 'idle';
     if (data.phase === 'running' || data.phase === 'paused') {
       // Mid-task break: pause the task (time is logged) but keep it as the one to come back to.
       bank(Date.now());
       stopTimer(data.current, 'break');
+    } else if (solo) {
+      data = { ...freshData(), startedAt: Date.now(), soloBreak: true };
     } else if (data.phase !== 'transition') return;
     const now = Date.now();
     data.phase = 'break';
@@ -410,12 +418,14 @@ export const session = {
     data.breaksTaken += 1;
     data.transition = undefined;
     commit();
+    if (solo) syncInterval();
   },
 
   /** End the break early (or when it is over): back to the interrupted task, else the next one. */
   endBreak() {
     reload();
     if (data.phase !== 'break') return;
+    if (data.soloBreak) return session.stop();
     const c = data.current;
     if (c && !data.passed.includes(c.key) && !currentDone() && !currentMissing()) {
       // The break interrupted this task: pick it up again.
@@ -455,7 +465,7 @@ export const session = {
    */
   switchTo(key: string) {
     reload();
-    if (data.phase === 'idle' || data.phase === 'finished') return session.start({ fromKey: key });
+    if (data.phase === 'idle' || data.phase === 'finished' || data.soloBreak) return session.start({ fromKey: key });
     if (data.current?.key === key && data.phase === 'running') return;
     const date = data.date;
     if (data.phase === 'running' || data.phase === 'paused') {
@@ -521,10 +531,15 @@ export function tick() {
       return;
     }
   }
+  // Working again ends a break taken on its own.
+  if (data.phase === 'break' && data.soloBreak && (lapTimer.snapshot().running || persistedTimer())) {
+    session.stop();
+    return;
+  }
   if (data.phase === 'break' && data.breakEndsAt !== undefined && now >= data.breakEndsAt && !data.breakOver) {
     reload();
     if (data.phase === 'break' && !data.breakOver) {
-      if (cfg.autoAdvance) {
+      if (cfg.autoAdvance && !data.soloBreak) {
         session.endBreak();
         return;
       }
@@ -590,6 +605,7 @@ function buildSnapshot(): SessionSnapshot {
     breakSuggested: breakDue,
     breakRemainingSec: data.breakEndsAt !== undefined ? Math.max(0, Math.ceil((data.breakEndsAt - now) / 1000)) : 0,
     breakOver: !!data.breakOver,
+    soloBreak: !!data.soloBreak,
     transition: data.transition,
     countdownSec: data.transition?.autoAt !== undefined ? Math.max(0, Math.ceil((data.transition.autoAt - now) / 1000)) : undefined,
     config: cfg,
@@ -600,7 +616,7 @@ function same(a: SessionSnapshot, b: SessionSnapshot): boolean {
   return (
     a.phase === b.phase && a.current === b.current && a.elapsedSec === b.elapsedSec && a.next?.key === b.next?.key &&
     a.remainingCount === b.remainingCount && a.completedCount === b.completedCount && a.totalSec === b.totalSec &&
-    a.breakSuggested === b.breakSuggested && a.breakRemainingSec === b.breakRemainingSec && a.breakOver === b.breakOver &&
+    a.breakSuggested === b.breakSuggested && a.breakRemainingSec === b.breakRemainingSec && a.breakOver === b.breakOver && a.soloBreak === b.soloBreak &&
     a.transition === b.transition && a.countdownSec === b.countdownSec && a.config === b.config
   );
 }

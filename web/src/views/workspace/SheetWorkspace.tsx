@@ -1,16 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Check, MessageCircle, Pause, PenLine, Play, SkipForward, X } from 'lucide-react';
+import { ArrowLeft, Check, MessageCircle, Pause, PenLine, Play, SkipForward, X } from 'lucide-react';
 import { today as todayFn } from '@core';
 import type { ProblemSheet, SheetQuestion } from '@core';
 import { isFresh, openLapSec, runSummary } from '@core/questions';
+import { useSessionBarSpace } from '../../components/session';
 import { EmptyState } from '../../components/ui';
 import { dialogOpen, isTypingTarget } from '../../lib/keys';
 import { toast } from '../../lib/toast';
-import { navigate, useRouteParam, useRouteQuery } from '../../router';
-import { detectSheetQuestions, lapTimer, markSolutionsRevealed, setSubquestionTiming, subquestionTiming, useLapTimer, type DetectResult } from '../../state/questions';
+import { useRouteParam, useRouteQuery } from '../../router';
+import { detectSheetQuestions, lapTimer, markSolutionsRevealed, parentNumber, setSubquestionTiming, subquestionTiming, useLapTimer, type DetectResult } from '../../state/questions';
 import { openAssistant, setQuestionText } from '../../state/assistant';
 import { leaveSheet, noteSheet } from '../../state/resume';
 import { getSession, session } from '../../state/session';
+import { leaveSheetScreen, sheetOrigin, useViewState } from '../../state/viewState';
 import { useAppState } from '../../state/store';
 import { LapCard } from './LapCard';
 import { PdfPane } from './PdfPane';
@@ -21,6 +23,7 @@ import { SheetSummary } from './SheetSummary';
 import { SolutionsOffer } from './Solutions';
 import { useAutoDetect, useElementWidth, useFillHeight, useSolutionMatch, useSplitter } from './hooks';
 import { clock } from './labels';
+import { TITLES } from '../../components/shell/nav';
 
 /** Below this width the PDF and the work panel become two tabs instead of two columns. */
 const NARROW_PX = 880;
@@ -34,16 +37,24 @@ export default function SheetWorkspace() {
         <EmptyState
           title="That problem sheet does not exist"
           body="It may have been deleted, or the link is out of date."
-          action={
-            <button type="button" className="btn-primary" onClick={() => navigate('today')}>
-              Back to Today
-            </button>
-          }
+          action={<BackButton className="btn-primary h-10" />}
         />
       </div>
     );
   }
   return <Workspace key={sheet.id} sheet={sheet} />;
+}
+
+/** Back to the screen the sheet was opened from, as it was left. */
+function BackButton({ className = 'btn-ghost h-9' }: { className?: string }) {
+  const route = sheetOrigin() as keyof typeof TITLES;
+  const label = `Back to ${TITLES[route] ?? 'Today'}`;
+  return (
+    <button type="button" className={`shrink-0 ${className}`} onClick={leaveSheetScreen} title={`${label} (Alt+Left)`}>
+      <ArrowLeft size={16} strokeWidth={1.75} />
+      {label}
+    </button>
+  );
 }
 
 /** Open workspaces per sheet (StrictMode mounts twice; moving sheet to sheet overlaps). */
@@ -132,25 +143,25 @@ function Workspace({ sheet }: { sheet: ProblemSheet }) {
   useEffect(() => {
     if (detect.pending) return;
     const q = wanted ? (sheet.questions ?? []).find((x) => x.id === wanted) : undefined;
-    if (wanted) history.replaceState(null, '', `#/sheet/${encodeURIComponent(sheet.id)}`); // used once
+    if (wanted && location.hash.startsWith('#/sheet/')) history.replaceState(history.state, '', `#/sheet/${encodeURIComponent(sheet.id)}`); // used once
     if (q && q.status !== 'solved' && q.status !== 'solved-with-help') revisit(q.id);
     else lapTimer.open(sheet.id);
   }, [detect.pending, needsStart, sheet.id, wanted]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* ---- solutions ---- */
   const match = useSolutionMatch(sheet);
-  const [pdfView, setPdfView] = useState<'sheet' | 'solutions'>('sheet');
+  const [pdfView, setPdfView] = useViewState<'sheet' | 'solutions'>(`sheet.view:${sheet.id}`, 'sheet');
   const revealed = !!sheet.solutionRevealedAt && !!match.item;
-  const [tab, setTab] = useState<'pdf' | 'work'>('work');
-  const reveal = useCallback(
-    (resourceId: string) => {
-      markSolutionsRevealed(sheet.id);
-      setPdfView('solutions');
-      setTab('pdf');
-      void resourceId;
-    },
-    [sheet.id],
-  );
+  const [tab, setTab] = useViewState<'pdf' | 'work'>(`sheet.tab:${sheet.id}`, 'work');
+  // The question the solutions are positioned at. They never move on their own.
+  const [solutionAt, setSolutionAt] = useViewState<string | null>(`sheet.solq:${sheet.id}`, null);
+  const questionNumber = current ? parentNumber(current) : undefined;
+  const reveal = () => {
+    markSolutionsRevealed(sheet.id);
+    setSolutionAt(questionNumber ?? null);
+    setPdfView('solutions');
+    setTab('pdf');
+  };
   const summary = runSummary(qs);
   const solutionsOffer =
     match.item && !revealed ? <SolutionsOffer sheet={sheet} match={match} mode="offer" onReveal={reveal} /> : null;
@@ -167,7 +178,16 @@ function Workspace({ sheet }: { sheet: ProblemSheet }) {
         setFullscreen(false);
         return;
       }
-      if (isTypingTarget(e.target) || dialogOpen() || e.altKey) return;
+      if (isTypingTarget(e.target) || dialogOpen()) return;
+      // The browser's own back, handled here so a sheet opened directly also lands on Today.
+      if (e.altKey) {
+        if (e.key === 'ArrowLeft' && !e.ctrlKey && !e.metaKey) {
+          e.preventDefault();
+          e.stopPropagation();
+          if (!e.repeat) leaveSheetScreen();
+        }
+        return;
+      }
       const key = e.key.toLowerCase();
       if ((e.ctrlKey || e.metaKey) && key === 'z' && !e.shiftKey) {
         if (lapTimer.undo(k.sheetId)) e.preventDefault();
@@ -236,7 +256,11 @@ function Workspace({ sheet }: { sheet: ProblemSheet }) {
       fullscreen={fullscreen}
       onToggleFullscreen={() => setFullscreen((v) => !v)}
       goTo={jump}
-      solution={revealed && match.item ? { resourceId: match.item.id, title: match.item.title } : undefined}
+      solution={
+        revealed && match.item
+          ? { resourceId: match.item.id, title: match.item.title, at: solutionAt ?? undefined, current: questionNumber, onAt: setSolutionAt }
+          : undefined
+      }
       view={revealed ? pdfView : 'sheet'}
       onView={setPdfView}
     />
@@ -246,6 +270,15 @@ function Workspace({ sheet }: { sheet: ProblemSheet }) {
     <div className="h-full overflow-y-auto">
       <div className="mx-auto max-w-[620px] space-y-6 px-6 py-6">
         <SheetHeader sheet={sheet} module={module} today={today} liveSec={totalSec} />
+
+        {detect.stale && (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-ink-2" role="status">
+            <span>This sheet changed on Moodle.</span>
+            <button type="button" className="btn h-9" onClick={() => detectAgain(true)}>
+              Update the question list
+            </button>
+          </div>
+        )}
 
         {qs.length === 0 ? (
           <QuestionSetup sheet={sheet} detecting={detect.working} last={detect.last} onDetect={() => detectAgain(true)} />
@@ -286,19 +319,19 @@ function Workspace({ sheet }: { sheet: ProblemSheet }) {
         {qs.length > 0 && (
           <footer className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line/70 pt-4 text-sm text-ink-3 empty:hidden">
             {!done && !revealed && summary.allAttempted && run?.lastPress?.outcome !== 'attempted' && solutionsOffer}
-            {!done && !revealed && !summary.allAttempted && match.item && <SolutionsOffer sheet={sheet} match={match} mode="quiet" onReveal={reveal} />}
+            {!done && !revealed && !summary.allAttempted && run?.lastPress?.outcome !== 'attempted' && match.item && <SolutionsOffer sheet={sheet} match={match} mode="quiet" onReveal={reveal} />}
             {revealed && (
-              <button type="button" className="hover:text-ink-2" onClick={() => (setPdfView('solutions'), setTab('pdf'))}>
+              <button type="button" className="min-h-9 hover:text-ink-2" onClick={() => (setPdfView('solutions'), setTab('pdf'))}>
                 Solutions are open in the PDF pane
               </button>
             )}
             {sheet.resourceId && (
-              <button type="button" className="hover:text-ink-2" onClick={() => detectAgain(true)} title="Read the questions from the PDF again. Questions you have worked on are kept.">
+              <button type="button" className="min-h-9 hover:text-ink-2" onClick={() => detectAgain(true)} title="Read the questions from the PDF again. Questions you have worked on are kept.">
                 Detect questions again
               </button>
             )}
             {sheet.questionsDetectedFrom && sheet.questionsDetectedFrom.count > 0 && (
-              <label className="flex cursor-pointer items-center gap-2 hover:text-ink-2">
+              <label className="flex min-h-9 cursor-pointer items-center gap-2 hover:text-ink-2">
                 <input
                   type="checkbox"
                   className="accent-accent"
@@ -317,7 +350,8 @@ function Workspace({ sheet }: { sheet: ProblemSheet }) {
     </div>
   );
 
-  const fillH = useFillHeight(rootRef, isMobile ? 64 : 0);
+  const barSpace = useSessionBarSpace();
+  const fillH = useFillHeight(rootRef, (isMobile ? 64 : 0) + barSpace);
   const heightStyle = { height: fillH ?? 'calc(100dvh - 3.5rem)' };
 
   if (fullscreen) {
@@ -332,7 +366,11 @@ function Workspace({ sheet }: { sheet: ProblemSheet }) {
   }
 
   return (
-    <div ref={rootRef} style={heightStyle} className="p-3 md:p-4">
+    <div ref={rootRef} style={heightStyle} className="flex flex-col gap-2 p-3 md:px-4 md:pb-4 md:pt-2">
+      <div className="flex shrink-0 items-center">
+        <BackButton className="btn-ghost -ml-2 h-9" />
+      </div>
+      <div className="min-h-0 flex-1">
       {narrow ? (
         <div className="flex h-full flex-col gap-3">
           <div role="tablist" className="flex shrink-0 gap-1 self-start rounded-md bg-raised/70 p-0.5">
@@ -343,7 +381,7 @@ function Workspace({ sheet }: { sheet: ProblemSheet }) {
                 role="tab"
                 aria-selected={tab === t}
                 onClick={() => setTab(t)}
-                className={`h-8 rounded-sm px-3 text-sm font-medium transition-colors ${tab === t ? 'bg-overlay text-ink' : 'text-ink-3 hover:text-ink-2'}`}
+                className={`h-9 rounded-sm px-4 text-sm font-medium transition-colors ${tab === t ? 'bg-overlay text-ink' : 'text-ink-3 hover:text-ink-2'}`}
               >
                 {t === 'work' ? (current ? `${current.label} · ${clock(lapSec)}` : 'Questions') : 'PDF'}
               </button>
@@ -370,6 +408,7 @@ function Workspace({ sheet }: { sheet: ProblemSheet }) {
           <div className="card min-w-[360px] flex-1 overflow-hidden">{panel}</div>
         </div>
       )}
+      </div>
     </div>
   );
 }
@@ -380,7 +419,8 @@ function FullscreenBar(props: { sheet: ProblemSheet; question?: SheetQuestion; s
   const id = props.sheet.id;
   return (
     <div className="card flex h-14 shrink-0 items-center gap-3 px-3">
-      <span className="hidden min-w-0 truncate text-sm text-ink-3 md:inline">{props.sheet.title}</span>
+      <BackButton className="btn-ghost h-10" />
+      <span className="hidden min-w-0 truncate text-sm text-ink-3 xl:inline">{props.sheet.title}</span>
       <div className="mx-auto flex items-center gap-2">
         {q ? (
           <>

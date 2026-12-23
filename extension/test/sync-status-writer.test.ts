@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { updateStatus } from '../src/background/sites';
+import { signInAgain, updateStatus } from '../src/background/sites';
 import { reduceSource } from '../../core/src/syncstate';
 
 const KEY = 'lc:syncStatus';
@@ -42,5 +42,13 @@ describe('background sync status writer', () => {
     const st = store[KEY] as Record<string, { state: string }>;
     expect(st.echo.state).toBe('syncing');
     expect(st.moodle.state).toBe('syncing');
+  });
+});
+
+describe('expired session wording', () => {
+  it('asks to sign in again and only says Warwick may ask for the second step', () => {
+    const text = signInAgain('Moodle');
+    expect(text).toBe('Sign in to Moodle again. Press Sign in, then come back. Warwick may ask for your usual second step (your authenticator).');
+    expect(text).not.toMatch(/detected|MFA/i);
   });
 });

@@ -6,7 +6,7 @@
  * Exposes useSearch(query, filters), useSearchStatus() and openSearchTarget().
  */
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import type { AppState, LibraryResource } from '@core';
+import { prefsOf, type AppState, type LibraryResource } from '@core';
 import {
   SearchIndex,
   buildDocs,
@@ -17,6 +17,7 @@ import {
   type SearchHit,
   type SearchTarget,
 } from '@core/search';
+import { matchSolution } from '@core/library';
 import { LIBRARY_DB } from '@core';
 import { getState, mutate, useAppState } from './store';
 import { getResourceBlob, useLibrary } from './library';
@@ -177,6 +178,38 @@ export interface IndexerDeps {
 const isPdfLike = (r: LibraryResource) =>
   /pdf/i.test(r.cached?.mimeType ?? r.mimeType ?? '') || /\.pdf($|\?)/i.test(r.fileUrl ?? '') || /\.pdf$/i.test(r.title);
 
+/**
+ * Resources whose page text must stay out of search: solutions files while "Hide solutions" is on, until a
+ * sheet showing that file has had its solutions revealed. A solutions file is one of kind 'solutions' (after
+ * the user's edits) or one a sheet uses as its solutions. Identical copies of a hidden file are hidden too.
+ */
+export function hiddenSolutionIds(state: AppState, resources: LibraryResource[]): Set<string> {
+  const out = new Set<string>();
+  if (!prefsOf(state).library.hideSolutions) return out;
+  const chosen = new Set(state.sheets.map((s) => s.solutionResourceId));
+  const revealed = new Set<string>();
+  for (const s of state.sheets) {
+    if (!s.solutionRevealedAt) continue;
+    const item = matchSolution(state, resources, s.id).item;
+    if (item) revealed.add(item.id);
+  }
+  const hashes = new Set<string>();
+  for (const r of resources) {
+    const kind = state.resourceEdits?.[r.id]?.kind ?? r.kind;
+    if (revealed.has(r.id) || (kind !== 'solutions' && !chosen.has(r.id))) continue;
+    out.add(r.id);
+    if (r.cached?.hash) hashes.add(r.cached.hash);
+  }
+  for (const r of resources) if (r.cached?.hash && hashes.has(r.cached.hash) && !revealed.has(r.id)) out.add(r.id);
+  return out;
+}
+
+/** Drop page hits from hidden solutions files (the index may still be catching up with a change). */
+export function withoutHiddenPages(hits: SearchHit[], hidden: Set<string>): SearchHit[] {
+  if (!hidden.size) return hits;
+  return hits.filter((h) => h.doc.type !== 'page' || !hidden.has(h.doc.id.slice('page:'.length, h.doc.id.lastIndexOf(':'))));
+}
+
 const sig = (d: SearchDoc) => JSON.stringify([d.type, d.moduleId, d.title, d.body, d.label, d.source, d.target]);
 
 export class Indexer {
@@ -279,9 +312,11 @@ export class Indexer {
 
     // Page documents of cached PDFs whose text we already have.
     const live = new Set<string>();
+    const hidden = hiddenSolutionIds(state, resources);
     for (const r of resources) {
       const h = r.cached?.hash;
-      if (!h || r.removed || state.resourceEdits?.[r.id]?.hidden) continue;
+      // Hidden solutions count as not live, so pages already in the index are removed below.
+      if (!h || r.removed || state.resourceEdits?.[r.id]?.hidden || hidden.has(r.id)) continue;
       live.add(r.id);
       const pages = this.textByHash.get(h);
       if (!pages) continue;
@@ -442,7 +477,11 @@ export function useSearch(query: string, filters: SearchFilters = {}): UseSearch
     return () => clearTimeout(t);
   }, [ix, query, f, status.version]);
 
-  return { results, status, searching };
+  // Checked at read time too: the index is updated a moment after the preference or a file's kind changes.
+  const hidden = useMemo(() => hiddenSolutionIds(state, resources), [state, resources]);
+  const visible = useMemo(() => withoutHiddenPages(results, hidden), [results, hidden]);
+
+  return { results: visible, status, searching };
 }
 
 /** Test hook: wait for the indexer to apply the given data. */

@@ -1,4 +1,7 @@
-# V2 build status (0.2.0: built and verified in simulated pages)
+# V2 build status (historical: 0.2.0)
+
+This is a record of the 0.2.0 build. It is not current: file ownership, "remaining" steps and test counts below are out of date.
+For the current state see `docs/ROADMAP_STATUS.md` and `CHANGELOG.md`.
 
 Spec: the "Catch-up V2 focused brief" (sections 0–12). Baseline before V2: commit 58e44c0.
 Groundwork commits: a16c2e3, fd25e98 (shared contracts). Later commits marked "WIP" are
@@ -36,7 +39,7 @@ snapshots of agents mid-work and may not build. **Do not install a WIP commit.**
 - Cleaner dashboard in the spirit of the user's reference (progress ring, stat tiles, monthly heatmap, recent activity, more space); keep night sky, purple, module colours.
 - Correctness and token efficiency over speed.
 
-## Remaining after all areas report
+## Remaining after all areas report (as planned at the time)
 1. Lead wiring: mergeCaptures in store.readExtension, QuickCapture + SessionHost mounts, inbox badge, SyncStatusPill, withBackup around destructive actions, installErrorCapture, CSP if PDF.js needs WASM.
 2. `npm install` per package (new lockfiles), typecheck, tests, builds, smoke (default + SIZES=windows), e2e-extension, e2e-tracking.
 3. QA wave: security review, visual QA, full acceptance e2e, user guide.

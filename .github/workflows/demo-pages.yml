@@ -1,0 +1,49 @@
+name: Publish demo (GitHub Pages)
+
+# Run by hand only: nothing is published until someone presses "Run workflow".
+# Before the first run: repository Settings > Pages > Source > "GitHub Actions". See docs/DEMO.md.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: demo-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install (lockfile-exact)
+        run: npm --prefix web ci
+      - name: Build the demo
+        working-directory: web
+        run: |
+          npx tsc --noEmit -p demo
+          npx vite build --config vite.demo.config.ts
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: web/demo/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4

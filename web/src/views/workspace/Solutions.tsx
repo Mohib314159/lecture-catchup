@@ -45,11 +45,15 @@ export function SolutionsOffer({ sheet, match, mode, onReveal }: Props) {
   }
 
   const guess = match.confidence !== 'high';
+  const warning = 'The page may show answers to other questions too.';
   if (mode === 'quiet') {
     return (
-      <button type="button" className="text-sm text-ink-3 underline-offset-2 hover:text-ink-2 hover:underline" onClick={() => onReveal(item.id)}>
-        Show solutions anyway
-      </button>
+      <div className="flex flex-wrap items-center gap-x-3">
+        <button type="button" className="min-h-9 text-sm text-ink-3 underline-offset-2 hover:text-ink-2 hover:underline" onClick={() => onReveal(item.id)}>
+          Show solutions anyway
+        </button>
+        <span className="text-xs text-ink-3">{warning}</span>
+      </div>
     );
   }
 
@@ -74,6 +78,7 @@ export function SolutionsOffer({ sheet, match, mode, onReveal }: Props) {
           Not these
         </button>
       </div>
+      <p className="mt-2 text-xs text-ink-3">{warning}</p>
     </div>
   );
 }

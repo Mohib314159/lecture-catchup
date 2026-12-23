@@ -1,0 +1,163 @@
+/**
+ * Puts the made-up data into this origin's storage, and only there. If the origin already holds Catch-up data
+ * that the demo did not create, nothing is read further, changed or deleted.
+ */
+import { DEMO_ID_PREFIX, DEMO_RESOURCES, DEMO_SHEET_ID, demoState } from '../../core/src/demo';
+import { today as todayISO } from '../../core/src/dates';
+import { mergeCaptures } from '../../core/src/captures';
+import { LIBRARY_DB, STORAGE_KEYS, type AppState, type EchoWatchRecord, type LibrarySnapshot } from '../../core/src/types';
+import { idbFileStore } from '../src/lib/idb';
+import { lectureHref, lessonIdOf } from './links';
+
+export const MARK_KEY = 'lcdemo:seed';
+export const RESET_KEY = 'lcdemo:reset';
+const VERSION = 1;
+const DATABASES = [LIBRARY_DB.name, 'lc-assistant'];
+/** Everything the product and this demo write to web storage. */
+const OURS = /^(lc[:-]|lcdemo:|speed_echo360$)/;
+
+interface Mark {
+  v: number;
+  day: string;
+  base: string;
+}
+
+function read<T>(key: string): T | undefined {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+const keys = (s: Storage) => Array.from({ length: s.length }, (_, i) => s.key(i)!).filter((k) => OURS.test(k));
+
+async function hasDatabase(): Promise<boolean> {
+  try {
+    const all = (await indexedDB.databases?.()) ?? [];
+    return all.some((d) => DATABASES.includes(d.name ?? ''));
+  } catch {
+    return false;
+  }
+}
+
+/** 'foreign' = leave this origin alone; 'seed' = write the start state; 'keep' = carry on with this visit. */
+export async function inspect(base: string, day = todayISO()): Promise<'foreign' | 'seed' | 'keep'> {
+  const mark = read<Mark>(MARK_KEY);
+  if (!mark) return keys(localStorage).length || (await hasDatabase()) ? 'foreign' : 'seed';
+  const state = read<AppState>(STORAGE_KEYS.state);
+  const modules = state?.modules ?? [];
+  if (modules.length && !modules.some((m) => m.id.startsWith(DEMO_ID_PREFIX))) return 'foreign';
+  const reset = sessionStorage.getItem(RESET_KEY) === '1';
+  return reset || !state || mark.v !== VERSION || mark.day !== day || mark.base !== base ? 'seed' : 'keep';
+}
+
+function deleteDatabase(name: string): Promise<void> {
+  return new Promise((resolve) => {
+    const done = () => resolve();
+    try {
+      const req = indexedDB.deleteDatabase(name);
+      req.onsuccess = req.onerror = done;
+      // Another demo tab holds it open: it closes on versionchange; do not wait for ever.
+      setTimeout(done, 1500);
+    } catch {
+      done();
+    }
+  });
+}
+
+export function startState(base: string, day = todayISO()): AppState {
+  const state = demoState(day, {
+    lectureUrl: (l) => lectureHref(l.id, base),
+    lessonId: (l) => lessonIdOf(l.id),
+  });
+  const sheet = state.sheets.find((s) => s.id === DEMO_SHEET_ID)!;
+  sheet.resourceId = DEMO_RESOURCES[0].id;
+  sheet.resourceLink = 'manual';
+  return state;
+}
+
+export function startLibrary(pdfs: typeof __DEMO_PDFS__, now: string): LibrarySnapshot {
+  const resources: LibrarySnapshot['resources'] = {};
+  DEMO_RESOURCES.forEach((r, i) => {
+    const pdf = pdfs.find((p) => p.file === r.file)!;
+    resources[r.id] = {
+      id: r.id,
+      courseId: 1,
+      moduleId: r.moduleId,
+      title: r.title,
+      kind: r.kind,
+      modType: 'resource',
+      // "Open on Moodle" has nothing to open here: the click gets the "needs the extension" notice.
+      url: 'https://moodle.warwick.ac.uk/',
+      fileName: r.file,
+      mimeType: 'application/pdf',
+      week: r.week,
+      position: i,
+      firstSeenAt: now,
+      lastSeenAt: now,
+      cached: { hash: pdf.hash, size: pdf.size, mimeType: 'application/pdf', cachedAt: now },
+    };
+  });
+  return { resources, syncedAt: now };
+}
+
+/** A half-watched lecture also needs the player's own record, or it would not resume where it was left. */
+export function startWatch(state: AppState, base: string, now: string): Record<string, EchoWatchRecord> {
+  const watch: Record<string, EchoWatchRecord> = {};
+  for (const l of state.lectures) {
+    if (l.done || !l.positionSec || !l.echoLessonId) continue;
+    watch[l.echoLessonId] = {
+      lessonId: l.echoLessonId,
+      url: lectureHref(l.id, base),
+      durationSec: l.durationMin * 60,
+      coveredSec: l.positionSec,
+      maxPositionSec: l.positionSec,
+      positionSec: l.positionSec,
+      intervals: [[0, l.positionSec]],
+      activeSec: 0,
+      activeByDate: {},
+      lastSpeed: 2,
+      completed: false,
+      firstSeenAt: now,
+      updatedAt: now,
+    };
+  }
+  return watch;
+}
+
+export async function seed(base: string, pdfs: typeof __DEMO_PDFS__): Promise<void> {
+  for (const store of [localStorage, sessionStorage]) for (const k of keys(store)) store.removeItem(k);
+  await Promise.all(DATABASES.map(deleteDatabase));
+  const day = todayISO();
+  const now = new Date().toISOString();
+  localStorage.setItem(MARK_KEY, JSON.stringify({ v: VERSION, day, base } satisfies Mark));
+  const state = startState(base, day);
+  localStorage.setItem(STORAGE_KEYS.state, JSON.stringify(state));
+  localStorage.setItem(STORAGE_KEYS.watch, JSON.stringify(startWatch(state, base, now)));
+  localStorage.setItem(STORAGE_KEYS.library, JSON.stringify(startLibrary(pdfs, now)));
+  localStorage.setItem('lc:welcomeSeen', '1');
+}
+
+/** The three PDFs into the library's offline store, as if they had been downloaded. */
+export async function storePdfs(base: string, pdfs: typeof __DEMO_PDFS__): Promise<void> {
+  const files = idbFileStore();
+  await Promise.all(
+    pdfs.map(async (p) => {
+      if (await files.has(p.hash)) return;
+      const res = await fetch(new URL(`fixtures/${p.file}`, base));
+      if (!res.ok) throw new Error(`${p.file}: ${res.status}`);
+      const blob = new Blob([await res.arrayBuffer()], { type: 'application/pdf' });
+      await files.put({ hash: p.hash, blob, mimeType: blob.type, size: blob.size, storedAt: new Date().toISOString(), name: p.file });
+    }),
+  );
+}
+
+/** Bookmarks and notes taken on the demo player, folded in the way the extension's own dashboard does it. */
+export function adoptCaptures(): void {
+  const state = read<AppState>(STORAGE_KEYS.state);
+  if (!state) return;
+  const next = mergeCaptures(state, read(STORAGE_KEYS.captures));
+  if (next !== state) localStorage.setItem(STORAGE_KEYS.state, JSON.stringify(next));
+}

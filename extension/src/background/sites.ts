@@ -85,12 +85,16 @@ export function updateStatus(key: 'moodle' | 'echo', fn: (prev: MachineStatus) =
 
 const LABEL: Record<SiteKey, string> = { moodle: 'Moodle', echo: 'Echo360' };
 
+/** Shown when a session has expired. It says what Warwick may ask for; it cannot see whether it did. */
+export const signInAgain = (site: string): string =>
+  `Sign in to ${site} again. Press Sign in, then come back. Warwick may ask for your usual second step (your authenticator).`;
+
 /** Record a sign-in check. Signed in only clears an earlier "signed out"; it never claims a sync happened. */
 function recordSignIn(site: SiteKey, outcome: 'signed-in' | 'signed-out' | 'unknown'): Promise<void> {
   const now = Date.now();
   return updateStatus(site, (prev) => {
     if (outcome === 'signed-out') {
-      return reduceSource(prev, { type: 'signedOut', now, detail: `${LABEL[site]} needs you to sign in. Press Sign in, sign in once, then come back.` }, site);
+      return reduceSource(prev, { type: 'signedOut', now, detail: signInAgain(LABEL[site]) }, site);
     }
     if (outcome === 'signed-in') {
       return prev.state === 'signed-out' ? { ...prev, state: 'idle', at: new Date(now).toISOString(), message: `Signed in to ${LABEL[site]}.`, hint: undefined } : null;
@@ -403,7 +407,7 @@ async function runJob(j: Job, full: boolean): Promise<void> {
     return { ...m, recent, ...(full ? { fullRefreshAt: end } : {}) };
   });
   await updateStatus('echo', (prev) => {
-    if (j.signedOut) return reduceSource(prev, { type: 'signedOut', now: end, detail: 'Echo360 needs you to sign in. Press Sign in, sign in once, then come back.' }, 'echo');
+    if (j.signedOut) return reduceSource(prev, { type: 'signedOut', now: end, detail: signInAgain('Echo360') }, 'echo');
     if (j.total > 0 && j.failed === j.total) return reduceSource(prev, { type: 'error', now: end, detail: `none of ${j.total} Echo360 course pages loaded` }, 'echo');
     const ok = reduceSource(prev, { type: 'success', now: end }, 'echo');
     return j.failed ? { ...ok, message: `Updated ${j.total - j.failed} of ${j.total} Echo360 courses. ${j.failed} did not load; they will be retried next time.` } : { ...ok, message: `Echo360 is up to date (${j.total} ${j.total === 1 ? 'course' : 'courses'} checked).` };

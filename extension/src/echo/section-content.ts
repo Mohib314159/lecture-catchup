@@ -1,10 +1,11 @@
 // Relative core import (not @core) so vitest resolves it without an alias; esbuild bundles it either way.
 import { STORAGE_KEYS, type AppState, type EchoSectionSnapshot, type EchoWatchRecord } from '../../../core/src/types';
-import { contentFraction, coveragePct } from '../../../core/src/coverage';
+import { contentFraction, coveragePct, coverageText, coverageThresholdOf } from '../../../core/src/coverage';
+import { effectiveCompletion } from '../../../core/src/sync';
+import { explicitlyUndone } from './completion-rules';
 import { findRows, iconState, isFutureRow, isLoadedSection, parseSection, type IconTone } from './section-parser';
 import { classifyColor, parseCssColor } from './icon-tone';
 import { onRouteChange } from './route';
-import { recordDone } from './watch-tracker';
 import { MSG_SECTION_SEEN } from './seen';
 
 const DEBOUNCE_MS = 800;
@@ -126,12 +127,18 @@ let app: Pick<AppState, 'lectures' | 'prefs'> | undefined;
 
 function pillText(rec: EchoWatchRecord | undefined): string | null {
   if (!rec) return null;
-  // Completion (latest event, else the legacy flag) and coverage are shown separately.
+  // Completion (your ticks and the player's events) and coverage are shown separately.
   // Coverage leaves the configured intro and outro out, like the player and the dashboard.
   const lec = app?.lectures?.find((l) => l.echoLessonId === rec.lessonId);
-  const pct = coveragePct(contentFraction(rec, app?.prefs?.tracking, lec?.moduleId) ?? 0);
-  if (recordDone(rec)) return pct > 0 && pct < 90 ? `Done ✓ · ${pct}% watched` : 'Done ✓';
-  return pct > 0 ? `${pct}%` : null;
+  const fraction = contentFraction(rec, app?.prefs?.tracking, lec?.moduleId) ?? 0;
+  const { done } = effectiveCompletion(lec, rec);
+  if (done) {
+    const pct = coveragePct(fraction);
+    return pct > 0 && pct < 90 ? `Done ✓ · ${pct}% watched` : 'Done ✓';
+  }
+  // Unticked: the same words as the app, never a bare 100%.
+  const unticked = explicitlyUndone(done, lec, rec) ? 'unticked' : '';
+  return coverageText({ done, completionChangedAt: unticked }, fraction, coverageThresholdOf(app?.prefs?.tracking))?.text ?? null;
 }
 
 function decorate(rows: Element[]): void {

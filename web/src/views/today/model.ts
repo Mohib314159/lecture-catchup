@@ -43,6 +43,8 @@ export interface Row {
   url?: string;
   /** Lectures: 0..1 of the content watched (extension data). */
   watchedFraction: number;
+  /** Lectures: the fraction above comes from the student's own partial tick, not from watching. */
+  markedByHand: boolean;
   /** Lectures: "Watched 97% · unticked by you", when watched enough but not ticked. */
   coverageNote?: string;
   lecture?: Lecture;
@@ -111,6 +113,16 @@ function liveCoverage(l: Lecture, ext: ExtensionData | null, tracking?: Partial<
   return contentFraction(l.echoLessonId ? ext?.watch?.[l.echoLessonId] : undefined, tracking, l.moduleId) ?? 0;
 }
 
+/** True when the student's partial tick, not measured watching, is the furthest point. */
+export function markedByHand(l: Lecture, ext: ExtensionData | null, tracking?: Partial<Preferences['tracking']>): boolean {
+  return (l.manualFraction ?? 0) > Math.max(l.watchedFraction ?? 0, liveCoverage(l, ext, tracking)) + 1e-6;
+}
+
+/** "42% watched" for measured coverage, "42% marked done" for the student's own tick. */
+export function progressWords(row: Pick<Row, 'watchedFraction' | 'markedByHand'>): string {
+  return `${Math.round(row.watchedFraction * 100)}% ${row.markedByHand ? 'marked done' : 'watched'}`;
+}
+
 /** Why a lecture watched past the auto-complete threshold is still unticked; undefined below it. */
 export function coverageNote(l: Lecture, ext: ExtensionData | null, tracking?: Partial<Preferences['tracking']>): string | undefined {
   const c = coverageText(l, Math.max(l.watchedFraction ?? 0, liveCoverage(l, ext, tracking)), coverageThresholdOf(tracking));
@@ -144,6 +156,7 @@ export function buildTodayModel(
       lecture,
       sheet,
       watchedFraction: lecture ? watchedOf(lecture, ext, state.prefs?.tracking) : 0,
+      markedByHand: lecture ? markedByHand(lecture, ext, state.prefs?.tracking) : false,
       coverageNote: lecture ? coverageNote(lecture, ext, state.prefs?.tracking) : undefined,
       url: lecture?.url ?? sheet?.url,
     };

@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { NextSteps } from './NextSteps';
 import { actions, getState } from '../../state/store';
+import { getSession, session } from '../../state/session';
 
 beforeEach(() => {
   localStorage.clear();
@@ -20,5 +21,14 @@ describe('NextSteps', () => {
     actions.updateSheet(others[1].id, { done: false, title: 'Assignment 3', afterLecture: 4 });
     render(<NextSteps sheet={getState().sheets.find((s) => s.id === a.id)!} />);
     expect(screen.getByRole('button', { name: /Next sheet in .*: Assignment 3/ })).toBeTruthy();
+  });
+
+  it('offers a break outside a session', () => {
+    render(<NextSteps sheet={getState().sheets[0]} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Take a break' }));
+    expect(getSession()).toMatchObject({ phase: 'break', soloBreak: true });
+    expect(screen.queryByRole('button', { name: 'Take a break' })).toBeNull();
+    act(() => session.endBreak());
+    expect(getSession().active).toBe(false);
   });
 });

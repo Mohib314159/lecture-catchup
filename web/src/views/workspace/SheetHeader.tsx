@@ -40,12 +40,12 @@ export function SheetHeader({ sheet, module, today, liveSec }: { sheet: ProblemS
         </span>
       </div>
       {notes.available && (
-        <div className="mt-2 flex items-center gap-3 text-sm">
-          <button type="button" className="text-ink-2 transition-colors duration-150 hover:text-ink disabled:text-ink-3" disabled={notes.busy} onClick={() => void notes.open()}>
+        <div className="mt-1 flex items-center gap-4 text-sm">
+          <button type="button" className="min-h-9 text-ink-2 transition-colors duration-150 hover:text-ink disabled:text-ink-3" disabled={notes.busy} onClick={() => void notes.open()}>
             {notes.busy ? 'Finding notes…' : 'Open relevant notes'}
           </button>
           {notes.hasLink && (
-            <button type="button" className="text-xs text-ink-3 transition-colors duration-150 hover:text-ink" onClick={notes.change}>
+            <button type="button" className="min-h-9 text-xs text-ink-3 transition-colors duration-150 hover:text-ink" onClick={notes.change}>
               Change notes
             </button>
           )}

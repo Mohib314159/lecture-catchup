@@ -4,6 +4,7 @@
  * Anything after the route name is the route's param (e.g. the sheet id), readable with useRouteParam().
  */
 import { useSyncExternalStore } from 'react';
+import { replaceHash } from './state/viewState';
 
 export type Route =
   | 'today'
@@ -69,7 +70,9 @@ export function navigate(route: Route, param?: string, query?: Record<string, st
   const qs = query ? `?${new URLSearchParams(query).toString()}` : '';
   const target = `/${route}${param ? `/${encodeURIComponent(param)}` : ''}${qs}`;
   if (location.hash === `#${target}`) return;
-  location.hash = target;
+  // Sheet to sheet does not stack: Back still returns to the screen the first one was opened from.
+  if (route === 'sheet' && read() === 'sheet') replaceHash(`#${target}`);
+  else location.hash = target;
 }
 
 export function currentRoute(): Route {

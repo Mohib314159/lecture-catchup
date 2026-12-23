@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
+import { useViewState } from '../../state/viewState';
 import { historyRowLabel, pendingHistory, historyLine, type Module } from '@core';
 import { Modal } from '../../components/ui';
 import { useAppState } from '../../state/store';
@@ -12,7 +13,7 @@ import { cleanLectureTitle } from './present';
  */
 export default function EchoHistoryLine({ module: m }: { module: Module }) {
   const lectures = useAppState((s) => s.lectures);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useViewState(`backlog.echo:${m.id}`, false);
   const line = useMemo(() => historyLine(lectures, m.id), [lectures, m.id]);
   const pending = useMemo(() => pendingHistory(lectures, m.id), [lectures, m.id]);
   const all = [...pending.likelyDone, ...pending.uncertain];

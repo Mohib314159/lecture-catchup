@@ -13,6 +13,7 @@ import {
   type AssistantMode,
 } from '@core/tutor';
 import { preparePrompt, type SendInput, type SendScope } from '../../state/assistant/controller';
+import { renderPagePng } from '../../state/assistant/page-image';
 import type { AttachmentRef, Thread } from '../../state/assistant/types';
 import { getAssistantSettings, type AssistantSettings } from '../../state/assistant/settings';
 import { formatClock } from '../../lib/format';
@@ -92,6 +93,16 @@ export function Composer({ scope, thread, mode, settings, unlockMin, busy, strea
   const pageNo = scope.question?.page;
   const pageAvailable = hasQuestion && !!pageNo && !!scope.sheetPdf?.cached;
   const pageImage = includePage && pageAvailable && scope.sheetPdf ? { resourceId: scope.sheetPdf.id, page: pageNo as number } : undefined;
+
+  // Draw the picture before the button is pressed. Drawn on the press, it can take seconds on a slow laptop, and
+  // the browser refuses the copy if another window takes focus meanwhile. It stays in this tab's memory.
+  const imageId = pageImage?.resourceId;
+  const imagePage = pageImage?.page;
+  useEffect(() => {
+    if (!imageId || !imagePage) return;
+    const t = setTimeout(() => void renderPagePng(imageId, imagePage).catch(() => undefined), 250);
+    return () => clearTimeout(t);
+  }, [imageId, imagePage]);
 
   const attachments: AttachmentRef[] = useMemo(() => {
     const out: AttachmentRef[] = [];

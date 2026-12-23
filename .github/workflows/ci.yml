@@ -69,6 +69,9 @@ jobs:
       - name: Extension end-to-end test
         run: node scripts/e2e-extension.mjs
 
+      - name: Problem sheet end-to-end test
+        run: node scripts/e2e-sheet.mjs
+
       - uses: actions/upload-artifact@v4
         with:
           name: catch-up-extension

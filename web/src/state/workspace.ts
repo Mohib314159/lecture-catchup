@@ -27,6 +27,7 @@ import {
 } from '@core';
 import { getState, isExtension } from './store';
 import { ROUTES, navigate, type Route } from '../router';
+import { insertTodayBelow } from './viewState';
 
 /** chrome.runtime.sendMessage as a promise that never throws (undefined when nobody answered). */
 /** Like sendToWorker, but keeps the failure: the runtime error text, or a throw, instead of undefined. */
@@ -189,6 +190,7 @@ export function listenForAppNavigation(): () => void {
       sendResponse({ ok: false });
       return false;
     }
+    if (r.route === 'sheet') insertTodayBelow();
     navigate(r.route, r.param, r.query);
     sendResponse({ ok: true });
     return false;

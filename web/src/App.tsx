@@ -3,6 +3,7 @@ import { useRoute, navigate, type Route } from './router';
 import { dialogOpen, isTypingTarget } from './lib/keys';
 import { useOverallProgress } from './lib/progress';
 import { ui, useFullWidth } from './lib/ui';
+import { scrollWhenReady, takeScrollRestore } from './state/viewState';
 import { NAV, TITLES } from './components/shell/nav';
 import { Sidebar } from './components/shell/Sidebar';
 import { MobileTabBar } from './components/shell/MobileTabBar';
@@ -101,7 +102,13 @@ export default function App() {
 
   useEffect(() => {
     document.title = `${TITLES[route] ?? 'Today'} · Catch-up`;
-    window.scrollTo(0, 0);
+  }, [route]);
+
+  // A new screen starts at the top; one you have gone back to is scrolled where you left it.
+  useEffect(() => {
+    const y = takeScrollRestore();
+    if (y === null) window.scrollTo(0, 0);
+    else return scrollWhenReady(y);
   }, [route]);
 
   const wide = useFullWidth(route);

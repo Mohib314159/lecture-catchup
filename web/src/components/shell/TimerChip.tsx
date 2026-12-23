@@ -70,7 +70,7 @@ function Chip({ color, clock, label, action, onOpen }: { color?: string; clock: 
     </>
   );
   return (
-    <div className="flex h-9 min-w-0 items-center gap-2 rounded-md border border-line bg-surface pl-2.5 pr-1 text-sm">
+    <div className="lc-timer-chip flex h-9 min-w-0 items-center gap-2 rounded-md border border-line bg-surface pl-2.5 pr-1 text-sm">
       {onOpen ? (
         <button type="button" onClick={onOpen} className="flex min-w-0 items-center gap-2" title="Back to this sheet">
           {body}
