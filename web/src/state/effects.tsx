@@ -8,6 +8,7 @@
  *  - error capture for the redacted diagnostics report
  */
 import { useEffect } from 'react';
+import { listenForFollow } from './follow';
 import { startWorkspaceEffects } from './workspace';
 import { startLibraryEffects } from './library';
 import { startBackupEffects } from './backup';
@@ -17,7 +18,7 @@ import { startOnboardingEffects } from './onboarding';
 
 export function AppEffects() {
   useEffect(() => {
-    const stops = [installErrorCapture(), startWorkspaceEffects(), startLibraryEffects(), startBackupEffects(), startDiscoveryEffects(), startOnboardingEffects()];
+    const stops = [installErrorCapture(), startWorkspaceEffects(), listenForFollow(), startLibraryEffects(), startBackupEffects(), startDiscoveryEffects(), startOnboardingEffects()];
     return () => stops.forEach((s) => s?.());
   }, []);
   return null;

@@ -463,7 +463,7 @@ export const session = {
    * "Do something else now": make `key` the active task. The task you leave stays in the queue
    * (it is not marked as passed), so nothing is lost and the day's target is unchanged.
    */
-  switchTo(key: string) {
+  switchTo(key: string, open = true) {
     reload();
     if (data.phase === 'idle' || data.phase === 'finished' || data.soloBreak) return session.start({ fromKey: key });
     if (data.current?.key === key && data.phase === 'running') return;
@@ -482,9 +482,16 @@ export const session = {
       commit();
       return;
     }
-    beginTask(item, true);
+    beginTask(item, open);
     commit();
     syncInterval();
+  },
+
+  /** The player opened another task by itself: a session that is going moves on to it. Never starts one. */
+  follow(key: string) {
+    reload();
+    if (data.phase === 'idle' || data.phase === 'finished' || data.soloBreak) return;
+    session.switchTo(key, false);
   },
 
   /** Stop the whole session. The current task keeps whatever progress it has; time is logged once. */

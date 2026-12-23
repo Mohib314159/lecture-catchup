@@ -117,7 +117,7 @@ describe('final-window prompt and auto-tick', () => {
     const p = { autoTickFinalWindow: true, autoTickMinCoverage: 0 };
     const r = rules();
     // Coverage completes while inside the window (entered already done -> not armed).
-    expect(kinds(r.step(input({ positionSec: 3400, coveredSec: 3300, prefs: p })))).toEqual(['emit']);
+    expect(kinds(r.step(input({ positionSec: 3400, coveredSec: 3300, prefs: p })))).toEqual(['emit', 'reached-end']);
     // User undoes (record now has the marker).
     r.markEvent(false, T0 + 1000);
     expect(r.step(input({ positionSec: 3410, coveredSec: 3310, coverageCompleted: true, done: false, prefs: p }))).toEqual([]);

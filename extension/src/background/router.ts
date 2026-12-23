@@ -10,6 +10,7 @@
 import { today } from '../../../core/src/dates';
 import { prefsOf } from '../../../core/src/migrate';
 import {
+  MSG_APP_FOLLOW,
   MSG_APP_HELLO,
   MSG_ASSISTANT_HANDOFF,
   MSG_ASSISTANT_WINDOW,
@@ -26,6 +27,7 @@ import {
   MSG_TRANSCRIPT_HAVE,
   MSG_TRANSCRIPT_SAVE,
   MSG_WINDOW_STATE,
+  type AppFollowMsg,
   type AppHelloReply,
   type NavAction,
   type NavReply,
@@ -103,6 +105,12 @@ async function onWindowState(msg: Msg, sender: Sender): Promise<unknown> {
   return { ok: true };
 }
 
+/** The app's study session moves on with the player. Goes to every open app page (window or plain tab); none is fine. */
+function tellAppToFollow(kind: AppFollowMsg['kind'], refId: string): void {
+  const msg: AppFollowMsg = { type: MSG_APP_FOLLOW, kind, refId };
+  void chrome.runtime.sendMessage(msg).catch(() => undefined);
+}
+
 async function onNav(msg: Msg, sender: Sender): Promise<NavReply> {
   const action = msg.action as NavAction;
   if (!NAV_ACTIONS.includes(action) || (msg.lessonId !== undefined && typeof msg.lessonId !== 'string')) return bad('bad-payload');
@@ -117,8 +125,10 @@ async function onNav(msg: Msg, sender: Sender): Promise<NavReply> {
     }
     if (target.kind === 'lecture') {
       const r = await openStudy(reg, target.url, target.lectureId);
+      if (r.ok) tellAppToFollow('lecture', target.lectureId);
       return { ...r, target: { kind: 'lecture' as const, id: target.lectureId, title: target.title } };
     }
+    tellAppToFollow('sheet', target.sheetId);
     await ensureApp(reg, `#/sheet/${encodeURIComponent(target.sheetId)}`);
     return { ok: true, target: { kind: 'sheet' as const, id: target.sheetId, title: target.title } };
   });

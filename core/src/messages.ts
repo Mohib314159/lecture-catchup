@@ -46,6 +46,16 @@ export interface AppNavigateMsg {
   hash: string;
 }
 /**
+ * Service worker -> every open app page (chrome.runtime.sendMessage): the player moved on to this task (Next lecture,
+ * Next task, the countdown). A running study session follows it, so its timer is never left on the last one.
+ */
+export const MSG_APP_FOLLOW = 'lc/app-follow';
+export interface AppFollowMsg {
+  type: typeof MSG_APP_FOLLOW;
+  kind: 'lecture' | 'sheet';
+  refId: string;
+}
+/**
  * Extension page -> service worker: make sure a Moodle session exists by loading Moodle in the
  * managed background helper tab (a real navigation renews an expired Moodle session through Warwick
  * single sign-on, which fetch() cannot do). `interactive: true` shows that tab so the user can sign in

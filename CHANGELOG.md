@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.2 (the next lecture starts by itself again)
+
+- Watching a lecture straight through now counts down to the next one in its last minutes, as the setting says. It only did so if you had skipped ahead.
+- If the recording ends while that countdown is running, it carries on instead of changing to "Back to Catch-up".
+- Pressing Next lecture or Next task on the player moves the study session on too. Its timer used to stay on the lecture you had left.
+
 ## 0.6.1 (sheets opened from the Library stay open)
 
 - A problem sheet opened from the Library no longer jumps straight back to the Library. It happened when the app had started or been reloaded on the Library screen.

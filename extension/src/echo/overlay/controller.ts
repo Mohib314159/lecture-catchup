@@ -224,7 +224,7 @@ export class LessonOverlayController {
             timeoutMs: 20_000,
           });
         }
-      } else if (a.kind === 'auto-ticked') {
+      } else if (a.kind === 'auto-ticked' || a.kind === 'reached-end') {
         this.onAutoTicked();
       } else if (a.kind === 'prompt') {
         this.showPrompt();
@@ -237,7 +237,8 @@ export class LessonOverlayController {
     }
 
     const ended = video.ended;
-    if (ended && !this.wasEnded) this.showCard(true);
+    // A countdown to the next lecture that is still running when the recording ends keeps going.
+    if (ended && !this.wasEnded && !(this.advancing && this.panel.countdownRunning)) this.showCard(true);
     // Never auto-return while the video is playing again (seeked back and pressed play).
     if (!this.panel.countdownRunning) this.advancing = false;
     if (!ended && !video.paused && this.panel.countdownRunning && !this.advancing) this.panel.stopCountdown();
@@ -279,6 +280,7 @@ export class LessonOverlayController {
     const mode = decideOutro({ hasNextLecture: !!next, autoAdvance: set.autoAdvance && !this.onBreak });
     if (mode === 'countdown' && next) {
       this.panel.hideBanner('prompt');
+      this.panel.hideBanner('auto');
       this.advancing = true;
       this.showCard(false, { advance: { title: next.title, sec: set.delaySec } });
       return;

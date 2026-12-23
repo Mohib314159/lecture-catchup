@@ -233,6 +233,42 @@ describe('intro skip and outro advance', () => {
     h.ctl.destroy();
   });
 
+  it('watched straight through: counts down to the next lecture although coverage completed it first', async () => {
+    vi.useFakeTimers();
+    const h = setup(linkedState());
+    h.st.paused = false;
+    // 60 minutes at normal defaults: 90% of the content is reached before the final 5 minutes.
+    for (let sec = 0; sec <= 3310; sec += 10) {
+      h.st.currentTime = sec;
+      h.view.intervals = [[0, sec]];
+      h.view.coveredSec = sec;
+      h.ctl.tick();
+    }
+    expect(h.events.map((e) => e.source)).toEqual(['coverage']);
+    expect(q(h, '[data-countdown]')?.textContent).toMatch(/^Next: /);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(h.send).toHaveBeenCalledWith({ type: 'lc/nav', action: 'next-lecture', lessonId: LESSON });
+    h.ctl.destroy();
+  });
+
+  it('the recording ending does not replace the countdown to the next lecture', async () => {
+    vi.useFakeTimers();
+    const h = setup(linkedState(), { coveredSec: 2000, intervals: [[0, 2000]] });
+    h.ctl.tick();
+    h.st.currentTime = 3590;
+    h.st.paused = false;
+    h.ctl.tick();
+    expect(q(h, '[data-countdown]')!.textContent).toMatch(/^Next: /);
+    h.st.currentTime = 3600;
+    h.st.ended = true;
+    h.st.paused = true;
+    h.ctl.tick();
+    expect(q(h, '[data-countdown]')!.textContent).toMatch(/^Next: /);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(h.send.mock.calls.map((c) => c[0].action)).toEqual(['next-lecture']);
+    h.ctl.destroy();
+  });
+
   it('Cancel stops the countdown; seeking in again does not retrigger', async () => {
     vi.useFakeTimers();
     const h = setup(linkedState(autoOn({ autoAdvanceDelaySec: 3 })));

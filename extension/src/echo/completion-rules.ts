@@ -94,6 +94,8 @@ export type RuleAction =
   | { kind: 'emit'; event: WatchEvent }
   /** Final window entered with auto-tick: show "Marked complete · Undo". */
   | { kind: 'auto-ticked'; event: WatchEvent }
+  /** Final window entered after coverage had already completed the lecture on this page: same next step as auto-tick. */
+  | { kind: 'reached-end' }
   /** Final window entered (manual mode): show the small Mark complete prompt. */
   | { kind: 'prompt' }
   /** Left the final window (e.g. seeked back): hide the prompt. */
@@ -173,6 +175,11 @@ export class CompletionRules {
     }
     if (entering) this.armed = !done && p.autoTickFinalWindow && !this.autoTicked && !i.autoTickBlocked;
     if (i.autoTickBlocked) this.armed = false;
+    // Watching straight through passes the coverage threshold before the final minutes.
+    if (entering && done && this.coverageEmitted && p.autoTickFinalWindow && !this.autoTicked && !i.autoTickBlocked) {
+      this.autoTicked = true;
+      out.push({ kind: 'reached-end' });
+    }
     if (done) {
       this.armed = false;
       return out;

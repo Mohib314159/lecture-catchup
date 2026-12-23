@@ -393,6 +393,7 @@ async function workspaceChecks(dp) {
     };
     await dp.evaluate((st) => chrome.storage.local.set({ 'lc:state': st }), state);
     await sleep(800);
+    if (appPage) await appPage.evaluate(() => chrome.runtime.onMessage.addListener((m) => void (m?.type === 'lc/app-follow' && (window.__lcFollow = m))));
     const next = await contentSend(studyPage, { type: 'lc/nav', action: 'next-task', lessonId: LESSON_Y });
     const appUrl = await waitFor(async () => {
       const t = await tab(reg1.app.tabId);
@@ -401,6 +402,8 @@ async function workspaceChecks(dp) {
     check('workspace: next-task routes a sheet to the app window #/sheet/<id>', next?.ok === true && next.target?.kind === 'sheet' && !!appUrl,
       JSON.stringify({ next, url: (await tab(reg1.app.tabId))?.url }));
     if (appPage) {
+      const follow = await waitFor(() => appPage.evaluate(() => window.__lcFollow), 5000, 100);
+      check('workspace: next-task tells the study session what is open now', follow?.kind === 'sheet' && follow?.refId === 'sh-wsp', JSON.stringify(follow));
       const inPlace = await appPage.evaluate(() => ({ mark: window.__lcMark, hash: location.hash, navs: performance.getEntriesByType('navigation').length }));
       check('workspace: next-task showed the sheet IN PLACE (same page, no reload, no URL navigation)', inPlace.mark === mark0 && inPlace.hash === '#/sheet/sh-wsp' && inPlace.navs === 1, JSON.stringify({ mark0, ...inPlace }));
       const regNext = await reg();

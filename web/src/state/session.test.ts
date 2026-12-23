@@ -314,3 +314,36 @@ describe('switchTo', () => {
     expect(getSession().current?.key).toBe(k[1]);
   });
 });
+
+describe('follow (the player moved on by itself)', () => {
+  const next = 'lecture:' + mkLecture('m2', 3).id;
+
+  it('times the new lecture, keeps the old one, and opens nothing', () => {
+    session.start();
+    const first = getSession().current!;
+    advance(6);
+    opened.length = 0;
+    session.follow(next);
+    expect(getSession()).toMatchObject({ phase: 'running', current: { key: next } });
+    expect(JSON.parse(localStorage.getItem('lc:timer')!).task.refId).toBe(next.slice(8));
+    expect(opened).toEqual([]);
+    advance(4);
+    session.stop();
+    const minutes = (key: string) => getState().sessions.filter((x) => `${x.kind}:${x.refId}` === key).reduce((a, x) => a + x.minutes, 0);
+    expect([minutes(first.key), minutes(next)]).toEqual([6, 4]);
+  });
+
+  it('leaves the end-of-lecture card for the lecture now playing', () => {
+    session.start();
+    advance(5);
+    done(getSession().current!.key);
+    expect(getSession().phase).toBe('transition');
+    session.follow(next);
+    expect(getSession()).toMatchObject({ phase: 'running', current: { key: next }, completedCount: 1 });
+  });
+
+  it('never starts a session', () => {
+    session.follow(next);
+    expect(getSession().phase).toBe('idle');
+  });
+});
