@@ -1,18 +1,21 @@
 /**
  * Calendar import. OWNER: planner agent.
  * An .ics file (e.g. the Warwick timetable export, Outlook or Google Calendar) is read in the browser;
- * only its busy blocks are kept. Busy minutes inside the study window are taken off each day's study
- * time by the planner. File import only: fetching a calendar URL would need new extension permissions.
+ * its busy blocks and the university classes in it (events with a module code) are kept. Busy minutes inside the study window are taken off each day's study
+ * time by the planner. File import only: a calendar link is private (whoever has it can read the timetable),
+ * so it is never asked for or stored.
  */
 import { useMemo, useRef, useState } from 'react';
-import { CalendarDays, Trash2, Upload } from 'lucide-react';
+import { CalendarDays, ExternalLink, Trash2, Upload } from 'lucide-react';
 import { today as todayFn, type AppState, type CalendarFeed } from '@core';
-import { calendarDays, calendarFromIcs, DEFAULT_STUDY_WINDOW, recomputeBusy, studyWindowOf } from '@core/ics';
+import { calendarDays, calendarFromIcs, DEFAULT_STUDY_WINDOW, studyWindowOf } from '@core/ics';
 import { formatDate, formatMin } from '../../../lib/format';
 import { toast } from '../../../lib/toast';
+import { setWorkFromHome, withCalendars } from '../../../state/calendars';
 import { getState, mutate, useAppState } from '../../../state/store';
-import { Row, Section } from '../parts';
+import { Row, Section, Switch } from '../parts';
 
+const TABULA_TIMETABLE = 'https://tabula.warwick.ac.uk/profiles/timetable';
 const DAYS = 182;
 const SHOWN = 6;
 
@@ -21,17 +24,6 @@ const toMin = (v: string) => {
   const m = /^(\d{1,2}):(\d{2})$/.exec(v);
   return m ? Number(m[1]) * 60 + Number(m[2]) : NaN;
 };
-
-/** New calendar list, with availability.busy replaced for every date any old or new calendar covers. */
-function withCalendars(s: AppState, next: CalendarFeed[], window = s.calendarWindow): AppState {
-  const ranges = [...(s.calendars ?? []), ...next].filter((c) => c.from && c.to);
-  const keep: Record<string, number> = {};
-  for (const [d, m] of Object.entries(s.availability.busy ?? {})) if (!ranges.some((c) => d >= c.from! && d <= c.to!)) keep[d] = m;
-  const busy = { ...keep, ...recomputeBusy(next, window) };
-  const out: AppState = { ...s, calendars: next, availability: { ...s.availability, busy } };
-  if (window) out.calendarWindow = window;
-  return out;
-}
 
 function restore(prev: Pick<AppState, 'calendars' | 'calendarWindow'> & { busy: AppState['availability']['busy'] }) {
   mutate((s) => {
@@ -57,6 +49,7 @@ export default function CalendarSection() {
   const calendars = useAppState((s) => s.calendars);
   const windowSetting = useAppState((s) => s.calendarWindow);
   const availability = useAppState((s) => s.availability);
+  const home = useAppState((s) => s.prefs?.workFromHome === true);
   const today = todayFn();
   const fileRef = useRef<HTMLInputElement>(null);
   const replaceId = useRef<string | null>(null);
@@ -65,10 +58,11 @@ export default function CalendarSection() {
 
   const list = calendars ?? [];
   const win = studyWindowOf(windowSetting);
+  const hasClasses = list.some((c) => c.classes?.length);
   const days = useMemo(
-    () => calendarDays({ availability, calendars: list, calendarWindow: windowSetting }, today, 28),
+    () => calendarDays({ availability, calendars: list, calendarWindow: windowSetting }, today, 28, home),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [availability, calendars, windowSetting, today],
+    [availability, calendars, windowSetting, today, home],
   );
 
   const pick = (id: string | null) => {
@@ -86,8 +80,9 @@ export default function CalendarSection() {
       const { feed, occurrences, invalid } = calendarFromIcs(text, { id, name: old?.name ?? nameOf(text, file.name), today, days: DAYS });
       const prev = snapshot();
       mutate((s) => withCalendars(s, [...(s.calendars ?? []).filter((c) => c.id !== id), feed]));
+      const found = feed.classes?.length ?? 0;
       const extra = [invalid ? `${invalid} unreadable` : '', feed.unsupported ? `${feed.unsupported} with repeat rules only partly read` : ''].filter(Boolean).join(', ');
-      toast(`${feed.name}: ${occurrences} events over the next 26 weeks${extra ? ` (${extra})` : ''}`, { label: 'Undo', run: () => restore(prev) }, 6000);
+      toast(`${feed.name}: ${occurrences} events over the next 26 weeks${found ? `, ${found} of them classes` : ''}${extra ? ` (${extra})` : ''}`, { label: 'Undo', run: () => restore(prev) }, 6000);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not read that file.');
     } finally {
@@ -117,7 +112,14 @@ export default function CalendarSection() {
     <Section title="Calendar" hint="Import your timetable so lectures, shifts and appointments come off your study time.">
       <input ref={fileRef} type="file" accept=".ics,text/calendar" className="hidden" onChange={(e) => void onFile(e.target.files?.[0])} />
 
-      <Row label="Import a calendar" help="An .ics file from Tabula (My timetable), Outlook or Google Calendar. Only busy times are kept; free and cancelled events are skipped.">
+      <Row
+        label="Import a calendar"
+        help="Your timetable: open it in Tabula, press Export as iCal and save the file, then choose it here. If you get a link instead, open it in a new tab to download the file. Outlook and Google Calendar files work too: for anything that isn't a class, only the busy time is kept."
+      >
+        <a className="btn-ghost" href={TABULA_TIMETABLE} target="_blank" rel="noopener noreferrer">
+          <ExternalLink size={14} strokeWidth={1.75} />
+          Open Tabula
+        </a>
         <button type="button" className="btn" onClick={() => pick(null)}>
           <Upload size={14} strokeWidth={1.75} />
           Choose .ics file
@@ -133,7 +135,7 @@ export default function CalendarSection() {
               <div className="min-w-0 flex-1">
                 <div className="truncate text-sm text-ink">{c.name}</div>
                 <div className="num truncate text-xs text-ink-3">
-                  {c.eventCount} events · imported {formatDate(c.importedAt, 'short')}
+                  {c.eventCount} events{c.classes?.length ? ` · ${c.classes.length} classes` : ''} · imported {formatDate(c.importedAt, 'short')}
                   {c.to ? ` · covers until ${formatDate(c.to, 'short')}` : ''}
                   {c.unsupported ? ` · ${c.unsupported} repeating ${c.unsupported === 1 ? 'event' : 'events'} only counted once` : ''}
                 </div>
@@ -149,6 +151,12 @@ export default function CalendarSection() {
             </li>
           ))}
         </ul>
+      )}
+
+      {(hasClasses || home) && (
+        <Row label="Working from home" help="Lectures stop taking study time, because you watch the recordings. Seminars and labs still do. Today shows each lecture's recording once it is posted.">
+          <Switch label="Working from home" checked={home} onChange={setWorkFromHome} />
+        </Row>
       )}
 
       <Row label="Study window" help="Only busy time inside these hours is taken off your study time.">

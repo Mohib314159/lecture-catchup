@@ -1,4 +1,4 @@
-# Roadmap status (0.6.2)
+# Roadmap status (0.7.0)
 
 Read from the code, not from older docs. Audit base: commit 8839cf7 (0.5.0), updated for the changes in 0.6.0.
 DONE means implemented and covered by code or tests in simulated pages; it is not proof of behaviour on real Warwick or Edge.
@@ -63,7 +63,7 @@ BLOCKED needs a real account, real devices or a decision. Tests named here were 
 | R28 | This academic year only; history kept on migration | DONE | `core/src/academic-year.ts`, `migrate.ts`; tests `academic-year`, `migrate`. |
 | R29 | Reuse sessions; explain expired login, MFA, unsupported source | PARTIAL | Expired login handled (`connection.ts`, `moodle-session.ts`). No MFA wording. Real sign-on unverified. |
 | R30 | Daily check, idempotent, last-checked time, useful errors | DONE | `state/discovery.ts`; tests `compareSeen`, `runDiscovery`. |
-| R31 | Calendar / Tabula with timezones | PARTIAL | No live Tabula connection. `.ics` file import for busy time only (`CalendarSection.tsx:118`). Deadlines come from Moodle (`moodle/sync.ts:329`). |
+| R31 | Calendar / Tabula with timezones | PARTIAL | No live Tabula connection: its API needs a stored password or approved access, and its calendar link is private. The exported `.ics` file gives busy time, today's classes with their recordings, and a work-from-home mode (`core/src/ics.ts`, `ClassesCard.tsx`). Not tried with a real Tabula export. Deadlines come from Moodle (`moodle/sync.ts:329`). |
 | R32 | Backups and migrations; offline PDF backup | PARTIAL | PDF bytes are not in backups (README says so; the Data screen does not, `DataSection.tsx:365`). No offline-library export. |
 
 ## Roadmap items

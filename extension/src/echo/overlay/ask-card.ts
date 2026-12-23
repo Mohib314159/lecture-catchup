@@ -24,6 +24,8 @@ export type AskCardVM =
       question: string;
       /** Exactly what will be copied (frame + caption band). */
       image: HTMLCanvasElement;
+      /** Set (to its height in pixels) when the recording is playing at a quality too low for a sharp picture. */
+      playingLow?: number;
       showing: 'current' | 'last';
       /** Clock label of the other ask to switch to, if there is one. */
       other?: string;
@@ -194,6 +196,9 @@ export class AskCard {
         : []),
     ]);
     c.append(this.header(vm.atLabel), h('div', { class: 'media' }, [thumb]), meta);
+    if (vm.playingLow && vm.status !== 'sent') {
+      c.append(h('p', { class: 'foot', text: `Echo360 is playing at ${vm.playingLow}p, so this picture is soft. Pick a higher quality in the player's settings, play a few seconds, then ask again.` }));
+    }
 
     if (vm.status === 'sent') {
       const k = (t: string) => h('kbd', { text: t });

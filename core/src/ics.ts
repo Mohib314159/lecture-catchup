@@ -11,9 +11,9 @@
  * Time zones use the platform's Intl data (no VTIMEZONE parsing). Windows zone names that
  * Outlook writes (e.g. "GMT Standard Time") are mapped to IANA names.
  */
-import type { AppState, CalendarFeed, ISODate } from './types';
+import type { AppState, CalendarFeed, ISODate, Lecture, TimetableClass } from './types';
 import { capacityFor } from './scheduler';
-import { addDays, diffDays } from './dates';
+import { addDays, diffDays, toISODate } from './dates';
 
 /** Default study window: 08:00 to 22:00 (minutes after local midnight). */
 export const DEFAULT_STUDY_WINDOW: [number, number] = [8 * 60, 22 * 60];
@@ -46,6 +46,8 @@ export interface IcsEvent {
   uid: string;
   summary: string;
   location?: string;
+  /** DESCRIPTION and CATEGORIES, only used to tell which module and type a class is. Never stored. */
+  detail?: string;
   start: IcsDateValue;
   end?: IcsDateValue;
   durationMs?: number;
@@ -66,6 +68,8 @@ export interface IcsParseResult {
 export interface Occurrence {
   uid: string;
   summary: string;
+  location?: string;
+  detail?: string;
   allDay: boolean;
   /** Timed events: epoch milliseconds. */
   start: number;
@@ -357,6 +361,7 @@ function buildEvent(props: Prop[]): IcsEvent | null {
     uid: (get('UID')?.value ?? '').trim(),
     summary: unescapeText(get('SUMMARY')?.value ?? '').trim(),
     location: get('LOCATION') ? unescapeText(get('LOCATION')!.value).trim() : undefined,
+    detail: props.filter((p) => p.name === 'DESCRIPTION' || p.name === 'CATEGORIES').map((p) => unescapeText(p.value)).join('\n') || undefined,
     start,
     end,
     durationMs,
@@ -454,12 +459,12 @@ export function expandIcs(parsed: IcsParseResult, from: ISODate, to: ISODate, op
         if (diffDays(ed, from) >= 0 || diffDays(to, sd) > 0) continue;
         const s = wallToInstant({ ...w, h: 0, mi: 0, s: 0 }, opts.zone);
         const e = wallToInstant({ ...wallAddDays(w, lengthDays), h: 0, mi: 0, s: 0 }, opts.zone);
-        out.push({ uid: ev.uid, summary: ev.summary, allDay: true, start: s, end: e, startDate: sd, endDate: ed });
+        out.push({ uid: ev.uid, summary: ev.summary, location: ev.location, detail: ev.detail, allDay: true, start: s, end: e, startDate: sd, endDate: ed });
       } else {
         const s = instantOf(ev.start, w, opts);
         const e = s + lengthMs;
         if (e <= rangeStart || s >= rangeEnd) continue;
-        out.push({ uid: ev.uid, summary: ev.summary, allDay: false, start: s, end: e });
+        out.push({ uid: ev.uid, summary: ev.summary, location: ev.location, detail: ev.detail, allDay: false, start: s, end: e });
       }
     }
   }
@@ -598,13 +603,88 @@ export function busyMinutes(blockMaps: Record<ISODate, Interval[]>[], window?: [
   return out;
 }
 
+/** Busy time of a calendar; working from home, lectures take none (their recordings are in the plan instead). */
+const blocksOf = (c: CalendarFeed, fromHome: boolean) => (fromHome ? c.homeBlocks : undefined) ?? c.blocks ?? {};
+
 /** availability.busy recomputed from all calendars (dates before `from` dropped). */
-export function recomputeBusy(calendars: CalendarFeed[] | undefined, window?: [number, number], from?: ISODate): Record<ISODate, number> {
-  const all = busyMinutes((calendars ?? []).map((c) => c.blocks ?? {}), window);
+export function recomputeBusy(calendars: CalendarFeed[] | undefined, window?: [number, number], from?: ISODate, fromHome = false): Record<ISODate, number> {
+  const all = busyMinutes((calendars ?? []).map((c) => blocksOf(c, fromHome)), window);
   if (!from) return all;
   const out: Record<ISODate, number> = {};
   for (const [d, m] of Object.entries(all)) if (d >= from) out[d] = m;
   return out;
+}
+
+/* ------------------------------------------------------------------ */
+/* Timetabled classes                                                  */
+/* ------------------------------------------------------------------ */
+
+/** A module code, with the letter timetables add for the type of class: "MA270", "MA270-15", "CS118L", "CS118S1". */
+const CLASS_CODE_RE = /\b([A-Z]{2}[0-9][0-9A-Z][0-9])([A-Z])?\d{0,2}(?![A-Za-z0-9])/;
+
+function classTypeOf(text: string, suffix: string | undefined): TimetableClass['type'] {
+  if (/\b(?:seminars?|tutorials?|supervisions?|support class(?:es)?|problems? class(?:es)?)\b/i.test(text)) return 'seminar';
+  if (/\b(?:practicals?|labs?|laborator(?:y|ies)|workshops?|computer class(?:es)?)\b/i.test(text)) return 'practical';
+  if (/\blectures?\b/i.test(text)) return 'lecture';
+  return suffix === 'L' ? 'lecture' : suffix === 'S' || suffix === 'T' ? 'seminar' : suffix === 'P' ? 'practical' : 'class';
+}
+
+/** The university classes among a calendar's events, and which events are lectures. Events without a module code are not looked at further. */
+function timetableOf(occurrences: Occurrence[], from: ISODate, to: ISODate, opts: ZoneOpts): { classes: TimetableClass[]; lectures: Set<Occurrence> } {
+  const classes: TimetableClass[] = [];
+  const lectures = new Set<Occurrence>();
+  for (const o of occurrences) {
+    if (o.allDay) continue;
+    const code = CLASS_CODE_RE.exec(o.summary) ?? CLASS_CODE_RE.exec(o.detail ?? '');
+    if (!code) continue;
+    const a = localWall(o.start, opts.zone);
+    const b = localWall(o.end, opts.zone);
+    const date = isoOf(a);
+    if (date < from || date > to || isoOf(b) !== date) continue;
+    // The title decides; the longer text only when the title does not say.
+    let type = classTypeOf(o.summary, code[2]);
+    if (type === 'class') type = classTypeOf(o.detail ?? '', undefined);
+    if (type === 'lecture') lectures.add(o);
+    const cls: TimetableClass = { date, start: a.h * 60 + a.mi, end: b.h * 60 + b.mi, code: code[1], type };
+    if (o.location) cls.place = o.location.slice(0, 80);
+    classes.push(cls);
+  }
+  classes.sort((x, y) => x.date.localeCompare(y.date) || x.start - y.start || x.code.localeCompare(y.code));
+  return { classes, lectures };
+}
+
+/** Classes on a date from every calendar, in time order; the same class in two calendars counts once. */
+export function classesOn(calendars: CalendarFeed[] | undefined, date: ISODate): TimetableClass[] {
+  const seen = new Set<string>();
+  return (calendars ?? [])
+    .flatMap((c) => c.classes ?? [])
+    .filter((c) => {
+      const k = `${c.start}|${c.end}|${c.code}|${c.type}`;
+      return c.date === date && !seen.has(k) && !!seen.add(k);
+    })
+    .sort((x, y) => x.start - y.start || x.code.localeCompare(y.code));
+}
+
+/** How far a recording's start may be from the timetabled start. */
+const RECORDING_SLACK_MIN = 45;
+
+/** The recording of a timetabled lecture: same module, same day, nearest start time. Undefined until it is posted. */
+export function recordingOf(state: Pick<AppState, 'modules' | 'lectures'>, cls: TimetableClass): Lecture | undefined {
+  if (cls.type !== 'lecture') return undefined;
+  const mods = new Set(state.modules.filter((m) => !m.archived && m.code?.toUpperCase().startsWith(cls.code)).map((m) => m.id));
+  let best: Lecture | undefined;
+  let bestGap = RECORDING_SLACK_MIN + 1;
+  for (const l of state.lectures) {
+    // Echo360 times are local wall times; one with a zone is read as local time too.
+    const t = mods.has(l.moduleId) && l.recordedAt ? new Date(l.recordedAt) : null;
+    if (!t || Number.isNaN(t.getTime()) || toISODate(t) !== cls.date) continue;
+    const gap = Math.abs(t.getHours() * 60 + t.getMinutes() - cls.start);
+    if (gap < bestGap) {
+      best = l;
+      bestGap = gap;
+    }
+  }
+  return best;
 }
 
 export interface CalendarImport {
@@ -638,6 +718,9 @@ export function calendarFromIcs(
     from,
     to,
   };
+  const { classes, lectures } = timetableOf(occurrences, from, to, o);
+  if (classes.length) feed.classes = classes;
+  if (lectures.size) feed.homeBlocks = busyBlocks(occurrences.filter((x) => !lectures.has(x)), from, to, o);
   if (o.url) feed.url = o.url;
   if (unsupported) feed.unsupported = unsupported;
   return { feed, occurrences: occurrences.length, invalid: parsed.invalid };
@@ -656,15 +739,15 @@ export interface CalendarDay {
 }
 
 /** Days in [from, from + days) where calendars take study time, for the settings conflict list. */
-export function calendarDays(state: Pick<AppState, 'availability' | 'calendars' | 'calendarWindow'>, from: ISODate, days = 28): CalendarDay[] {
-  const busy = busyMinutes((state.calendars ?? []).map((c) => c.blocks ?? {}), state.calendarWindow);
+export function calendarDays(state: Pick<AppState, 'availability' | 'calendars' | 'calendarWindow'>, from: ISODate, days = 28, fromHome = false): CalendarDay[] {
+  const busy = busyMinutes((state.calendars ?? []).map((c) => blocksOf(c, fromHome)), state.calendarWindow);
   const out: CalendarDay[] = [];
   for (let i = 0; i < days; i++) {
     const date = addDays(from, i);
     const b = busy[date] ?? 0;
     if (b <= 0) continue;
     const planned = capacityFor(date, state.availability.weekly, state.availability.overrides ?? {});
-    const blocks = mergeIntervals((state.calendars ?? []).flatMap((c) => (c.blocks?.[date] ?? []).map((x) => [x[0], x[1]] as Interval)));
+    const blocks = mergeIntervals((state.calendars ?? []).flatMap((c) => (blocksOf(c, fromHome)[date] ?? []).map((x) => [x[0], x[1]] as Interval)));
     out.push({ date, busyMin: b, plannedMin: planned, freeMin: Math.max(0, planned - b), blocks });
   }
   return out;

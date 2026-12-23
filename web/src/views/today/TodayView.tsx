@@ -20,6 +20,7 @@ import { RiskBanner } from './RiskBanner';
 import { MvdModal, clearShortDay } from './MvdModal';
 import { SummaryCard, dueSummaryDate, rememberPlanned } from './SummaryCard';
 import { ReviewsCard } from './ReviewsCard';
+import { ClassesCard } from './ClassesCard';
 import { RevisitCard } from './RevisitCard';
 import { ResumeCard } from './ResumeCard';
 import { todayStats } from './stats';
@@ -204,6 +205,7 @@ export default function TodayView() {
     return wrap(
       <>
       <ResumeCard />
+      <ClassesCard className="mt-8" state={state} today={model.today} />
       <RevisitCard state={state} today={model.today} />
       <EmptyState
         className="py-24"
@@ -260,6 +262,7 @@ export default function TodayView() {
         <RiskBanner risks={risks} today={model.today} moduleName={(id) => (id ? modules.get(id)?.name : undefined)} />
       </div>
 
+      <ClassesCard className="mt-8" state={state} today={model.today} />
       <RevisitCard state={state} today={model.today} />
 
       {sessionActive && (

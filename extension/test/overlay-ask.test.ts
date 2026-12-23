@@ -409,6 +409,24 @@ describe('tab screenshot fallback', () => {
   });
 });
 
+describe('a recording playing at low quality', () => {
+  it('is named on the card, and a sharp one is not', async () => {
+    const { AskCard } = await import('../src/echo/overlay/ask-card');
+    const host = document.body.appendChild(document.createElement('div'));
+    const root = host.attachShadow({ mode: 'open' });
+    const noop = () => undefined;
+    const card = new AskCard({ close: noop, copy: noop, edit: noop, preset: noop, question: noop, retake: noop, retry: noop, showOther: noop } as never);
+    root.append((card as unknown as { card: HTMLElement }).card);
+    const vm = { kind: 'ask' as const, id: 1, status: 'ready' as const, atLabel: '1:00', preset: 'write' as const, question: '', image: document.createElement('canvas'), showing: 'current' as const, modKey: 'Ctrl' as const };
+    const text = () => root.textContent ?? '';
+    card.render({ ...vm, playingLow: 360 });
+    expect(text()).toContain('Echo360 is playing at 360p');
+    card.render({ ...vm, id: 2 });
+    expect(text()).not.toContain('playing at');
+    host.remove();
+  });
+});
+
 /* ---------------------- service worker side (capture.ts) ---------------------- */
 
 describe('capture.ts', () => {

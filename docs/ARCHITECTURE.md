@@ -35,7 +35,7 @@ Courses and deadlines come from Moodle's AJAX `service.php` using the page's ses
 
 ## Calendar
 
-An `.ics` file (for example a Tabula timetable export) can be imported for busy time. There is no live Tabula connection (`core/src/ics.ts`).
+An `.ics` file (for example a Tabula timetable export) can be imported for busy time (`core/src/ics.ts`). Events with a module code are also kept as classes, and Today matches each lecture to its recording by module, day and start time. Working from home (`prefs.workFromHome`) stops lectures counting as busy. There is no live Tabula connection, and the calendar link is never stored.
 
 ## Windows and messaging
 

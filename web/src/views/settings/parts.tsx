@@ -25,3 +25,6 @@ export function Row({ label, help, children }: { label: string; help?: string; c
   );
 }
 
+export function Switch({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
+  return <input type="checkbox" role="switch" aria-label={label} checked={checked} onChange={(e) => onChange(e.target.checked)} className="h-5 w-5 accent-accent" />;
+}

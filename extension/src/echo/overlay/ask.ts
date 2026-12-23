@@ -45,12 +45,16 @@ export interface Frame {
   height: number;
   atSec: number;
   via: 'video' | 'tab';
+  /** Height the recording was playing at (its own pixels), when known. */
+  playingH?: number;
 }
 
 export type GrabResult = { ok: true; frame: Frame } | { ok: false; reason: CaptureFailure };
 
 /** Frames wider than this are scaled down (ChatGPT downsizes anyway; slides stay legible). */
 export const MAX_FRAME_W = 1920;
+/** Below this height, slide writing is soft however it is copied: the recording itself is playing at low quality. */
+export const SOFT_FRAME_H = 700;
 
 const fail = (reason: CaptureFailure): GrabResult => ({ ok: false, reason });
 const isSecurityError = (e: unknown) => !!e && typeof e === 'object' && (e as { name?: unknown }).name === 'SecurityError';
@@ -92,12 +96,13 @@ export function grabVideoFrame(video: HTMLVideoElement | null): GrabResult {
   const ctx = canvas.getContext('2d');
   if (!ctx) return fail('error');
   try {
+    ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(video, 0, 0, w, h);
     ctx.getImageData(0, 0, 1, 1); // throws SecurityError now if the canvas is tainted, rather than at copy time
   } catch (e) {
     return fail(isSecurityError(e) ? 'tainted' : 'error');
   }
-  return { ok: true, frame: { canvas, width: w, height: h, atSec: video.currentTime, via: 'video' } };
+  return { ok: true, frame: { canvas, width: w, height: h, atSec: video.currentTime, via: 'video', playingH: vh } };
 }
 
 /** Where the video's picture is inside a screenshot of the tab (device pixels); the whole image if unknown. */
@@ -144,8 +149,9 @@ export async function frameFromTabCapture(dataUrl: string, video: HTMLVideoEleme
     canvas.height = Math.round(c.h * k);
     const ctx = canvas.getContext('2d');
     if (!ctx) return fail('error');
+    ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(bmp, c.x, c.y, c.w, c.h, 0, 0, canvas.width, canvas.height);
-    return { ok: true, frame: { canvas, width: canvas.width, height: canvas.height, atSec, via: 'tab' } };
+    return { ok: true, frame: { canvas, width: canvas.width, height: canvas.height, atSec, via: 'tab', ...(video?.videoHeight ? { playingH: video.videoHeight } : {}) } };
   } finally {
     bmp.close?.();
   }
@@ -624,6 +630,7 @@ export class AskController {
       preset: item.preset,
       question: item.question,
       image: this.composedFor(item),
+      ...(item.frame.playingH && item.frame.playingH < SOFT_FRAME_H ? { playingLow: item.frame.playingH } : {}),
       showing: p.showing,
       ...(other ? { other: fmtClock(other.frame.atSec) } : {}),
       modKey: /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? 'Cmd' : 'Ctrl',

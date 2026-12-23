@@ -232,6 +232,19 @@ export interface Completion {
 }
 
 /** An imported calendar. The ICS text is not stored; only its busy blocks are. */
+/** One timetabled class on one day. */
+export interface TimetableClass {
+  date: ISODate;
+  /** Minutes after local midnight. */
+  start: number;
+  end: number;
+  /** Module code, e.g. 'MA270'. */
+  code: string;
+  /** 'lecture' is the only type with a recording. 'class': the calendar did not say. */
+  type: 'lecture' | 'seminar' | 'practical' | 'class';
+  place?: string;
+}
+
 export interface CalendarFeed {
   id: string;
   name: string;
@@ -240,6 +253,10 @@ export interface CalendarFeed {
   eventCount: number;
   /** Busy intervals per local date, minutes after midnight [start, end), merged. Clipped to the study window only when summed. */
   blocks?: Record<ISODate, [number, number][]>;
+  /** `blocks` without the lectures, for when prefs.workFromHome is on. Missing when the calendar has no lectures. */
+  homeBlocks?: Record<ISODate, [number, number][]>;
+  /** University classes found in the calendar (events with a module code). Other events keep their busy time only. */
+  classes?: TimetableClass[];
   /** Date range the import covered (inclusive). */
   from?: ISODate;
   to?: ISODate;
@@ -425,6 +442,8 @@ export interface Preferences {
     /** Active minutes on a question before each help level unlocks. Default [10, 20, 40]. */
     unlockMin: [number, number, number];
   };
+  /** Lectures are watched from the recording: they stop taking study time, other classes still do. Missing = off. */
+  workFromHome?: boolean;
   /** Local lecture transcript library (docs/TRANSCRIPTS.md). Opt-in: a missing value means off. */
   transcripts?: {
     save: boolean;

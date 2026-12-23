@@ -8,6 +8,8 @@ Catch-up brings Moodle, Echo360, course PDFs and study planning into one connect
 
 Built by a Warwick mathematics student.
 
+**[Try the demo](https://mohib314159.github.io/lecture-catchup/)**: the real app on made-up data, in your browser. Nothing to install and no sign-in.
+
 > **Current beta:** Microsoft Edge / Chrome (unpacked extension). The Moodle integration currently targets the University of Warwick. No separate Catch-up account or hosted service is required.
 
 ## From a semester-long backlog to a single study session
@@ -53,6 +55,7 @@ Built by a Warwick mathematics student.
 
 - Estimate remaining work using playback speed, time spent studying and your progress.
 - Replan around deadlines, daily study capacity and imported calendar commitments.
+- See today's classes from your timetable file, each with its recording, and switch to working from home.
 - See deadline risk, choose a shorter plan on a busy day and review what you've accomplished.
 - Search across lectures, sheets, PDF text, bookmarks and notes.
 

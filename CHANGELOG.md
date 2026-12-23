@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.0 (your timetable on Today, sharper pictures)
+
+- A timetable file from Tabula (Export as iCal) now shows today's classes on Today, with their time and place, and each lecture's recording once it is posted.
+- Working from home: a switch on Today and in Settings. Lectures stop taking study time, because you watch the recordings. Seminars and labs still do.
+- For anything in a calendar that isn't a class, only the busy time is kept, as before. The calendar link itself is never asked for or stored.
+- Problem sheet pages copied for ChatGPT leave out the empty margins and are drawn sharper, so the writing is larger.
+- "Ask about this frame" says when Echo360 is playing at a low quality, which makes any picture of it soft.
+
 ## 0.6.2 (the next lecture starts by itself again)
 
 - Watching a lecture straight through now counts down to the next one in its last minutes, as the setting says. It only did so if you had skipped ahead.

@@ -7,10 +7,12 @@ import {
   busyMinutes,
   calendarDays,
   calendarFromIcs,
+  classesOn,
   expandIcs,
   parseDuration,
   parseIcs,
   recomputeBusy,
+  recordingOf,
   resolveZone,
 } from '../src/ics';
 import type { AppState, WeeklyMinutes } from '../src/types';
@@ -246,5 +248,52 @@ describe('busy minutes', () => {
       ['2026-12-21', 240, 60],
       ['2026-12-28', 120, 180],
     ]);
+  });
+});
+
+describe('timetabled classes', () => {
+  // The class wording is made up: Warwick does not document what its export writes.
+  const TT = cal(
+    ev('UID:1', 'SUMMARY:MA270 Lecture', 'LOCATION:MS.01', 'DTSTART;TZID=Europe/London:20270111T100000', 'DTEND;TZID=Europe/London:20270111T110000', 'RRULE:FREQ=WEEKLY;COUNT=3'),
+    ev('UID:2', 'SUMMARY:MA270S1', 'DTSTART;TZID=Europe/London:20270111T140000', 'DTEND;TZID=Europe/London:20270111T150000'),
+    ev('UID:3', 'SUMMARY:CS118L', 'DTSTART:20270112T090000Z', 'DTEND:20270112T100000Z'),
+    ev('UID:4', 'SUMMARY:Analysis', 'DESCRIPTION:MA2K1-15 lecture with Dr A', 'DTSTART;TZID=Europe/London:20270113T120000', 'DTEND;TZID=Europe/London:20270113T130000'),
+    ev('UID:5', 'SUMMARY:Dentist', 'LOCATION:High Street', 'DTSTART;TZID=Europe/London:20270111T160000', 'DTEND;TZID=Europe/London:20270111T170000'),
+    ev('UID:6', 'SUMMARY:ST220', 'DTSTART;TZID=Europe/London:20270114T120000', 'DTEND;TZID=Europe/London:20270114T130000'),
+  );
+  const { feed } = calendarFromIcs(TT, { id: 't', name: 'Timetable', today: '2027-01-11', importedAt: 'x', zone: 'Europe/London' });
+
+  it('finds the module, type, time and place of each class, and keeps nothing about other events', () => {
+    expect(feed.classes?.map((c) => [c.date, c.start, c.end, c.code, c.type, c.place])).toEqual([
+      ['2027-01-11', 600, 660, 'MA270', 'lecture', 'MS.01'],
+      ['2027-01-11', 840, 900, 'MA270', 'seminar', undefined],
+      ['2027-01-12', 540, 600, 'CS118', 'lecture', undefined],
+      ['2027-01-13', 720, 780, 'MA2K1', 'lecture', undefined],
+      ['2027-01-14', 720, 780, 'ST220', 'class', undefined],
+      ['2027-01-18', 600, 660, 'MA270', 'lecture', 'MS.01'],
+      ['2027-01-25', 600, 660, 'MA270', 'lecture', 'MS.01'],
+    ]);
+    expect(JSON.stringify(feed)).not.toMatch(/Dentist|High Street|Dr A/);
+    expect(classesOn([feed, feed], '2027-01-11')).toHaveLength(2);
+    expect(classesOn(undefined, '2027-01-11')).toEqual([]);
+  });
+
+  it('working from home, only lectures stop taking study time', () => {
+    expect(recomputeBusy([feed])['2027-01-11']).toBe(180);
+    const home = recomputeBusy([feed], undefined, undefined, true);
+    expect(home['2027-01-11']).toBe(120); // seminar and dentist
+    expect(home['2027-01-12']).toBeUndefined();
+    expect(home['2027-01-14']).toBe(60); // type unknown, so it still counts
+    const { classes: _c, homeBlocks: _h, ...old } = feed;
+    expect(recomputeBusy([old], undefined, undefined, true)).toEqual(recomputeBusy([feed])); // imported before this existed
+  });
+
+  it('matches a lecture to its recording by module, day and start time', () => {
+    const [lecture, seminar] = classesOn([feed], '2027-01-11');
+    const rec = (id: string, moduleId: string, recordedAt?: string) => ({ id, moduleId, index: 1, title: id, durationMin: 50, done: false, source: 'echo360' as const, recordedAt });
+    const state = (lectures: ReturnType<typeof rec>[]) => ({ modules: [{ id: 'm', code: 'MA270' }, { id: 'n', code: 'CS118' }], lectures }) as unknown as Pick<AppState, 'modules' | 'lectures'>;
+    expect(recordingOf(state([rec('late', 'm', '2027-01-11T10:40:00.000'), rec('right', 'm', '2027-01-11T10:05:00.000')]), lecture)?.id).toBe('right');
+    expect(recordingOf(state([rec('other module', 'n', '2027-01-11T10:00:00.000'), rec('other day', 'm', '2027-01-18T10:00:00.000'), rec('afternoon', 'm', '2027-01-11T15:00:00.000'), rec('undated', 'm')]), lecture)).toBeUndefined();
+    expect(recordingOf(state([rec('x', 'm', '2027-01-11T14:00:00.000')]), seminar)).toBeUndefined();
   });
 });
