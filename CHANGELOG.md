@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.1 (sheets opened from the Library stay open)
+
+- A problem sheet opened from the Library no longer jumps straight back to the Library. It happened when the app had started or been reloaded on the Library screen.
+
 ## 0.6.0 (back button, safer solutions, try-it demo)
 
 - Problem sheets have a Back button (also Alt+Left and the browser's back). It returns to the screen you came from with the scroll position, filters and open groups as you left them. The question timer stops while you are away and keeps its time.

@@ -48,9 +48,18 @@ function readQuery(): string {
   return i < 0 ? '' : location.hash.slice(i + 1);
 }
 
+// One listener for the whole app. With one each, the browser lets React render between them, so a screen that is
+// about to close could see the next screen's address as its own.
+const listeners = new Set<() => void>();
+const notify = () => [...listeners].forEach((cb) => cb());
+
 function subscribe(cb: () => void) {
-  window.addEventListener('hashchange', cb);
-  return () => window.removeEventListener('hashchange', cb);
+  if (!listeners.size) window.addEventListener('hashchange', notify);
+  listeners.add(cb);
+  return () => {
+    listeners.delete(cb);
+    if (!listeners.size) window.removeEventListener('hashchange', notify);
+  };
 }
 
 export function useRoute(): Route {

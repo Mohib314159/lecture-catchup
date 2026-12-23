@@ -156,10 +156,13 @@ try {
   const press = (title) => app.locator(`button[title="${title}"]`).first().click();
 
   // ---- detection and the first lap (opened from the Library screen)
+  // Reloaded on the Library first: it once took the sheet's address for a missing library item and went back.
   await go('#/library');
+  await app.reload();
   await app.getByRole('heading', { name: 'Library' }).first().waitFor();
   await go('#/sheet/demo-m1-s5');
   await waitFor(async () => (await sheet()).questions?.length === 9, 20000);
+  check('a sheet opened from the Library stays open', new URL(app.url()).hash === '#/sheet/demo-m1-s5', new URL(app.url()).hash);
   const labels = ((await sheet()).questions ?? []).map((q) => q.label);
   const tops = new Set(labels.map((l) => l.replace(/\(.*/, '')));
   check('opening the sheet detects 6 questions with 5 subparts', tops.size === 6 && labels.filter((l) => l.includes('(')).length === 5, labels.join(' '));

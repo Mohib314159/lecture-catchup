@@ -10,7 +10,7 @@ import { isDownloadable, type LibraryItem } from '@core/library';
 import { DiscoveryStatus } from '../../components/DiscoveryStatus';
 import { EmptyState, ModuleDot, Segmented } from '../../components/ui';
 import { toast } from '../../lib/toast';
-import { navigate, useRouteParam, useRouteQuery } from '../../router';
+import { navigate, useRoute, useRouteParam, useRouteQuery } from '../../router';
 import {
   autoCachedModules,
   cacheMany,
@@ -100,7 +100,8 @@ export default function LibraryView() {
   const sheets = useAppState((s) => s.sheets);
   const rawPrefs = useAppState((s) => s.prefs);
   const prefs = useMemo(() => prefsOf({ prefs: rawPrefs }).library, [rawPrefs]);
-  const routeId = useRouteParam();
+  const param = useRouteParam();
+  const routeId = useRoute() === 'library' ? param : undefined; // on the way out, the address belongs to the next screen
   const query = useRouteQuery();
   const initialPage = pageParam(query.get('page'));
 

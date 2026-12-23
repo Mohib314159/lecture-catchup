@@ -293,12 +293,14 @@ async function workspaceChecks(dp) {
   ctx.on('page', (p) => opened.push(() => p.url()));
 
   /** Resolve once no Echo refresh/Moodle sync has been running (or starting) for `stableMs`. */
+  let busyWith = '';
   async function quiet(stableMs = 6000, maxMs = 120000) {
     const end = Date.now() + maxMs;
     let since = Date.now();
     while (Date.now() < end) {
       const [r, st] = await Promise.all([reg(), sw.evaluate(() => chrome.storage.local.get('lc:syncStatus').then((g) => g['lc:syncStatus'] ?? {}))]);
       const busy = (r?.refresh ?? []).length > 0 || st?.echo?.state === 'syncing' || st?.moodle?.state === 'syncing';
+      busyWith = JSON.stringify({ refresh: r?.refresh, echo: st?.echo?.state, moodle: st?.moodle?.state });
       if (busy) since = Date.now();
       else if (Date.now() - since >= stableMs) return true;
       await sleep(300);
@@ -412,7 +414,7 @@ async function workspaceChecks(dp) {
   //    Wait until nothing runs in the background: the install-time prepare/refresh, or a refresh the app starts
   //    5 s after the user's Moodle page added course links. Otherwise its final status can overwrite this one.
   const idle = await quiet();
-  if (!idle) check('workspace: background work settles before the sign-in check', false, 'still busy after 120 s');
+  if (!idle) check('workspace: background work settles before the sign-in check', false, `still busy after 120 s: ${busyWith}`);
   //    Then close every Moodle/Echo360 tab except the study window and the user's tab: the test's own earlier
   //    pages would count as "the user already has it open", and helper tabs from the install-time prepare go too,
   //    so this check always starts from the same place.
