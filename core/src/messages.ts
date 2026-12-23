@@ -9,6 +9,8 @@
  * - The service worker keeps its window/tab registry in chrome.storage.session/local
  *   (STORAGE_KEYS.workspace), never only in memory (MV3 workers restart at any time).
  */
+import type { TranscriptCue } from './transcripts';
+
 export const MSG_TAB_URL = 'lc/tab-url';
 export const MSG_OPEN_DASHBOARD = 'lc/open-dashboard';
 
@@ -98,6 +100,8 @@ export interface OpenLectureMsg {
   url: string;
   /** Resume position in seconds, if known. */
   resumeSec?: number;
+  /** Jump to this moment once the player is ready, even if the lesson is already open. */
+  seekSec?: number;
 }
 
 export interface OpenManagedMsg {
@@ -183,6 +187,11 @@ export type RuntimeMsg =
   | MoodleFetchMsg
   | AssistantHandoffMsg
   | AssistantWindowMsg
+  | TranscriptHaveMsg
+  | TranscriptSaveMsg
+  | TranscriptFetchMsg
+  | TranscriptPullMsg
+  | SeekMsg
   | { type: typeof MSG_TAB_URL }
   | { type: typeof MSG_OPEN_DASHBOARD };
 
@@ -324,4 +333,63 @@ export interface AssistantWindowReply {
   /** Current URL of the managed tab, only when it is on chatgpt.com. */
   url?: string;
   reason?: string;
+}
+
+/* ---------------- Transcripts (opt-in, stored on this device only; docs/TRANSCRIPTS.md) ---------------- */
+
+/** Echo360 content script -> service worker: is saving on, and is this lesson already stored? */
+export const MSG_TRANSCRIPT_HAVE = 'lc/transcript-have';
+export interface TranscriptHaveMsg {
+  type: typeof MSG_TRANSCRIPT_HAVE;
+  lessonId: string;
+}
+export interface TranscriptHaveReply {
+  /** False: the setting is off (or the request was refused); fetch nothing. */
+  enabled: boolean;
+  /** True when there is nothing to do: stored, or recently confirmed to have none. */
+  have?: boolean;
+}
+
+/** Echo360 content script -> service worker: store this lesson's transcript (only for the sender's own lesson). */
+export const MSG_TRANSCRIPT_SAVE = 'lc/transcript-save';
+export interface TranscriptSaveMsg {
+  type: typeof MSG_TRANSCRIPT_SAVE;
+  lessonId: string;
+  status: 'ok' | 'none';
+  cues: TranscriptCue[];
+}
+
+/** App page -> service worker: the user pressed "Fetch transcript" on a lecture. */
+export const MSG_TRANSCRIPT_FETCH = 'lc/transcript-fetch';
+export interface TranscriptFetchMsg {
+  type: typeof MSG_TRANSCRIPT_FETCH;
+  /** The lecture's Echo360 lesson URL. */
+  url: string;
+  /** Its course's Echo360 section id, if known (a harmless page to fetch from). */
+  sectionId?: string;
+}
+/** 'no-media': the recording's media id could not be read without opening the lecture. */
+export type TranscriptFetchStatus = 'ok' | 'none' | 'no-media' | 'signed-out' | 'error' | 'off';
+export interface TranscriptFetchReply {
+  status: TranscriptFetchStatus;
+  cues?: number;
+}
+
+/** Service worker -> Echo360 content script (tabs.sendMessage): fetch and reply with a lesson's transcript. */
+export const MSG_TRANSCRIPT_PULL = 'lc/transcript-pull';
+export interface TranscriptPullMsg {
+  type: typeof MSG_TRANSCRIPT_PULL;
+  lessonId: string;
+}
+export interface TranscriptPullReply {
+  status: Exclude<TranscriptFetchStatus, 'off'>;
+  cues?: TranscriptCue[];
+}
+
+/** Service worker -> the study tab's content script: move the player to this moment. */
+export const MSG_SEEK = 'lc/seek';
+export interface SeekMsg {
+  type: typeof MSG_SEEK;
+  lessonId: string;
+  sec: number;
 }

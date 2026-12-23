@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CompletionRules, effectiveDuration, finalWindowSec, inFinalWindow, type RuleInput } from '../src/echo/completion-rules';
+import { CompletionRules, effectiveDuration, explicitlyUndone, finalWindowSec, inFinalWindow, type RuleInput } from '../src/echo/completion-rules';
 import type { Preferences } from '../../core/src/types';
 
 const PREFS: Preferences['tracking'] = {
@@ -187,5 +187,42 @@ describe('promptWanted / dismissPrompt', () => {
     r.step(input({ positionSec: 3400 }));
     r.markEvent(false, T0);
     expect(r.promptWanted(false, PREFS)).toBe(false);
+  });
+});
+
+describe('explicit undo blocks auto-tick for good (reloads included)', () => {
+  const ev = (type: 'complete' | 'uncomplete', source: 'final-window' | 'overlay') => ({ id: `${type}-${source}`, type, source, at: '2026-12-18T14:00:00.000Z' });
+  it('explicitlyUndone: an overlay Undo in the record, or an untick in the app', () => {
+    expect(explicitlyUndone(false, undefined, { events: [ev('complete', 'final-window'), ev('uncomplete', 'overlay')] })).toBe(true);
+    expect(explicitlyUndone(false, { done: false, completionChangedAt: '2026-12-18T15:00:00.000Z' }, null)).toBe(true);
+    expect(explicitlyUndone(false, { done: false }, { events: [] })).toBe(false); // never completed: not an undo
+    expect(explicitlyUndone(true, { done: true, completionChangedAt: 'x' }, { events: [ev('uncomplete', 'overlay')] })).toBe(false);
+  });
+  it('a blocked lecture only gets the prompt when it enters the window, even with auto-tick and position-only', () => {
+    const p = { autoTickFinalWindow: true, autoTickMinCoverage: 0 };
+    const r = rules();
+    expect(kinds(r.step(input({ positionSec: 3400, prefs: p, autoTickBlocked: true })))).toEqual(['prompt']);
+    expect(r.step(input({ positionSec: 3500, prefs: p, autoTickBlocked: true }))).toEqual([]);
+    expect(r.autoTickedThisPage).toBe(false);
+  });
+  it('a block arriving while armed (undo in the app mid-window) disarms it', () => {
+    const p = { autoTickFinalWindow: true, autoTickMinCoverage: 0.5 };
+    const r = rules();
+    expect(kinds(r.step(input({ positionSec: 3400, coveredSec: 100, prefs: p })))).toEqual(['prompt']);
+    expect(r.step(input({ positionSec: 3410, coveredSec: 1900, prefs: p, autoTickBlocked: true }))).toEqual([]);
+  });
+});
+
+describe('content coverage (coverageFraction)', () => {
+  it('judges the threshold on the content fraction when given', () => {
+    // 2400 s of 3600 played is 67% of the recording, but all of the content when the edges are left out.
+    expect(kinds(rules().step(input({ coveredSec: 2400, coverageFraction: 1 })))).toEqual(['emit']);
+    expect(rules().step(input({ coveredSec: 3400, coverageFraction: 0.85 }))).toEqual([]);
+    expect(kinds(rules().step(input({ coveredSec: 0, coverageFraction: 0.8995 })))).toEqual(['emit']); // 0.1% tolerance
+  });
+  it('and the auto-tick minimum coverage', () => {
+    const p = { autoTickFinalWindow: true, autoTickMinCoverage: 0.5 };
+    expect(kinds(rules().step(input({ positionSec: 3400, coveredSec: 100, coverageFraction: 0.6, prefs: p })))).toEqual(['emit', 'auto-ticked']);
+    expect(kinds(rules().step(input({ positionSec: 3400, coveredSec: 3000, coverageFraction: 0.4, prefs: p })))).toEqual(['prompt']);
   });
 });

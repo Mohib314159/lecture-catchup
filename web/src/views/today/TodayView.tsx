@@ -21,6 +21,7 @@ import { MvdModal, clearShortDay } from './MvdModal';
 import { SummaryCard, dueSummaryDate, rememberPlanned } from './SummaryCard';
 import { ReviewsCard } from './ReviewsCard';
 import { RevisitCard } from './RevisitCard';
+import { ResumeCard } from './ResumeCard';
 import { todayStats } from './stats';
 import { TaskGroup } from './TaskList';
 import { TomorrowCard } from './RightRail';
@@ -202,6 +203,7 @@ export default function TodayView() {
   if (model.status === 'caught-up') {
     return wrap(
       <>
+      <ResumeCard />
       <RevisitCard state={state} today={model.today} />
       <EmptyState
         className="py-24"
@@ -249,6 +251,7 @@ export default function TodayView() {
 
   return wrap(
     <div className="flex min-w-0 flex-col">
+      <ResumeCard className="mb-10" />
       {summary && <div className="mb-10">{summary}</div>}
 
       {hero}

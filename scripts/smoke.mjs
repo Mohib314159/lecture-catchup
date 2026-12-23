@@ -33,7 +33,7 @@ await mkdir(outDir, { recursive: true });
 // Env: VIEWS=today,plan (default all), SIZES=windows (common Windows laptop/desktop sizes) or default desktop+phone.
 const views = process.env.VIEWS
   ? process.env.VIEWS.split(',')
-  : ['today', 'plan', 'backlog', 'insights', 'library', 'notes', 'inbox', 'search', 'settings'];
+  : ['today', 'plan', 'backlog', 'insights', 'library', 'notes', 'inbox', 'search', 'settings', 'revisit', 'welcome'];
 const sizes =
   process.env.SIZES === 'windows'
     ? [
@@ -51,6 +51,8 @@ const browser = await chromium.launch();
 let failures = 0;
 for (const size of sizes) {
   const ctx = await browser.newContext({ viewport: { width: size.width, height: size.height }, deviceScaleFactor: scale });
+  // The first-run welcome redirect would replace #/today; the welcome view is rendered on its own below.
+  await ctx.addInitScript(() => localStorage.setItem('lc:welcomeSeen', '1'));
   const page = await ctx.newPage();
   const errors = [];
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));

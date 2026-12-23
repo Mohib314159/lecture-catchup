@@ -29,6 +29,7 @@ export const DEFAULT_PREFS: Preferences = {
   library: { autoCacheModules: [], maxCacheMB: 500, hideSolutions: true },
   tutor: { enabled: true, unlockMin: [10, 20, 40] },
   appearance: { palette: 'night' },
+  transcripts: { save: false },
 };
 
 /** Deep-fill missing preference keys with defaults, keeping every value the user set (and keys this build does not fill, e.g. `discovery`). */

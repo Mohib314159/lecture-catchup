@@ -142,6 +142,69 @@ describe('intro skip and outro advance', () => {
     h.ctl.destroy();
   });
 
+  const introHost = () => document.querySelector('[data-lc-skip-intro]') as HTMLElement | null;
+  const introVisible = () => !(introHost()!.shadowRoot!.querySelector('.wrap') as HTMLElement).hidden;
+  const pressIntro = (act: string) => (introHost()!.shadowRoot!.querySelector(`[data-act="${act}"]`) as HTMLButtonElement).click();
+  const buttonMode = (s: AppState) => Object.assign(s.prefs!.tracking, { introMode: 'button', skipIntroMin: 5 });
+
+  it('button mode: never seeks by itself; Skip intro jumps to its end and does not come back', () => {
+    const h = setup(linkedState(buttonMode));
+    h.ctl.tick();
+    expect(h.st.currentTime).toBe(0);
+    expect(introVisible()).toBe(true);
+    pressIntro('skip-intro');
+    expect(h.st.currentTime).toBe(300);
+    expect(introVisible()).toBe(false);
+    h.st.currentTime = 60; // back to rewatch the intro on purpose
+    h.ctl.tick();
+    expect(introVisible()).toBe(false);
+    h.ctl.destroy();
+    expect(introHost()).toBeNull();
+  });
+
+  it('button mode: hidden by its x, after resuming past the intro, and on short recordings', () => {
+    const h = setup(linkedState(buttonMode));
+    h.ctl.tick();
+    pressIntro('skip-intro-close');
+    h.ctl.tick();
+    expect(introVisible()).toBe(false);
+    expect(h.st.currentTime).toBe(0);
+    h.ctl.destroy();
+    document.body.innerHTML = '';
+    const resumed = setup(linkedState(buttonMode), { positionSec: 1390 });
+    resumed.ctl.tick();
+    expect(resumed.st.currentTime).toBe(1390);
+    resumed.ctl.tick();
+    expect(introVisible()).toBe(false);
+    resumed.ctl.destroy();
+    document.body.innerHTML = '';
+    const short = setup(linkedState(buttonMode), { durationSec: 600 });
+    short.st.duration = 600;
+    short.ctl.tick();
+    expect(introVisible()).toBe(false);
+    short.ctl.destroy();
+  });
+
+  it('a module override sets where the auto skip lands', () => {
+    const h = setup(linkedState((s) => Object.assign(s.prefs!.tracking, { skipIntroMin: 5, moduleOverrides: { [s.modules[0].id]: { introMin: 8 } } })));
+    h.ctl.tick();
+    expect(h.st.currentTime).toBe(480);
+    h.ctl.destroy();
+  });
+
+  it('an undo from an earlier visit blocks auto-tick after a reload; Mark complete is still offered', () => {
+    const h = setup(linkedState(autoOn()));
+    h.events.push({ id: 'old', type: 'uncomplete', source: 'overlay', at: new Date().toISOString() });
+    h.ctl.tick();
+    h.st.currentTime = 3550;
+    h.st.paused = false;
+    h.ctl.tick();
+    h.ctl.tick();
+    expect(h.events).toHaveLength(1);
+    expect(banner(h)).toBe('prompt');
+    h.ctl.destroy();
+  });
+
   const autoOn = (extra: Record<string, unknown> = {}) => (s: AppState) => Object.assign(s.prefs!.tracking, { autoTickFinalWindow: true, autoTickMinCoverage: 0, ...extra });
 
   it('entering the final window auto-completes and counts down to the next lecture; the countdown survives playback', async () => {

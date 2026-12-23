@@ -19,6 +19,12 @@ describe('lectureSubtitle', () => {
     const l = { title: 'x', index: 1, durationMin: 60, watchedFraction: 0.5, done: false, recordedAt: '2025-11-03T10:00:00' } as never;
     expect(lectureSubtitle(l, m)).toBe('Mon 3 Nov · 30m at 2× · 50% watched');
   });
+  it('explains a watched lecture that is not ticked, at the threshold in force', () => {
+    const l = { title: 'x', index: 1, durationMin: 60, watchedFraction: 0.92, done: false };
+    expect(lectureSubtitle(l as never, m)).toBe('30m at 2× · Watched 92% · not ticked yet');
+    expect(lectureSubtitle({ ...l, completionChangedAt: '2026-12-19T00:00:00Z' } as never, m)).toBe('30m at 2× · Watched 92% · unticked by you');
+    expect(lectureSubtitle(l as never, m, 1)).toBe('30m at 2× · 92% watched');
+  });
   it('shows an unconfirmed Echo360 suggestion, then the origin once confirmed, never as coverage', () => {
     const base = { title: 'x', index: 1, durationMin: 60, watchedFraction: 0, done: false, history: { status: 'likely-done', source: 'echo-viewed', seenAt: 'z' } };
     expect(lectureSubtitle(base as never, m)).toBe('30m at 2× · Viewed on Echo360');

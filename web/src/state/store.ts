@@ -32,6 +32,7 @@ import {
 } from '@core';
 import { mergeCaptures } from '@core/captures';
 import { isNewer, pushState, startBridge } from './bridge';
+import { isSaveBlocked, openStored, setSaveBlocked } from './upgradeSafety';
 
 const LS_KEY = STORAGE_KEYS.state;
 
@@ -47,10 +48,10 @@ function loadLocal(): AppState | null {
   try {
     const raw = localStorage.getItem(LS_KEY);
     if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    const s = migrateState(parsed);
+    // Keeps the original aside before upgrading; blocks saving if it cannot be opened.
+    const { state: s, upgraded } = openStored(raw);
     // Upgraded from an older schema (e.g. the v3 sample cleanup): keep the upgraded copy.
-    if (parsed?.version !== SCHEMA_VERSION) {
+    if (s && upgraded) {
       try {
         localStorage.setItem(LS_KEY, JSON.stringify(s));
       } catch {
@@ -64,6 +65,8 @@ function loadLocal(): AppState | null {
 }
 
 function persist() {
+  // Never write over stored data this version could not open.
+  if (isSaveBlocked()) return;
   try {
     localStorage.setItem(LS_KEY, JSON.stringify(state));
   } catch {
@@ -151,12 +154,12 @@ async function readExtension() {
   const stored = got[STORAGE_KEYS.state];
   // The stored copy is from an older schema: write the upgraded one back (the Echo360 overlay reads it).
   const storedOld = !!stored && stored.version !== SCHEMA_VERSION;
-  if (stored && (!localStorage.getItem(LS_KEY) || isNewer(stored.updatedAt, state.updatedAt))) {
-    try {
-      state = migrateState(stored);
-    } catch {
-      /* unreadable stored copy: keep the local one */
-    }
+  const adopt = !!stored && (!localStorage.getItem(LS_KEY) || isNewer(stored.updatedAt, state.updatedAt));
+  if (stored && (adopt || storedOld)) {
+    const opened = openStored(stored);
+    await opened.saved;
+    // Unreadable stored copy: keep the local one in memory; saving stays blocked so the copy survives.
+    if (adopt && opened.state) state = opened.state;
   }
   extensionData = {
     echoSections: got[STORAGE_KEYS.echoSections] ?? {},
@@ -396,14 +399,18 @@ export const actions = {
   },
   importJSON(json: string) {
     // Throws a readable MigrationError for files that are not Catch-up backups or are from a newer version.
-    set(migrateState(JSON.parse(json)));
+    const next = migrateState(JSON.parse(json));
+    setSaveBlocked(false); // an explicit replacement may overwrite (the unreadable copy is kept in the snapshots)
+    set(next);
   },
   /** Explicit "Try with sample data" only. Real extension data replaces it again (dropSampleForRealData). */
   resetToSample() {
+    setSaveBlocked(false);
     set(migrateState(sampleStateWithHistory()));
   },
   /** Everything removed; modules the extension has already found are discovered again straight away. */
   clearAll() {
+    setSaveBlocked(false);
     const empty = emptyState();
     set(extensionData ? mergeExtensionData(empty, extensionData) : empty);
   },

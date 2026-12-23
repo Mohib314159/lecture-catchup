@@ -1,10 +1,11 @@
 /** Settings > Data: export, import with preview, automatic backups, prior-progress import, danger zone. OWNER: data agent. */
-import { useRef, useState, type ReactNode } from 'react';
-import { MigrationError, today, type AppState } from '@core';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { migrateState, MigrationError, today, type AppState } from '@core';
 import {
   COLLECTION_LABEL,
   applyProgressImport,
   diffStates,
+  makeBackupEntry,
   mergeStates,
   parseImport,
   parseProgressFile,
@@ -16,6 +17,7 @@ import {
   type StateDiff,
 } from '@core/backup';
 import { actions, getState, mutate } from '../../../state/store';
+import { listSnapshots, type Snapshot } from '../../../state/upgradeSafety';
 import {
   backupNow,
   deleteBackup,
@@ -23,11 +25,13 @@ import {
   downloadBackupFile,
   downloadCsv,
   restoreBackup,
+  saveBlob,
   useBackups,
   withBackup,
 } from '../../../state/backup';
 import { Modal, Segmented } from '../../../components/ui';
 import { toast } from '../../../lib/toast';
+import { deleteAllTranscripts } from '../../../state/transcripts';
 import { Section, Row } from '../parts';
 
 const CSV_TABLES: [string, string][] = [
@@ -241,6 +245,48 @@ function ProgressModal({ preview, name, onClose }: { preview: ProgressPreview; n
   );
 }
 
+/* ---------------- copies kept before upgrades ---------------- */
+
+function UpgradeCopies({ onRestore }: { onRestore: (e: BackupEntry) => void }) {
+  const [list, setList] = useState<Snapshot[]>([]);
+  useEffect(() => void listSnapshots().then(setList), []);
+  if (!list.length) return null;
+  const open = (s: Snapshot): BackupEntry | null => {
+    try {
+      return makeBackupEntry(migrateState(JSON.parse(s.raw)), 'before-upgrade', new Date(s.at));
+    } catch {
+      return null;
+    }
+  };
+  return (
+    <>
+      <Sub>Saved before upgrades</Sub>
+      <p className="text-xs text-ink-3 max-w-xl">Your data as it was before a new version changed its format. The last 3 are kept.</p>
+      <ul className="rounded-md border border-line divide-y divide-line">
+        {list.map((s) => {
+          const entry = open(s);
+          return (
+            <li key={s.at + s.raw.length} className="flex items-center gap-3 px-3 py-1.5 text-sm">
+              <span className="text-ink w-32 shrink-0">{fmtWhen(s.at)}</span>
+              <span className="text-xs text-ink-3 flex-1 truncate">
+                {entry ? fmtBytes(entry.bytes) : 'This version cannot open it. Download it to keep a copy.'}
+              </span>
+              <button className="btn-ghost" onClick={() => saveBlob(`catch-up-before-upgrade-${s.at.slice(0, 10)}.json`, s.raw, 'application/json')}>
+                Download
+              </button>
+              {entry && (
+                <button className="btn-ghost" onClick={() => onRestore(entry)}>
+                  Restore backup
+                </button>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </>
+  );
+}
+
 /* ---------------- section ---------------- */
 
 function FilePick({ accept, label, onFile }: { accept: string; label: string; onFile: (f: File) => void }) {
@@ -354,11 +400,13 @@ export default function DataSection() {
         </ul>
       )}
 
+      <UpgradeCopies onRestore={setRestore} />
+
       <Sub>Danger zone</Sub>
       <Row label="Reset to sample data" help="Replaces everything with the built-in example. A backup is saved first.">
         <button className="btn" onClick={() => setDanger('reset')}>Reset</button>
       </Row>
-      <Row label="Clear everything" help="Removes all modules, lectures, sheets and history. A backup is saved first.">
+      <Row label="Clear everything" help="Removes all modules, lectures, sheets, history and saved transcripts. A backup is saved first.">
         <button className="btn text-bad" onClick={() => setDanger('clear')}>Clear</button>
       </Row>
 
@@ -376,7 +424,11 @@ export default function DataSection() {
             className="btn-primary"
             onClick={() => {
               if (danger === 'reset') withBackup('before-reset', () => actions.resetToSample());
-              else withBackup('before-clear', () => actions.clearAll());
+              else
+                withBackup('before-clear', () => {
+                  actions.clearAll();
+                  void deleteAllTranscripts().catch(() => undefined);
+                });
               setDanger(null);
             }}
           >

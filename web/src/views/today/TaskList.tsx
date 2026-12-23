@@ -60,7 +60,8 @@ interface RowProps {
 }
 
 function TaskRow({ row, selected, running, elapsedSec, onSelect, onToggle, onStop }: RowProps) {
-  const showWatched = row.kind === 'lecture' && !row.done && row.watchedFraction > 0.01 && row.watchedFraction < 0.99;
+  const note = row.kind === 'lecture' && !row.done ? row.coverageNote : undefined;
+  const showWatched = !note && row.kind === 'lecture' && !row.done && row.watchedFraction > 0.01 && row.watchedFraction < 0.99;
   const sub =
     row.kind === 'lecture' && row.lecture && row.module
       ? `${formatMin(row.lecture.durationMin)} at ${Number(row.module.playbackSpeed.toFixed(2))}×`
@@ -129,6 +130,12 @@ function TaskRow({ row, selected, running, elapsedSec, onSelect, onToggle, onSto
               <span className="truncate" title={how.kind === 'auto' ? 'Completed automatically from your viewing' : undefined}>
                 {how.text}
               </span>
+            </>
+          )}
+          {note && (
+            <>
+              <span aria-hidden className="text-ink-4">·</span>
+              <span className="num truncate">{note}</span>
             </>
           )}
           {showWatched && (

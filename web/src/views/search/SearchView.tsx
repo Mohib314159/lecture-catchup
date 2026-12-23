@@ -16,6 +16,9 @@ import { openSearchTarget, useSearch } from '../../state/search';
 import { useRouteQuery } from '../../router';
 import { EmptyState, ModuleDot } from '../../components/ui';
 import { CoverageLine, Marked } from './parts';
+import { openTranscriptRow, TranscriptResults, useTranscriptResults } from './TranscriptResults';
+import { useSaveTranscripts } from '../../state/transcripts';
+import { navigate } from '../../router';
 
 export const TYPE_META: Record<SearchType, { label: string; plural: string; icon: LucideIcon; action: string }> = {
   lecture: { label: 'Lecture', plural: 'Lectures', icon: Play, action: 'Open recording' },
@@ -41,6 +44,7 @@ const CHIPS: { id: string; label: string; types: SearchType[] }[] = [
   { id: 'sheets', label: 'Sheets', types: ['sheet', 'question'] },
   { id: 'notes', label: 'Notes', types: ['note', 'bookmark', 'confusion'] },
   { id: 'pdf', label: 'PDFs', types: ['resource', 'page'] },
+  { id: 'transcript', label: 'Transcripts', types: [] },
 ];
 
 const PER_GROUP = 6;
@@ -81,11 +85,16 @@ export default function SearchView() {
   );
   const { results, status, searching } = useSearch(input, filters);
 
+  const onlyTranscripts = chip === 'transcript';
+  const transcripts = useTranscriptResults(input, moduleId, chip === 'all' || onlyTranscripts);
+  const saving = useSaveTranscripts();
+
   const groups = useMemo(() => {
+    if (onlyTranscripts) return [];
     const out = GROUPS.map((g) => ({ ...g, hits: results.filter((h) => g.types.includes(h.doc.type)) })).filter((g) => g.hits.length);
     out.sort((a, b) => b.hits[0].score - a.hits[0].score);
     return out;
-  }, [results]);
+  }, [results, onlyTranscripts]);
 
   const visible = useMemo(() => groups.flatMap((g) => (expanded[g.id] ? g.hits : g.hits.slice(0, PER_GROUP))), [groups, expanded]);
 
@@ -114,13 +123,16 @@ export default function SearchView() {
           onKeyDown={(e) => {
             if (e.key === 'ArrowDown') {
               e.preventDefault();
-              setSel((s) => Math.min(visible.length - 1, s + 1));
+              setSel((s) => Math.max(0, Math.min(visible.length + transcripts.rows.length - 1, s + 1)));
             } else if (e.key === 'ArrowUp') {
               e.preventDefault();
               setSel((s) => Math.max(0, s - 1));
             } else if (e.key === 'Enter' && visible[sel]) {
               e.preventDefault();
               openSearchTarget(visible[sel].doc.target);
+            } else if (e.key === 'Enter' && transcripts.rows[sel - visible.length]) {
+              e.preventDefault();
+              openTranscriptRow(transcripts.rows[sel - visible.length]);
             }
           }}
           placeholder={'Search lectures, notes, sheets and PDFs. Use "quotes" for an exact phrase'}
@@ -158,19 +170,32 @@ export default function SearchView() {
           <EmptyState
             icon={<Search size={22} strokeWidth={1.5} />}
             title="Search everything you have studied"
-            body="Lecture titles, your notes, bookmarks, problem sheets, questions and the text of cached PDFs, all on this device."
+            body={`Lecture titles, your notes, bookmarks, problem sheets, questions, the text of cached PDFs${saving ? ' and saved transcripts' : ''}, all on this device.`}
           />
-        ) : results.length === 0 && !searching ? (
+        ) : onlyTranscripts && transcripts.saved === 0 ? (
+          <EmptyState
+            title="No transcripts saved yet"
+            body={saving ? 'Open a lecture, or choose Fetch transcript in its menu. Not every recording has one.' : 'Turn on saving lecture transcripts to search what was said.'}
+            action={
+              saving ? undefined : (
+                <button type="button" className="btn" onClick={() => navigate('settings')}>
+                  Open Settings
+                </button>
+              )
+            }
+          />
+        ) : (onlyTranscripts || (results.length === 0 && !searching)) && transcripts.groups.length === 0 ? (
           <EmptyState
             title={`Nothing found for “${query}”`}
             body={
-              status.pagesNoText > 0 || status.pdfsPending > 0 || status.pdfsUncached > 0
+              !onlyTranscripts && (status.pagesNoText > 0 || status.pdfsPending > 0 || status.pdfsUncached > 0)
                 ? 'Scanned pages and PDFs that are not cached yet cannot be searched by content. See the coverage line below.'
                 : 'Try fewer words, or check the spelling. Only exact words and their plurals match.'
             }
           />
         ) : (
-          groups.map((g) => {
+          <>
+          {groups.map((g) => {
             const shown = expanded[g.id] ? g.hits : g.hits.slice(0, PER_GROUP);
             return (
               <section key={g.id} className="mb-4">
@@ -191,7 +216,9 @@ export default function SearchView() {
                 )}
               </section>
             );
-          })
+          })}
+          <TranscriptResults model={transcripts} sel={sel} base={visible.length} onHover={setSel} />
+          </>
         )}
       </div>
 

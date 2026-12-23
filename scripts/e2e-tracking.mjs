@@ -81,6 +81,7 @@ try {
     args: [`--disable-extensions-except=${dist}`, `--load-extension=${dist}`, '--headless=new', '--autoplay-policy=no-user-gesture-required'],
     ignoreDefaultArgs: ['--headless'],
   });
+  await ctx.addInitScript(() => { try { localStorage.setItem('lc:welcomeSeen', '1'); } catch {} });
 } catch (e) {
   console.error('could not launch chromium:', e.message);
   process.exit(2);

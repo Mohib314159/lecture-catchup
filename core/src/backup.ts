@@ -189,6 +189,8 @@ export function reasonLabel(r: BackupReason): string {
       return 'Before reset';
     case 'before-clear':
       return 'Before clear';
+    case 'before-upgrade':
+      return 'Before upgrade';
     default:
       return String(r);
   }

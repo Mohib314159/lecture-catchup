@@ -1,5 +1,5 @@
 /** Display-only helpers for Backlog rows: clean titles and quiet secondary lines. */
-import { completionLabel, displayLectureTitle, historyRowLabel, type Lecture, type Module } from '@core';
+import { completionLabel, coverageText, coverageThresholdOf, displayLectureTitle, historyRowLabel, type Lecture, type Module } from '@core';
 import { formatDate, formatMin } from '../../lib/format';
 
 /** A clean lecture title (core rule): no glued-on date, no repeated module name or code; generic Echo360 titles become "Lecture N". */
@@ -13,7 +13,8 @@ export function recordedLabel(l: Pick<Lecture, 'recordedAt'>): string | undefine
 }
 
 /** Quiet secondary line: recorded date, time at your speed, coverage. */
-export function lectureSubtitle(l: Lecture, m: Pick<Module, 'playbackSpeed'>): string {
+export function lectureSubtitle(l: Lecture, m: Pick<Module, 'playbackSpeed'>, threshold = coverageThresholdOf(undefined)): string {
+  const cov = coverageText(l, l.watchedFraction, threshold);
   const parts: string[] = [];
   const d = recordedLabel(l);
   if (d) parts.push(d);
@@ -22,7 +23,7 @@ export function lectureSubtitle(l: Lecture, m: Pick<Module, 'playbackSpeed'>): s
   if (l.done) {
     const how = completionLabel(l.completion, l.watchedFraction);
     if (how) parts.push(how.text);
-  } else if (l.watchedFraction > 0) parts.push(`${Math.round(l.watchedFraction * 100)}% watched`);
+  } else if (cov) parts.push(cov.text); // says why when it is watched but not ticked
   else if ((l.manualFraction ?? 0) > 0 && !l.done) parts.push(`${Math.round((l.manualFraction ?? 0) * 100)}% marked`);
   else if (historyRowLabel(l)) parts.push(historyRowLabel(l)!); // suggestion from Echo360, unconfirmed
   return parts.join(' · ');

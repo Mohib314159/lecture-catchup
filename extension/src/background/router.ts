@@ -22,12 +22,16 @@ import {
   MSG_OPEN_LECTURE,
   MSG_OPEN_MANAGED,
   MSG_PREPARE_SITES,
+  MSG_TRANSCRIPT_FETCH,
+  MSG_TRANSCRIPT_HAVE,
+  MSG_TRANSCRIPT_SAVE,
   MSG_WINDOW_STATE,
   type AppHelloReply,
   type NavAction,
   type NavReply,
 } from '../../../core/src/messages';
 import { resolveNav, lessonContext } from './nav';
+import { onTranscriptFetch, onTranscriptHave, onTranscriptSave, seekStudy } from './transcripts';
 import { installAssistantWindow, onAssistantHandoff, onAssistantWindow } from './assistant-window';
 import { installCaptureCommand, MSG_CAPTURE_TAB, onCaptureTab } from './capture';
 import { APP_WINDOW_TYPES } from './registry';
@@ -78,7 +82,10 @@ async function onOpenApp(msg: Msg): Promise<unknown> {
 async function onOpenLecture(msg: Msg): Promise<unknown> {
   if (!isId(msg.lectureId) || !isLectureUrl(msg.url) || (msg.resumeSec !== undefined && !isResumeSec(msg.resumeSec))) return bad('bad-payload');
   const url = msg.url as string;
-  return withRegistry((reg) => openStudy(reg, url, msg.lectureId as string));
+  const opened = await withRegistry((reg) => openStudy(reg, url, msg.lectureId as string));
+  // Not awaited: the page may take a while to load, and the app already has its answer.
+  if (opened.ok && isResumeSec(msg.seekSec)) void seekStudy(url, msg.seekSec).catch(() => undefined);
+  return opened;
 }
 
 async function onOpenManaged(msg: Msg): Promise<unknown> {
@@ -152,6 +159,10 @@ const ROUTES: Record<string, { from: SenderKind[]; handle: Handler }> = {
   [MSG_OPEN_DASHBOARD]: { from: ['extension-page', 'echo-content'], handle: () => openApp() },
   [MSG_OPEN_LECTURE]: { from: ['extension-page'], handle: onOpenLecture },
   [MSG_OPEN_MANAGED]: { from: ['extension-page'], handle: onOpenManaged },
+  // Opt-in transcript library (background/transcripts.ts).
+  [MSG_TRANSCRIPT_HAVE]: { from: ['echo-content'], handle: onTranscriptHave },
+  [MSG_TRANSCRIPT_SAVE]: { from: ['echo-content'], handle: onTranscriptSave },
+  [MSG_TRANSCRIPT_FETCH]: { from: ['extension-page'], handle: (m) => onTranscriptFetch(m) },
   [MSG_WINDOW_STATE]: { from: ['extension-page'], handle: onWindowState },
   [MSG_PREPARE_SITES]: { from: ['extension-page'], handle: onPrepare },
   [MSG_ECHO_REFRESH]: { from: ['extension-page'], handle: onEchoRefresh },

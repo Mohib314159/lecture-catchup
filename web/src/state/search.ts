@@ -461,7 +461,8 @@ export function openSearchTarget(t: SearchTarget): void {
       if (t.sec != null && getState().lectures.some((l) => l.id === t.lectureId)) {
         mutate((s) => ({ ...s, lectures: s.lectures.map((l) => (l.id === t.lectureId ? { ...l, positionSec: t.sec } : l)) }));
       }
-      openLecture(t.lectureId);
+      if (t.sec != null) openLecture(t.lectureId, t.sec);
+      else openLecture(t.lectureId);
       return;
     case 'sheet':
       if (t.page != null || t.questionId) {

@@ -5,11 +5,15 @@
 import {
   addDays,
   capacityFor as coreCapacityFor,
+  contentFraction,
+  coverageText,
+  coverageThresholdOf,
   lectureBaseMin,
   toISODate,
   type AppState,
   type ExtensionData,
   type ISODate,
+  type Preferences,
   type Lecture,
   type Module,
   type Plan,
@@ -37,8 +41,10 @@ export interface Row {
   part?: { k: number; n: number };
   late?: boolean;
   url?: string;
-  /** Lectures: 0..1 of the recording watched (extension data). */
+  /** Lectures: 0..1 of the content watched (extension data). */
   watchedFraction: number;
+  /** Lectures: "Watched 97% · unticked by you", when watched enough but not ticked. */
+  coverageNote?: string;
   lecture?: Lecture;
   sheet?: ProblemSheet;
   /** Set when the row comes from today's ledger. */
@@ -96,11 +102,19 @@ export function capacityFor(state: AppState, date: ISODate): number {
 }
 
 /** Progress behind the user for a lecture: the largest of measured coverage, manual ticks and the live extension record. */
-export function watchedOf(l: Lecture, ext: ExtensionData | null): number {
-  let w = lectureProgress(l);
-  const rec = l.echoLessonId ? ext?.watch?.[l.echoLessonId] : undefined;
-  if (rec?.durationSec) w = Math.max(w, rec.coveredSec / rec.durationSec);
-  return Math.min(1, Math.max(0, w));
+export function watchedOf(l: Lecture, ext: ExtensionData | null, tracking?: Partial<Preferences['tracking']>): number {
+  return Math.min(1, Math.max(0, lectureProgress(l), liveCoverage(l, ext, tracking)));
+}
+
+/** Content coverage (intro and outro left out) in the live extension record, 0 without one. */
+function liveCoverage(l: Lecture, ext: ExtensionData | null, tracking?: Partial<Preferences['tracking']>): number {
+  return contentFraction(l.echoLessonId ? ext?.watch?.[l.echoLessonId] : undefined, tracking, l.moduleId) ?? 0;
+}
+
+/** Why a lecture watched past the auto-complete threshold is still unticked; undefined below it. */
+export function coverageNote(l: Lecture, ext: ExtensionData | null, tracking?: Partial<Preferences['tracking']>): string | undefined {
+  const c = coverageText(l, Math.max(l.watchedFraction ?? 0, liveCoverage(l, ext, tracking)), coverageThresholdOf(tracking));
+  return c?.reached ? c.text : undefined;
 }
 
 export function buildTodayModel(
@@ -129,7 +143,8 @@ export function buildTodayModel(
       moduleName: module?.name ?? 'Unknown module',
       lecture,
       sheet,
-      watchedFraction: lecture ? watchedOf(lecture, ext) : 0,
+      watchedFraction: lecture ? watchedOf(lecture, ext, state.prefs?.tracking) : 0,
+      coverageNote: lecture ? coverageNote(lecture, ext, state.prefs?.tracking) : undefined,
       url: lecture?.url ?? sheet?.url,
     };
   };

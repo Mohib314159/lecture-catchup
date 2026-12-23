@@ -24,6 +24,7 @@ import { academicYearOf, courseYearScope, isPastEchoSection } from './academic-y
 import { labelNumber } from './library';
 import { DEFAULT_MODULE_OVERHEAD, isSampleModule, LEGACY_SAMPLE_IDS, MODULE_COLORS } from './sample';
 import { cleanCourseName, isGenericLectureTitle, moduleCodeOf } from './titles';
+import { contentFraction, coverageFractionReached, coverageThresholdOf } from './coverage';
 
 /* ------------------------------ completion ------------------------------ */
 
@@ -557,6 +558,21 @@ function loggedMinutes(s: AppState, lectureId: string): number {
 
 const round1 = (x: number) => Math.round(x * 10) / 10;
 
+/**
+ * The coverage policy, applied to a lecture nobody ever ticked or unticked: when the record's content
+ * coverage (coverage.ts) has reached prefs.tracking.coverageThreshold, tick it with source 'coverage', as
+ * the player's coverage rule would have (records from before completion events, a threshold lowered in
+ * Settings, coverage that grew while no player overlay ran). Any earlier completion change
+ * (`completionChangedAt`), including an explicit untick, wins, and so does "not watched" on an Echo360
+ * suggestion. Stamps completionChangedAt, so it applies once. Same reference when nothing changes.
+ */
+export function reconcileCoverage(l: Lecture, rec: Pick<EchoWatchRecord, 'intervals' | 'coveredSec' | 'durationSec' | 'updatedAt' | 'firstSeenAt'>, t: Partial<Preferences['tracking']> | undefined): Lecture {
+  if (l.done || timeOf(l.completionChangedAt) !== undefined || l.history?.confirmed === 'not-done') return l;
+  if (!coverageFractionReached(contentFraction(rec, t, l.moduleId), coverageThresholdOf(t))) return l;
+  const at = timeOf(rec.updatedAt) !== undefined ? rec.updatedAt : timeOf(rec.firstSeenAt) !== undefined ? rec.firstSeenAt : new Date(0).toISOString();
+  return withLectureCompletion(l, true, 'coverage', at);
+}
+
 function mergeWatch(s: AppState, ext: ExtensionData): void {
   const watch = ext.watch ?? {};
   const sessionIdx = new Map<string, number>();
@@ -573,8 +589,9 @@ function mergeWatch(s: AppState, ext: ExtensionData): void {
       const dm = Math.max(1, Math.round(rec.durationSec / 60));
       if (lec.durationMin !== dm) lec.durationMin = dm;
       if (lec.durationVerified !== true) lec.durationVerified = true;
-      // Coverage only ever raises watchedFraction; completion never inflates it.
-      const frac = Math.min(1, Math.max(0, (finiteNum(rec.coveredSec) ? rec.coveredSec : 0) / rec.durationSec));
+      // Coverage only ever raises watchedFraction; completion never inflates it. It is content coverage
+      // (coverage.ts: configured intro and outro left out), the number the player shows too.
+      const frac = contentFraction(rec, s.prefs?.tracking, lec.moduleId) ?? 0;
       if (frac > (lec.watchedFraction ?? 0)) lec.watchedFraction = frac;
     }
     // Resume point (where you left off, not the furthest point).
@@ -588,7 +605,8 @@ function mergeWatch(s: AppState, ext: ExtensionData): void {
     const cur = lec.actualMin ?? 0;
     if (active > cur) lec.actualMin = active;
 
-    const next = applyRecordCompletion(lec, rec);
+    let next = applyRecordCompletion(lec, rec);
+    next = reconcileCoverage(next, rec, s.prefs?.tracking);
     if (next !== lec) {
       s.lectures[li] = next;
       lec = next;

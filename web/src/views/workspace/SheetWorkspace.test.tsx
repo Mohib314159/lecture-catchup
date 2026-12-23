@@ -7,6 +7,7 @@ vi.mock('../../integrations/pdf/detect-questions', () => ({ detectQuestionsForRe
 import SheetWorkspace from './SheetWorkspace';
 import { actions, getState } from '../../state/store';
 import { lapTimer, questionActions } from '../../state/questions';
+import { currentPlace } from '../../state/resume';
 import { timer } from '../../state/timer';
 
 let sheetId = '';
@@ -61,6 +62,20 @@ describe('sheet workspace', () => {
     render(<SheetWorkspace />);
     expect(lapTimer.isRunningOn(sheetId, third)).toBe(true);
     expect(location.hash).toBe(`#/sheet/${sheetId}`);
+  });
+
+  it('reopening after a restart continues the same question, and the last place follows the timer', () => {
+    questionActions.quickSetup(sheetId, 3);
+    const view = render(<SheetWorkspace />);
+    fireEvent.keyDown(window, { key: 's' });
+    const second = sheet().questions![1].id;
+    expect(currentPlace()).toMatchObject({ kind: 'sheet', sheetId, questionId: second });
+    act(() => void vi.advanceTimersByTime(30_000));
+    view.unmount();
+    lapTimer._reload();
+    render(<SheetWorkspace />);
+    expect(lapTimer.isRunningOn(sheetId, second)).toBe(true);
+    expect(currentPlace()).toMatchObject({ sheetId, questionId: second });
   });
 
   it('shows the summary once every question is pressed, and pauses when the workspace closes', () => {

@@ -8,12 +8,16 @@
  *  - Final window: the last prefs.tracking.finalWindowMin minutes, capped at 25% of short
  *    recordings. Entering it (by playing or by seeking) shows a small prompt; with auto-tick on,
  *    and enough prior coverage, it emits a 'complete' event with source 'final-window' instead.
- *    Auto-tick fires at most once per page, so an Undo is never fought by the rule.
+ *    Auto-tick fires at most once per page, so an Undo is never fought by the rule; across reloads,
+ *    an explicit undo of the lecture (explicitlyUndone) blocks it for good, leaving only the prompt.
+ *  - Coverage is CONTENT coverage when the caller passes `coverageFraction` (core/src/coverage.ts:
+ *    configured intro and outro left out), else plain covered seconds / duration.
  *  - Manual: Mark complete / Undo events (source 'overlay') are built by markEvent().
  *
  * Nothing here pauses or closes the video.
  */
-import type { CompletionSource, Preferences, WatchEvent } from '@core';
+import type { CompletionSource, EchoWatchRecord, Lecture, Preferences, WatchEvent } from '@core';
+import { sortedWatchEvents } from '../../../core/src/sync';
 import { DEFAULT_COVERAGE_THRESHOLD, coverageReached } from './watch-tracker';
 
 type TrackingPrefs = Preferences['tracking'];
@@ -47,6 +51,22 @@ export function inFinalWindow(positionSec: number, durationSec: number | undefin
   return w > 0 && Number.isFinite(positionSec) && positionSec >= (durationSec as number) - w;
 }
 
+/**
+ * True when the lecture is not done because the user said so: an Undo / untick on the player (an
+ * 'uncomplete' event) or in the app (completionChangedAt set while not done). The final-window
+ * auto-tick must then never fire for it again, on this page or after a refresh; the prompt may still
+ * offer Mark complete.
+ */
+export function explicitlyUndone(
+  done: boolean,
+  lecture: Pick<Lecture, 'done' | 'completionChangedAt'> | undefined,
+  rec: Pick<EchoWatchRecord, 'events'> | null | undefined,
+): boolean {
+  if (done) return false;
+  if (lecture && !lecture.done && typeof lecture.completionChangedAt === 'string' && lecture.completionChangedAt !== '') return true;
+  return sortedWatchEvents(rec?.events).some((e) => e.type === 'uncomplete');
+}
+
 export interface RuleInput {
   now: number;
   /** Current playback position, recording seconds. */
@@ -55,6 +75,13 @@ export interface RuleInput {
   durationSec: number | undefined;
   /** Merged unique covered seconds (stored record ∪ this page). */
   coveredSec: number;
+  /**
+   * 0..1 coverage to judge instead of coveredSec / duration: the content coverage (intro and outro
+   * left out). Used for both the threshold and autoTickMinCoverage.
+   */
+  coverageFraction?: number;
+  /** The user explicitly undid this lecture (explicitlyUndone): never auto-tick it. */
+  autoTickBlocked?: boolean;
   /** Merged record's sticky marker: the coverage event was already emitted at some point. */
   coverageCompleted: boolean;
   /** Effective completion status as the player shows it (app state + unmerged events). */
@@ -124,7 +151,9 @@ export class CompletionRules {
 
     // 1. Coverage threshold: once, ever (the sticky marker survives reloads; the flag covers this page).
     const threshold = p.coverageThreshold > 0 ? p.coverageThreshold : DEFAULT_COVERAGE_THRESHOLD;
-    if (!i.coverageCompleted && !this.coverageEmitted && coverageReached(i.coveredSec, dur, threshold)) {
+    const frac = typeof i.coverageFraction === 'number' && Number.isFinite(i.coverageFraction) ? i.coverageFraction : undefined;
+    const reached = frac !== undefined ? frac >= Math.min(1, threshold) - 1e-3 : coverageReached(i.coveredSec, dur, threshold);
+    if (!i.coverageCompleted && !this.coverageEmitted && reached) {
       this.coverageEmitted = true;
       out.push({ kind: 'emit', event: makeEvent(this.newId(), 'complete', 'coverage', i.now) });
       done = true;
@@ -142,13 +171,14 @@ export class CompletionRules {
       this.armed = false;
       return out;
     }
-    if (entering) this.armed = !done && p.autoTickFinalWindow && !this.autoTicked;
+    if (entering) this.armed = !done && p.autoTickFinalWindow && !this.autoTicked && !i.autoTickBlocked;
+    if (i.autoTickBlocked) this.armed = false;
     if (done) {
       this.armed = false;
       return out;
     }
 
-    const coverage = i.coveredSec / dur;
+    const coverage = frac ?? i.coveredSec / dur;
     const minCov = Math.max(0, p.autoTickMinCoverage || 0);
     const covered = minCov <= 0 || coverage >= minCov - 1e-9;
     if (this.armed && covered) {

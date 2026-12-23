@@ -7,15 +7,18 @@
  *  - writes bookmarks, notes and confusion flags to lc:captures;
  *  - routes Back / Next lecture / Next task through the service worker (with fallbacks).
  * It never writes lc:state and never pauses (except when the student presses Ask, see ask.ts), seeks
- * (except the one-time resume) or closes the video.
+ * (except the one-time resume, the fresh-start intro skip and the Skip intro button) or closes the video.
+ * Intro / outro minutes come from trackingFor (per-module overrides); coverage is content coverage.
  */
 import { STORAGE_KEYS, type AppState, type BookmarkTag, type CaptureEvent, type WatchEvent } from '../../../../core/src/types';
 import type { NavAction } from '../../../../core/src/messages';
 import { effectiveCompletion } from '../../../../core/src/sync';
 import { today as todayISO } from '../../../../core/src/dates';
-import { CompletionRules, effectiveDuration } from '../completion-rules';
-import { coveredWithIntro, decideIntroSkip, decideOutro, introSkipSec, skipSettings } from '../skip-rules';
-import { formatActive, watchFraction, type TrackedWatchRecord } from '../watch-tracker';
+import { CompletionRules, effectiveDuration, explicitlyUndone } from '../completion-rules';
+import { contentFraction, trackingFor } from '../../../../core/src/coverage';
+import { hasPendingSeek } from '../seek';
+import { decideIntroSkip, decideOutro, introButtonTarget, introSkipSec, skipSettings } from '../skip-rules';
+import { formatActive, type TrackedWatchRecord } from '../watch-tracker';
 import { appendCapture, makeCapture } from './captures';
 import { buildContext, type OverlayContext } from './context';
 import { aheadBehindText, completionLabel, fmtClock, fmtMin, studyEtaText, videoEtaText } from './format';
@@ -23,6 +26,7 @@ import { commandForKey, isTypingTarget } from './keys';
 import { navFailureMessage, navigate, type NavDeps } from './nav';
 import { OverlayPanel, type PanelVM } from './panel';
 import { AskController } from './ask';
+import { IntroButton } from './intro-button';
 import { lessonFromContext } from './ask-prompt';
 
 /** Resume only from at least this far in, and not within the last RESUME_TAIL_SEC. */
@@ -79,6 +83,10 @@ export class LessonOverlayController {
   /** "Ask ChatGPT about this frame": its card, capture and handoff. */
   private readonly ask: AskController;
   private readonly rules: CompletionRules;
+  /** Intro mode 'button': the Skip intro button and its per-page state. */
+  private readonly introButton: IntroButton;
+  private introPassed = false;
+  private introDismissed = false;
   private ctx: OverlayContext;
   private resumeChecked = false;
   private wasEnded = false;
@@ -116,6 +124,13 @@ export class LessonOverlayController {
       send: (msg) => this.deps.send(msg),
       panelHost: () => this.panel.host,
     });
+    this.introButton = new IntroButton({
+      skip: () => this.skipIntroNow(),
+      dismiss: () => {
+        this.introDismissed = true;
+        this.introButton.setVisible(false);
+      },
+    });
     this.placeForFullscreen();
     window.addEventListener('keydown', this.onKey, true);
     document.addEventListener('fullscreenchange', this.onFullscreen);
@@ -137,6 +152,7 @@ export class LessonOverlayController {
     window.removeEventListener('keydown', this.onKey, true);
     document.removeEventListener('fullscreenchange', this.onFullscreen);
     this.ask.destroy();
+    this.introButton.destroy();
     this.panel.destroy();
   }
 
@@ -175,13 +191,17 @@ export class LessonOverlayController {
     if (duration === undefined) return;
     if (Number.isFinite(video.duration) && video.duration > 0) this.maybeResume(video, duration, view);
     const status = effectiveCompletion(this.ctx.lecture, view ?? undefined);
-    const tracking = this.ctx.prefs.tracking;
-    const intro = introSkipSec(duration, tracking, introSuppressed(this.deps.lessonId));
+    const tracking = this.tracking();
+    this.updateIntroButton(video, duration, tracking);
     const actions = this.rules.step({
       now,
       positionSec: video.currentTime,
       durationSec: duration,
-      coveredSec: coveredWithIntro(view?.intervals, view?.coveredSec ?? 0, intro),
+      coveredSec: view?.coveredSec ?? 0,
+      // Content coverage: the configured intro and outro are left out (core/src/coverage.ts).
+      ...(view ? { coverageFraction: contentFraction(view, tracking, this.ctx.module?.id, duration) } : {}),
+      // An explicit undo of this lecture (here, earlier, or in the app) is never overridden by auto-tick.
+      autoTickBlocked: explicitlyUndone(status.done, this.ctx.lecture, view),
       coverageCompleted: !!view?.completed,
       done: status.done,
       prefs: tracking,
@@ -191,7 +211,7 @@ export class LessonOverlayController {
       if (a.kind === 'emit') {
         this.deps.addEvent(a.event, { coverage: a.event.source === 'coverage' });
         if (a.event.type === 'complete') done = true;
-        if (a.event.source === 'coverage') {
+        if (a.event.source === 'coverage' && !status.done) {
           // Watched enough: say so (this used to complete silently, with no way to undo).
           this.panel.hideBanner('prompt');
           this.panel.showBanner({
@@ -220,6 +240,34 @@ export class LessonOverlayController {
     if (!this.panel.countdownRunning) this.advancing = false;
     if (!ended && !video.paused && this.panel.countdownRunning && !this.advancing) this.panel.stopCountdown();
     this.wasEnded = ended;
+  }
+
+  /** Tracking prefs with this lecture's module overrides (intro / outro minutes) applied. */
+  private tracking(): OverlayContext['prefs']['tracking'] {
+    return trackingFor(this.ctx.prefs.tracking, this.ctx.module?.id);
+  }
+
+  /**
+   * Intro mode 'button': show Skip intro inside the intro of a long recording, once the resume decision
+   * is made (so it never flashes before a resume seek), until playback has been past the intro on this page.
+   */
+  private updateIntroButton(video: HTMLVideoElement, duration: number, tracking: OverlayContext['prefs']['tracking']): void {
+    const skip = introSkipSec(duration, tracking);
+    if (skip > 0 && Number.isFinite(video.currentTime) && video.currentTime >= skip) this.introPassed = true;
+    const target = this.resumeChecked
+      ? introButtonTarget({ durationSec: duration, positionSec: video.currentTime, prefs: tracking, passed: this.introPassed, dismissed: this.introDismissed })
+      : undefined;
+    this.introButton.setVisible(target !== undefined);
+  }
+
+  /** The Skip intro button: jump every video past the intro (a user action, so no chip). */
+  private skipIntroNow(): void {
+    const video = this.deps.getVideo();
+    this.introButton.setVisible(false);
+    if (!video) return;
+    const to = introSkipSec(this.durationNow(video, this.deps.getView()), this.tracking());
+    this.introPassed = true;
+    if (to > 0 && video.currentTime < to) this.seekAll(to);
   }
 
   /** Final-window auto-complete: say so with an Undo, then count down to the next lecture (or offer it). */
@@ -268,7 +316,8 @@ export class LessonOverlayController {
       speed: video?.playbackRate ?? 1,
       paused: !video || video.paused || video.ended,
     };
-    const frac = view ? watchFraction(view) : undefined;
+    // Content coverage (intro and outro left out), the same number the dashboard shows.
+    const frac = view ? contentFraction(view, this.tracking(), this.ctx.module?.id, playback.durationSec) : undefined;
     const parts: string[] = [];
     if (frac !== undefined) parts.push(`${Math.floor(frac * 100)}% watched`);
     parts.push(`${formatActive(view?.activeSec ?? 0)} active`);
@@ -302,6 +351,7 @@ export class LessonOverlayController {
     const container = fe && fe.tagName !== 'VIDEO' ? fe : document.body ?? document.documentElement;
     this.panel.mount(container);
     this.ask.mount(container); // the Ask card follows the panel into an element in full screen
+    this.introButton.mount(container);
   }
 
   /* ---------------- resume ---------------- */
@@ -310,6 +360,7 @@ export class LessonOverlayController {
     if (this.resumeChecked) return;
     if (this.deps.storageReady && !this.deps.storageReady()) return; // decide once the stored position is known
     this.resumeChecked = true;
+    if (hasPendingSeek(this.deps.lessonId)) return; // a requested jump to a moment wins over resume and intro skip
     const stored = this.deps.storedPositionSec?.() ?? view?.positionSec ?? this.ctx.lecture?.positionSec;
     const target = resumeTarget(stored, duration, video.currentTime);
     if (target === undefined) {
@@ -354,7 +405,7 @@ export class LessonOverlayController {
       positionSec: video.currentTime,
       ...(stored !== undefined ? { storedPositionSec: stored } : {}),
       suppressed: introSuppressed(this.deps.lessonId),
-      prefs: this.ctx.prefs.tracking,
+      prefs: this.tracking(),
     });
     if (to === undefined) return;
     this.seekAll(to);
@@ -425,6 +476,8 @@ export class LessonOverlayController {
       actions.push({ label: 'Next planned task', primary: status.done && !this.ctx.next.lecture, run: () => void this.nav('next-task') });
     }
     actions.push({ label: 'Back to Catch-up', primary: status.done && actions.every((a) => !a.primary), run: () => void this.nav('back') });
+    // Every completion, manual or automatic, can be taken back from the card itself (stops any countdown).
+    if (status.done) actions.push({ label: 'Undo', run: () => this.setComplete(false, false) });
     const desk = this.ctx.prefs.desktop;
     this.panel.showTransition({
       heading: status.done ? 'Lecture complete' : 'Recording finished',

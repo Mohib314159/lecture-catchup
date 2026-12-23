@@ -8,6 +8,7 @@ import { Sidebar } from './components/shell/Sidebar';
 import { MobileTabBar } from './components/shell/MobileTabBar';
 import { Header } from './components/shell/Header';
 import { SampleBanner } from './components/shell/SampleBanner';
+import { ConnectionNotice } from './components/status/ConnectionNotice';
 import { ProgressBreakdown } from './components/shell/OverallProgress';
 import { ShortcutsModal } from './components/shell/ShortcutsModal';
 import { ToastHost } from './components/shell/ToastHost';
@@ -23,6 +24,7 @@ import InboxView from './views/inbox/InboxView';
 import SearchView from './views/search/SearchView';
 import RevisitView from './views/revisit/RevisitView';
 import SheetWorkspace from './views/workspace/SheetWorkspace';
+import WelcomeView from './views/welcome/WelcomeView';
 import { AppEffects } from './state/effects';
 import { QuickCapture } from './components/notes/QuickCapture';
 import { SessionHost } from './components/session';
@@ -40,6 +42,7 @@ const VIEWS: Record<Route, ComponentType> = {
   search: SearchView,
   sheet: SheetWorkspace,
   revisit: RevisitView,
+  welcome: WelcomeView,
 };
 
 function useGlobalKeys() {
@@ -109,6 +112,7 @@ export default function App() {
       <div className="flex min-w-0 flex-1 flex-col">
         <Header route={route} progress={progress} plan={plan} />
         <SampleBanner />
+        <ConnectionNotice route={route} />
         <main className="lc-main min-w-0 flex-1 pb-16 md:pb-0" data-wide={wide} key={route}>
           <Suspense fallback={null}>
             <View />

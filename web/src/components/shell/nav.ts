@@ -35,4 +35,5 @@ export const TITLES: Record<Route, string> = {
   search: 'Search',
   sheet: 'Problem sheet',
   revisit: 'Revisit',
+  welcome: 'Welcome',
 };

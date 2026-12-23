@@ -13,10 +13,11 @@ import { startLibraryEffects } from './library';
 import { startBackupEffects } from './backup';
 import { startDiscoveryEffects } from './discovery';
 import { installErrorCapture } from './diagnostics';
+import { startOnboardingEffects } from './onboarding';
 
 export function AppEffects() {
   useEffect(() => {
-    const stops = [installErrorCapture(), startWorkspaceEffects(), startLibraryEffects(), startBackupEffects(), startDiscoveryEffects()];
+    const stops = [installErrorCapture(), startWorkspaceEffects(), startLibraryEffects(), startBackupEffects(), startDiscoveryEffects(), startOnboardingEffects()];
     return () => stops.forEach((s) => s?.());
   }, []);
   return null;

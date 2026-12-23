@@ -73,8 +73,8 @@ function openPlain(url: string): void {
   else window.open(url, '_blank', 'noopener,noreferrer');
 }
 
-/** Open a lecture's recording in the study window (fallback: new tab). */
-export function openLecture(lectureId: string): void {
+/** Open a lecture's recording in the study window (fallback: new tab). `seekSec` jumps to that moment. */
+export function openLecture(lectureId: string, seekSec?: number): void {
   const l = getState().lectures.find((x) => x.id === lectureId);
   if (!l?.url) return;
   const url = l.url;
@@ -82,7 +82,8 @@ export function openLecture(lectureId: string): void {
     openPlain(url);
     return;
   }
-  void sendToWorker<WorkspaceReply>({ type: MSG_OPEN_LECTURE, lectureId, url, ...(l.positionSec ? { resumeSec: l.positionSec } : {}) }).then((r) => {
+  const seek = seekSec !== undefined ? { seekSec: Math.max(0, seekSec) } : {};
+  void sendToWorker<WorkspaceReply>({ type: MSG_OPEN_LECTURE, lectureId, url, ...(l.positionSec ? { resumeSec: l.positionSec } : {}), ...seek }).then((r) => {
     // Rejected (e.g. a manual lecture linked to a non-Echo360 page) or no worker: open it plainly.
     if (!r?.ok) openPlain(url);
   });

@@ -54,6 +54,20 @@ describe('Today: unticking never resets measured coverage', () => {
     expect(getState().lectures.find((l) => l.id === 'l1')).toMatchObject({ done: false, watchedFraction: 0.3 });
   });
 
+  it('coverage leaves the intro and outro out, and an unticked but watched lecture says why', () => {
+    mutate(() => base({ lectures: [lec(1, { echoLessonId: 'e1', completionChangedAt: at(9) }), lec(2, { echoLessonId: 'e2' })] }));
+    const s = getState();
+    const w = (lessonId: string, intervals: [number, number][]) => ({ lessonId, durationSec: 3600, coveredSec: intervals.reduce((a, [x, y]) => a + y - x, 0), intervals });
+    const ext = { echoSections: {}, watch: { e1: w('e1', [[300, 3300]]), e2: w('e2', [[300, 1800]]) } } as never;
+    const rows = buildTodayModel(s, buildPlan(s, TODAY), [], ext).rows;
+    const l1 = rows.find((r) => r.refId === 'l1')!;
+    expect(l1.watchedFraction).toBe(1);
+    expect(l1.coverageNote).toBe('Watched 100% · unticked by you');
+    const l2 = rows.find((r) => r.refId === 'l2')!;
+    expect(l2.watchedFraction).toBeCloseTo(0.5, 5);
+    expect(l2.coverageNote).toBeUndefined();
+  });
+
   it('ticking goes through the completion rules (provenance and completionChangedAt)', () => {
     mutate(() => base({ lectures: [lec(1), lec(2)] }));
     const s = getState();

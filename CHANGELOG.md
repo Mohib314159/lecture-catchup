@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.5.0 (transcripts, exact resume, intro and outro, first-run setup)
+
+- Pick up where you left off: Today offers the sheet (question and page), PDF page or lecture position you were last on, with one Resume button. Shown once per launch, for places under three days old. No time is logged for the gap.
+- Intro and outro: skip the intro automatically, show a Skip intro button on the player, or turn it off. Lengths can be set per module. The watched % leaves the intro and outro out, and is the same number on the player, the Echo360 list, Today and the Backlog.
+- A lecture you have watched enough of is ticked even if the player was not there to do it. One you unticked stays unticked, is never auto-ticked again, and says "unticked by you". The end card has an Undo.
+- Transcripts (off by default): save a lecture's transcript on this device and search it by timestamp; a result opens the lecture at that moment. Nothing is uploaded; delete per module or all in Settings. See docs/TRANSCRIPTS.md.
+- Bookmarks and notes jump to their moment even when a saved resume position exists or the lecture is already open.
+- First-run setup for new users (connect, modules, hours and deadlines, today's plan); reopen it from Settings.
+- Data safety: a copy of the stored data is kept before every upgrade. Data that cannot be upgraded is never overwritten.
+- One plain line when offline, signed out or a sync fails, with Sign in or Retry.
+
 ## 0.4.1 (polish: UI and reliability)
 
 - Sheet page: Solved / Attempted / Skip are large stacked buttons that no longer truncate; the clipped keyboard-hint footer is gone; bigger targets for difficulty, Undo and question rows; one clear next-step button.

@@ -6,6 +6,7 @@ import { EmptyState } from '../../components/ui';
 import * as library from '../../state/library';
 import { ensureResourceBlob, getResourceBlob, useDownloadFailure, useLibrary } from '../../state/library';
 import { linkSheetResource, saveLastPage } from '../../state/questions';
+import { noteSheet } from '../../state/resume';
 import { openExternal } from '../../state/workspace';
 import { toast } from '../../lib/toast';
 
@@ -69,7 +70,10 @@ export function PdfPane({ sheet, onSelectText, fullscreen, onToggleFullscreen, g
   const [downloading, setDownloading] = useState<{ pct?: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
-  const [initialPage] = useState(() => sheet.lastPage);
+  // A question jump from before this pane mounted (full screen, the PDF tab) is not repeated:
+  // the PDF reopens on the page you were reading (sheet.lastPage).
+  const [mountSeq] = useState(() => goTo?.seq);
+  const jumpTo = goTo && goTo.seq !== mountSeq ? goTo : undefined;
   const fileRef = useRef<HTMLInputElement>(null);
   const resourceId = sheet.resourceId;
 
@@ -228,10 +232,13 @@ export function PdfPane({ sheet, onSelectText, fullscreen, onToggleFullscreen, g
       <PdfViewer
         key={viewerKey}
         data={source.blob}
-        initialPage={initialPage}
-        onPageChange={(p) => saveLastPage(sheet.id, p)}
+        initialPage={sheet.lastPage}
+        onPageChange={(p) => {
+          saveLastPage(sheet.id, p);
+          noteSheet(sheet.id, { page: p });
+        }}
         onSelectText={(t) => onSelectText(t)}
-        goTo={goTo}
+        goTo={jumpTo}
         className="h-full w-full"
       />
     );

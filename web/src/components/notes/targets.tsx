@@ -10,7 +10,8 @@ export function jumpToLecture(lectureId: string, sec?: number) {
   if (sec !== undefined) {
     mutate((s) => ({ ...s, lectures: s.lectures.map((l) => (l.id === lectureId ? { ...l, positionSec: Math.max(0, Math.floor(sec)) } : l)) }));
   }
-  openLecture(lectureId);
+  if (sec === undefined) openLecture(lectureId);
+  else openLecture(lectureId, Math.max(0, Math.floor(sec)));
 }
 
 export function jumpToTarget(t: NoteTarget) {

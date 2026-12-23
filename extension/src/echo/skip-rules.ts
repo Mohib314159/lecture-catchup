@@ -3,6 +3,7 @@
  * No DOM, no chrome: the overlay controller feeds it numbers and acts on the answer.
  */
 import type { Preferences } from '../../../core/src/types';
+import { introModeOf, type IntroMode } from '../../../core/src/coverage';
 import { addInterval, coveredSeconds, type Interval } from './watch-tracker';
 
 type TrackingPrefs = Preferences['tracking'];
@@ -17,6 +18,8 @@ const num = (x: unknown, d: number): number => (typeof x === 'number' && Number.
 
 export function skipSettings(t: Partial<TrackingPrefs> | undefined) {
   return {
+    /** 'auto' jumps past the intro on a fresh start, 'button' offers Skip intro, 'off' does neither. */
+    mode: introModeOf(t) as IntroMode,
     introMin: num(t?.skipIntroMin, DEFAULT_SKIP_INTRO_MIN),
     minDurationMin: num(t?.skipIntroMinDurationMin, DEFAULT_SKIP_MIN_DURATION_MIN),
     autoAdvance: t?.autoAdvance !== false,
@@ -41,8 +44,9 @@ export interface IntroInput {
   prefs: Partial<TrackingPrefs> | undefined;
 }
 
-/** Where to seek to skip the intro, or undefined: only on a fresh start, never when resuming. */
+/** Where to seek to skip the intro, or undefined: auto mode only, on a fresh start, never when resuming. */
 export function decideIntroSkip(i: IntroInput): number | undefined {
+  if (introModeOf(i.prefs) !== 'auto') return undefined;
   const skip = introSkipSec(i.durationSec, i.prefs, i.suppressed);
   if (skip <= 0) return undefined;
   if (!(Number.isFinite(i.positionSec) && i.positionSec < FRESH_START_SEC)) return undefined;
@@ -50,7 +54,35 @@ export function decideIntroSkip(i: IntroInput): number | undefined {
   return skip > i.positionSec + 1 ? skip : undefined;
 }
 
-/** Unique covered seconds counting the skipped intro as covered (coverage over [intro, end]). */
+/** The Skip intro button hides this close to the end of the intro (a jump of a second or two is pointless). */
+export const INTRO_BUTTON_TAIL_SEC = 3;
+
+export interface IntroButtonInput {
+  durationSec: number | undefined;
+  positionSec: number;
+  prefs: Partial<TrackingPrefs> | undefined;
+  /** Playback was past the intro at some point on this page (skipped, watched or seeked): never offer it again. */
+  passed: boolean;
+  /** The user closed the button on this page. */
+  dismissed: boolean;
+}
+
+/**
+ * Button mode: where Skip intro would jump to while it should be on screen, else undefined. Shown inside
+ * the intro of a long recording (also after a resume into the intro: it never seeks by itself), until
+ * playback has been past the intro once on this page, so seeking back to rewatch the intro is left alone.
+ */
+export function introButtonTarget(i: IntroButtonInput): number | undefined {
+  if (introModeOf(i.prefs) !== 'button' || i.passed || i.dismissed) return undefined;
+  const skip = introSkipSec(i.durationSec, i.prefs);
+  if (skip <= 0 || !Number.isFinite(i.positionSec)) return undefined;
+  return i.positionSec < skip - INTRO_BUTTON_TAIL_SEC ? skip : undefined;
+}
+
+/**
+ * LEGACY helper (before content coverage): unique covered seconds counting the skipped intro as covered.
+ * The overlay now uses contentFraction (core/src/coverage.ts), which leaves the intro and outro out instead.
+ */
 export function coveredWithIntro(intervals: readonly Interval[] | undefined, fallbackCovered: number, introSec: number): number {
   if (introSec <= 0) return fallbackCovered;
   if (!intervals) return Math.max(fallbackCovered, introSec);

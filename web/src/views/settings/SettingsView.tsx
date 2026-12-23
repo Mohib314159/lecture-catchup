@@ -73,7 +73,7 @@ const fmtH = (min: number) => `${h(min)} h`;
 
 /* ------------------------------------------------------------------ */
 
-function PlanSection() {
+export function PlanSection() {
   const s = useAppState((x) => x.settings);
   const target = targetDateOf(s.startDate, s.targetWeeks);
   const band = (key: 'lectureBand' | 'sheetBand', i: 0 | 1, hours: number) => {
@@ -124,7 +124,7 @@ function PlanSection() {
   );
 }
 
-function AvailabilitySection() {
+export function AvailabilitySection() {
   const avail = useAppState((x) => x.availability);
   const [date, setDate] = useState('');
   const total = avail.weekly.reduce((a, b) => a + b, 0);

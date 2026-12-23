@@ -2,7 +2,8 @@
  * Settings for lecture tracking on Echo360 (prefs.tracking) and playback speed (prefs.playback).
  * The extension reads these from lc:state on every lesson page load.
  */
-import { prefsOf, type Preferences } from '@core';
+import { edgeMinutes, introModeOf, prefsOf, type IntroMode, type Module, type Preferences } from '@core';
+import { ChevronRight } from 'lucide-react';
 import { actions, mutate, useAppState } from '../../../state/store';
 import { Segmented, ModuleDot } from '../../../components/ui';
 import { Row, Section } from '../parts';
@@ -35,6 +36,48 @@ function withCurrent(values: number[], current: number, label: (v: number) => st
   return all.map((v) => ({ value: String(v), label: label(v) }));
 }
 
+const INTRO_MODES: { value: IntroMode; label: string }[] = [
+  { value: 'auto', label: 'Skip it' },
+  { value: 'button', label: 'Show a button' },
+  { value: 'off', label: 'Off' },
+];
+const EDGE_MIN = [2, 3, 5, 8, 10];
+
+/** Set or clear one module's intro / outro minutes (undefined = use the default again). */
+function setModuleEdge(moduleId: string, key: 'introMin' | 'outroMin', value: number | undefined) {
+  mutate((s) => {
+    const p = prefsOf(s);
+    const all = { ...p.tracking.moduleOverrides };
+    const own = { ...all[moduleId], [key]: value };
+    if (own.introMin === undefined) delete own.introMin;
+    if (own.outroMin === undefined) delete own.outroMin;
+    if (Object.keys(own).length) all[moduleId] = own;
+    else delete all[moduleId];
+    return { ...s, prefs: { ...p, tracking: { ...p.tracking, moduleOverrides: all } } };
+  });
+}
+
+/** Minutes for one end of one module's recordings; the first choice follows the default. */
+function EdgeSelect({ module: m, edge, tracking }: { module: Module; edge: 'introMin' | 'outroMin'; tracking: Tracking }) {
+  const own = tracking.moduleOverrides?.[m.id]?.[edge];
+  const base = edgeMinutes(tracking)[edge];
+  return (
+    <select
+      aria-label={`${edge === 'introMin' ? 'Intro' : 'Outro'} length for ${m.name}`}
+      className="input num w-[132px]"
+      value={own === undefined ? '' : String(own)}
+      onChange={(e) => setModuleEdge(m.id, edge, e.target.value === '' ? undefined : Number(e.target.value))}
+    >
+      <option value="">Default ({base} min)</option>
+      {withCurrent(edge === 'introMin' ? [0, ...EDGE_MIN] : EDGE_MIN, own ?? base, (v) => (v === 0 ? 'None' : `${v} min`)).map((o) => (
+        <option key={o.value} value={o.value}>
+          {o.label}
+        </option>
+      ))}
+    </select>
+  );
+}
+
 const SPEEDS = [1, 1.25, 1.5, 1.75, 2, 2.25, 2.5, 2.75, 3, 3.5, 4];
 const fmtSpeed = (v: number) => `${v}×`;
 
@@ -43,6 +86,8 @@ export default function TrackingSection() {
   const modules = useAppState((s) => s.modules);
   const { tracking: t, playback: pb } = prefsOf({ prefs });
   const active = modules.filter((m) => !m.archived);
+  const introMode = introModeOf(t);
+  const introMin = t.skipIntroMin || 5;
 
   return (
     <Section
@@ -51,7 +96,7 @@ export default function TrackingSection() {
     >
       <Row
         label="Auto-complete at coverage"
-        help="A lecture completes by itself once this share of the recording has actually been played. Skipping ahead never counts as watching."
+        help="A lecture completes by itself once this share of it has actually been played. Skipping ahead never counts as watching."
       >
         <Segmented
           size="sm"
@@ -61,8 +106,8 @@ export default function TrackingSection() {
         />
       </Row>
       <Row
-        label="Final window"
-        help="The last minutes of a recording, where a Mark complete prompt appears on the player. Short recordings use at most their last quarter."
+        label="Outro length"
+        help="The last minutes of a recording, where Mark complete appears on the player. Short recordings use at most their last quarter."
       >
         <Segmented
           size="sm"
@@ -71,12 +116,12 @@ export default function TrackingSection() {
           onChange={(v) => setTracking({ finalWindowMin: Number(v) })}
         />
       </Row>
-      <Row label="Prompt in the final window" help="Show a small Mark complete prompt on the player when you reach it.">
+      <Row label="Prompt in the outro" help="Show a small Mark complete prompt on the player when you reach it.">
         <Segmented size="sm" options={ON_OFF} value={t.finalWindowPrompt ? 'on' : 'off'} onChange={(v) => setTracking({ finalWindowPrompt: v === 'on' })} />
       </Row>
       <Row
-        label="Auto-tick in the final window"
-        help="Mark the lecture complete as soon as you reach the final window, including by jumping there, with an Undo on the player. The video keeps playing."
+        label="Auto-tick in the outro"
+        help="Mark the lecture complete as soon as you reach the outro, including by jumping there, with an Undo on the player. A lecture you undo is never auto-ticked again."
       >
         <Segmented size="sm" options={ON_OFF} value={t.autoTickFinalWindow ? 'on' : 'off'} onChange={(v) => setTracking({ autoTickFinalWindow: v === 'on' })} />
       </Row>
@@ -98,15 +143,65 @@ export default function TrackingSection() {
         </div>
       </Row>
 
-      <Row label="Skip the intro" help="On a fresh start of a recording longer than 15 minutes, jump past this many minutes. A chip on the player undoes it; resuming never skips. The skipped part counts as watched.">
+      <Row
+        label="Intro"
+        help={
+          introMode === 'button'
+            ? 'A Skip intro button appears on the player while the intro plays. Nothing moves until you press it.'
+            : introMode === 'auto'
+              ? 'A fresh start jumps past the intro, with an undo on the player. Resuming never skips.'
+              : 'Recordings start from the beginning.'
+        }
+      >
         <Segmented
           size="sm"
-          options={withCurrent([0, 2, 5, 8], t.skipIntroMin ?? 5, (v) => (v === 0 ? 'Off' : `${v} min`))}
-          value={String(t.skipIntroMin ?? 5)}
-          onChange={(v) => setTracking({ skipIntroMin: Number(v) })}
+          options={INTRO_MODES}
+          value={introMode}
+          // Old settings used 0 minutes for "off": give the intro a length again when it is turned on.
+          onChange={(v) => setTracking({ introMode: v as IntroMode, ...(v !== 'off' && !t.skipIntroMin ? { skipIntroMin: 5 } : {}) })}
         />
       </Row>
-      <Row label="Go to the next lecture automatically" help="After the final-window auto-complete, count down on the player and open the next lecture. You can cancel the countdown. Off: just a Next lecture button.">
+      <Row label="Intro length" help="Only for recordings longer than 15 minutes.">
+        <div className={introMode === 'off' ? 'opacity-50 pointer-events-none' : ''} aria-disabled={introMode === 'off'}>
+          <Segmented
+            size="sm"
+            options={withCurrent([2, 5, 8], introMin, (v) => `${v} min`)}
+            value={String(introMin)}
+            onChange={(v) => setTracking({ skipIntroMin: Number(v) })}
+          />
+        </div>
+      </Row>
+      <Row
+        label="Leave intro and outro out of the watched %"
+        help="100% then means you played everything in between."
+      >
+        <Segmented size="sm" options={ON_OFF} value={t.contentCoverage === false ? 'off' : 'on'} onChange={(v) => setTracking({ contentCoverage: v === 'on' })} />
+      </Row>
+      {active.length > 0 && (
+        <details className="group rounded border border-line">
+          <summary className="flex h-11 cursor-pointer list-none items-center justify-between px-3 text-sm text-ink [&::-webkit-details-marker]:hidden">
+            Intro and outro per module
+            <ChevronRight size={16} strokeWidth={1.75} className="text-ink-3 transition-transform duration-150 group-open:rotate-90" />
+          </summary>
+          <ul className="divide-y divide-line border-t border-line">
+            {active.map((m) => (
+              <li key={m.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-3 py-2 text-sm">
+                <span className="flex min-w-0 flex-1 basis-40 items-center gap-2">
+                  <ModuleDot color={m.color} />
+                  <span className="truncate text-ink">{m.code ? `${m.code} ` : ''}{m.name}</span>
+                </span>
+                <span className="flex items-center gap-2 text-ink-3">
+                  Intro <EdgeSelect module={m} edge="introMin" tracking={t} />
+                </span>
+                <span className="flex items-center gap-2 text-ink-3">
+                  Outro <EdgeSelect module={m} edge="outroMin" tracking={t} />
+                </span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+      <Row label="Go to the next lecture automatically" help="After an auto-tick in the outro, count down on the player and open the next lecture. You can cancel the countdown. Off: just a Next lecture button.">
         <Segmented size="sm" options={ON_OFF} value={(t.autoAdvance ?? true) ? 'on' : 'off'} onChange={(v) => setTracking({ autoAdvance: v === 'on' })} />
       </Row>
       <Row label="Countdown length" help="Seconds before the next lecture opens.">

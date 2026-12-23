@@ -4,6 +4,7 @@ import { MoreHorizontal } from 'lucide-react';
 import type { Lecture, ProblemSheet } from '@core';
 import { actions, useAppState } from '../../state/store';
 import { setLectureComplete } from '../../state/completion';
+import { fetchTranscript, useSaveTranscripts } from '../../state/transcripts';
 import { Modal } from '../../components/ui';
 import { useRelevantNotes } from '../../components/notes/RelevantNotes';
 import { Confirm } from './shared';
@@ -90,6 +91,8 @@ export function LectureRowMenu({ lecture: l, title }: { lecture: Lecture; title:
   const notes = useRelevantNotes({ kind: 'lecture', id: l.id }, l.moduleId, l.notesLink?.resourceId);
   if (notes.hasLink) items.unshift({ label: 'Change notes', onSelect: notes.change });
   if (notes.available) items.unshift({ label: 'Open relevant notes', onSelect: () => void notes.open() });
+  const saveTranscripts = useSaveTranscripts();
+  if (saveTranscripts && l.url?.includes('/lesson/')) items.unshift({ label: 'Fetch transcript', onSelect: () => void fetchTranscript(l.id) });
   if (l.source === 'manual') items.unshift({ label: 'Edit duration…', onSelect: () => setEdit(true) });
   items.push({ label: 'Delete', danger: true, onSelect: () => setDel(true) });
   return (

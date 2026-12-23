@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { ChevronRight, Play, Search, X } from 'lucide-react';
-import type { Lecture, Module } from '@core';
+import { coverageThresholdOf, type Lecture, type Module } from '@core';
 import { useAppState } from '../../state/store';
 import { setLectureComplete } from '../../state/completion';
 import { openLecture } from '../../state/workspace';
@@ -10,6 +10,7 @@ import { cleanLectureTitle, lectureSubtitle } from './present';
 
 export default function LecturesTable({ module: m, onThrough }: { module: Module; onThrough: (n: number) => void }) {
   const all = useAppState((s) => s.lectures);
+  const threshold = useAppState((s) => coverageThresholdOf(s.prefs?.tracking));
   const rows = useMemo(() => all.filter((l) => l.moduleId === m.id).sort((a, b) => a.index - b.index), [all, m.id]);
   const [q, setQ] = useState('');
   const [showDone, setShowDone] = useState(false);
@@ -56,7 +57,7 @@ export default function LecturesTable({ module: m, onThrough }: { module: Module
         >
           <span className={`block truncate text-[15px] ${l.done ? 'text-ink-3' : 'text-ink'}`}>{cleanLectureTitle(l, m)}</span>
           <span className="num mt-0.5 block truncate text-xs text-ink-3">
-            {lectureSubtitle(l, m)}
+            {lectureSubtitle(l, m, threshold)}
             {!playable && ' · no recording link yet'}
           </span>
         </button>

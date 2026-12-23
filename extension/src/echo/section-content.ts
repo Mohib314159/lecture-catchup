@@ -1,5 +1,6 @@
 // Relative core import (not @core) so vitest resolves it without an alias; esbuild bundles it either way.
-import { STORAGE_KEYS, type EchoSectionSnapshot, type EchoWatchRecord } from '../../../core/src/types';
+import { STORAGE_KEYS, type AppState, type EchoSectionSnapshot, type EchoWatchRecord } from '../../../core/src/types';
+import { contentFraction, coveragePct } from '../../../core/src/coverage';
 import { findRows, iconState, isFutureRow, isLoadedSection, parseSection, type IconTone } from './section-parser';
 import { classifyColor, parseCssColor } from './icon-tone';
 import { onRouteChange } from './route';
@@ -120,10 +121,15 @@ function iconSamples(rows: Element[]): Array<{ state: string; html: string }> {
   return out;
 }
 
+/** The app's state, read only, for the intro/outro settings. */
+let app: Pick<AppState, 'lectures' | 'prefs'> | undefined;
+
 function pillText(rec: EchoWatchRecord | undefined): string | null {
   if (!rec) return null;
   // Completion (latest event, else the legacy flag) and coverage are shown separately.
-  const pct = rec.durationSec && rec.durationSec > 0 ? Math.min(100, Math.floor((rec.coveredSec / rec.durationSec) * 100)) : 0;
+  // Coverage leaves the configured intro and outro out, like the player and the dashboard.
+  const lec = app?.lectures?.find((l) => l.echoLessonId === rec.lessonId);
+  const pct = coveragePct(contentFraction(rec, app?.prefs?.tracking, lec?.moduleId) ?? 0);
   if (recordDone(rec)) return pct > 0 && pct < 90 ? `Done ✓ · ${pct}% watched` : 'Done ✓';
   return pct > 0 ? `${pct}%` : null;
 }
@@ -174,8 +180,9 @@ async function start(): Promise<void> {
   if (active) return;
   active = true;
   try {
-    const s = await chrome.storage.local.get(STORAGE_KEYS.watch);
+    const s = await chrome.storage.local.get([STORAGE_KEYS.watch, STORAGE_KEYS.state]);
     watch = s[STORAGE_KEYS.watch] ?? {};
+    app = s[STORAGE_KEYS.state];
   } catch { /* ignore */ }
   if (!active) return; // route changed while loading
   chrome.storage.onChanged.addListener(onStorage);

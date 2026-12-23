@@ -9,6 +9,7 @@ import { toast } from '../../lib/toast';
 import { navigate, useRouteParam, useRouteQuery } from '../../router';
 import { detectSheetQuestions, lapTimer, markSolutionsRevealed, setSubquestionTiming, subquestionTiming, useLapTimer, type DetectResult } from '../../state/questions';
 import { openAssistant, setQuestionText } from '../../state/assistant';
+import { leaveSheet, noteSheet } from '../../state/resume';
 import { getSession, session } from '../../state/session';
 import { useAppState } from '../../state/store';
 import { LapCard } from './LapCard';
@@ -95,6 +96,16 @@ function Workspace({ sheet }: { sheet: ProblemSheet }) {
         if (!mounted.get(id)) lapTimer.leave(id);
       }, 0);
     };
+  }, [sheet.id]);
+
+  /* ---- this device's last place (Today offers it after a restart); the lap engine keeps the time ---- */
+  const settled = qs.length === 0 || !!run;
+  useEffect(() => {
+    if (settled) noteSheet(sheet.id, { questionId: current?.id, finished: done });
+  }, [sheet.id, settled, current?.id, done]);
+  useEffect(() => {
+    const id = sheet.id;
+    return () => leaveSheet(id);
   }, [sheet.id]);
 
   /* ---- PDF: jump to the question's page when the question changes ---- */

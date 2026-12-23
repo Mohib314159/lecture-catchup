@@ -18,6 +18,7 @@ import {
   useDownload,
   useLibraryStatus,
 } from '../../state/library';
+import { noteLibrary } from '../../state/resume';
 import { useAppState } from '../../state/store';
 import { openExternal, openSheet } from '../../state/workspace';
 import { KIND_LABEL, KINDS, formatBytes } from './present';
@@ -122,6 +123,7 @@ export function ViewerModal({ resource, initialPage, onClose, onStartSheet }: { 
                 onPageChange={(p, count) => {
                   setPage({ page: p, count });
                   rememberPage(resource.id, p);
+                  noteLibrary(resource.id, p, count);
                   updateHashPage(resource.id, p);
                 }}
               />

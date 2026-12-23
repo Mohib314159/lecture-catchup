@@ -365,7 +365,7 @@ export interface Preferences {
     finalWindowMin: number;
     /** Show the completion prompt when entering the final window. Default true. */
     finalWindowPrompt: boolean;
-    /** Auto-tick on entering the final window. Default false. */
+    /** Auto-tick on entering the final window. Default true (DEFAULT_PREFS); never after an explicit undo of that lecture. */
     autoTickFinalWindow: boolean;
     /** Auto-tick only if at least this much was covered first (0 = position alone is enough). Default 0.5. */
     autoTickMinCoverage: number;
@@ -377,6 +377,15 @@ export interface Preferences {
     autoAdvance?: boolean;
     /** Seconds of that countdown. Default 8. */
     autoAdvanceDelaySec?: number;
+    /**
+     * Intro of a long recording: 'auto' jumps past it on a fresh start (with an undo chip), 'button' shows a
+     * Skip intro button during it, 'off' does neither. Default 'auto' ('off' when skipIntroMin is 0). See coverage.ts.
+     */
+    introMode?: 'auto' | 'button' | 'off';
+    /** Intro / outro minutes for one module's lectures, overriding skipIntroMin / finalWindowMin. Missing = global. */
+    moduleOverrides?: Record<ModuleId, { introMin?: number; outroMin?: number }>;
+    /** Watched % counts only the content between the intro and the final minutes (the outro). Default true. */
+    contentCoverage?: boolean;
   };
   playback: {
     /** Fallback speed when a module has none. Default 2. */
@@ -414,6 +423,10 @@ export interface Preferences {
     enabled: boolean;
     /** Active minutes on a question before each help level unlocks. Default [10, 20, 40]. */
     unlockMin: [number, number, number];
+  };
+  /** Local lecture transcript library (docs/TRANSCRIPTS.md). Opt-in: a missing value means off. */
+  transcripts?: {
+    save: boolean;
   };
   /** Look of the dashboard. Optional: a missing value means palette 'night'. */
   appearance?: {

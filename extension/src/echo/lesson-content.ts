@@ -22,6 +22,7 @@ import {
   type WatchMeta,
 } from './watch-tracker';
 import { onRouteChange } from './route';
+import { installTranscripts } from './transcripts';
 import { LessonOverlayController } from './overlay/controller';
 import { readState } from './overlay/context';
 
@@ -475,6 +476,7 @@ function init(): void {
   if (window.__lcLessonTracker) return;
   window.__lcLessonTracker = true;
   void loadStored();
+  installTranscripts(send);
   try {
     chrome.storage.onChanged.addListener(onStorageChanged);
   } catch {

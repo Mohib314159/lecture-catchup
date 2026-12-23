@@ -3,10 +3,11 @@
  * "Sign in" action that opens the site in the managed helper tab (never a new tab per click).
  * Renders nothing on the website or before any status has been recorded.
  */
-import { MSG_ECHO_REFRESH, type SourceStatus, type SyncState } from '@core';
+import { type SourceStatus, type SyncState } from '@core';
 import { isExtension } from '../../state/store';
 import { signInMoodle } from '../../state/library';
-import { openExternal, sendToWorker } from '../../state/workspace';
+import { retrySources } from './retry';
+import { openExternal } from '../../state/workspace';
 import { useSyncStatus } from './useSyncStatus';
 
 type Source = 'moodle' | 'echo';
@@ -22,7 +23,7 @@ const DOT: Record<SyncState, string> = {
   syncing: 'bg-accent animate-pulse',
   'signed-out': 'bg-warn',
   offline: 'bg-ink-4',
-  error: 'bg-bad',
+  error: 'bg-warn',
   idle: 'bg-ink-3',
 };
 
@@ -43,6 +44,9 @@ export function stateText(s: SourceStatus): string {
   }
 }
 
+/** Hover text: plain wording for failures (the raw detail stays in Diagnostics). */
+const hover = (s: SourceStatus) => (s.state === 'error' || s.state === 'offline' || !s.message ? stateText(s) : s.message);
+
 /** Moodle: show the managed Moodle tab and sync once it reaches a signed-in page (credentials are never read). */
 export function signIn(source: Source) {
   if (source === 'moodle') {
@@ -54,10 +58,6 @@ export function signIn(source: Source) {
   openExternal(SIGN_IN_URL[source], source);
 }
 
-function retry(source: Source) {
-  if (source === 'echo') void sendToWorker({ type: MSG_ECHO_REFRESH, force: true });
-}
-
 export function SyncStatusPill({ compact = false }: { compact?: boolean }) {
   const status = useSyncStatus();
   if (!isExtension) return null;
@@ -67,7 +67,7 @@ export function SyncStatusPill({ compact = false }: { compact?: boolean }) {
   if (compact) {
     const needs = rows.find((r) => r.s.state === 'signed-out');
     const worst = needs ?? rows.find((r) => r.s.state === 'error') ?? rows.find((r) => r.s.state === 'syncing') ?? rows[0];
-    const title = rows.map((r) => `${LABEL[r.key]}: ${r.s.message ?? stateText(r.s)}`).join('\n') + (needs ? '\nClick to sign in.' : '');
+    const title = rows.map((r) => `${LABEL[r.key]}: ${hover(r.s)}`).join('\n') + (needs ? '\nClick to sign in.' : '');
     return (
       <button
         type="button"
@@ -84,7 +84,7 @@ export function SyncStatusPill({ compact = false }: { compact?: boolean }) {
   return (
     <div className="flex flex-col gap-0.5" role="status" aria-label="Moodle and Echo360 status">
       {rows.map(({ key, s }) => (
-        <div key={key} className="flex h-7 items-center gap-2 px-1.5 text-xs" title={s.message ?? stateText(s)}>
+        <div key={key} className="flex h-7 items-center gap-2 px-1.5 text-xs" title={hover(s)}>
           <span className={`h-2 w-2 shrink-0 rounded-full ${DOT[s.state] ?? DOT.idle}`} />
           <span className="text-ink-2">{LABEL[key]}</span>
           <span className="num min-w-0 flex-1 truncate text-ink-3">{stateText(s)}</span>
@@ -93,8 +93,8 @@ export function SyncStatusPill({ compact = false }: { compact?: boolean }) {
               Sign in
             </button>
           )}
-          {s.state === 'error' && key === 'echo' && (
-            <button type="button" onClick={() => retry(key)} className="shrink-0 rounded px-1.5 font-semibold text-ink-2 hover:bg-raised hover:text-ink">
+          {(s.state === 'error' || s.state === 'offline') && (
+            <button type="button" onClick={() => retrySources([key])} className="shrink-0 rounded px-1.5 font-semibold text-ink-2 hover:bg-raised hover:text-ink">
               Retry
             </button>
           )}

@@ -1,6 +1,6 @@
 /**
  * Tiny hash router: #/today, #/plan, #/backlog, #/insights, #/settings, #/library, #/notes,
- * #/inbox, #/search, #/revisit, and the sheet workspace #/sheet/<sheetId>. Default 'today'.
+ * #/inbox, #/search, #/revisit, #/welcome, and the sheet workspace #/sheet/<sheetId>. Default 'today'.
  * Anything after the route name is the route's param (e.g. the sheet id), readable with useRouteParam().
  */
 import { useSyncExternalStore } from 'react';
@@ -16,8 +16,9 @@ export type Route =
   | 'inbox'
   | 'search'
   | 'sheet'
-  | 'revisit';
-export const ROUTES: Route[] = ['today', 'plan', 'backlog', 'insights', 'settings', 'library', 'notes', 'inbox', 'search', 'sheet', 'revisit'];
+  | 'revisit'
+  | 'welcome';
+export const ROUTES: Route[] = ['today', 'plan', 'backlog', 'insights', 'settings', 'library', 'notes', 'inbox', 'search', 'sheet', 'revisit', 'welcome'];
 
 function parts(): string[] {
   if (typeof location === 'undefined') return [];

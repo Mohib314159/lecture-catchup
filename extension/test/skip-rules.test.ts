@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { coveredWithIntro, decideIntroSkip, decideOutro, introSkipSec, skipSettings } from '../src/echo/skip-rules';
+import { coveredWithIntro, decideIntroSkip, decideOutro, introButtonTarget, introSkipSec, skipSettings } from '../src/echo/skip-rules';
+import { contentFraction, trackingFor } from '../../core/src/coverage';
 
 describe('skipSettings fallbacks', () => {
   it('defaults 5 / 15 / true / 8', () => {
-    expect(skipSettings(undefined)).toEqual({ introMin: 5, minDurationMin: 15, autoAdvance: true, delaySec: 8 });
+    expect(skipSettings(undefined)).toEqual({ mode: 'auto', introMin: 5, minDurationMin: 15, autoAdvance: true, delaySec: 8 });
     expect(skipSettings({ skipIntroMin: 2, autoAdvance: false, autoAdvanceDelaySec: 3 })).toMatchObject({ introMin: 2, autoAdvance: false, delaySec: 3 });
   });
 });
@@ -46,5 +47,66 @@ describe('decideOutro', () => {
     expect(decideOutro({ hasNextLecture: true, autoAdvance: true })).toBe('countdown');
     expect(decideOutro({ hasNextLecture: true, autoAdvance: false })).toBe('button');
     expect(decideOutro({ hasNextLecture: false, autoAdvance: true })).toBe('none');
+  });
+});
+
+describe('intro mode', () => {
+  const base = { durationSec: 3000, positionSec: 0 };
+  it('old data keeps its behaviour: no mode means auto-skip, skipIntroMin 0 means off', () => {
+    expect(skipSettings({}).mode).toBe('auto');
+    expect(skipSettings({ skipIntroMin: 0 }).mode).toBe('off');
+    expect(skipSettings({ skipIntroMin: 0, introMode: 'button' }).mode).toBe('button');
+  });
+  it('only auto mode ever seeks by itself', () => {
+    expect(decideIntroSkip({ ...base, prefs: { introMode: 'auto' } })).toBe(300);
+    expect(decideIntroSkip({ ...base, prefs: { introMode: 'button' } })).toBeUndefined();
+    expect(decideIntroSkip({ ...base, prefs: { introMode: 'off' } })).toBeUndefined();
+  });
+});
+
+describe('introButtonTarget (Skip intro button)', () => {
+  const b = { durationSec: 3000, positionSec: 0, prefs: { introMode: 'button' as const }, passed: false, dismissed: false };
+  it('is offered inside the intro of a long recording and jumps to its end', () => {
+    expect(introButtonTarget(b)).toBe(300);
+    expect(introButtonTarget({ ...b, positionSec: 120 })).toBe(300); // e.g. resumed into the intro: offered, never forced
+  });
+  it('hides in the last seconds of the intro, once past it, or when closed', () => {
+    expect(introButtonTarget({ ...b, positionSec: 298 })).toBeUndefined();
+    expect(introButtonTarget({ ...b, passed: true })).toBeUndefined(); // seeking back to rewatch the intro is left alone
+    expect(introButtonTarget({ ...b, dismissed: true })).toBeUndefined();
+  });
+  it('never on short or unknown recordings, or in the other modes', () => {
+    expect(introButtonTarget({ ...b, durationSec: 900 })).toBeUndefined();
+    expect(introButtonTarget({ ...b, durationSec: undefined })).toBeUndefined();
+    expect(introButtonTarget({ ...b, prefs: { introMode: 'auto' } })).toBeUndefined();
+    expect(introButtonTarget({ ...b, prefs: { introMode: 'off' } })).toBeUndefined();
+    expect(introButtonTarget({ ...b, prefs: { introMode: 'button', skipIntroMin: 0 } })).toBeUndefined();
+  });
+  it('is capped at a quarter of the recording, like the auto skip', () => {
+    expect(introButtonTarget({ ...b, durationSec: 1000, prefs: { introMode: 'button', skipIntroMin: 8 } })).toBe(250);
+  });
+});
+
+describe('per-module intro / outro', () => {
+  const prefs = { skipIntroMin: 5, finalWindowMin: 5, moduleOverrides: { ma: { introMin: 2, outroMin: 10 }, mb: { introMin: 0 } } };
+  it('a module override changes the intro the rules use; other modules keep the defaults', () => {
+    expect(decideIntroSkip({ durationSec: 3000, positionSec: 0, prefs: trackingFor(prefs, 'ma') })).toBe(120);
+    expect(decideIntroSkip({ durationSec: 3000, positionSec: 0, prefs: trackingFor(prefs, 'mb') })).toBeUndefined();
+    expect(decideIntroSkip({ durationSec: 3000, positionSec: 0, prefs: trackingFor(prefs, 'other') })).toBe(300);
+    expect(trackingFor(prefs, 'ma').finalWindowMin).toBe(10);
+    expect(trackingFor(prefs, 'other')).toBe(prefs);
+  });
+});
+
+describe('content coverage on the player', () => {
+  it('watching everything between the intro and the outro is 100%, however the edges were skipped', () => {
+    const rec = { intervals: [[300, 2700]] as [number, number][], coveredSec: 2400, durationSec: 3000 };
+    expect(contentFraction(rec, {})).toBe(1);
+    expect(contentFraction(rec, { contentCoverage: false })).toBe(0.8);
+  });
+  it('seeking adds nothing: a jump to the end leaves the content uncovered', () => {
+    // The tracker only records played intervals (watch-tracker tests); a seek shows up as a gap.
+    const rec = { intervals: [[0, 60], [2990, 3000]] as [number, number][], coveredSec: 70, durationSec: 3000 };
+    expect(contentFraction(rec, {})).toBe(0);
   });
 });

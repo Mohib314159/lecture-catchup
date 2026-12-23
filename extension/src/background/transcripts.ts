@@ -1,0 +1,126 @@
+/**
+ * Service worker side of the transcript library (docs/TRANSCRIPTS.md): the only writer of the local
+ * store, gated on the opt-in setting; the explicit "Fetch transcript"; and "jump to this moment".
+ */
+import {
+  MSG_SEEK,
+  MSG_TRANSCRIPT_PULL,
+  type TranscriptFetchReply,
+  type TranscriptHaveReply,
+  type TranscriptPullReply,
+} from '../../../core/src/messages';
+import { idbTranscriptStore, type TranscriptStore } from '../../../core/src/transcript-store';
+import { MAX_CUES, NONE_RETRY_MS, tidyCues } from '../../../core/src/transcripts';
+import { lessonIdFromUrl } from '../echo/watch-tracker';
+import { classifySiteUrl, echoSectionUrl, isLectureUrl } from './validate';
+import { closeRefreshTab, openRefreshTab, peekRegistry, readPrefs, tidyHelper } from './workspace';
+
+type Msg = Record<string, unknown>;
+type Sender = chrome.runtime.MessageSender;
+
+let store: TranscriptStore | null = null;
+const db = () => (store ??= idbTranscriptStore());
+/** Test seam. */
+export function _setTranscriptStore(s: TranscriptStore | null): void {
+  store = s;
+}
+
+const enabled = async () => (await readPrefs()).transcripts?.save === true;
+
+/** A content script may only ask about, or save, the lesson its own page is on. */
+function ownLesson(msg: Msg, sender: Sender): string | undefined {
+  const id = typeof msg.lessonId === 'string' && msg.lessonId.length <= 300 ? msg.lessonId : undefined;
+  return id && lessonIdFromUrl(sender.url) === id ? id : undefined;
+}
+
+export async function onTranscriptHave(msg: Msg, sender: Sender): Promise<TranscriptHaveReply> {
+  const lessonId = ownLesson(msg, sender);
+  if (!lessonId || !(await enabled())) return { enabled: false };
+  const rec = await db().get(lessonId);
+  const have = !!rec && (rec.status === 'ok' || Date.now() - Date.parse(rec.fetchedAt) < NONE_RETRY_MS);
+  return { enabled: true, have };
+}
+
+/** A saved transcript is never replaced by a later "none". */
+async function save(lessonId: string, status: 'ok' | 'none', raw: unknown): Promise<number> {
+  const cues = status === 'ok' && Array.isArray(raw) ? tidyCues(raw.slice(0, MAX_CUES)) : [];
+  if (status === 'ok' && !cues.length) return 0;
+  if (status === 'none' && (await db().get(lessonId))?.status === 'ok') return 0;
+  await db().put({ lessonId, status, cues, fetchedAt: new Date().toISOString() });
+  return cues.length;
+}
+
+export async function onTranscriptSave(msg: Msg, sender: Sender): Promise<{ ok: boolean }> {
+  const lessonId = ownLesson(msg, sender);
+  if (!lessonId || (msg.status !== 'ok' && msg.status !== 'none') || !(await enabled())) return { ok: false };
+  await save(lessonId, msg.status, msg.cues);
+  return { ok: true };
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** Ask the content script in a tab; undefined if nothing is listening (yet). */
+async function ask<T>(tabId: number, msg: unknown): Promise<T | undefined> {
+  try {
+    return (await chrome.tabs.sendMessage(tabId, msg)) as T | undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+const tabUrl = async (tabId: number) => (await chrome.tabs.get(tabId).catch(() => undefined))?.url;
+
+/** Pull through a tab we already manage, else a temporary background tab on a course page. */
+async function pull(origin: string, lessonId: string, sectionId: unknown, stepMs: number): Promise<TranscriptPullReply> {
+  const msg = { type: MSG_TRANSCRIPT_PULL, lessonId };
+  const reg = await peekRegistry();
+  for (const ref of [reg.study, reg.tabs.echo]) {
+    if (!ref || !(await tabUrl(ref.tabId))?.startsWith(origin + '/')) continue;
+    const r = await ask<TranscriptPullReply>(ref.tabId, msg);
+    if (r) return r;
+  }
+  const section = typeof sectionId === 'string' ? echoSectionUrl(new URL(origin).hostname, sectionId) : undefined;
+  const ref = await openRefreshTab(section ?? `${origin}/courses`);
+  try {
+    for (let i = 0; i < 20; i++) {
+      await sleep(stepMs);
+      if (classifySiteUrl(await tabUrl(ref.tabId), 'echo') === 'signed-out') return { status: 'signed-out' };
+      const r = await ask<TranscriptPullReply>(ref.tabId, msg);
+      if (r) return r;
+    }
+    return { status: 'error' };
+  } finally {
+    await closeRefreshTab(ref);
+    await tidyHelper().catch(() => undefined);
+  }
+}
+
+export async function onTranscriptFetch(msg: Msg, _sender?: Sender, stepMs = 1000): Promise<TranscriptFetchReply> {
+  if (!(await enabled())) return { status: 'off' };
+  if (!isLectureUrl(msg.url)) return { status: 'error' };
+  const lessonId = lessonIdFromUrl(msg.url as string);
+  if (!lessonId) return { status: 'error' };
+  const r = await pull(new URL(msg.url as string).origin, lessonId, msg.sectionId, stepMs);
+  // The setting may have been switched off while we were waiting.
+  if (!(await enabled())) return { status: 'off' };
+  if (r.status === 'ok' || r.status === 'none') {
+    const n = await save(lessonId, r.status, r.cues);
+    return { status: n ? 'ok' : r.status === 'ok' ? 'error' : 'none', cues: n };
+  }
+  return { status: r.status };
+}
+
+let seekSeq = 0;
+
+/** Tell the study tab to jump. It may still be loading, so keep trying for half a minute. */
+export async function seekStudy(url: string, sec: number, stepMs = 700): Promise<boolean> {
+  const lessonId = lessonIdFromUrl(url);
+  const mine = ++seekSeq;
+  if (!lessonId) return false;
+  for (let i = 0; i < 45 && mine === seekSeq; i++) {
+    const tabId = (await peekRegistry()).study?.tabId;
+    if (tabId !== undefined && (await ask<{ ok?: boolean }>(tabId, { type: MSG_SEEK, lessonId, sec }))?.ok) return true;
+    await sleep(stepMs);
+  }
+  return false;
+}

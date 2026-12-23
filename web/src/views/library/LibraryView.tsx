@@ -383,14 +383,14 @@ export default function LibraryView() {
       )}
       {s.available && moodleState === 'error' && (
         <Banner
-          tone="bad"
+          tone="warn"
           actions={
             <button type="button" className="btn-ghost !h-9" onClick={() => void syncLibraryNow()}>
               Try again
             </button>
           }
         >
-          {s.moodle.message || 'The last Moodle sync failed.'}
+          Moodle didn't sync last time. Your saved files are all here.
         </Banner>
       )}
       {s.available && failedCount > 0 && !s.autoCache.running && moodleState !== 'signed-out' && (

@@ -83,7 +83,7 @@ export default function EchoHistorySummary({ modules, onOpen }: { modules: Modul
   const state = echo?.state === 'syncing' || busy
     ? `Reading Echo360${echo?.progress ? ` ${echo.progress.done} of ${echo.progress.total}` : ''}…`
     : echo?.state === 'signed-out' ? 'Echo360 needs you to sign in'
-    : echo?.state === 'error' ? `Last sync failed${echo.message ? `: ${echo.message}` : ''}`
+    : echo?.state === 'error' ? "Echo360 didn't sync last time"
     : stats.read === 0 ? 'Not read with this version yet'
     : `Read ${stats.read} of ${plural(stats.linked, 'module')} ${ago(stats.last)}`;
   const parts = stats.read > 0 ? [
