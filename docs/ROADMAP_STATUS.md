@@ -5,7 +5,7 @@ DONE means implemented and covered by code or tests in simulated pages; it is no
 BLOCKED needs a real account, real devices or a decision. Tests named here were not re-run for this audit.
 
 - Core requirements (R1 to R32): DONE 25, PARTIAL 6, MISSING 0, BLOCKED 1.
-- `POST_V2_ROADMAP.md` checkboxes (1 to 90, in file order): DONE 38, PARTIAL 22, MISSING 20, BLOCKED 10.
+- Roadmap items (1 to 60): DONE 36, PARTIAL 14, MISSING 3, BLOCKED 7.
 
 ## Core study loop
 
@@ -66,9 +66,9 @@ BLOCKED needs a real account, real devices or a decision. Tests named here were 
 | R31 | Calendar / Tabula with timezones | PARTIAL | No live Tabula connection. `.ics` file import for busy time only (`CalendarSection.tsx:118`). Deadlines come from Moodle (`moodle/sync.ts:329`). |
 | R32 | Backups and migrations; offline PDF backup | PARTIAL | PDF bytes are not in backups (README says so; the Data screen does not, `DataSection.tsx:365`). No offline-library export. |
 
-## Post-V2 roadmap checkboxes
+## Roadmap items
 
-### Real-world checks (roadmap 1)
+### Real-world checks
 
 | # | Item | Status | Note |
 |---|---|---|---|
@@ -85,7 +85,7 @@ BLOCKED needs a real account, real devices or a decision. Tests named here were 
 | 11 | Edge loading, audit, permissions | BLOCKED | Loading in Edge. CI runs audit, tests, build. |
 | 12 | Acceptance report | BLOCKED | Acceptance report on a real account. |
 
-### Lecture tracking (roadmap 2)
+### Lecture tracking
 
 | # | Item | Status | Note |
 |---|---|---|---|
@@ -98,7 +98,7 @@ BLOCKED needs a real account, real devices or a decision. Tests named here were 
 | 19 | Echo360 list badges | PARTIAL | Echo360 list pills are small and have no not-started label. |
 | 20 | Bookmarks and confusion points | DONE | Bookmarks and confusion points searchable with jump. `NotesView.tsx`. |
 
-### Transcripts (roadmap 2)
+### Transcripts
 
 | # | Item | Status | Note |
 |---|---|---|---|
@@ -109,7 +109,7 @@ BLOCKED needs a real account, real devices or a decision. Tests named here were 
 | 25 | No uploads, user deletion | DONE | Nothing uploaded; delete per module or all. |
 | 26 | Local extraction and search | DONE | Local deterministic search only. |
 
-### Sheet workspace (roadmap 2)
+### Sheet workspace
 
 | # | Item | Status | Note |
 |---|---|---|---|
@@ -122,7 +122,7 @@ BLOCKED needs a real account, real devices or a decision. Tests named here were 
 | 33 | Per-question details | DONE | Status, time, difficulty, note per question. |
 | 34 | Follow-up task | DONE | Next task offered in the app. `NextSteps.tsx`. |
 
-### Solutions (roadmap 2)
+### Solutions
 
 | # | Item | Status | Note |
 |---|---|---|---|
@@ -132,7 +132,7 @@ BLOCKED needs a real account, real devices or a decision. Tests named here were 
 | 38 | Record how it went | PARTIAL | "Solved with help" only; no separate hint / solution / still-stuck outcomes. |
 | 39 | Released material only | DONE | Only files already on the signed-in Moodle course. |
 
-### Notes (roadmap 2)
+### Notes
 
 | # | Item | Status | Note |
 |---|---|---|---|
@@ -142,7 +142,7 @@ BLOCKED needs a real account, real devices or a decision. Tests named here were 
 | 43 | Notes per question | MISSING | Notes link for a single question (`notesLinks.ts:12` covers lecture and sheet only). |
 | 44 | No auto-scroll in playback | DONE | Notes never open or scroll during playback. |
 
-### Daily library, resume, revisit, AI (roadmap 2)
+### Daily library, resume, revisit, AI
 
 | # | Item | Status | Note |
 |---|---|---|---|
@@ -167,43 +167,3 @@ BLOCKED needs a real account, real devices or a decision. Tests named here were 
 | 58 | Updates and migrations | PARTIAL | Data migrations done; unpacked builds do not auto-update. |
 | 59 | Institution adapters | PARTIAL | Audit written (`docs/INSTITUTION_ADAPTERS.md`); adapters not factored out. |
 | 60 | Offline and errors | DONE | Works offline; plain errors with Retry. `ConnectionNotice.tsx`. |
-
-### Sharing features (roadmap 3)
-
-| # | Item | Status | Note |
-|---|---|---|---|
-| 61 | First-run summary | PARTIAL | Totals and finish date exist across Today/Plan; no first-run summary. |
-| 62 | Summary share card | MISSING | Share card. |
-| 63 | Raw vs study hours | PARTIAL | Estimates apply speed and pace; raw hours not shown side by side. |
-| 64 | Calculator | MISSING | Public calculator. |
-| 65 | Calculator inputs | MISSING | Calculator results. |
-| 66 | Calculator sharing | MISSING | Shareable calculator result. |
-| 67 | Calculator for any university | MISSING | Calculator for unsupported universities. |
-| 68 | Progress snapshots | PARTIAL | Burndown chart in Insights; no stored snapshots. |
-| 69 | Comeback timeline | MISSING | Comeback timeline. |
-| 70 | Comeback card | MISSING | Comeback share card or video. |
-| 71 | Periodic summary | PARTIAL | Daily summary only; no weekly or term summary. |
-| 72 | Extra stats | MISSING | Extra personal stats. |
-| 73 | Story cards | MISSING | Story cards. |
-| 74 | Recovery button | PARTIAL | Parts exist (short day, risk fixes, What if); no single recovery flow. |
-| 75 | Reuse planner logic | DONE | Reuses the planner, minimum viable day and risk logic. |
-| 76 | Before/after preview | PARTIAL | Short-day and What if show previews; no one before/after recovery view. |
-| 77 | Time saved display | MISSING | Time reclaimed. |
-| 78 | Time saved card | MISSING | Time reclaimed card. |
-| 79 | Challenges | MISSING | Challenges. |
-| 80 | Friend groups | MISSING | Friend groups. |
-| 81 | Referrals | MISSING | Referrals. |
-| 82 | Aggregates | MISSING | Aggregates. |
-
-### Distribution (roadmap 4)
-
-| # | Item | Status | Note |
-|---|---|---|---|
-| 83 | Landing page | MISSING | Landing page. |
-| 84 | Product demo | PARTIAL | Interactive demo builds and runs locally on made-up data (`web/demo/`, `docs/DEMO.md`). Not published yet. |
-| 85 | Install and support page | PARTIAL | Install steps, privacy and feedback in README; no landing-page CTA. |
-| 86 | Student testing | BLOCKED | User testing. |
-| 87 | Funnel measurement | MISSING | Consented funnel measurement (needs a decision). |
-| 88 | Creator demos | BLOCKED | Creator demos (needs a decision). |
-| 89 | Demo data | DONE | Synthetic demo data (`core/src/demo.ts`, test `demo.test.ts`) and made-up PDFs and video (`demo/fixtures/`). |
-| 90 | Second university | BLOCKED | Second university. |
