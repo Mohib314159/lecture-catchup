@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Catch-up, Today: twenty minutes</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Mock-up of the "Big number" look for Today. Open it in a browser: ticking and Done work.
+     The layout is the markup inside <x-dc>; the behaviour is the class in the script at the bottom.
+     The next script is only a tiny viewer so this file opens on its own. Do not port it. -->
+<style>x-dc:not([data-on]){visibility:hidden}
+@font-face{font-family:'Bagel Fat One';font-weight:400;src:url(../fonts/bagel-fat-one-latin-400-normal.woff2) format('woff2')}
+@font-face{font-family:'Albert Sans';font-weight:400;src:url(../fonts/albert-sans-latin-400-normal.woff2) format('woff2')}
+@font-face{font-family:'Albert Sans';font-weight:500;src:url(../fonts/albert-sans-latin-500-normal.woff2) format('woff2')}
+@font-face{font-family:'Albert Sans';font-weight:600;src:url(../fonts/albert-sans-latin-600-normal.woff2) format('woff2')}
+@font-face{font-family:'Albert Sans';font-weight:700;src:url(../fonts/albert-sans-latin-700-normal.woff2) format('woff2')}</style>
+<script>
+// tiny local stand-in for the canvas runtime, for previews only
+class DCLogic{constructor(p){this.props=p||{};this.state={}}setState(s){this.state={...this.state,...(typeof s==='function'?s(this.state,this.props):s)};this.__r&&this.__r()}forceUpdate(){this.__r&&this.__r()}componentDidMount(){}componentWillUnmount(){}renderVals(){return{}}}
+window.DCLogic=DCLogic;
+function boot(){
+ const root=document.querySelector('x-dc');const src=document.querySelector('script[type="text/x-dc"]').textContent;
+ const K=(0,eval)('(function(DCLogic){'+src+'\nreturn Component})')(DCLogic);
+ const tpl=root.cloneNode(true);tpl.querySelectorAll('helmet').forEach(h=>{[...h.children].forEach(c=>document.head.appendChild(c.cloneNode(true)));h.remove()});
+ const inst=new K({});
+ const look=(p,sc)=>{p=p.trim();if(p==='true')return true;if(p==='false')return false;return p.split('.').reduce((o,k)=>o==null?undefined:o[k],sc)};
+ const missing=new Set();
+ const fill=(t,sc)=>t.replace(/\{\{([^}]+)\}\}/g,(m,p)=>{const v=look(p,sc);if(v===undefined)missing.add(p.trim());return v==null||v===false||v===true?'':v});
+ function build(n,sc,out){
+  if(n.nodeType===3){out.appendChild(document.createTextNode(fill(n.nodeValue,sc)));return}
+  if(n.nodeType!==1)return;const tag=n.localName;
+  if(tag==='sc-for'){const l=look(n.getAttribute('list').replace(/[{}]/g,''),sc)||[];l.forEach((it,i)=>[...n.childNodes].forEach(c=>build(c,{...sc,[n.getAttribute('as')]:it,$index:i},out)));return}
+  if(tag==='sc-if'){const v=look(n.getAttribute('value').replace(/[{}]/g,''),sc);if(v===undefined)missing.add('if:'+n.getAttribute('value'));if(v)[...n.childNodes].forEach(c=>build(c,sc,out));return}
+  const e=document.createElementNS(n.namespaceURI,n.tagName.toLowerCase()===tag?tag:n.localName);
+  for(const a of n.attributes){const w=/^\{\{([^}]+)\}\}$/.exec(a.value);
+   if(/^on[a-z]/.test(a.name)){const f=look(w[1],sc);if(typeof f==='function')e.addEventListener(a.name.slice(2),f);else missing.add('fn:'+a.value);continue}
+   if(w){const v=look(w[1],sc);if(v===undefined)missing.add(w[1]);if(v===false||v==null)continue;e.setAttribute(a.name,v===true?'':v);continue}
+   e.setAttribute(a.name,fill(a.value,sc))}
+  [...n.childNodes].forEach(c=>build(c,sc,e));out.appendChild(e)}
+ const render=()=>{const f=document.createDocumentFragment();const v=inst.renderVals();[...tpl.childNodes].forEach(c=>build(c,v,f));root.replaceChildren(f);window.__missing=[...missing]};
+ inst.__r=render;render();root.setAttribute('data-on','');inst.componentDidMount();window.__inst=inst}
+window.addEventListener('DOMContentLoaded',()=>{try{boot()}catch(e){document.body.innerHTML='<pre>'+e.stack+'</pre>';window.__err=e.stack}});
+</script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;background:#00A99A}
+a{color:#053246;text-decoration:none}a:hover{color:#041F33}
+button{cursor:pointer}
+button:focus-visible,a:focus-visible{outline:3px solid #041F33;outline-offset:3px}
+
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</helmet>
+<div style="min-height: 940px; box-sizing: border-box; background: #00A99A; color: #041F33; font-family: 'Albert Sans', system-ui, sans-serif; font-size: 16px; line-height: 21px; padding: 28px 56px 26px; display: flex; flex-direction: column">
+<nav aria-label="Main" style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 20px; font-size: 14px; line-height: 20px; "><span style="font-size: 17px; font-weight: 700; color: #041F33; margin-right: 12px; ">Catch-up</span><a href="#today" aria-current="page" style="color: #041F33; font-weight: 700">Today</a><a href="#plan">Plan</a><a href="#backlog">Backlog</a><a href="#insights">Insights</a><a href="#library">Library</a><a href="#notes">Notes</a><a href="#inbox">Inbox <span style="color: #041F33; font-weight: 700">1</span></a><a href="#revisit">Revisit</a><a href="#settings">Settings</a><span style="margin-left: auto; display: flex; flex-wrap: wrap; gap: 8px 20px"><a href="#search">Search lectures, sheets, notes <span style="margin-left: 6px">Ctrl K</span></a><a href="#chatgpt">ChatGPT</a></span></nav>
+<main style="flex: 1; display: flex; flex-wrap: wrap; gap: 30px 48px; padding-top: 26px">
+<section aria-label="Carry on" style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column">
+<div aria-hidden="true" style="position: relative; margin: -40px 0 auto; padding-bottom: 60px; align-self: flex-start"><span style="display: block; font-family: 'Bagel Fat One', 'Arial Black', sans-serif; font-weight: 400; font-size: {{fs}}; line-height: 0.8; letter-spacing: -0.03em; white-space: nowrap; color: #00877B">{{n1}}</span><span style="position: absolute; left: 0; top: 0; font-family: 'Bagel Fat One', 'Arial Black', sans-serif; font-weight: 400; font-size: {{fs}}; line-height: 0.8; letter-spacing: -0.03em; white-space: nowrap; color: #041F33; clip-path: {{clip}}">{{n1}}</span></div>
+<p style="margin: 0 0 24px; font-weight: 700; font-size: clamp(24px, 2.9vw, 42px); line-height: 1.15; letter-spacing: -0.025em">{{line}}</p>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px 28px"><button type="button" onClick="{{go}}" style="border: 0; border-radius: 6px; background: #FF7B5C; color: #041F33; min-height: 88px; padding: 0 44px 0 36px; font-family: inherit; font-weight: 700; font-size: 26px; display: flex; align-items: center; gap: 18px"><sc-if value="{{off}}" hint-placeholder-val="{{true}}"><svg aria-hidden="true" width="24" height="27" viewBox="0 0 18 20" style="flex: none"><path d="M1 1l16 9-16 9z" fill="#041F33"></path></svg></sc-if><sc-if value="{{on}}" hint-placeholder-val="{{false}}"><svg aria-hidden="true" width="24" height="27" viewBox="0 0 18 20" style="flex: none"><path d="M2 1h5v18H2zM11 1h5v18h-5z" fill="#041F33"></path></svg></sc-if>{{press}}</button><span style="font-size: 17px; font-weight: 500; display: flex; flex-wrap: wrap; gap: 0 26px"><button type="button" style="border: 0; background: none; font-family: inherit; font-size: inherit; color: #041F33; padding: 12px 0; min-height: 44px">{{openLabel}}</button><button type="button" style="border: 0; background: none; font-family: inherit; font-size: inherit; color: #041F33; padding: 12px 0; min-height: 44px">Timer</button><button type="button" onClick="{{finish}}" style="border: 0; background: none; font-family: inherit; font-size: inherit; color: #041F33; padding: 12px 0; min-height: 44px">Done</button></span><span style="font-size: 17px; font-variant-numeric: tabular-nums">{{clock}}</span></div></section>
+<section aria-label="Rest of today" style="flex: 1 1 396px; min-width: 0; display: flex; flex-direction: column"><div style="display: flex; justify-content: space-between; padding-bottom: 8px"><span>{{count}}, {{spent}}</span><a href="#short" style="text-decoration: underline; text-underline-offset: 3px">Short on time?</a></div><sc-for list="{{rest}}" as="r" hint-placeholder-count="7"><div style="display: flex; align-items: center; gap: 14px; padding: 3px 0; opacity: {{r.op}}"><a href="#open" style="flex: 1; display: flex; align-items: center; gap: 16px; color: #041F33"><span style="flex: 0 0 64px; text-align: right; font-family: 'Bagel Fat One', 'Arial Black', sans-serif; font-size: 44px; line-height: 50px">{{r.min}}</span><span><span style="font-weight: 700; text-decoration: {{r.deco}}">{{r.title}}</span><br><span style="color: #053246">{{r.module}}, {{r.note}}</span></span></a><button type="button" aria-label="{{r.aria}}" onClick="{{r.toggle}}" style="flex: none; width: 44px; height: 44px; margin: -12px; padding: 12px; border: 0; background: none"><span style="display: flex; align-items: center; justify-content: center; width: 20px; height: 20px; box-sizing: border-box; border: 2px solid #041F33; border-radius: 50%"><svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" style="visibility: {{r.mark}}"><path d="M1 6.5l3.2 3.2L11 2.5" fill="none" stroke="#041F33" stroke-width="2.4"></path></svg></span></button></div></sc-for>
+<div style="margin-top: auto; padding-top: 20px"><span style="font-weight: 700; font-size: 26px; line-height: 34px; letter-spacing: -0.02em">Finish Tue 12 Jan</span><br>On track. {{overall}}</div></section></main>
+<footer style="padding-top: 24px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 26px; font-size: 14px; color: #053246"><span style="display: flex; flex-wrap: wrap; gap: 4px 16px"><sc-for list="{{mods}}" as="m" hint-placeholder-count="5"><a href="#backlog">{{m.name}} {{m.left}}</a></sc-for></span><span>Yesterday, Wed 23 Dec: big day, 5 lectures done. <a href="#details" style="text-decoration: underline; text-underline-offset: 3px">Details</a></span><a href="#revisit">Revisit, 2 due</a><a href="#more" title="Overview, tomorrow, recent activity">More</a></footer></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":940}}'>
+class Component extends DCLogic {
+constructor(props){super(props);this.state={done:{},on:false,flip:0,last:-1};}
+core(C){
+const s=this.state,f=m=>m<60?m+'m':Math.floor(m/60)+'h'+(m%60?' '+m%60+'m':'');
+const raw=[
+['Sylow theorems II','Algebra',20,'50m at 2×','42% watched, ~20m left with notes. Recording 50m at 2×.','18 of 30'],
+['Bifurcations I','Mathematical Modelling',37,'50m at 1.75×','Recording 50m at 1.75×. ~37m with notes.','13 of 30'],
+['Bifurcations II','Mathematical Modelling',37,'50m at 1.75×','Recording 50m at 1.75×. ~37m with notes.','14 of 30'],
+['Compactness I','Analysis',35,'50m at 2×','Recording 50m at 2×. ~35m with notes.','15 of 30'],
+['Matchings II','Combinatorics',34,'50m at 2×','Recording 50m at 2×. ~34m with notes.','16 of 30'],
+['Spherical geometry I','Geometry',29,'50m at 2.25×','Recording 50m at 2.25×. ~29m with notes.','19 of 30'],
+['Problem Sheet 4: Completeness','Analysis',45,'Late','45m of ~2h 30m total, 70% done, due Tue 22 Dec.','Late'],
+['Problem Sheet 5: Compactness','Analysis',64,'Part 1 of 2','Part 1 of 2. 1h 4m of ~2h 30m total, due Mon 28 Dec.','']];
+const tasks=raw.map((r,i)=>({i,title:r[0],module:r[1],min:r[2],time:f(r[2]),note:r[3],meta:r[4],place:r[5],sheet:i>5,late:i===6,color:C?C[r[1]]:'',done:!!s.done[i],left:!s.done[i],deco:s.done[i]?'line-through':'none',op:s.done[i]?0.55:1,mark:s.done[i]?'visible':'hidden',aria:'Mark '+r[0]+(s.done[i]?' not done':' done'),toggle:()=>this.tick(i)}));
+const cur=tasks.find(t=>t.left),n=tasks.filter(t=>t.done).length,m=tasks.reduce((a,t)=>a+(t.done?t.min:0),0);
+tasks.forEach(t=>{t.now=t===cur;t.later=t.left&&t!==cur});
+const pct=Math.round(46.7+m*0.0091),hrs=Math.round(97.35-m/60);
+return {f,tasks,cur,n,m,pct,hrs,all:!cur,some:!!cur,on:s.on,off:!s.on,rest:tasks.filter(t=>t!==cur),todo:tasks.filter(t=>t.later),
+lectures:tasks.filter(t=>!t.sheet&&t!==cur),sheets:tasks.filter(t=>t.sheet&&t!==cur),
+title:cur?cur.title:"Today’s list is done",module:cur?cur.module:'Today',place:cur&&!cur.sheet?', '+cur.place:'',curColor:cur?cur.color:'',
+meta:cur?cur.meta:'8 tasks, 5h 1m of planned work. Friday starts with Compactness II.',
+press:!cur?'Start Compactness II early':s.on?'Pause':cur.i===0?'Carry on from 21:00':'Start studying',
+openLabel:cur&&cur.sheet?'Open sheet':'Open lecture',
+go:()=>this.go&&this.go(cur),finish:()=>cur&&this.tick(cur.i),
+count:n+' of 8 done',spent:f(m)+' of 5h 1m',overall:pct+'% done, '+hrs+'h left',
+mods:[['Analysis',16],['Algebra',13],['Geometry',12],['Combinatorics',15],['Mathematical Modelling',18]].map(a=>({name:a[0],left:a[1]-tasks.filter(t=>t.done&&!t.sheet&&t.module===a[0]).length,color:C?C[a[0]]:''}))};
+}
+tick(i){this.setState(s=>({done:{...s.done,[i]:!s.done[i]},on:false,flip:(s.flip||0)+1,last:s.done[i]?-1:i}))}
+go(cur){this.setState(s=>({on:!s.on}))}
+renderVals(){const c=this.core(null),s=this.state,k=c.cur;const e=k&&s.at&&s.at.i===k.i?s.at.e:0,total=k?k.min*60:1,left=Math.max(0,total-e);
+const n=k?Math.ceil(left/60):0,full=k?(k.i===0?0.58:1)*(left/total):0;const top=12.9,bot=105.2;const y=(bot-(bot-top)*full).toFixed(1);
+const cl=String(Math.floor(left/60)).padStart(2,'0')+':'+String(left%60).padStart(2,'0');
+return {...c,n1:String(n),clip:`inset(${y}% -5% -15% -5%)`,fs:'clamp(230px, 50vw, 724px)',line:k?`minutes of ${k.title} left.`:'Today’s list is done.',clock:s.on||e?cl+' of '+k.time+' planned':''}}
+componentDidMount(){this.iv=setInterval(()=>{const s=this.state;if(!s.on)return;const k=this.core(null).cur;if(k)this.setState({at:{i:k.i,e:(s.at&&s.at.i===k.i?s.at.e:0)+1}})},1000)}
+componentWillUnmount(){clearInterval(this.iv)}
+}
+</script>
+</body>
+</html>

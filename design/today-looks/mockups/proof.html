@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Catch-up, Today: the proof</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Mock-up of the "Proof" look for Today. Open it in a browser: ticking and Done work.
+     The layout is the markup inside <x-dc>; the behaviour is the class in the script at the bottom.
+     The next script is only a tiny viewer so this file opens on its own. Do not port it. -->
+<style>x-dc:not([data-on]){visibility:hidden}
+</style>
+<script>
+// tiny local stand-in for the canvas runtime, for previews only
+class DCLogic{constructor(p){this.props=p||{};this.state={}}setState(s){this.state={...this.state,...(typeof s==='function'?s(this.state,this.props):s)};this.__r&&this.__r()}forceUpdate(){this.__r&&this.__r()}componentDidMount(){}componentWillUnmount(){}renderVals(){return{}}}
+window.DCLogic=DCLogic;
+function boot(){
+ const root=document.querySelector('x-dc');const src=document.querySelector('script[type="text/x-dc"]').textContent;
+ const K=(0,eval)('(function(DCLogic){'+src+'\nreturn Component})')(DCLogic);
+ const tpl=root.cloneNode(true);tpl.querySelectorAll('helmet').forEach(h=>{[...h.children].forEach(c=>document.head.appendChild(c.cloneNode(true)));h.remove()});
+ const inst=new K({});
+ const look=(p,sc)=>{p=p.trim();if(p==='true')return true;if(p==='false')return false;return p.split('.').reduce((o,k)=>o==null?undefined:o[k],sc)};
+ const missing=new Set();
+ const fill=(t,sc)=>t.replace(/\{\{([^}]+)\}\}/g,(m,p)=>{const v=look(p,sc);if(v===undefined)missing.add(p.trim());return v==null||v===false||v===true?'':v});
+ function build(n,sc,out){
+  if(n.nodeType===3){out.appendChild(document.createTextNode(fill(n.nodeValue,sc)));return}
+  if(n.nodeType!==1)return;const tag=n.localName;
+  if(tag==='sc-for'){const l=look(n.getAttribute('list').replace(/[{}]/g,''),sc)||[];l.forEach((it,i)=>[...n.childNodes].forEach(c=>build(c,{...sc,[n.getAttribute('as')]:it,$index:i},out)));return}
+  if(tag==='sc-if'){const v=look(n.getAttribute('value').replace(/[{}]/g,''),sc);if(v===undefined)missing.add('if:'+n.getAttribute('value'));if(v)[...n.childNodes].forEach(c=>build(c,sc,out));return}
+  const e=document.createElementNS(n.namespaceURI,n.tagName.toLowerCase()===tag?tag:n.localName);
+  for(const a of n.attributes){const w=/^\{\{([^}]+)\}\}$/.exec(a.value);
+   if(/^on[a-z]/.test(a.name)){const f=look(w[1],sc);if(typeof f==='function')e.addEventListener(a.name.slice(2),f);else missing.add('fn:'+a.value);continue}
+   if(w){const v=look(w[1],sc);if(v===undefined)missing.add(w[1]);if(v===false||v==null)continue;e.setAttribute(a.name,v===true?'':v);continue}
+   e.setAttribute(a.name,fill(a.value,sc))}
+  [...n.childNodes].forEach(c=>build(c,sc,e));out.appendChild(e)}
+ const render=()=>{const f=document.createDocumentFragment();const v=inst.renderVals();[...tpl.childNodes].forEach(c=>build(c,v,f));root.replaceChildren(f);window.__missing=[...missing]};
+ inst.__r=render;render();root.setAttribute('data-on','');inst.componentDidMount();window.__inst=inst}
+window.addEventListener('DOMContentLoaded',()=>{try{boot()}catch(e){document.body.innerHTML='<pre>'+e.stack+'</pre>';window.__err=e.stack}});
+</script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;background:#FFFFFF}
+a{color:#000000;text-decoration:none}a:hover{color:#000000}
+button{cursor:pointer}
+button:focus-visible,a:focus-visible{outline:3px solid #000000;outline-offset:3px}
+@font-face{font-family:'CMU Serif';font-weight:400;src:url(../fonts/cmu-serif-latin-500-normal.woff2) format('woff2')}
+@font-face{font-family:'CMU Serif';font-weight:400;font-style:italic;src:url(../fonts/cmu-serif-latin-500-italic.woff2) format('woff2')}
+@font-face{font-family:'CMU Serif';font-weight:700;src:url(../fonts/cmu-serif-latin-700-normal.woff2) format('woff2')}
+button:hover .q{background:#000}@media (max-width:700px){.note{display:none}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</helmet>
+<div style="min-height: 940px; box-sizing: border-box; background: #FFFFFF; color: #000; font-family: 'CMU Serif', 'Latin Modern Roman', 'Times New Roman', serif; font-size: 19px; line-height: 27px; padding: 40px 56px 30px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 28px 40px">
+<nav aria-label="Main" style="flex: 0 1 200px; font-size: 17px; line-height: 23px; display: flex; flex-direction: column; align-items: flex-start; gap: 9px"><span style="font-weight: 700; font-size: 21px; margin-bottom: 8px">Catch-up</span><a href="#today" style="border: 1px solid #E00000; padding: 0 3px; color: #000000; font-weight: 700" aria-current="page">Today</a><a href="#plan" style="border: 1px solid #E00000; padding: 0 3px; color: #000000">Plan</a><a href="#backlog" style="border: 1px solid #E00000; padding: 0 3px; color: #000000">Backlog</a><a href="#insights" style="border: 1px solid #E00000; padding: 0 3px; color: #000000">Insights</a><a href="#library" style="border: 1px solid #E00000; padding: 0 3px; color: #000000">Library</a><a href="#notes" style="border: 1px solid #E00000; padding: 0 3px; color: #000000">Notes</a><a href="#inbox" style="border: 1px solid #E00000; padding: 0 3px; color: #000000">Inbox 1</a><a href="#revisit" style="border: 1px solid #E00000; padding: 0 3px; color: #000000">Revisit</a><a href="#settings" style="border: 1px solid #E00000; padding: 0 3px; color: #000000">Settings</a><span style="height: 8px"></span><a href="#search" style="border: 1px solid #00A000; padding: 0 3px; color: #000000">Search</a><a href="#chatgpt" style="border: 1px solid #00A000; padding: 0 3px; color: #000000">ChatGPT</a></nav>
+<main style="flex: 0 1 760px; min-width: 0; display: flex; flex-direction: column">
+<header style="text-align: center"><h1 style="margin: 0; font-weight: 400; font-size: 34px; line-height: 42px">Today</h1><div style="font-size: 21px; line-height: 30px">Thursday 24 December</div>
+<div style="margin: 14px auto 0; max-width: 560px; font-size: 16.5px; line-height: 23px"><b>Abstract</b><br>You are {{pct}}% done with {{hrs}}h left, and on track to finish on <b>Tue 12 Jan</b>. Today is 5h 1m, {{count}}.</div></header>
+<section aria-label="Carry on"><h2 style="margin: 26px 0 8px; font-size: 25px; line-height: 32px; font-weight: 700; display: flex; gap: 20px"><span>1</span><span>Carry on</span></h2>
+<p style="margin: 0; font-size: 22px; line-height: 32px"><b>{{thm}}</b> ({{thmName}})<b>.</b> <i>{{meta}}</i></p>
+<div style="margin-top: 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 22px"><i style="font-size: 22px">Proof.</i><button type="button" onClick="{{go}}" style="border: 0; border-radius: 0; background: #000; color: #FFF; min-height: 66px; padding: 0 28px 0 24px; font-family: inherit; font-weight: 700; font-size: 24px; display: flex; align-items: center; gap: 16px"><sc-if value="{{off}}" hint-placeholder-val="{{true}}"><svg aria-hidden="true" width="19" height="21" viewBox="0 0 18 20" style="flex: none"><path d="M1 1l16 9-16 9z" fill="#FFFFFF"></path></svg></sc-if><sc-if value="{{on}}" hint-placeholder-val="{{false}}"><svg aria-hidden="true" width="19" height="21" viewBox="0 0 18 20" style="flex: none"><path d="M2 1h5v18H2zM11 1h5v18h-5z" fill="#FFFFFF"></path></svg></sc-if>{{press}}</button><a href="#open" style="border: 1px solid #E00000; padding: 0 3px; color: #000000">{{openLabel}}</a><a href="#timer" style="border: 1px solid #E00000; padding: 0 3px; color: #000000">Timer</a>
+<button type="button" onClick="{{finish}}" aria-label="Done" title="Done" style="margin-left: auto; min-height: 44px; border: 0; background: none; font: inherit; color: #000; display: flex; align-items: center; gap: 10px; padding: 0">Done<span class="q" style="display: block; width: 26px; height: 26px; box-sizing: border-box; border: 2px solid #000"></span></button></div></section>
+<section aria-label="Lectures"><h2 style="margin: 26px 0 8px; font-size: 25px; line-height: 32px; font-weight: 700; display: flex; gap: 20px"><span>2</span><span style="flex: 1">Lectures</span><span style="font-weight: 400; font-size: 19px">3h 12m</span></h2><sc-for list="{{lectures}}" as="r" hint-placeholder-count="5"><div style="display: flex; align-items: baseline; gap: 10px; line-height: 32px; min-height: 34px"><span style="flex: 0 0 34px">{{r.num}}</span><a href="#open" style="color: #000; text-decoration: {{r.deco}}">{{r.title}}</a><span class="note" style="color: #333333; font-style: italic">{{r.module}}, {{r.note}}</span><span aria-hidden="true" style="flex: 1; min-width: 20px; border-bottom: 2px dotted #000; transform: translateY(-4px)"></span><span>{{r.time}}</span><button type="button" aria-label="{{r.aria}}" onClick="{{r.toggle}}" style="flex: none; width: 44px; height: 44px; align-self: center; margin: -8px -14px -8px -6px; padding: 14px; border: 0; background: none"><span style="display: block; width: 16px; height: 16px; box-sizing: border-box; border: 1.5px solid #000; background: {{r.qed}}"></span></button></div></sc-for></section>
+<section aria-label="Problem sheets"><h2 style="margin: 26px 0 8px; font-size: 25px; line-height: 32px; font-weight: 700; display: flex; gap: 20px"><span>3</span><span style="flex: 1">Problem sheets</span><span style="font-weight: 400; font-size: 19px">1h 49m</span></h2><sc-for list="{{sheets}}" as="r" hint-placeholder-count="2"><div style="display: flex; align-items: baseline; gap: 10px; line-height: 32px; min-height: 34px"><span style="flex: 0 0 34px">{{r.num}}</span><a href="#open" style="color: #000; text-decoration: {{r.deco}}">{{r.title}}</a><span class="note" style="color: #333333; font-style: italic">{{r.module}}, {{r.note}}</span><span aria-hidden="true" style="flex: 1; min-width: 20px; border-bottom: 2px dotted #000; transform: translateY(-4px)"></span><span>{{r.time}}</span><button type="button" aria-label="{{r.aria}}" onClick="{{r.toggle}}" style="flex: none; width: 44px; height: 44px; align-self: center; margin: -8px -14px -8px -6px; padding: 14px; border: 0; background: none"><span style="display: block; width: 16px; height: 16px; box-sizing: border-box; border: 1.5px solid #000; background: {{r.qed}}"></span></button></div></sc-for></section>
+<div style="margin-top: auto; padding-top: 22px; font-size: 15.5px; line-height: 21px"><div style="width: 200px; border-top: 1px solid #000; margin-bottom: 6px"></div><sup>1</sup> Yesterday, Wed 23 Dec: big day, 5 lectures done. <a href="#details" style="border: 1px solid #E00000; padding: 0 3px; color: #000000">Details</a><br><sup>2</sup> <a href="#short" style="border: 1px solid #E00000; padding: 0 3px; color: #000000">Short on time?</a> <a href="#revisit" style="border: 1px solid #E00000; padding: 0 3px; color: #000000">Revisit</a>, 2 due. <a href="#more" style="border: 1px solid #E00000; padding: 0 3px; color: #000000">More</a></div></main>
+<aside aria-label="Modules" style="flex: 0 1 200px; font-size: 17px; line-height: 23px; padding-top: 196px"><i>Lectures left</i><br><sc-for list="{{mods}}" as="m" hint-placeholder-count="5"><span style="display: flex; justify-content: space-between; gap: 10px"><a href="#backlog" style="color: #000">{{m.name}}</a><span>{{m.left}}</span></span></sc-for></aside></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":940}}'>
+class Component extends DCLogic {
+constructor(props){super(props);this.state={done:{},on:false,flip:0,last:-1};}
+core(C){
+const s=this.state,f=m=>m<60?m+'m':Math.floor(m/60)+'h'+(m%60?' '+m%60+'m':'');
+const raw=[
+['Sylow theorems II','Algebra',20,'50m at 2×','42% watched, ~20m left with notes. Recording 50m at 2×.','18 of 30'],
+['Bifurcations I','Mathematical Modelling',37,'50m at 1.75×','Recording 50m at 1.75×. ~37m with notes.','13 of 30'],
+['Bifurcations II','Mathematical Modelling',37,'50m at 1.75×','Recording 50m at 1.75×. ~37m with notes.','14 of 30'],
+['Compactness I','Analysis',35,'50m at 2×','Recording 50m at 2×. ~35m with notes.','15 of 30'],
+['Matchings II','Combinatorics',34,'50m at 2×','Recording 50m at 2×. ~34m with notes.','16 of 30'],
+['Spherical geometry I','Geometry',29,'50m at 2.25×','Recording 50m at 2.25×. ~29m with notes.','19 of 30'],
+['Problem Sheet 4: Completeness','Analysis',45,'Late','45m of ~2h 30m total, 70% done, due Tue 22 Dec.','Late'],
+['Problem Sheet 5: Compactness','Analysis',64,'Part 1 of 2','Part 1 of 2. 1h 4m of ~2h 30m total, due Mon 28 Dec.','']];
+const tasks=raw.map((r,i)=>({i,title:r[0],module:r[1],min:r[2],time:f(r[2]),note:r[3],meta:r[4],place:r[5],sheet:i>5,late:i===6,color:C?C[r[1]]:'',done:!!s.done[i],left:!s.done[i],deco:s.done[i]?'line-through':'none',op:s.done[i]?0.55:1,mark:s.done[i]?'visible':'hidden',aria:'Mark '+r[0]+(s.done[i]?' not done':' done'),toggle:()=>this.tick(i)}));
+const cur=tasks.find(t=>t.left),n=tasks.filter(t=>t.done).length,m=tasks.reduce((a,t)=>a+(t.done?t.min:0),0);
+tasks.forEach(t=>{t.now=t===cur;t.later=t.left&&t!==cur});
+const pct=Math.round(46.7+m*0.0091),hrs=Math.round(97.35-m/60);
+return {f,tasks,cur,n,m,pct,hrs,all:!cur,some:!!cur,on:s.on,off:!s.on,rest:tasks.filter(t=>t!==cur),todo:tasks.filter(t=>t.later),
+lectures:tasks.filter(t=>!t.sheet&&t!==cur),sheets:tasks.filter(t=>t.sheet&&t!==cur),
+title:cur?cur.title:"Today’s list is done",module:cur?cur.module:'Today',place:cur&&!cur.sheet?', '+cur.place:'',curColor:cur?cur.color:'',
+meta:cur?cur.meta:'8 tasks, 5h 1m of planned work. Friday starts with Compactness II.',
+press:!cur?'Start Compactness II early':s.on?'Pause':cur.i===0?'Carry on from 21:00':'Start studying',
+openLabel:cur&&cur.sheet?'Open sheet':'Open lecture',
+go:()=>this.go&&this.go(cur),finish:()=>cur&&this.tick(cur.i),
+count:n+' of 8 done',spent:f(m)+' of 5h 1m',overall:pct+'% done, '+hrs+'h left',
+mods:[['Analysis',16],['Algebra',13],['Geometry',12],['Combinatorics',15],['Mathematical Modelling',18]].map(a=>({name:a[0],left:a[1]-tasks.filter(t=>t.done&&!t.sheet&&t.module===a[0]).length,color:C?C[a[0]]:''}))};
+}
+tick(i){this.setState(s=>({done:{...s.done,[i]:!s.done[i]},on:false,flip:(s.flip||0)+1,last:s.done[i]?-1:i}))}
+go(cur){this.setState(s=>({on:!s.on}))}
+renderVals(){const c=this.core(null);const u=c.cur;let a=0,b=0;c.lectures.forEach(t=>{t.num='2.'+(++a);t.qed=t.done?'#000':'#FFF'});c.sheets.forEach(t=>{t.num='3.'+(++b);t.qed=t.done?'#000':'#FFF'});
+c.meta=c.meta.replace(/\. ~/g,'. About ').replace(/~/g,'about ');return {...c,thm:!u?'Today’s list is done':u.sheet?u.title.split(':')[0]:u.module+' '+u.place.split(' ')[0],thmName:!u?'8 of 8':u.sheet?u.title.split(': ')[1]:u.title}}
+}
+</script>
+</body>
+</html>
