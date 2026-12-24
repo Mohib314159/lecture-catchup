@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.0 (a proper first time, and the lecture window redrawn)
+
+- New first screens. Pick your look, connect, check your modules, set your hours, and see the date you would be caught up by, which moves as you change them. They are drawn like Today, so the big button is already where you expect it.
+- New quick tour. It dims the page and points at the real parts of Today one at a time. Skip it whenever you like, and open it again from Settings > Setup.
+- The window on top of a lecture is redrawn as a small Today: a purple band with the lecture, the time left and how much you have watched, then flat buttons underneath. Mark complete stays quiet until you are near the end. While the video plays it is still a small dark strip.
+- Everything in the new look is purple now: the band, buttons and marks. Module colours stay on the small squares.
+
 ## 0.10.0 (a new Today, and a lecture card that gets out of the way)
 
 - Today has a new look. The next task fills the top of the page in purple, with the time left in big numbers, the rest of today underneath and your finish date beside it. The menu runs along the top of every page. On a laptop screen the whole day fits without scrolling.

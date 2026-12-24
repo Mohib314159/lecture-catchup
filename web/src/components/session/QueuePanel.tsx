@@ -56,7 +56,7 @@ export function QueuePanel({ className = '' }: { className?: string }) {
   }
 
   return (
-    <section className={`card p-4 ${className}`} aria-label="Today's queue">
+    <section className={`lc-queue card p-4 ${className}`} aria-label="Today's queue">
       <header className="flex items-start justify-between gap-3">
         <div>
           <h3 className="heading">Today's queue</h3>
@@ -71,7 +71,7 @@ export function QueuePanel({ className = '' }: { className?: string }) {
         )}
       </header>
 
-      <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-raised" aria-hidden>
+      <div className="lc-queue-track mt-3 h-1.5 overflow-hidden rounded-full bg-raised" aria-hidden>
         <div className="h-full rounded-full" style={{ width: `${frac * 100}%`, backgroundColor: fits ? 'rgb(var(--c-accent))' : 'rgb(var(--c-warn))' }} />
       </div>
       <p className="mt-1.5 text-xs" style={{ color: fits ? 'rgb(var(--c-ink-3))' : 'rgb(var(--c-warn))' }}>

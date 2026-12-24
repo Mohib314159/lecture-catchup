@@ -3,6 +3,7 @@ import { useSession } from '../../state/session';
 import { SessionBar } from './SessionBar';
 import { TransitionCard } from './TransitionCard';
 import { useBarRoom, useSessionBarSpace } from './shared';
+import './session.css';
 
 /**
  * Mount ONCE in App (inside the providers, outside the routed view). Renders the session bar while a session

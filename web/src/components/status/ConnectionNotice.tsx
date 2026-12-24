@@ -26,7 +26,7 @@ export function ConnectionNotice({ route }: { route: Route }) {
   if (!blocked && !problem) return null;
 
   return (
-    <div className={`flex flex-wrap items-center gap-x-3 gap-y-1 border-b px-4 py-2 text-sm md:px-6 ${HAIRLINE}`} role="status">
+    <div className={`lc-notice flex flex-wrap items-center gap-x-3 gap-y-1 border-b px-4 py-2 text-sm md:px-6 ${HAIRLINE}`} role="status">
       <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-warn" aria-hidden />
       <span className="min-w-0 flex-1 text-ink-2">
         {blocked ? "This version couldn't open your saved data, so it has been left untouched. Changes made now are not saved." : problem!.text}

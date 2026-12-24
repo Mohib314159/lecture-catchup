@@ -64,7 +64,7 @@ export default function ExamView() {
         <ArrowLeft strokeWidth={1.75} /> Back
       </button>
       <header className="pb-6 pt-2">
-        <h1 className="text-xl text-ink">Exam priorities</h1>
+        <h1 className="lc-empty-title text-xl text-ink">Exam priorities</h1>
         <p className="mt-1 flex items-center gap-2 text-sm text-ink-2">
           <ModuleDot color={module.color} /> {module.name}
         </p>

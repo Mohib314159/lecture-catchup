@@ -1,5 +1,5 @@
 // E2E for lecture tracking, completion/undo and the Echo360 overlay, against simulated Echo360 pages.
-// Usage: node scripts/e2e-tracking.mjs   (EXT_DIR=<built extension> to test another build)
+// Usage: node scripts/e2e-tracking.mjs   (EXT_DIR=<built extension> to test another build; SHOT_DIR=<dir> for a screenshot)
 // The fixture recording is ~90 s, so the final window is min(5 min, 25%) = 22.5 s (from 67.5 s).
 // Simulated pages only: this never talks to real Echo360, Moodle or Warwick.
 import { createRequire } from 'node:module';
@@ -154,6 +154,9 @@ try {
   check('video time left shown (paused)', /min left\s*at 3x, paused/.test(String(eta)), String(eta));
   const study = await ov(`return root.querySelector('.study')?.textContent;`);
   check('separate study-finish estimate shown', /with notes, done by /.test(String(study)), String(study));
+  const face = await lp.evaluate(() => [...document.fonts].find((f) => f.family.includes('Catch-up Jakarta'))?.status);
+  check("the window uses the app's typeface", face === 'loaded', String(face));
+  if (process.env.SHOT_DIR) await lp.screenshot({ path: join(process.env.SHOT_DIR, 'lecture.png') });
 
   // ---------------------------------------------------------------- final window (auto-tick off): prompt
   await v('(v.currentTime = 75, true)');

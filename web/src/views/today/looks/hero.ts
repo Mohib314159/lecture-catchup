@@ -168,15 +168,17 @@ export function sessionHero(snap: SessionSnapshot, moduleName: string, color: st
   const paused = snap.phase === 'paused' || snap.phase === 'break';
   const label = snap.phase === 'break' ? 'On a break' : snap.phase === 'paused' ? 'Paused' : snap.phase === 'transition' ? 'Choose what is next' : 'Studying now';
   const running = snap.phase === 'running';
+  // Pausing keeps the numbers where they were; only a break or a finished task clears them.
+  const timed = running || snap.phase === 'paused';
   const over = snap.estMin > 0 && snap.elapsedSec > snap.estMin * 60;
   return {
     state: 'session',
     color: color || undefined,
     place: moduleName ? `${label}. ${moduleName}` : label,
     title: snap.current?.title ?? 'Session',
-    detail: running && snap.estMin > 0 ? `${formatMin(snap.estMin)} planned.` : '',
-    ...(running ? { clock: { text: mmss(snap.elapsedSec), note: snap.estMin > 0 ? `of ${formatMin(snap.estMin)} planned` : '', over } } : {}),
-    ...(running && snap.estMin > 0 ? { progress: { value: Math.min(1, snap.elapsedSec / (snap.estMin * 60)), label: 'Time against plan' } } : {}),
+    detail: '',
+    ...(timed ? { clock: { text: mmss(snap.elapsedSec), note: snap.estMin > 0 ? `of ${formatMin(snap.estMin)} planned` : '', over } } : {}),
+    ...(timed && snap.estMin > 0 ? { progress: { value: Math.min(1, snap.elapsedSec / (snap.estMin * 60)), label: 'Time against plan' } } : {}),
     primary: { label: paused ? 'Resume' : 'Back to it', icon: paused ? 'play' : 'open', run: () => (paused ? session.resume() : session.reopenCurrent()) },
     links: running ? [{ label: 'Pause', run: () => session.pause() }] : [],
   };

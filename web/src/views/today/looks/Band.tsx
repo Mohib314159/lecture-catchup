@@ -30,14 +30,15 @@ function Go({ a }: { a: HeroAction }) {
   );
 }
 
-function Top({ hero, flash }: { hero: Hero; flash: string | null }) {
+/** The band itself. The welcome steps use it too, so the first screens already work like Today. */
+export function Top({ hero, flash = null, label = 'Next up' }: { hero: Hero; flash?: string | null; label?: string }) {
   // Long titles take two lines; the size follows the longer line so the title always fits its space.
   const n = hero.title.length;
   const two = n > 30;
   const longest = Math.max(two ? Math.ceil(n / 2) + 4 : n, ...hero.title.split(/\s+/).map((w) => w.length));
   const style = { '--tb-n': Math.max(10, longest) } as CSSProperties;
   return (
-    <section className="tb-top" aria-label="Next up" data-two={two || undefined} style={style}>
+    <section className="tb-top" aria-label={label} data-two={two || undefined} style={style}>
       <div className="tb-in tb-grid">
         <div className="min-w-0">
           <p className="tb-place">

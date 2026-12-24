@@ -79,3 +79,9 @@ html:not([data-look='classic']) .lc-find-count .num { font-family: theme('fontFa
 html:not([data-look='classic']) .lc-find-count .num + div { margin-top: 6px; font-size: 15px; line-height: 20px; }
 html:not([data-look='classic']) .lc-find-now { justify-content: flex-start; margin-top: 32px; font-size: 16px; gap: 12px; }
 @media (max-width: 640px) { html:not([data-look='classic']) .lc-find-counts { gap: 20px; } html:not([data-look='classic']) .lc-find-count { flex: 1; } }
+
+/* Offline, signed out, a failed sync: lined up with the page, with a square like every other mark. */
+html:not([data-look='classic']) .lc-notice { padding: 9px var(--lc-edge); font-size: 15px; }
+html:not([data-look='classic']) .lc-notice > span:first-child { width: 10px; height: 10px; border-radius: 0; }
+html:not([data-look='classic']) .lc-notice > button { padding: 0; font-weight: 600; text-decoration: underline; text-decoration-color: rgb(var(--c-ink-4)); text-underline-offset: 5px; background: none; }
+html:not([data-look='classic']) .lc-notice > button:hover { text-decoration-color: currentColor; }

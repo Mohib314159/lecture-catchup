@@ -51,29 +51,31 @@ export function TransitionCard({ className = '' }: { className?: string }) {
     <div
       role="dialog"
       aria-label="Task finished"
-      className={`card pointer-events-auto w-[392px] max-w-full p-4 shadow-pop ${className}`}
+      className={`lc-done card pointer-events-auto w-[392px] max-w-full p-4 shadow-pop ${className}`}
       style={{ animation: 'lc-pop 160ms cubic-bezier(0.2, 0.8, 0.2, 1)' }}
     >
       <style>{`@keyframes lc-pop{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}`}</style>
-      <div className="label">{finished ? 'Queue finished' : t.reason === 'done' ? 'Finished' : 'Moved on'}</div>
-      <div className="mt-1 flex items-center gap-2">
-        <ModuleDot color={m.color} size={8} />
-        <div className="truncate font-display text-lg font-bold text-ink">{t.title}</div>
-      </div>
+      <div className="lc-done-top">
+        <div className="label">{finished ? 'Queue finished' : t.reason === 'done' ? 'Finished' : 'Moved on'}</div>
+        <div className="mt-1 flex items-center gap-2">
+          <ModuleDot color={m.color} size={8} />
+          <div className="truncate font-display text-lg font-bold text-ink">{t.title}</div>
+        </div>
 
-      <div className="mt-3 grid grid-cols-3 gap-2">
-        <div className="tile px-2.5 py-2">
-          <div className="label">Actual</div>
-          <div className="num text-lg font-semibold text-ink">{formatMin(t.actualMin)}</div>
-        </div>
-        <div className="tile px-2.5 py-2">
-          <div className="label">Estimate</div>
-          <div className="num text-lg font-semibold text-ink-2">{t.estMin > 0 ? formatMin(t.estMin) : '-'}</div>
-        </div>
-        <div className="tile px-2.5 py-2">
-          <div className="label">Pace</div>
-          <div className="text-sm font-semibold leading-[28px]" style={{ color: t.estMin > 0 ? verdict.color : 'rgb(var(--c-ink-3))' }}>
-            {t.estMin > 0 ? verdict.text : 'No estimate'}
+        <div className="mt-3 grid grid-cols-3 gap-2">
+          <div className="tile px-2.5 py-2">
+            <div className="label">Actual</div>
+            <div className="num text-lg font-semibold text-ink">{formatMin(t.actualMin)}</div>
+          </div>
+          <div className="tile px-2.5 py-2">
+            <div className="label">Estimate</div>
+            <div className="num text-lg font-semibold text-ink-2">{t.estMin > 0 ? formatMin(t.estMin) : '-'}</div>
+          </div>
+          <div className="tile px-2.5 py-2">
+            <div className="label">Pace</div>
+            <div className="text-sm font-semibold leading-[28px]" style={{ color: t.estMin > 0 ? verdict.color : 'rgb(var(--c-ink-3))' }}>
+              {t.estMin > 0 ? verdict.text : 'No estimate'}
+            </div>
           </div>
         </div>
       </div>
@@ -84,7 +86,7 @@ export function TransitionCard({ className = '' }: { className?: string }) {
         </p>
       ) : (
         next && (
-          <div className="mt-3 flex items-center gap-2 rounded-md border border-line px-3 py-2">
+          <div className="lc-done-next mt-3 flex items-center gap-2 rounded-md border border-line px-3 py-2">
             <ModuleDot color={mod(next.moduleId).color} size={8} />
             <div className="min-w-0 flex-1">
               <div className="label">Up next</div>

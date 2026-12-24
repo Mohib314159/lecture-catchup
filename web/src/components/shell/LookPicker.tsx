@@ -58,7 +58,7 @@ function LookPreview({ id }: { id: Look }) {
 export function LookPicker({ large }: { large?: boolean }) {
   const look = useLook();
   return (
-    <div role="radiogroup" aria-label="Look" className={`grid grid-cols-1 ${large ? 'gap-5 sm:grid-cols-2' : 'gap-2 sm:grid-cols-3'}`}>
+    <div role="radiogroup" aria-label="Look" className={`grid ${large ? '-mx-2 grid-cols-2 gap-3 lg:grid-cols-4' : 'grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4'}`}>
       {CARDS.map((l) => {
         const on = look === l.id;
         return (
