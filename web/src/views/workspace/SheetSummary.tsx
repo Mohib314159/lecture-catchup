@@ -12,7 +12,7 @@ export function SheetSummary({ sheet, onRevisit, solutions }: { sheet: ProblemSh
   const parts = [`${s.solved} solved`, s.attempted ? `${s.attempted} attempted` : '', s.skipped ? `${s.skipped} skipped` : ''].filter(Boolean);
 
   return (
-    <section aria-label="Sheet summary" className="rounded-xl border border-line bg-raised/40 p-5">
+    <section aria-label="Sheet summary">
       <div className="text-sm font-medium text-ink-3">{sheet.done ? 'Sheet finished' : 'First pass finished'}</div>
       <div className="mt-1 font-display text-[28px] font-bold leading-tight text-ink">{parts.join(' · ')}</div>
       <div className="num mt-1 text-[15px] text-ink-2">
@@ -47,7 +47,7 @@ function Row({ q, max, onRevisit }: { q: SheetQuestion; max: number; onRevisit: 
     <li>
       <button type="button" onClick={() => onRevisit(q.id)} className="group flex h-9 w-full items-center gap-3 text-left" title={`Work on ${q.label} again`}>
         <span className="num w-12 shrink-0 truncate text-sm font-semibold text-ink-2 group-hover:text-ink">{q.label}</span>
-        <span className="relative h-1.5 flex-1 overflow-hidden rounded-full bg-canvas/60">
+        <span className="relative h-1.5 flex-1 overflow-hidden rounded-full bg-raised">
           <span className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${Math.max(2, (sec / max) * 100)}%`, backgroundColor: STATUS_TINT[q.status], opacity: 0.8 }} />
         </span>
         <span className="w-20 shrink-0 truncate text-sm text-ink-3">{STATUS_SHORT[q.status]}</span>

@@ -15,14 +15,14 @@ export function ToastHost() {
       <div
         key={t.id}
         role="status"
-        className="pointer-events-auto flex h-10 max-w-full items-center gap-3 rounded bg-overlay pl-3.5 pr-1.5 text-sm text-ink shadow-pop"
+        className="lc-toast pointer-events-auto flex h-12 max-w-full items-center gap-5 rounded-md bg-ink px-5 font-display text-[15px] font-semibold text-canvas shadow-pop"
         style={{ animation: 'lc-toast 150ms cubic-bezier(0.2, 0.8, 0.2, 1)' }}
       >
         <span className="truncate">{t.text}</span>
         {t.action && (
           <button
             type="button"
-            className="btn-ghost h-9 px-3 font-medium text-ink"
+            className="-mr-2 h-10 px-2 font-bold underline decoration-2 underline-offset-4 hover:no-underline focus-visible:outline-canvas"
             onClick={() => {
               t.action!.run();
               dismissToast();

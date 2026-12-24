@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { detectQuestions, type PageLines } from '../src/question-extract';
+import { detectQuestions, questionSpots, type PageLines } from '../src/question-extract';
 
 /** Build pages from plain text; lines starting with spaces are indented (x = 72 + 12 * spaces/2 style). */
 function pages(...texts: string[]): PageLines[] {
@@ -205,5 +205,48 @@ describe('detectQuestions: subquestions', () => {
     const long = 'word '.repeat(60);
     const r = detectQuestions(pages(`1. ${long}\n2. B`));
     expect(r[0].text!.length).toBeLessThanOrEqual(120);
+  });
+});
+
+describe('questionSpots', () => {
+  /** A4 pages with 10 pt letters, 16 pt apart: line n of a page runs from 32 + 16n to 45 + 16n from the top. */
+  const sheet = (...texts: string[]): PageLines[] => pages(...texts).map((p) => ({ ...p, corner: { x: 0, y: 842 }, lines: p.lines.map((l) => ({ ...l, size: 10 })) }));
+  const at = (p: PageLines[], ...want: string[]) => Object.fromEntries(questionSpots(p, want));
+
+  it('gives each question the lines up to the next one', () => {
+    const r = at(sheet('Sheet 1\n1. First\nmore of it\n2. Second\n3. Third'), '1', '2', '3');
+    expect(r['1'].spans).toEqual([{ page: 1, top: 48, bottom: 77 }]);
+    expect(r['2'].spans).toEqual([{ page: 1, top: 80, bottom: 93 }]);
+    expect(r['3'].spans).toEqual([{ page: 1, top: 96, bottom: 109 }]);
+    expect(r['1'].stem).toEqual([]);
+  });
+
+  it('gives a part the opening words of its question', () => {
+    const r = at(sheet('1. Let f be continuous\non [0,1].\n(a) Show it is bounded\n(b) Deduce more\n2. Next'), '1(a)', '1(b)', '2');
+    const opening = [{ page: 1, top: 32, bottom: 61 }];
+    expect(r['1(a)']).toEqual({ spans: [{ page: 1, top: 64, bottom: 77 }], stem: opening });
+    expect(r['1(b)']).toEqual({ spans: [{ page: 1, top: 80, bottom: 93 }], stem: opening });
+  });
+
+  it('gives a question with its parts when they are not listed separately', () => {
+    const r = at(sheet('1. Do both\n(a) one\n(b) two\n2. Next'), '1', '2');
+    expect(r['1'].spans).toEqual([{ page: 1, top: 32, bottom: 77 }]);
+  });
+
+  it('follows a question over the page', () => {
+    const r = at(sheet('1. A\n2. Starts here', 'and ends here\n3. C'), '2');
+    expect(r['2'].spans.map((s) => s.page)).toEqual([1, 2]);
+  });
+
+  it('does not take in raised letters of the next question', () => {
+    const p = sheet('1. A\n2. x + y');
+    p[0].lines.splice(1, 0, { text: '2', x: 90, y: 790, size: 7 }); // the 2 of an x squared in question 2 (y 784)
+    expect(at(p, '1')['1'].spans).toEqual([{ page: 1, top: 32, bottom: 45 }]);
+  });
+
+  it('leaves out what it cannot find or place', () => {
+    expect(at(sheet('1. A\n2. B'), '7', 'Extra')).toEqual({});
+    expect(at(pages('1. A\n2. B'), '1')).toEqual({}); // a page on its side
+    expect(at([], '1')).toEqual({});
   });
 });

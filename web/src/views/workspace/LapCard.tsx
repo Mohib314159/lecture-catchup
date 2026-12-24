@@ -1,14 +1,15 @@
-import { useEffect, useState } from 'react';
-import { Check, Pause, PenLine, Play, SkipForward, Undo2, X } from 'lucide-react';
+import { Pause, Play, Undo2, X } from 'lucide-react';
 import type { ProblemSheet, SheetQuestion } from '@core';
 import type { LapOutcome } from '@core/questions';
-import { lapTimer, RATE_WINDOW_MS, type SheetRun } from '../../state/questions';
+import { lapTimer, type SheetRun } from '../../state/questions';
+import { useRating } from './hooks';
 import { clock } from './labels';
 
-const OUTCOMES: { outcome: LapOutcome; label: string; key: string; icon: typeof Check; tint: string }[] = [
-  { outcome: 'solved', label: 'Solved', key: 'S', icon: Check, tint: 'rgb(var(--c-good))' },
-  { outcome: 'attempted', label: 'Attempted', key: 'A', icon: PenLine, tint: 'rgb(var(--c-warn))' },
-  { outcome: 'skipped', label: 'Skip', key: 'K', icon: SkipForward, tint: 'rgb(var(--c-ink-2))' },
+/** The three presses that end a lap, with their keys. */
+export const PRESSES: { outcome: LapOutcome; label: string; key: string }[] = [
+  { outcome: 'solved', label: 'Solved', key: 'S' },
+  { outcome: 'attempted', label: 'Attempted', key: 'A' },
+  { outcome: 'skipped', label: 'Skip', key: 'K' },
 ];
 
 const PAST: Record<LapOutcome, string> = { solved: 'solved', attempted: 'attempted', skipped: 'skipped' };
@@ -36,24 +37,12 @@ const PAUSE_TEXT: Partial<Record<NonNullable<SheetRun['paused']>, string>> = {
 
 /** The current question, its lap clock and the three lap buttons. */
 export function LapCard({ sheet, run, question, running, lapSec, onPause, onResume, solutionsOffer }: Props) {
-  const last = run?.lastPress;
-  const lastQ = last ? sheet.questions?.find((q) => q.id === last.questionId) : undefined;
-  const [now, setNow] = useState(() => Date.now());
-  const rateOpen = !!last && !!lastQ && now - last.at < RATE_WINDOW_MS;
-  useEffect(() => {
-    if (!last) return;
-    const left = RATE_WINDOW_MS - (Date.now() - last.at);
-    if (left <= 0) return;
-    const id = setTimeout(() => setNow(Date.now()), left + 50);
-    setNow(Date.now());
-    return () => clearTimeout(id);
-  }, [last]);
-
+  const { open: rateOpen, last, question: lastQ } = useRating(sheet, run);
   const pausedText = !running ? (run?.paused === 'switched' ? `Paused: timing ${run.switchedTo ?? 'something else'}` : PAUSE_TEXT[run?.paused ?? 'user']) : null;
   const slept = run?.slept;
 
   return (
-    <section aria-label="Question timer" className="[container-type:inline-size] rounded-xl border border-line bg-raised/40 p-5">
+    <section aria-label="Question timer" className="[container-type:inline-size]">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex items-baseline gap-2 text-sm text-ink-3">
@@ -81,7 +70,7 @@ export function LapCard({ sheet, run, question, running, lapSec, onPause, onResu
       </div>
 
       <div
-        className={`num mt-3 font-display text-[64px] font-bold leading-none tracking-tight transition-colors duration-300 ${running ? 'text-ink' : 'text-ink-3'}`}
+        className={`num mt-2 font-display text-[72px] font-light leading-none tracking-tight transition-colors duration-300 ${running ? 'text-ink' : 'text-ink-3'}`}
         aria-live="off"
         aria-label={`Time on this question ${clock(lapSec)}`}
       >
@@ -89,21 +78,20 @@ export function LapCard({ sheet, run, question, running, lapSec, onPause, onResu
       </div>
 
       <div className="mt-5 grid grid-cols-3 gap-2">
-        {OUTCOMES.map(({ outcome, label, key, icon: Icon, tint }) => (
+        {PRESSES.map(({ outcome, label, key }) => (
           <button
             key={outcome}
             type="button"
             onClick={() => lapTimer.press(sheet.id, outcome)}
-            className="group relative flex h-[76px] min-w-0 flex-col items-center justify-center gap-1.5 rounded-lg px-1 text-[15px] [@container(max-width:270px)]:text-[13px] font-semibold text-ink transition-[background-color,box-shadow,transform] duration-150 active:scale-[0.98]"
-            style={{
-              backgroundColor: `color-mix(in srgb, ${tint} 14%, transparent)`,
-              boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${tint} 30%, transparent)`,
-            }}
+            className={`flex h-14 min-w-0 items-center justify-center gap-2 rounded-md px-1 text-[16px] font-bold transition-[background-color,filter] duration-150 [@container(max-width:300px)]:text-[13px] ${
+              outcome === 'solved' ? 'bg-accent text-accent-ink hover:brightness-110' : 'bg-raised text-ink hover:bg-overlay'
+            }`}
             title={`${label} (${key})`}
           >
-            <Icon size={20} strokeWidth={2.25} className="shrink-0" style={{ color: tint }} />
             <span className="max-w-full truncate">{label}</span>
-            <span className="kbd absolute right-1.5 top-1.5 hidden h-5 min-w-[20px] border-transparent bg-canvas/40 opacity-70 group-hover:opacity-100 xl:inline-flex">{key}</span>
+            <span aria-hidden className="hidden text-sm font-medium opacity-60 [@container(min-width:420px)]:inline">
+              {key}
+            </span>
           </button>
         ))}
       </div>

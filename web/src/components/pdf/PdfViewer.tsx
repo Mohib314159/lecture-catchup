@@ -10,7 +10,7 @@
  *   are never run (no scripting, no sandbox, isEvalSupported:false).
  * - Size it from the outside: the viewer fills its parent (default `h-full`) or whatever height `className` gives it.
  */
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import { ChevronDown, ChevronUp, ExternalLink, Maximize, Minimize, MoveHorizontal, Search, X, ZoomIn, ZoomOut } from 'lucide-react';
 import type { PDFDocumentLoadingTask, PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
 import {
@@ -20,6 +20,8 @@ import {
   findMatches,
   fitWidthZoom,
   loadPdfjs,
+  fitTextZoom,
+  inkBox,
   matchSegments,
   openPdf,
   pageIndexAt,
@@ -29,6 +31,7 @@ import {
   type SearchIndex,
   type TextItemLike,
 } from '../../lib/pdf';
+import { PdfMarks, type PdfMark } from './PdfMarks';
 import './pdf.css';
 
 export interface PdfViewerProps {
@@ -43,8 +46,32 @@ export interface PdfViewerProps {
   /** Search term to highlight/jump to, e.g. from universal search. */
   searchQuery?: string;
   /** Scroll to `page` each time `seq` changes (e.g. the question being worked on starts there). */
-  goTo?: { page: number; seq: number };
+  goTo?: PdfJump;
+  /** Things drawn on the pages: the question being worked on, ticks for the finished ones. Keep the array stable. */
+  marks?: PdfMark[];
+  /** Only the pages: no toolbar, empty margins cut off, the text as large as it comfortably fits. Use `handle` for the rest. */
+  plain?: boolean;
+  handle?: Ref<PdfHandle>;
+  /** More controls for the toolbar. With them the viewer leaves out its own "browser viewer" and "full screen" buttons. */
+  start?: ReactNode;
+  end?: ReactNode;
   className?: string;
+}
+
+export interface PdfJump {
+  page: number;
+  seq: number;
+  /** A stretch of the page (PDF units from its top) to bring into view. Nothing moves when it already is. */
+  span?: { top: number; bottom: number };
+  /** Only if that page is the one being read. */
+  onlyIfHere?: boolean;
+}
+
+export interface PdfHandle {
+  zoomIn(): void;
+  zoomOut(): void;
+  fit(): void;
+  find(): void;
 }
 
 const GAP = 12; // px between pages
@@ -56,10 +83,55 @@ type PageSearch = { items: TextItemLike[]; index: SearchIndex };
 type DocState =
   | { status: 'loading' }
   | { status: 'error'; message: string }
-  | { status: 'ready'; doc: PDFDocumentProxy; sizes: { w: number; h: number }[] };
+  | { status: 'ready'; doc: PDFDocumentProxy; sizes: PageSize[] };
+
+/** What is shown of a page: its size, and how much is cut off its left and top. */
+interface PageSize {
+  w: number;
+  h: number;
+  x: number;
+  y: number;
+  full: { w: number; h: number };
+}
 
 function toBlob(data: Blob | ArrayBuffer): Blob {
   return new Blob([data], { type: 'application/pdf' });
+}
+
+/** Longer documents are not worth reading twice just for their margins. */
+const MAX_CUT_PAGES = 20;
+const INK_SCALE = 0.5;
+
+/** Cut the empty margins off, the same on both sides of every page so the text does not jump about. */
+async function cutMargins(doc: PDFDocumentProxy, sizes: PageSize[], stopped: () => boolean): Promise<void> {
+  if (sizes.length > MAX_CUT_PAGES) return;
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
+  if (!ctx) return;
+  const boxes: { l: number; t: number; r: number; b: number }[] = [];
+  try {
+    for (let i = 0; i < sizes.length; i++) {
+      if (stopped()) return;
+      const page = await doc.getPage(i + 1);
+      const viewport = page.getViewport({ scale: INK_SCALE });
+      canvas.width = Math.ceil(viewport.width);
+      canvas.height = Math.ceil(viewport.height);
+      await page.render({ canvas, canvasContext: ctx, viewport }).promise;
+      const box = inkBox(ctx.getImageData(0, 0, canvas.width, canvas.height));
+      const { w, h } = sizes[i].full;
+      boxes.push(box ? { l: box.l / INK_SCALE, t: box.t / INK_SCALE, r: box.r / INK_SCALE, b: box.b / INK_SCALE } : { l: w / 4, t: 0, r: (w * 3) / 4, b: h / 4 });
+    }
+  } catch {
+    return; // whole pages, as they are
+  } finally {
+    canvas.width = canvas.height = 0;
+  }
+  const l = Math.max(0, Math.min(...boxes.map((b) => b.l)) - 4);
+  const r = Math.max(...boxes.map((b) => b.r)) + 4;
+  sizes.forEach((s, i) => {
+    const y = Math.max(0, boxes[i].t - 10);
+    Object.assign(s, { x: l, y, w: Math.min(s.full.w, r) - l, h: Math.min(s.full.h, boxes[i].b + 14) - y });
+  });
 }
 
 function useDebounced<T>(value: T, ms: number): T {
@@ -88,6 +160,9 @@ interface PageViewProps {
   current: number;
   /** Increments whenever the user navigates to a match; the page holding it scrolls it into view once. */
   token: number;
+  /** Set when margins are cut off: where the whole page goes behind the opening. */
+  crop?: { left: number; top: number; width: number; height: number };
+  marks?: ReactNode;
 }
 
 interface TextInfo {
@@ -95,7 +170,7 @@ interface TextInfo {
   modified: Set<number>;
 }
 
-const PageView = memo(function PageView({ doc, pageNumber, width, height, scale, active, dpr, getSearch, query, current, token }: PageViewProps) {
+const PageView = memo(function PageView({ doc, pageNumber, width, height, scale, active, dpr, getSearch, query, current, token, crop, marks }: PageViewProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const textRef = useRef<HTMLDivElement>(null);
   const info = useRef<TextInfo | null>(null);
@@ -222,8 +297,13 @@ const PageView = memo(function PageView({ doc, pageNumber, width, height, scale,
   return (
     <div className="lc-pdf-page" style={{ width, height }} data-page={pageNumber}>
       {!rendered && <div className="lc-pdf-skeleton">{active ? 'Rendering…' : `Page ${pageNumber}`}</div>}
-      <div className="lc-pdf-canvas-host" ref={hostRef} />
-      <div ref={textRef} style={{ position: 'absolute', inset: 0 }} />
+      <div style={{ position: 'absolute', inset: 0, overflow: crop ? 'hidden' : undefined }}>
+        <div style={crop ? { position: 'absolute', ...crop } : { position: 'absolute', inset: 0 }}>
+          <div className="lc-pdf-canvas-host" ref={hostRef} />
+          <div ref={textRef} style={{ position: 'absolute', inset: 0 }} />
+        </div>
+      </div>
+      {rendered && marks}
     </div>
   );
 });
@@ -231,7 +311,7 @@ const PageView = memo(function PageView({ doc, pageNumber, width, height, scale,
 // ---------------------------------------------------------------------------------------------
 // Viewer
 // ---------------------------------------------------------------------------------------------
-export default function PdfViewer({ data, initialPage = 1, onPageChange, onSelectText, searchQuery, goTo, className }: PdfViewerProps) {
+export default function PdfViewer({ data, initialPage = 1, onPageChange, onSelectText, searchQuery, goTo, marks, plain = false, handle, start, end, className }: PdfViewerProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const scrollerRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -278,9 +358,10 @@ export default function PdfViewer({ data, initialPage = 1, onPageChange, onSelec
           Array.from({ length: res.doc.numPages }, async (_, i) => {
             const p = await res.doc.getPage(i + 1);
             const v = p.getViewport({ scale: 1 });
-            return { w: v.width, h: v.height };
+            return { w: v.width, h: v.height, x: 0, y: 0, full: { w: v.width, h: v.height } };
           }),
         );
+        if (plain) await cutMargins(res.doc, sizes, () => cancelled);
         if (cancelled) return;
         setDocState({ status: 'ready', doc: res.doc, sizes });
       } catch (e) {
@@ -291,7 +372,7 @@ export default function PdfViewer({ data, initialPage = 1, onPageChange, onSelec
       cancelled = true;
       if (loaded) void loaded.task.destroy();
     };
-  }, [data]);
+  }, [data, plain]);
 
   const doc = docState.status === 'ready' ? docState.doc : null;
   const sizes = docState.status === 'ready' ? docState.sizes : null;
@@ -317,7 +398,8 @@ export default function PdfViewer({ data, initialPage = 1, onPageChange, onSelec
 
   // ---- layout ---------------------------------------------------------------------------------
   const widest = useMemo(() => (sizes ? Math.max(...sizes.map((s) => s.w)) : 0), [sizes]);
-  const zoomValue = zoom === 'fit' ? fitWidthZoom(size.w, widest, SIDE_PAD) : zoom;
+  const zoomValue =
+    zoom !== 'fit' ? zoom : plain ? fitTextZoom(size, { w: widest, h: sizes?.length === 1 ? sizes[0].h + (PAD * 2) / CSS_UNITS : undefined }) : fitWidthZoom(size.w, widest, SIDE_PAD);
   const scale = zoomValue * CSS_UNITS;
   const layout = useMemo(() => {
     if (!sizes) return null;
@@ -427,8 +509,21 @@ export default function PdfViewer({ data, initialPage = 1, onPageChange, onSelec
   useEffect(() => {
     if (!goTo || !layout || jumped.current === goTo.seq) return;
     jumped.current = goTo.seq;
-    goToPage(goTo.page);
-  }, [goTo, layout, goToPage]);
+    if (goTo.onlyIfHere && goTo.page !== pageRef.current) return;
+    const el = scrollerRef.current;
+    const i = goTo.page - 1;
+    if (!goTo.span || !el || !sizes?.[i]) {
+      goToPage(goTo.page);
+      return;
+    }
+    const at = (y: number) => layout.tops[i] + (y - sizes[i].y) * scale;
+    const top = at(goTo.span.top);
+    const bottom = at(goTo.span.bottom);
+    const h = el.clientHeight;
+    if (top >= el.scrollTop + 8 && bottom <= el.scrollTop + h - 24) return;
+    const calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    el.scrollTo({ top: Math.max(0, top - h * 0.18), behavior: calm || goTo.onlyIfHere ? 'auto' : 'smooth' });
+  }, [goTo, layout, sizes, scale, goToPage]);
 
   useEffect(() => setPageInput(String(page)), [page]);
 
@@ -545,6 +640,15 @@ export default function PdfViewer({ data, initialPage = 1, onPageChange, onSelec
     document.addEventListener('fullscreenchange', onFs);
     return () => document.removeEventListener('fullscreenchange', onFs);
   }, []);
+  const [finding, setFinding] = useState(false);
+  const find = useCallback(() => {
+    setFinding(true);
+    requestAnimationFrame(() => {
+      searchInputRef.current?.focus();
+      searchInputRef.current?.select();
+    });
+  }, []);
+  useImperativeHandle(handle, () => ({ zoomIn: () => zoomBy(1), zoomOut: () => zoomBy(-1), fit: () => setZoom('fit'), find }), [zoomBy, find]);
   const toggleFullscreen = () => {
     if (document.fullscreenElement) void document.exitFullscreen();
     else void rootRef.current?.requestFullscreen?.();
@@ -561,8 +665,7 @@ export default function PdfViewer({ data, initialPage = 1, onPageChange, onSelec
     const typing = t.tagName === 'INPUT' || t.tagName === 'TEXTAREA';
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
       e.preventDefault();
-      searchInputRef.current?.focus();
-      searchInputRef.current?.select();
+      find();
       return;
     }
     if (typing || !doc) return;
@@ -594,17 +697,85 @@ export default function PdfViewer({ data, initialPage = 1, onPageChange, onSelec
   const first = Math.max(0, visible[0] - 1);
   const lastRender = Math.min(pageCount - 1, visible[1] + 1);
   const pct = Math.round(zoomValue * 100);
+  const crops = useMemo(
+    () => (sizes ?? []).map((c) => ({ left: Math.round(-c.x * scale), top: Math.round(-c.y * scale), width: Math.round(c.full.w * scale), height: Math.round(c.full.h * scale) })),
+    [sizes, scale],
+  );
+  const pageMarks = useMemo(() => {
+    const by = new Map<number, PdfMark[]>();
+    for (const m of marks ?? []) by.set(m.page, [...(by.get(m.page) ?? []), m]);
+    return by;
+  }, [marks]);
   const matchLabel = searching ? 'Searching…' : !dq ? '' : matches.length ? `${matchIdx + 1} / ${matches.length}` : 'No matches';
+
+  // Someone else's controls share this row: keep it short.
+  const joined = !!(start || end);
+  const search = (
+    <>
+        <div className="relative flex items-center">
+          <Search size={13} className="absolute left-2 text-ink-3 pointer-events-none" />
+          <input
+            ref={searchInputRef}
+            className="input !h-7 w-44 !pl-7 !pr-2"
+            placeholder="Search in PDF"
+            aria-label="Search in PDF"
+            value={query}
+            disabled={!doc}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') gotoMatch(matchIdx + (e.shiftKey ? -1 : 1));
+              else if (e.key === 'Escape') {
+                setQuery('');
+                setFinding(false);
+                (e.target as HTMLInputElement).blur();
+                rootRef.current?.focus();
+              }
+              e.stopPropagation();
+            }}
+          />
+        </div>
+ {(query || !joined) && (
+        <>
+        <span className="text-xs text-ink-3 tabular-nums min-w-[64px] text-center" aria-live="polite" data-testid="pdf-match-count">
+          {matchLabel}
+        </span>
+        <button className="btn-ghost !px-1.5" onClick={() => gotoMatch(matchIdx - 1)} disabled={!matches.length} title="Previous match (Shift Enter)" aria-label="Previous match">
+          <ChevronUp size={16} />
+        </button>
+        <button className="btn-ghost !px-1.5" onClick={() => gotoMatch(matchIdx + 1)} disabled={!matches.length} title="Next match (Enter)" aria-label="Next match">
+          <ChevronDown size={16} />
+        </button>
+        </>
+        )}
+        {query && (
+          <button className="btn-ghost !px-1.5" onClick={() => setQuery('')} title="Clear search" aria-label="Clear search">
+            <X size={15} />
+          </button>
+        )}
+    </>
+  );
 
   return (
     <div
       ref={rootRef}
       tabIndex={0}
       onKeyDown={onKeyDown}
-      className={`relative flex flex-col min-h-0 bg-canvas border border-line rounded-md overflow-hidden outline-none focus-visible:border-accent ${className ?? 'h-full'}`}
+      className={`relative flex flex-col min-h-0 overflow-hidden outline-none ${plain ? '' : 'bg-canvas border border-line rounded-md focus-visible:border-accent'} ${className ?? 'h-full'}`}
       data-testid="pdf-viewer"
     >
+      {plain && finding && (
+        <div className="absolute right-4 top-3 z-10 flex items-center gap-1 rounded-md bg-surface p-1.5 text-ink-2 shadow-pop" role="search">
+          {search}
+          {!query && (
+            <button className="btn-ghost !px-1.5" onClick={() => setFinding(false)} title="Close search" aria-label="Close search">
+              <X size={15} />
+            </button>
+          )}
+        </div>
+      )}
+      {!plain && (
       <div className="flex items-center gap-1 h-10 px-2 shrink-0 border-b border-line bg-surface text-ink-2" role="toolbar" aria-label="PDF controls">
+        {start}
         <button className="btn-ghost !px-1.5" onClick={() => goToPage(page - 1)} disabled={!doc || page <= 1} title="Previous page (PgUp)" aria-label="Previous page">
           <ChevronUp size={16} />
         </button>
@@ -653,53 +824,23 @@ export default function PdfViewer({ data, initialPage = 1, onPageChange, onSelec
 
         <div className="flex-1" />
 
-        <div className="relative flex items-center">
-          <Search size={13} className="absolute left-2 text-ink-3 pointer-events-none" />
-          <input
-            ref={searchInputRef}
-            className="input !h-7 w-44 !pl-7 !pr-2"
-            placeholder="Search in PDF"
-            aria-label="Search in PDF"
-            value={query}
-            disabled={!doc}
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') gotoMatch(matchIdx + (e.shiftKey ? -1 : 1));
-              else if (e.key === 'Escape') {
-                setQuery('');
-                (e.target as HTMLInputElement).blur();
-                rootRef.current?.focus();
-              }
-              e.stopPropagation();
-            }}
-          />
-        </div>
-        <span className="text-xs text-ink-3 tabular-nums min-w-[64px] text-center" aria-live="polite" data-testid="pdf-match-count">
-          {matchLabel}
-        </span>
-        <button className="btn-ghost !px-1.5" onClick={() => gotoMatch(matchIdx - 1)} disabled={!matches.length} title="Previous match (Shift Enter)" aria-label="Previous match">
-          <ChevronUp size={16} />
-        </button>
-        <button className="btn-ghost !px-1.5" onClick={() => gotoMatch(matchIdx + 1)} disabled={!matches.length} title="Next match (Enter)" aria-label="Next match">
-          <ChevronDown size={16} />
-        </button>
-        {query && (
-          <button className="btn-ghost !px-1.5" onClick={() => setQuery('')} title="Clear search" aria-label="Clear search">
-            <X size={15} />
-          </button>
-        )}
+        {search}
 
-        <span className="w-px h-5 bg-line mx-1" />
-
+        {end ?? (
+          <>
+            <span className="w-px h-5 bg-line mx-1" />
         <button className="btn-ghost !px-1.5" onClick={openInBrowser} title="Open in the browser's PDF viewer" aria-label="Open in browser viewer">
           <ExternalLink size={15} />
         </button>
         <button className="btn-ghost !px-1.5" onClick={toggleFullscreen} title={isFullscreen ? 'Exit full screen' : 'Full screen'} aria-label="Toggle full screen">
           {isFullscreen ? <Minimize size={15} /> : <Maximize size={15} />}
         </button>
+          </>
+        )}
       </div>
+      )}
 
-      <div ref={scrollerRef} className="lc-pdf-scroll relative flex-1 min-h-0 overflow-auto bg-canvas" onMouseUp={onMouseUp} data-testid="pdf-scroller">
+      <div ref={scrollerRef} data-plain={plain || undefined} className={`lc-pdf-scroll relative flex-1 min-h-0 overflow-auto ${plain ? 'bg-white' : 'bg-canvas'}`} onMouseUp={onMouseUp} data-testid="pdf-scroller">
         {docState.status === 'loading' && (
           <div className="absolute inset-0 flex items-center justify-center text-sm text-ink-3" role="status">
             Loading PDF…
@@ -715,10 +856,12 @@ export default function PdfViewer({ data, initialPage = 1, onPageChange, onSelec
           </div>
         )}
         {doc && layout && sizes && (
-          <div className="flex flex-col items-center" style={{ width: Math.max(size.w, layout.maxW + SIDE_PAD * 2), minHeight: layout.total, paddingTop: PAD, paddingBottom: PAD, gap: GAP }}>
+          <div className="flex flex-col items-center" style={{ width: Math.max(size.w, layout.maxW + (plain ? 0 : SIDE_PAD * 2)), minHeight: layout.total, paddingTop: PAD, paddingBottom: PAD, gap: GAP }}>
             {layout.dims.map((d, i) => {
               const n = i + 1;
               const isCurPage = currentMatch?.page === n;
+              const cut = sizes[i];
+              const on = pageMarks.get(n);
               return (
                 <PageView
                   key={n}
@@ -733,6 +876,8 @@ export default function PdfViewer({ data, initialPage = 1, onPageChange, onSelec
                   query={dq}
                   current={isCurPage && perPage.has(n) ? matchIdx - perPage.get(n)! : -1}
                   token={token}
+                  crop={plain ? crops[i] : undefined}
+                  marks={on && <PdfMarks marks={on} scale={scale} x={cut.x} y={cut.y} width={cut.w} />}
                 />
               );
             })}

@@ -29,7 +29,10 @@ export interface DetectedQuestion {
 /** One page's text lines, top to bottom (as pdf.js text content grouped into lines). */
 export interface PageLines {
   page: number;
-  lines: Array<{ text: string; x: number; y: number }>;
+  /** x and y in PDF units, y growing upwards; `right` is where the line ends and `size` its largest letters. */
+  lines: Array<{ text: string; x: number; y: number; right?: number; size?: number }>;
+  /** The page's left and top edge in the same units; missing on a page that is turned round. */
+  corner?: { x: number; y: number };
 }
 
 /* ------------------------------------------------------------------ */
@@ -39,6 +42,8 @@ export interface PageLines {
 interface Line {
   text: string;
   x: number;
+  y: number;
+  size?: number;
   page: number;
   /** Position in the whole document (after header/footer removal). */
   idx: number;
@@ -63,7 +68,7 @@ function skeleton(s: string): string {
 
 /** Flatten pages into lines, dropping page numbers and headers/footers repeated across pages. */
 function prepare(pages: PageLines[]): Line[] {
-  const cleaned = pages.map((p) => ({ page: p.page, lines: p.lines.map((l) => ({ text: clean(l.text), x: l.x })).filter((l) => l.text) }));
+  const cleaned = pages.map((p) => ({ page: p.page, lines: p.lines.map((l) => ({ ...l, text: clean(l.text) })).filter((l) => l.text) }));
   // Skeletons of the first/last two lines of each page; repeated on >= 2 pages => header/footer.
   const edgeCount = new Map<string, number>();
   const exactCount = new Map<string, number>();
@@ -86,7 +91,7 @@ function prepare(pages: PageLines[]): Line[] {
     p.lines.forEach((l, i) => {
       const edge = i < 2 || i >= p.lines.length - 2;
       if (edge && (PAGE_NUMBER_RE.test(l.text) || repeated(l.text))) return;
-      out.push({ text: l.text, x: l.x, page: p.page, idx: out.length });
+      out.push({ ...l, page: p.page, idx: out.length });
     });
   }
   return out;
@@ -259,12 +264,16 @@ function questionText(rest: string, following: Line[], isMarker: (l: Line) => bo
 /* ------------------------------------------------------------------ */
 
 export function detectQuestions(pages: PageLines[]): DetectedQuestion[] {
-  const lines = prepare(pages ?? []);
+  return detect(prepare(pages ?? [])).map(({ from: _, ...q }) => q);
+}
+
+/** The questions, each with the line it starts on. */
+function detect(lines: Line[]): (DetectedQuestion & { from: number })[] {
   if (!lines.length) return [];
   const top = topLevelChain(lines);
   if (!top.length) return [];
 
-  const out: DetectedQuestion[] = [];
+  const out: (DetectedQuestion & { from: number })[] = [];
   const topIdx = new Set(top.map((t) => t.line.idx));
 
   top.forEach((t, ti) => {
@@ -298,9 +307,9 @@ export function detectQuestions(pages: PageLines[]): DetectedQuestion[] {
     const isMarker = (l: Line) => topIdx.has(l.idx) || subs.some((s) => s.line.idx === l.idx);
     const textAfter = (rest: string, from: Line) => questionText(rest, lines.slice(from.idx + 1, endIdx), isMarker);
 
-    out.push({ label, page: t.line.page, text: textAfter(head ? '' : t.rest, t.line) });
+    out.push({ label, page: t.line.page, text: textAfter(head ? '' : t.rest, t.line), from: t.line.idx });
     const push = (sub: SubCand, subLabel: string, parent: string) =>
-      out.push({ label: subLabel, parentLabel: parent, page: sub.line.page, text: textAfter(sub.rest, sub.line) });
+      out.push({ label: subLabel, parentLabel: parent, page: sub.line.page, text: textAfter(sub.rest, sub.line), from: sub.line.idx });
 
     if (letters.length >= 2) {
       letters.forEach((s, i) => {
@@ -318,6 +327,63 @@ export function detectQuestions(pages: PageLines[]): DetectedQuestion[] {
     }
   });
   return out;
+}
+
+/** A stretch of one page, in PDF units from its top left corner. */
+export interface PageSpan {
+  page: number;
+  top: number;
+  bottom: number;
+}
+
+export interface QuestionSpot {
+  /** Where the question is; more than one stretch when it runs over a page. */
+  spans: PageSpan[];
+  /** The opening words of the question a part belongs to ("Let K be compact..." for 3(b)). */
+  stem: PageSpan[];
+}
+
+/**
+ * Where the questions called `labels` sit on the page. A label that is not found (typed by hand, a scan) is left out.
+ * A question whose parts are not listed separately includes them.
+ */
+export function questionSpots(pages: PageLines[], labels: readonly string[]): Map<string, QuestionSpot> {
+  const lines = prepare(pages ?? []);
+  const found = detect(lines);
+  const wanted = new Set(labels);
+  const corners = new Map((pages ?? []).map((p) => [p.page, p.corner]));
+  const size = (l: Line) => l.size ?? 11;
+
+  const stretch = (from: number, to: number): PageSpan[] => {
+    const byPage = new Map<number, Line[]>();
+    for (const l of lines.slice(from, to)) byPage.set(l.page, [...(byPage.get(l.page) ?? []), l]);
+    const spans: PageSpan[] = [];
+    for (const [page, ls] of byPage) {
+      const corner = corners.get(page);
+      if (!corner) return [];
+      // The line the text starts on sits below any raised letters in it, which count as lines of their own.
+      const highest = page === lines[from].page ? lines[from] : ls[0];
+      const next = lines[to]?.page === page ? lines[to] : undefined;
+      // Likewise raised letters of the line that comes next: they are read before it, but they are not ours.
+      const mine = ls.filter((l) => l === highest || !next || l.y >= next.y + size(next));
+      const bottom = Math.min(...mine.map((l) => l.y - size(l) * 0.3));
+      spans.push({ page, top: corner.y - highest.y - size(highest), bottom: corner.y - (next ? Math.max(bottom, next.y + size(next)) : bottom) });
+    }
+    return spans.filter((s) => s.bottom > s.top);
+  };
+
+  const spots = new Map<string, QuestionSpot>();
+  found.forEach((q, i) => {
+    if (!wanted.has(q.label) || spots.has(q.label)) return;
+    const inside = (x: DetectedQuestion) => x.label.startsWith(`${q.label}(`);
+    const next = found.slice(i + 1).find((x) => wanted.has(x.label) || !inside(x));
+    const spans = stretch(q.from, Math.max(q.from + 1, next?.from ?? lines.length));
+    if (!spans.length) return;
+    const parent = found.findIndex((x) => x.label === q.parentLabel);
+    const opening = parent >= 0 && !wanted.has(found[parent].label) ? stretch(found[parent].from, found[parent + 1].from) : [];
+    spots.set(q.label, { spans, stem: opening });
+  });
+  return spots;
 }
 
 /** A top-level question with every line up to the next one: what a past paper is read from. */

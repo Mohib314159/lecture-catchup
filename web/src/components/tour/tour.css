@@ -20,7 +20,7 @@
 .tour-mini { display: flex; height: 190px; margin: 0 -24px 20px; border-radius: 8px 8px 0 0; background: #000; overflow: hidden; }
 .tour-mini > div { flex: 1; background: #2c5748; color: #f3f6f1; }
 .tour-mini > div::before { content: ''; display: block; height: 52px; background: #f2ebe3; border-bottom: 5px solid #a99c9d; }
-.tour-mini p { margin: 0; padding: 18px 24px; font-size: 14px; line-height: 25px; }
+.tour-mini p { margin: 0; color: #f3f6f1; padding: 18px 24px; font-size: 14px; line-height: 25px; }
 .tour-mini ul { position: absolute; top: 7px; right: 66px; display: flex; align-items: center; height: 38px; padding: 0 16px; gap: 16px; border-radius: 19px; background: #120c1c; color: #f6f3ff; font-size: 11.5px; font-weight: 600; white-space: nowrap; }
 .tour-mini li:first-child { font-weight: 500; }
 .tour-mini svg { width: 46px; height: 46px; margin: 5px 6px; flex: none; }

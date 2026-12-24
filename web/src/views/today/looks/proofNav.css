@@ -17,3 +17,4 @@ html[data-look='proof'] .tn-side > :last-child { margin-right: 0; }
 @container (min-width: 1061px) { html[data-look='proof'] .tn-side [aria-label='ChatGPT panel'] svg { display: none; } }
 @container (max-width: 1060px) { html[data-look='proof'] .tn-nav { gap: 7px; } html[data-look='proof'] .tn-side { gap: 4px; } }
 @container (max-width: 900px) { html[data-look='proof'] .tn-nav { gap: 4px; } html[data-look='proof'] .tn-nav a { padding-inline: 3px; font-size: 15px; } }
+html[data-look='proof'] .lc-toast { border-radius: 0; font-family: 'CMU Serif', 'Latin Modern Roman', Cambria, Georgia, serif; font-size: 17px; font-weight: 500; }

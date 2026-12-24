@@ -1,0 +1,77 @@
+/* The bar over a sheet at full size (SheetBar.tsx). Each look sets four colours; the layout is the same. */
+.sb { --sb-bg: rgb(var(--c-surface)); --sb-ink: rgb(var(--c-ink)); --sb-on: rgb(var(--c-canvas)); --sb-btn: rgb(var(--c-raised)); --sb-left: rgb(var(--c-line-strong)); position: relative; z-index: 2; flex: none; background: var(--sb-bg); color: var(--sb-ink); font-family: theme('fontFamily.display'); container-type: inline-size; }
+html[data-look='band'] .sb { --sb-bg: #bb91ff; --sb-ink: #120c1c; --sb-on: #fff; --sb-btn: #d2b5ff; --sb-left: #865ec2; }
+html[data-look='pad'] .sb { --sb-bg: #ffb52e; --sb-ink: #1c1a17; --sb-on: #fff; --sb-btn: #ffd27d; --sb-left: #b97a00; }
+html[data-look='proof'] .sb { --sb-bg: #fff; --sb-ink: #111; --sb-on: #fff; --sb-btn: #fff; --sb-left: #ccc; font-family: 'CMU Serif', 'Latin Modern Roman', Cambria, Georgia, serif; }
+
+.sb-row { display: flex; align-items: center; gap: 12px; height: 64px; padding-inline: 12px; }
+.sb button { cursor: pointer; }
+.sb-row > *, .sb-now > * { flex: none; }
+.sb-row > .sb-qs { flex: 1 1 0; min-width: 0; }
+.sb :focus-visible { outline: 3px solid var(--sb-ink); outline-offset: -3px; border-radius: 5px; }
+.sb-icon { display: grid; width: 44px; height: 44px; place-items: center; border-radius: 5px; }
+.sb-icon:hover { background: var(--sb-btn); }
+
+.sb-qs { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; }
+.sb-qs button { position: relative; flex: none; min-width: 40px; height: 44px; padding-inline: 8px; border-radius: 5px; font-size: 16px; font-weight: 600; }
+.sb-qs button:hover { background: var(--sb-btn); }
+.sb-qs button[aria-current] { background: var(--sb-ink); color: var(--sb-on); font-weight: 700; }
+/* Solved is underlined, attempted halfway, skipped dotted. */
+.sb-qs button::after { content: ''; position: absolute; inset: auto 8px 3px; height: 4px; }
+.sb-qs [data-status^='solved']::after { background: var(--sb-ink); }
+.sb-qs :is([data-status='stuck'], [data-status='needs-revision'])::after { right: 50%; background: var(--sb-ink); }
+.sb-qs [data-status='skipped']::after { background: radial-gradient(circle at 2px 2px, var(--sb-ink) 2px, transparent 2.4px) 0 0 / 8px 4px; }
+.sb-qs button[aria-current]::after { content: none; }
+
+.sb-now { display: flex; align-items: center; gap: 8px; }
+.sb-time { min-width: 78px; margin-right: 12px; text-align: center; font-size: 34px; line-height: 44px; font-weight: 300; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.sb-time[data-paused] { opacity: 0.55; }
+.sb-press { height: 48px; padding-inline: 20px; border-radius: 5px; background: var(--sb-btn); font-size: 16px; font-weight: 700; }
+.sb-press:hover { filter: brightness(1.06); }
+.sb-press[data-press='solved'] { padding-inline: 28px; background: var(--sb-ink); color: var(--sb-on); }
+.sb-press[data-press='solved']:hover { filter: none; opacity: 0.86; }
+.sb-word { margin-right: 12px; font-size: 16px; font-weight: 600; }
+
+.sb-done { height: 6px; background: var(--sb-left); }
+.sb-done i { display: block; height: 100%; background: #fff; transition: width 0.3s; }
+
+.sb-row > .sb-said { display: flex; align-items: center; gap: 4px 20px; font-size: 15px; line-height: 22px; font-weight: 600; white-space: nowrap; }
+.sb-said button { height: 40px; margin-left: 8px; font-weight: 700; text-decoration: underline; text-underline-offset: 4px; }
+.sb-said p:last-child > button:only-child { margin-left: 0; }
+.sb-said [role='radiogroup'] { display: flex; align-items: center; }
+.sb-said [role='radio'] { width: 32px; margin: 0; border-radius: 4px; text-decoration: none; }
+.sb-said span + [role='radio'] { margin-left: 6px; }
+.sb-said [role='radio']:hover { background: var(--sb-btn); }
+.sb-said [role='radio'][aria-checked='true'] { background: var(--sb-ink); color: var(--sb-on); }
+/* A little less room: the red pen on the sheet already says what happened. */
+@container (min-width: 1181px) and (max-width: 1420px) { .sb-what { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .sb-said p:first-child button { margin-left: 0; } }
+@container (max-width: 1180px) {
+  .sb-row > .sb-said { position: fixed; bottom: 12px; left: 50%; translate: -50%; flex-wrap: wrap; justify-content: center; width: max-content; max-width: calc(100% - 16px); padding: 4px 16px; border-radius: 6px; background: #141517; color: #fff; }
+  .sb-said :focus-visible { outline-color: #fff; }
+  .sb-said [role='radio']:hover { background: #33363b; }
+  .sb-said [role='radio'][aria-checked='true'] { background: #fff; color: #141517; }
+}
+
+/* LaTeX: boxes instead of blocks */
+html[data-look='proof'] .sb-row { border-bottom: 1px solid #111; }
+html[data-look='proof'] :is(.sb-icon, .sb-qs button, .sb-press, .sb-said) { border-radius: 0; }
+html[data-look='proof'] .sb-qs button { font-size: 18px; font-weight: 500; }
+html[data-look='proof'] :is(.sb-icon, .sb-qs button:not([aria-current])):hover { background: #f1f1ef; }
+html[data-look='proof'] .sb-time { font-weight: 500; }
+html[data-look='proof'] .sb-press { height: 40px; border: 1.5px solid #c40000; padding-inline: 14px; font-size: 18px; font-weight: 500; }
+html[data-look='proof'] .sb-press[data-press='solved'] { border-color: #111; padding-inline: 22px; }
+html[data-look='proof'] .sb-press[data-press='skipped'] { border-color: #3b63d6; }
+html[data-look='proof'] .sb-done { height: 3px; background: transparent; }
+html[data-look='proof'] .sb-done i { background: #c40000; }
+
+@container (max-width: 900px) {
+  .sb-row { gap: 4px; padding-inline: 4px; }
+  .sb-press { padding-inline: 12px; font-size: 15px; }
+  .sb-press[data-press='solved'] { padding-inline: 16px; }
+  .sb-time { min-width: 62px; margin-right: 4px; font-size: 26px; }
+}
+@container (max-width: 620px) {
+  .sb-row { flex-wrap: wrap; height: auto; padding-block: 6px 8px; }
+  .sb-now { order: 1; width: 100%; justify-content: center; gap: 6px; }
+  .sb-press { height: 44px; padding-inline: 10px; }
+}

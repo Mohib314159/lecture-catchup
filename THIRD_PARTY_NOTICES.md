@@ -13,6 +13,7 @@ Versions are those locked in `web/package-lock.json` at the time of writing. Onl
 | JetBrains Mono | 5.3.1 (Fontsource) | SIL OFL 1.1 | Monospace font | font-jetbrains-mono-OFL-1.1.txt |
 | Plus Jakarta Sans | 5.3.1 (Fontsource) | SIL OFL 1.1 | Heading font | font-plus-jakarta-sans-OFL-1.1.txt |
 | Besley | 5.3.1 (Fontsource) | SIL OFL 1.1 | Titles in the tear-off pad look, and its number on a lecture | font-besley-OFL-1.1.txt |
+| Mynerve | 5.3.1 (Fontsource) | SIL OFL 1.1 | Times written beside the ticks on a problem sheet | font-mynerve-OFL-1.1.txt |
 | CMU Serif (Computer Modern Unicode) | 5.2.2 (Fontsource) | SIL OFL 1.1 | Text in the LaTeX look | font-cmu-serif-OFL-1.1.txt |
 | Albert Sans | 5.3.1 (Fontsource) | SIL OFL 1.1 | Text in the tear-off pad look | font-albert-sans-OFL-1.1.txt |
 | PDF.js (pdfjs-dist) | 6.5.438 | Apache-2.0 | PDF viewing and text extraction | pdfjs-dist-Apache-2.0.txt |

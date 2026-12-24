@@ -1,14 +1,16 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Download, ExternalLink, FileUp, Link2, Maximize2, Minimize2, Search } from 'lucide-react';
+import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
+import { Download, ExternalLink, FileUp, Link2, Maximize2, MoreHorizontal, Search } from 'lucide-react';
 import type { DetectedQuestion, LibraryResource, ProblemSheet, SheetQuestion } from '@core';
-import PdfViewer from '../../components/pdf/PdfViewer';
+import PdfViewer, { type PdfHandle, type PdfJump } from '../../components/pdf/PdfViewer';
 import { EmptyState } from '../../components/ui';
+import { Menu, type MenuItem } from '../../components/ui/Menu';
 import * as library from '../../state/library';
 import { ensureResourceBlob, getResourceBlob, useDownloadFailure, useLibrary } from '../../state/library';
 import { linkSheetResource, readSolutionQuestions, saveLastPage, solutionPage } from '../../state/questions';
 import { noteSheet } from '../../state/resume';
 import { openExternal } from '../../state/workspace';
 import { toast } from '../../lib/toast';
+import { useSheetMarks } from './hooks';
 
 /* The library agent may add these; they are looked up at runtime so this file compiles either way. */
 type SuggestFn = (sheet: ProblemSheet) => unknown;
@@ -57,11 +59,22 @@ interface SolutionView {
   onAt: (label: string) => void;
 }
 
+/** What the bar over the full-size sheet can ask of it. */
+export interface PaneHandle {
+  viewer: PdfHandle | null;
+  /** Choosing another PDF, importing one, opening the original. */
+  files: MenuItem[];
+}
+
 interface Props {
   sheet: ProblemSheet;
   onSelectText: (text: string) => void;
+  /** The sheet alone, filling the screen: every control is in the bar above it. */
   fullscreen: boolean;
-  onToggleFullscreen: () => void;
+  onFullscreen: () => void;
+  handle?: Ref<PaneHandle>;
+  /** The question being worked on. */
+  current?: SheetQuestion;
   /** Jump the sheet PDF to a page (the question being worked on). */
   goTo?: { page: number; seq: number };
   /** Revealed solutions: shown in a second view of this pane, never a new tab. */
@@ -70,7 +83,7 @@ interface Props {
   onView?: (v: 'sheet' | 'solutions') => void;
 }
 
-export function PdfPane({ sheet, onSelectText, fullscreen, onToggleFullscreen, goTo, solution, view = 'sheet', onView }: Props) {
+export function PdfPane({ sheet, onSelectText, fullscreen, onFullscreen, handle, current, goTo, solution, view = 'sheet', onView }: Props) {
   const showSolutions = !!solution && view === 'solutions';
   const resources = useLibrary();
   const resource = sheet.resourceId ? resources.find((r) => r.id === sheet.resourceId) : undefined;
@@ -159,65 +172,70 @@ export function PdfPane({ sheet, onSelectText, fullscreen, onToggleFullscreen, g
   const original = sheet.url || resource?.url || resource?.fileUrl;
   const viewerKey = source.state === 'ready' ? `${resourceId ?? 'local'}:${source.blob.size}` : 'none';
 
-  const toolbar = (
-    <div className="flex h-11 shrink-0 items-center gap-1 px-3">
-      {solution ? (
-        <div role="tablist" aria-label="PDF" className="mr-2 flex shrink-0 gap-0.5 rounded-md bg-raised/70 p-0.5">
-          {(['sheet', 'solutions'] as const).map((v) => (
-            <button
-              key={v}
-              type="button"
-              role="tab"
-              aria-selected={view === v}
-              onClick={() => onView?.(v)}
-              className={`h-8 rounded-sm px-3 text-sm font-medium transition-colors ${view === v ? 'bg-overlay text-ink' : 'text-ink-3 hover:text-ink-2'}`}
-            >
-              {v === 'sheet' ? 'Sheet' : 'Solutions'}
-            </button>
-          ))}
-        </div>
-      ) : null}
-      <div className="min-w-0 flex-1 truncate text-sm text-ink-2">
-        {showSolutions
-          ? solution!.title
-          : source.state === 'ready' && source.temporary
-            ? 'Imported PDF (not kept)'
-            : resource?.title ?? (resourceId ? 'Linked PDF' : 'No PDF linked')}
-      </div>
-      {original && (
-        <button type="button" className="btn-ghost" onClick={() => openExternal(original, 'original')} title="Open the original in a tab">
-          <ExternalLink size={14} strokeWidth={1.75} />
-          <span className="hidden xl:inline">Original</span>
+  /* ---- where the questions are, and keeping the current one in view ---- */
+  const { spots, marks } = useSheetMarks(source.state === 'ready' ? source.blob : undefined, sheet.questions ?? [], current?.id);
+  const [follow, setFollow] = useState<PdfJump>();
+  const followed = useRef<string>();
+  useEffect(() => {
+    const spot = current && spots.get(current.label);
+    if (!spot) return;
+    // On opening, the page you were reading wins: only move within it.
+    const opening = followed.current === undefined;
+    if (followed.current === current.id) return;
+    followed.current = current.id;
+    const start = spot.stem.at(-1)?.page === spot.spans[0].page ? spot.stem.at(-1)! : spot.spans[0];
+    setFollow((f) => ({ page: spot.spans[0].page, span: { top: start.top, bottom: spot.spans[0].bottom }, onlyIfHere: opening, seq: (f?.seq ?? 0.5) + 1 })); // halves: never the same number as a page jump
+  }, [current, spots]);
+  const viewer = useRef<PdfHandle>(null);
+
+  const files: MenuItem[] = [
+    ...(original ? [{ label: 'Open the original', icon: <ExternalLink size={15} strokeWidth={1.75} />, onSelect: () => openExternal(original, 'original') }] : []),
+    { label: resourceId ? 'Change PDF' : 'Link PDF', icon: <Link2 size={15} strokeWidth={1.75} />, onSelect: () => setPicking((v) => !v) },
+    { label: 'Import a PDF', icon: <FileUp size={15} strokeWidth={1.75} />, onSelect: () => fileRef.current?.click() },
+  ];
+  const filesRef = useRef(files);
+  filesRef.current = files;
+  useImperativeHandle(handle, () => ({
+    get viewer() {
+      return viewer.current;
+    },
+    get files() {
+      return filesRef.current;
+    },
+  }));
+
+  const tabs = solution && (
+    <div role="tablist" aria-label="PDF" className="mr-1 flex shrink-0 gap-0.5 rounded-md bg-raised/70 p-0.5">
+      {(['sheet', 'solutions'] as const).map((v) => (
+        <button
+          key={v}
+          type="button"
+          role="tab"
+          aria-selected={view === v}
+          onClick={() => onView?.(v)}
+          className={`h-7 rounded-sm px-2.5 text-sm font-medium transition-colors ${view === v ? 'bg-overlay text-ink' : 'text-ink-3 hover:text-ink-2'}`}
+        >
+          {v === 'sheet' ? 'Sheet' : 'Solutions'}
         </button>
-      )}
-      <button type="button" className="btn-ghost" onClick={() => setPicking((v) => !v)} title="Choose a different PDF">
-        <Link2 size={14} strokeWidth={1.75} />
-        <span className="hidden xl:inline">{resourceId ? 'Change' : 'Link PDF'}</span>
+      ))}
+    </div>
+  );
+  const end = (
+    <>
+      <Menu label="PDF options" triggerClassName="btn-ghost !px-1.5" trigger={<MoreHorizontal size={16} strokeWidth={1.75} />} items={files} />
+      <button type="button" className="btn-ghost shrink-0 !px-2 font-medium text-ink" onClick={onFullscreen} aria-label="Full screen PDF" title="Just the sheet, as big as it goes, with the timer on top">
+        <Maximize2 size={14} strokeWidth={2} />
+        <span className="hidden xl:inline">Full size</span>
       </button>
-      <button type="button" className="btn-ghost" onClick={() => fileRef.current?.click()} title="Open a PDF from this computer">
-        <FileUp size={14} strokeWidth={1.75} />
-        <span className="hidden xl:inline">Import</span>
-      </button>
-      <button
-        type="button"
-        className="btn-ghost"
-        onClick={onToggleFullscreen}
-        aria-label={fullscreen ? 'Exit full screen' : 'Full screen PDF'}
-        title={fullscreen ? 'Exit full screen (Esc)' : 'Full screen'}
-      >
-        {fullscreen ? <Minimize2 size={14} strokeWidth={1.75} /> : <Maximize2 size={14} strokeWidth={1.75} />}
-      </button>
-      <input
-        ref={fileRef}
-        type="file"
-        accept="application/pdf,.pdf"
-        className="hidden"
-        onChange={(e) => {
-          const f = e.target.files?.[0];
-          e.target.value = '';
-          if (f) void importFile(f);
-        }}
-      />
+    </>
+  );
+  const showing = !picking && source.state === 'ready';
+  // One row of controls: the viewer's own, with these added. Without a PDF on screen they get a row to themselves.
+  const toolbar = !fullscreen && (showSolutions || !showing) && (
+    <div className="flex h-10 shrink-0 items-center gap-1 px-2">
+      {tabs}
+      <div className="min-w-0 flex-1 truncate text-sm text-ink-2">{showSolutions ? solution!.title : (resource?.title ?? (resourceId ? 'Linked PDF' : 'No PDF linked'))}</div>
+      {end}
     </div>
   );
 
@@ -247,7 +265,12 @@ export function PdfPane({ sheet, onSelectText, fullscreen, onToggleFullscreen, g
           noteSheet(sheet.id, { page: p });
         }}
         onSelectText={(t) => onSelectText(t)}
-        goTo={jumpTo}
+        goTo={current && spots.has(current.label) ? follow : jumpTo}
+        marks={marks}
+        plain={fullscreen}
+        handle={viewer}
+        start={tabs}
+        end={end}
         className="h-full w-full"
       />
     );
@@ -324,7 +347,18 @@ export function PdfPane({ sheet, onSelectText, fullscreen, onToggleFullscreen, g
   return (
     <div className="relative flex h-full min-h-0 flex-col">
       {toolbar}
-      <div className="relative min-h-0 flex-1 overflow-hidden rounded-md bg-canvas/40">
+      <input
+        ref={fileRef}
+        type="file"
+        accept="application/pdf,.pdf"
+        className="hidden"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          e.target.value = '';
+          if (f) void importFile(f);
+        }}
+      />
+      <div className={`relative min-h-0 flex-1 overflow-hidden ${fullscreen ? 'bg-canvas' : 'rounded-md bg-canvas/40'}`}>
         {/* The sheet stays mounted under the solutions so its scroll position is kept. */}
         <div className={`absolute inset-0 ${showSolutions ? 'pointer-events-none invisible' : ''}`} aria-hidden={showSolutions || undefined}>
           {body}

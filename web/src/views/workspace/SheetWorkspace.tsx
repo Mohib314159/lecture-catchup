@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Check, MessageCircle, Pause, PenLine, Play, SkipForward, X } from 'lucide-react';
+import { ArrowLeft, MessageCircle } from 'lucide-react';
 import { today as todayFn } from '@core';
 import type { ProblemSheet, SheetQuestion } from '@core';
 import { isFresh, openLapSec, runSummary } from '@core/questions';
 import { useSessionBarSpace } from '../../components/session';
+import { useBarRoom } from '../../components/session/shared';
 import { EmptyState } from '../../components/ui';
 import { dialogOpen, isTypingTarget } from '../../lib/keys';
 import { toast } from '../../lib/toast';
@@ -15,9 +16,10 @@ import { getSession, session } from '../../state/session';
 import { leaveSheetScreen, sheetOrigin, useViewState } from '../../state/viewState';
 import { useAppState } from '../../state/store';
 import { LapCard } from './LapCard';
-import { PdfPane } from './PdfPane';
+import { PdfPane, type PaneHandle } from './PdfPane';
 import { QuestionDetail } from './QuestionDetail';
 import { QuestionList, QuestionSetup } from './QuestionList';
+import { SheetBar } from './SheetBar';
 import { SheetHeader } from './SheetHeader';
 import { SheetSummary } from './SheetSummary';
 import { SolutionsOffer } from './Solutions';
@@ -27,6 +29,8 @@ import { TITLES } from '../../components/shell/nav';
 
 /** Below this width the PDF and the work panel become two tabs instead of two columns. */
 const NARROW_PX = 880;
+/** On this device: '1' when the last sheet was left at full size. */
+const FULL_KEY = 'lc:ws:full';
 
 export default function SheetWorkspace() {
   const id = useRouteParam();
@@ -45,10 +49,11 @@ export default function SheetWorkspace() {
   return <Workspace key={sheet.id} sheet={sheet} />;
 }
 
+const backLabel = () => `Back to ${TITLES[sheetOrigin() as keyof typeof TITLES] ?? 'Today'}`;
+
 /** Back to the screen the sheet was opened from, as it was left. */
 function BackButton({ className = 'btn-ghost h-9' }: { className?: string }) {
-  const route = sheetOrigin() as keyof typeof TITLES;
-  const label = `Back to ${TITLES[route] ?? 'Today'}`;
+  const label = backLabel();
   return (
     <button type="button" className={`shrink-0 ${className}`} onClick={leaveSheetScreen} title={`${label} (Alt+Left)`}>
       <ArrowLeft size={16} strokeWidth={1.75} />
@@ -167,14 +172,19 @@ function Workspace({ sheet }: { sheet: ProblemSheet }) {
     match.item && !revealed ? <SolutionsOffer sheet={sheet} match={match} mode="offer" onReveal={reveal} /> : null;
 
   /* ---- keyboard ---- */
-  const [fullscreen, setFullscreen] = useState(false);
+  const [fullscreen, setFull] = useState(() => localStorage.getItem(FULL_KEY) === '1' && !!sheet.resourceId && qs.length > 0);
+  // Whichever way you like to work is how the next sheet opens.
+  const setFullscreen = useCallback((v: boolean) => {
+    setFull(v);
+    localStorage.setItem(FULL_KEY, v ? '1' : '0');
+  }, []);
   const keyState = useRef({ sheetId: sheet.id, current, running: !!running, fullscreen, rateQ: run?.lastPress?.questionId, rateAt: run?.lastPress?.at });
   keyState.current = { sheetId: sheet.id, current, running: !!running, fullscreen, rateQ: run?.lastPress?.questionId, rateAt: run?.lastPress?.at };
   useEffect(() => {
     let swallowSpaceUp = false;
     const down = (e: KeyboardEvent) => {
       const k = keyState.current;
-      if (e.key === 'Escape' && k.fullscreen && !dialogOpen() && !isTypingTarget(e.target)) {
+      if (e.key === 'Escape' && k.fullscreen && !dialogOpen() && !isTypingTarget(e.target) && !document.querySelector('[role="menu"]')) {
         setFullscreen(false);
         return;
       }
@@ -249,12 +259,15 @@ function Workspace({ sheet }: { sheet: ProblemSheet }) {
   const detectAgain = (force = true) =>
     void detectSheetQuestions(sheet.id, { force }).then((r) => toast(detectMessage(r)));
 
+  const pane = useRef<PaneHandle>(null);
   const pdf = (
     <PdfPane
       sheet={sheet}
       onSelectText={onSelectText}
       fullscreen={fullscreen}
-      onToggleFullscreen={() => setFullscreen((v) => !v)}
+      onFullscreen={() => setFullscreen(true)}
+      handle={pane}
+      current={current}
       goTo={jump}
       solution={
         revealed && match.item
@@ -354,12 +367,37 @@ function Workspace({ sheet }: { sheet: ProblemSheet }) {
   const fillH = useFillHeight(rootRef, (isMobile ? 64 : 0) + barSpace);
   const heightStyle = { height: fillH ?? 'calc(100dvh - var(--lc-head, 3.5rem))' };
 
+  // Beside the ChatGPT panel, not under it.
+  const chat = useBarRoom();
   if (fullscreen) {
+    const showing = revealed && pdfView === 'solutions';
+    const solutions = !match.item
+      ? undefined
+      : revealed
+        ? { label: showing ? 'Back to the sheet' : 'Show solutions', go: () => setPdfView(showing ? 'sheet' : 'solutions') }
+        : {
+            label: match.confidence === 'high' ? 'Show solutions' : 'Show solutions (a guess)',
+            title: `${match.item.title}. The page may show answers to other questions too.`,
+            go: reveal,
+          };
     return (
       <div ref={rootRef} style={heightStyle}>
-        <div className="fixed inset-0 z-40 flex flex-col gap-2 bg-canvas p-3">
-          <div className="card min-h-0 flex-1 overflow-hidden">{pdf}</div>
-          <FullscreenBar sheet={sheet} question={current} seconds={lapSec} running={!!running} onExit={() => setFullscreen(false)} />
+        <div className="fixed inset-y-0 left-0 z-[55] flex flex-col bg-canvas" style={{ right: chat.right }}>
+          <SheetBar
+            sheet={sheet}
+            run={run}
+            current={current}
+            running={!!running}
+            lapSec={lapSec}
+            pane={pane}
+            back={{ label: backLabel(), go: leaveSheetScreen }}
+            onPause={() => pauseSheet(sheet.id)}
+            onResume={() => resumeSheet(sheet.id)}
+            onPick={revisit}
+            solutions={solutions}
+            onExit={() => setFullscreen(false)}
+          />
+          <div className="min-h-0 flex-1">{pdf}</div>
         </div>
       </div>
     );
@@ -409,47 +447,6 @@ function Workspace({ sheet }: { sheet: ProblemSheet }) {
         </div>
       )}
       </div>
-    </div>
-  );
-}
-
-/** Full-screen PDF: the lap controls stay one press away. */
-function FullscreenBar(props: { sheet: ProblemSheet; question?: SheetQuestion; seconds: number; running: boolean; onExit: () => void }) {
-  const q = props.question;
-  const id = props.sheet.id;
-  return (
-    <div className="card flex h-14 shrink-0 items-center gap-3 px-3">
-      <BackButton className="btn-ghost h-10" />
-      <span className="hidden min-w-0 truncate text-sm text-ink-3 xl:inline">{props.sheet.title}</span>
-      <div className="mx-auto flex items-center gap-2">
-        {q ? (
-          <>
-            <span className="num text-[15px] font-semibold text-ink">{q.label}</span>
-            <span className={`num w-20 text-center font-display text-2xl font-bold ${props.running ? 'text-ink' : 'text-ink-3'}`}>{clock(props.seconds)}</span>
-            <button type="button" className="btn h-10" onClick={() => (props.running ? pauseSheet(id) : resumeSheet(id))} aria-label={props.running ? 'Pause' : 'Resume'}>
-              {props.running ? <Pause size={16} strokeWidth={2} /> : <Play size={16} strokeWidth={2} fill="currentColor" />}
-            </button>
-            <button type="button" className="btn h-10" onClick={() => lapTimer.press(id, 'solved')} title="Solved (S)">
-              <Check size={16} strokeWidth={2.25} className="text-good" />
-              Solved
-            </button>
-            <button type="button" className="btn h-10" onClick={() => lapTimer.press(id, 'attempted')} title="Attempted (A)">
-              <PenLine size={16} strokeWidth={2.25} className="text-warn" />
-              Attempted
-            </button>
-            <button type="button" className="btn h-10" onClick={() => lapTimer.press(id, 'skipped')} title="Skip (K)">
-              <SkipForward size={16} strokeWidth={2.25} />
-              Skip
-            </button>
-          </>
-        ) : (
-          <span className="text-sm text-ink-3">{(props.sheet.questions ?? []).length ? 'All questions done' : 'No questions yet'}</span>
-        )}
-      </div>
-      <button type="button" className="btn h-10" onClick={props.onExit}>
-        <X size={14} strokeWidth={2} />
-        Exit <span className="kbd">Esc</span>
-      </button>
     </div>
   );
 }

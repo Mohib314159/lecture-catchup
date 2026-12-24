@@ -17,11 +17,12 @@ const Y_TOL = 3;
 interface RawItem {
   str: string;
   transform: number[];
+  width?: number;
 }
 
 /** Group pdf.js text items into lines: top to bottom, items left to right, gaps become spaces. */
 export function itemsToLines(items: readonly RawItem[]): PageLines['lines'] {
-  const rows: Array<{ y: number; items: Array<{ x: number; w: number; str: string }> }> = [];
+  const rows: Array<{ y: number; items: Array<{ x: number; w: number; str: string; right?: number; size: number }> }> = [];
   for (const it of items) {
     if (!it.str || !it.str.trim()) continue;
     const x = it.transform[4];
@@ -29,7 +30,7 @@ export function itemsToLines(items: readonly RawItem[]): PageLines['lines'] {
     const size = Math.abs(it.transform[3]) || Math.abs(it.transform[0]) || 10;
     // Approximate width from the font size when pdf.js did not give one (only used for gap detection).
     const row = rows.find((r) => Math.abs(r.y - y) <= Y_TOL);
-    const entry = { x, w: it.str.length * size * 0.5, str: it.str };
+    const entry = { x, w: it.str.length * size * 0.5, str: it.str, size, right: it.width ? x + it.width : undefined };
     if (row) row.items.push(entry);
     else rows.push({ y, items: [entry] });
   }
@@ -43,7 +44,8 @@ export function itemsToLines(items: readonly RawItem[]): PageLines['lines'] {
       text += s.str;
       prevEnd = s.x + s.w;
     }
-    return { text, x: sorted[0].x, y: r.y };
+    const ends = sorted.flatMap((s) => (s.right === undefined ? [] : [s.right]));
+    return { text, x: sorted[0].x, y: r.y, size: Math.max(...sorted.map((s) => s.size)), ...(ends.length ? { right: Math.max(...ends) } : {}) };
   });
 }
 
@@ -62,7 +64,8 @@ export async function readPdfLines(blob: Blob): Promise<PageLines[] | null> {
         const page = await doc.getPage(p);
         const tc = await page.getTextContent();
         const items = tc.items.filter((i): i is typeof i & RawItem => 'str' in i && 'transform' in i);
-        pages.push({ page: p, lines: itemsToLines(items) });
+        const upright = page.view && page.rotate % 360 === 0;
+        pages.push({ page: p, lines: itemsToLines(items), ...(upright ? { corner: { x: page.view[0], y: page.view[3] } } : {}) });
         page.cleanup();
       } catch {
         pages.push({ page: p, lines: [] });

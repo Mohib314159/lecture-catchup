@@ -2,7 +2,7 @@
 .lc-pdf-scroll { overflow-anchor: none; }
 
 .lc-pdf-page { position: relative; background: #fff; box-shadow: 0 10px 30px -10px rgb(0 0 0 / 0.45), 0 0 0 1px rgb(var(--c-line-strong)); flex: none; }
-.lc-pdf-page > .lc-pdf-canvas-host { position: absolute; inset: 0; }
+.lc-pdf-canvas-host { position: absolute; inset: 0; }
 .lc-pdf-page canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 
 .lc-pdf-text {
@@ -32,3 +32,22 @@
 .lc-pdf-text mark.lc-hl-cur { background: rgb(var(--c-accent) / 0.55); outline: 1px solid rgb(var(--c-accent) / 0.95); }
 
 .lc-pdf-skeleton { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: rgb(var(--c-ink-3)); font: 12px/16px system-ui, sans-serif; }
+
+/* Only the pages (a sheet being worked on): the paper is the screen. */
+[data-plain] .lc-pdf-page { box-shadow: none; }
+[data-plain] .lc-pdf-page + .lc-pdf-page { margin-top: 10px; }
+
+/* Highlighter and red pen (PdfMarks.tsx). The paper is white in every palette, so the colours are fixed. */
+.lc-pdf-page { isolation: isolate; }
+.lc-pdf-marks { position: absolute; inset: 0; pointer-events: none; }
+.lc-hi { position: absolute; background: #ffec75; mix-blend-mode: multiply; animation: lc-hi 0.32s cubic-bezier(0.3, 0.7, 0.2, 1); transform-origin: 0 50%; }
+.lc-hi[data-kind='stem'] { background: #fff8d2; animation: none; }
+@keyframes lc-hi { from { transform: scaleX(0); } }
+.lc-pen { position: absolute; display: flex; align-items: flex-start; gap: 7px; transform: translateX(-100%); color: #c8201a; }
+.lc-pen b { font: 400 22px/32px 'Mynerve', cursive; white-space: nowrap; }
+.lc-pen svg { width: 32px; height: 28px; flex: none; overflow: visible; }
+.lc-pen path { fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 60; animation: lc-pen 0.4s ease-out; }
+@keyframes lc-pen { from { stroke-dashoffset: 60; } }
+[data-testid='pdf-scroller']:not([data-plain]) .lc-pen b { font-size: 17px; line-height: 28px; }
+[data-testid='pdf-scroller']:not([data-plain]) .lc-pen svg { width: 24px; height: 21px; margin-top: 3px; }
+@media (prefers-reduced-motion: reduce) { .lc-hi, .lc-pen path { animation: none; } }

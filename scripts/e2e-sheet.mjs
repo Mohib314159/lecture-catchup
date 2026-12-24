@@ -183,6 +183,24 @@ try {
   check('Undo goes back to 2(b) and removes its lap', (await onQuestion('2(b)')) && !(await question('2(b)')).laps?.length);
   await shot('sheet-1440');
 
+  // ---- full size: one bar over the sheet, the question highlighted, red pen on the finished ones
+  await app.getByRole('button', { name: 'Full screen PDF' }).click();
+  const drawn = (kind) => app.locator(`[data-plain] .lc-pdf-marks [data-kind="${kind}"]`);
+  await drawn('now').first().waitFor();
+  const inBar = () => app.getByRole('navigation', { name: 'Questions' }).locator('[aria-current]').innerText();
+  check('full size highlights 2(b), and 1 and 2(a) are marked in red pen', (await inBar()) === '2(b)' && (await drawn('now').count()) === 1 && (await drawn('stem').count()) === 1 && (await drawn('solved').count()) === 1 && (await drawn('attempted').count()) === 1);
+  // The highlight has to sit on the question's own words.
+  const words = await app.locator('[data-plain] .lc-pdf-text span', { hasText: /^\(b\)/ }).first().boundingBox();
+  const lit = await drawn('now').first().boundingBox();
+  check('the highlight is on the right line', !!words && lit.y <= words.y + 4 && lit.y + lit.height >= words.y + words.height - 4 && lit.height < words.height * 2.5, JSON.stringify([words, lit]));
+  await shot('full-1440');
+  await app.getByRole('button', { name: 'Tools' }).click();
+  await app.getByRole('menuitem', { name: /Search in the sheet/ }).click();
+  check('Search in the sheet opens ready to type', !!(await waitFor(() => app.evaluate(() => document.activeElement?.getAttribute('aria-label') === 'Search in PDF' || document.activeElement?.getAttribute('placeholder') === 'Search in PDF'))));
+  await app.getByRole('button', { name: 'Close search' }).click();
+  await app.keyboard.press('Escape');
+  check('Esc goes back to the question list, on the same question', await onQuestion('2(b)'));
+
   // ---- reload, Back, time away
   await sleep(1200);
   await app.reload();

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.13.0 (the problem sheet, marked as you go)
+
+- Problem sheets have a full-size view with one bar on top. Your question numbers, the timer, Solved, Attempted and Skip are all in it, and everything else is under the three dots.
+- The question you are on is highlighted on the sheet itself, with the opening line it belongs to in a paler yellow. Finished ones get a red pen tick in the margin with your time. This works on sheets you already have; a scan just shows without marks.
+- The empty margins are cut off, so the text is much bigger, and the next question comes into view by itself.
+- The next sheet opens the way you left the last one: full size, or with the question list beside it.
+- With the list beside it, the sheet has one row of controls instead of two, and the timer is no longer a box inside a box.
+- The small messages that carry Undo are bigger and easier to spot.
+
 ## 0.12.0 (a small face on your lectures, and two new looks)
 
 - The window on a lecture is now a small dot in the corner. Its two eyes are the minutes left and the ring is how much you have watched. It sits in the black beside the video, so it does not cover the board, and playing or pausing never opens anything.

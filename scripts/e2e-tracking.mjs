@@ -118,7 +118,12 @@ try {
   const setState = (s) => sw.evaluate((st) => chrome.storage.local.set({ 'lc:state': st }), s);
   // A new install opens the app, which saves an empty start state. Let that finish before seeding.
   await waitFor(() => sw.evaluate(async () => !!(await chrome.storage.local.get('lc:state'))['lc:state']), 20000);
-  await setState(seedState());
+  // On a slow machine that page can still be saving: seed again until it stays.
+  for (let i = 0; i < 6; i++) {
+    await setState(seedState());
+    await sleep(700);
+    if (await lectureInState()) break;
+  }
 
   // ---------------------------------------------------------------- lesson page + overlay
   const lp = await ctx.newPage();

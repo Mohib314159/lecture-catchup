@@ -21,7 +21,8 @@ export function Menu({
 }: {
   label: string;
   trigger: ReactNode;
-  items: MenuItem[];
+  /** A function is asked each time the menu opens. */
+  items: MenuItem[] | (() => MenuItem[]);
   align?: 'left' | 'right';
   className?: string;
   triggerClassName?: string;
@@ -53,7 +54,7 @@ export function Menu({
         <div
           role="menu"
           aria-label={label}
-          className={`absolute top-full z-30 mt-1.5 min-w-[220px] rounded-lg border border-line bg-overlay p-1 shadow-pop ${align === 'right' ? 'right-0' : 'left-0'}`}
+          className={`absolute top-full z-30 mt-1.5 w-max min-w-[220px] max-w-[320px] rounded-lg border border-line bg-overlay p-1 shadow-pop ${align === 'right' ? 'right-0' : 'left-0'}`}
           onKeyDown={(e) => {
             if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
             e.preventDefault();
@@ -62,7 +63,7 @@ export function Menu({
             els[(i + (e.key === 'ArrowDown' ? 1 : -1) + els.length) % els.length]?.focus();
           }}
         >
-          {items.map((it) => (
+          {(typeof items === 'function' ? items() : items).map((it) => (
             <button
               key={it.label}
               type="button"

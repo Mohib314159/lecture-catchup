@@ -54,6 +54,37 @@ export function fitWidthZoom(containerWidth: number, widestPagePts: number, padd
   return clampZoom((containerWidth - padding * 2) / (widestPagePts * CSS_UNITS));
 }
 
+/**
+ * Zoom for reading a sheet whose margins have been cut off: as large as is comfortable, with room beside the text for
+ * the pen marks. `h` is given for a single page, which then fits on one screen unless that would make it small.
+ */
+export function fitTextZoom(room: { w: number; h: number }, text: { w: number; h?: number }): number {
+  if (room.w <= 0 || text.w <= 0) return 1;
+  const side = room.w >= 1100 ? 132 : room.w >= 600 ? 88 : 20;
+  const wide = Math.min((room.w - side * 2) / (text.w * CSS_UNITS), 1.75);
+  const tall = text.h ? room.h / (text.h * CSS_UNITS) : 0;
+  return clampZoom(tall >= 1.2 ? Math.min(wide, tall) : wide);
+}
+
+/** The part of a rendered page with anything on it; undefined for a blank one. */
+export function inkBox({ data, width, height }: Pick<ImageData, 'data' | 'width' | 'height'>): { l: number; t: number; r: number; b: number } | undefined {
+  let l = width;
+  let t = height;
+  let r = -1;
+  let b = -1;
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const i = (y * width + x) * 4;
+      if (data[i] > 235 && data[i + 1] > 235 && data[i + 2] > 235) continue;
+      if (x < l) l = x;
+      if (x > r) r = x;
+      if (y < t) t = y;
+      if (y > b) b = y;
+    }
+  }
+  return r < 0 ? undefined : { l, t, r: r + 1, b: b + 1 };
+}
+
 /** Cumulative top offsets (px) of each page in a vertical column, plus the total height. */
 export function pageOffsets(heights: number[], gap: number, pad: number): { tops: number[]; total: number } {
   const tops: number[] = [];
