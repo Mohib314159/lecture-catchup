@@ -154,8 +154,8 @@ function decorate(rows: Element[]): void {
         pill = document.createElement('span');
         pill.className = 'lc-pill';
         pill.style.cssText =
-          'display:inline-block;margin-left:8px;padding:1px 8px;font-size:11px;line-height:16px;border-radius:999px;' +
-          'background:rgba(139,156,247,0.15);color:#8B9CF7;pointer-events:none;vertical-align:middle;';
+          'display:inline-block;margin-left:8px;padding:1px 7px;font-size:11px;font-weight:600;line-height:17px;border-radius:4px;' +
+          'background:#141517;color:#F2F2F0;pointer-events:none;vertical-align:middle;';
         row.appendChild(pill);
       }
       if (pill.textContent !== text) pill.textContent = text;

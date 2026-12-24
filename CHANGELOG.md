@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.10.0 (a new Today, and a lecture card that gets out of the way)
+
+- Today has a new look. The next task fills the top of the page in purple, with the time left in big numbers, the rest of today underneath and your finish date beside it. The menu runs along the top of every page. On a laptop screen the whole day fits without scrolling.
+- The old layout is still there: Settings > Appearance > Original.
+- The card on top of a lecture is redrawn to match. The green and purple are gone, everything fits on one row, and it folds down to a small strip with the time left while the video plays, so it stops covering the board. Point at it or pause to open it. The ? button has a switch to keep it open.
+- Echo360's player bar, the Skip intro button, the Ask ChatGPT card, the labels on the class list and the toolbar popup match too.
+
 ## 0.9.3 (an interrupted sync picks itself up)
 
 - Fixed: closing the dashboard halfway through a Moodle sync could leave it saying "Syncing", with Sync now greyed out, until later that day or the next. The next window now notices nobody is syncing and starts it again.

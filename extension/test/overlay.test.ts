@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
-import { aheadBehindText, completionLabel, etaMainPart, fmtClock, fmtMin, remainingWallSec, studyEtaText, videoEtaText } from '../src/echo/overlay/format';
+import { aheadBehindText, completionLabel, etaMainPart, fmtClock, fmtMin, remainingWallSec, studyEtaText, videoLeft } from '../src/echo/overlay/format';
 import { MAX_CAPTURES, appendCapture, makeCapture } from '../src/echo/overlay/captures';
 import { commandForKey, isTypingTarget } from '../src/echo/overlay/keys';
 import { isEchoUrl, navFailureMessage, navigate } from '../src/echo/overlay/nav';
-import { NEUTRAL_COLOR, buildContext, readState } from '../src/echo/overlay/context';
+import { NEUTRAL_COLOR, buildContext, readState, shownColor } from '../src/echo/overlay/context';
 import { resumeTarget } from '../src/echo/overlay/controller';
 import { sampleState } from '../../core/src/sample';
 import { migrateState } from '../../core/src/migrate';
@@ -26,19 +26,22 @@ describe('format', () => {
   it('video ETA divides by speed and updates with position and rate', () => {
     const v = { durationSec: 3600, positionSec: 0, speed: 2, paused: false };
     expect(remainingWallSec(v)).toBe(1800);
-    const t = videoEtaText(v, NOW)!;
-    expect(t.startsWith('30 min left @ 2x · finishes at ')).toBe(true);
-    expect(videoEtaText({ ...v, positionSec: 1860, speed: 3 }, NOW)!.startsWith('9 min left @ 3x')).toBe(true);
-    expect(videoEtaText({ ...v, paused: true }, NOW)).toBe('30 min left @ 2x · paused');
-    expect(videoEtaText({ ...v, positionSec: 3600 }, NOW)).toBeNull();
-    expect(videoEtaText({ ...v, durationSec: undefined }, NOW)).toBeNull();
-    expect(videoEtaText({ ...v, durationSec: Number.POSITIVE_INFINITY }, NOW)).toBeNull();
+    const t = videoLeft(v, NOW)!;
+    expect([t.num, t.unit]).toEqual(['30', 'min left']);
+    expect(t.rest).toMatch(/^at 2x, ends \d/);
+    expect(videoLeft({ ...v, positionSec: 1860, speed: 3 }, NOW)).toMatchObject({ num: '9', rest: expect.stringMatching(/^at 3x/) });
+    expect(videoLeft({ ...v, speed: 0.75 }, NOW)).toMatchObject({ num: '1h 20m', unit: 'left' });
+    expect(videoLeft({ ...v, positionSec: 3580 }, NOW)).toMatchObject({ num: '<1', unit: 'min left' });
+    expect(videoLeft({ ...v, paused: true }, NOW)).toMatchObject({ rest: 'at 2x, paused', short: 'paused' });
+    expect(videoLeft({ ...v, positionSec: 3600 }, NOW)).toBeNull();
+    expect(videoLeft({ ...v, durationSec: undefined }, NOW)).toBeNull();
+    expect(videoLeft({ ...v, durationSec: Number.POSITIVE_INFINITY }, NOW)).toBeNull();
   });
 
   it('study ETA multiplies by the study factor and is labelled as such', () => {
     const v = { durationSec: 3600, positionSec: 0, speed: 2, paused: false };
     const t = studyEtaText(v, 1.35, NOW)!;
-    expect(t.startsWith('≈ 41 min with notes · done ≈ ')).toBe(true); // 30 min × 1.35 = 40.5
+    expect(t.startsWith('About 41 min with notes, done by ')).toBe(true); // 30 min × 1.35 = 40.5
     expect(studyEtaText({ ...v, positionSec: 3600 }, 1.35, NOW)).toBeNull();
   });
 
@@ -184,6 +187,8 @@ describe('lesson context from lc:state', () => {
     expect(readState({ nope: 1 })).toBeUndefined();
     expect(readState(undefined)).toBeUndefined();
     expect(buildContext(undefined, 'X', '2026-12-18').linked).toBe(false);
+    // The app draws the second module coral; only the original look keeps its stored teal.
+    expect([shownColor('#5FC4B4', 'band'), shownColor('#5FC4B4', undefined), shownColor('#5FC4B4', 'classic'), shownColor('#8B9CF7', 'band'), shownColor('teal', 'band')]).toEqual(['#FF754A', '#FF754A', '#5FC4B4', '#8B9CF7', NEUTRAL_COLOR]);
   });
 });
 

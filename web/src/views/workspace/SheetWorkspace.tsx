@@ -352,7 +352,7 @@ function Workspace({ sheet }: { sheet: ProblemSheet }) {
 
   const barSpace = useSessionBarSpace();
   const fillH = useFillHeight(rootRef, (isMobile ? 64 : 0) + barSpace);
-  const heightStyle = { height: fillH ?? 'calc(100dvh - 3.5rem)' };
+  const heightStyle = { height: fillH ?? 'calc(100dvh - var(--lc-head, 3.5rem))' };
 
   if (fullscreen) {
     return (

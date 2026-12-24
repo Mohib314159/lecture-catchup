@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import { deadlineRisks, type DeadlineRisk } from '@core';
 import { formatHours, formatMin } from '../../lib/format';
 import { FindingModules } from '../../components/status/FindingModules';
@@ -27,7 +27,14 @@ import { todayStats } from './stats';
 import { TaskGroup } from './TaskList';
 import { TomorrowCard } from './RightRail';
 import { DiscoveryStatus } from '../../components/DiscoveryStatus';
-import { TodaySkeleton } from './TodaySkeleton';
+import { LookSkeleton, TodaySkeleton } from './TodaySkeleton';
+import { useLook, type Look } from '../../components/shell/appearance';
+import { caughtUpHero, dayDoneHero, sessionHero, taskHero, type Hero } from './looks/hero';
+import type { TodayLookProps } from './looks/types';
+import { BandToday } from './looks/Band';
+
+/** The looks other than the original, which is drawn below. All of them get the same data and actions. */
+const LOOK_VIEWS: Record<Exclude<Look, 'classic'>, ComponentType<TodayLookProps>> = { band: BandToday };
 
 function isTyping(e: KeyboardEvent) {
   const el = e.target as HTMLElement | null;
@@ -56,7 +63,7 @@ export default function TodayView() {
 
   const model = useMemo(() => buildTodayModel(state, plan, entries, ext, timerRef), [state, plan, entries, ext, timerRef]);
   const modules = useMemo(() => new Map(state.modules.map((m) => [m.id, m])), [state.modules]);
-  const flat = useMemo(() => [...model.lectures, ...model.sheets], [model]);
+  const all = useMemo(() => [...model.lectures, ...model.sheets], [model]);
   const events = ext?.moodle?.events;
   // Same call as the Inbox, so the result is shared from the risk cache.
   const risks = useMemo<DeadlineRisk[]>(() => {
@@ -79,6 +86,20 @@ export default function TodayView() {
   }, [model.status, model.today, model.totals.plannedMin]);
   const dayDone = model.status === 'ready' && model.rows.length > 0 && !model.next;
   const summaryDate = dueSummaryDate(state, dayDone);
+
+  // "Start studying" opens the first item of today's queue; the hero shows that item when it is on the list.
+  const first = queue.items[0];
+  const queueRow = first ? all.find((r) => !r.done && r.kind === first.kind && r.refId === first.refId) : undefined;
+  const timerRow = t.running && model.next && t.task?.refId === model.next.refId && t.task?.kind === model.next.kind ? model.next : undefined;
+  const heroRow = timerRow ?? queueRow ?? model.next;
+
+
+  const look = useLook();
+  const sessionLive = snap.active && snap.phase !== 'finished';
+  const sessionRow = sessionLive && snap.current ? all.find((r) => !r.done && r.kind === snap.current!.kind && r.refId === snap.current!.refId) : undefined;
+  /** The task shown big at the top; the newer looks leave it out of the list below. */
+  const topKey = look === 'classic' ? undefined : (sessionLive ? sessionRow : heroRow)?.key;
+  const flat = useMemo(() => (topKey ? all.filter((r) => r.key !== topKey) : all), [all, topKey]);
 
   const [selected, setSelected] = useState(-1);
   const [flash, setFlash] = useState<string | null>(null);
@@ -129,12 +150,6 @@ export default function TodayView() {
     },
     [t.running, t.task, stop],
   );
-
-  // "Start studying" opens the first item of today's queue; the hero shows that item when it is on the list.
-  const first = queue.items[0];
-  const queueRow = first ? flat.find((r) => !r.done && r.kind === first.kind && r.refId === first.refId) : undefined;
-  const timerRow = t.running && model.next && t.task?.refId === model.next.refId && t.task?.kind === model.next.kind ? model.next : undefined;
-  const heroRow = timerRow ?? queueRow ?? model.next;
 
   // keyboard: j/k move, x toggle, Enter open, t timer (on the selected row, else the hero's task)
   useEffect(() => {
@@ -195,10 +210,66 @@ export default function TodayView() {
     </div>
   );
 
-  if (model.status === 'skeleton') return wrap(<TodaySkeleton />);
+  if (model.status === 'skeleton') return look === 'classic' ? wrap(<TodaySkeleton />) : <LookSkeleton />;
 
   if (model.status === 'no-modules') {
-    return wrap(<FindingModules />);
+    return look === 'classic' ? wrap(<FindingModules />) : <div className="px-[var(--lc-edge)] pb-20"><FindingModules /></div>;
+  }
+
+  const shortDayMin = state.mvd?.date === model.today ? state.mvd.minutes : undefined;
+  const mvd = mvdOpen && (
+    <MvdModal
+      open
+      onClose={() => setMvdOpen(false)}
+      state={state}
+      today={model.today}
+      events={events}
+      activeRef={timerRef}
+      moduleOf={moduleInfo}
+    />
+  );
+
+  if (look !== 'classic') {
+    const lectureCount = heroRow ? state.lectures.filter((l) => l.moduleId === heroRow.moduleId).length : 0;
+    const topHero: Hero =
+      model.status === 'caught-up'
+        ? caughtUpHero(formatHours(model.totals.totalStudiedMin))
+        : sessionLive
+          ? sessionHero(snap, snap.current ? moduleInfo(snap.current.moduleId).name : '', snap.current ? moduleInfo(snap.current.moduleId).color : '')
+          : heroRow
+            ? taskHero(heroRow, { t, lectureCount, canStartSession: !!queueRow && queueRow.key === heroRow.key, onToggle: toggle, onStop: stop })
+            : dayDoneHero({ doneMin: model.totals.doneMin, count: model.rows.length, tomorrow: model.tomorrow });
+    const view: TodayLookProps = {
+      state,
+      plan,
+      model,
+      modules,
+      hero: topHero,
+      heroRef: sessionLive ? snap.current && { kind: snap.current.kind, refId: snap.current.refId } : heroRow,
+      rows: flat,
+      selected,
+      timer: t,
+      flash,
+      watch: ext?.watch,
+      risks,
+      stats,
+      summaryDate: summaryDate && summaryHidden !== summaryDate ? summaryDate : null,
+      sessionActive,
+      shortDayMin,
+      onSelect: select,
+      onToggle: toggle,
+      onStop: stop,
+      onShortDay: () => setMvdOpen(true),
+      onUndoShortDay: () => clearShortDay(model.today),
+      onCloseSummary: () => setSummaryHidden(summaryDate),
+    };
+    const LookView = LOOK_VIEWS[look];
+    return (
+      <>
+        <LookView {...view} />
+        {mvd}
+      </>
+    );
   }
 
   if (model.status === 'caught-up') {
@@ -221,8 +292,6 @@ export default function TodayView() {
     );
   }
 
-  const sessionLive = snap.active && snap.phase !== 'finished';
-
   const hero = sessionLive ? (
     <SessionHero
       snap={snap}
@@ -244,7 +313,6 @@ export default function TodayView() {
     <DayDoneCard doneMin={model.totals.doneMin} count={model.rows.length} tomorrow={model.tomorrow} flash={flash} />
   );
 
-  const shortDayMin = state.mvd?.date === model.today ? state.mvd.minutes : undefined;
   const summary =
     summaryDate && summaryHidden !== summaryDate ? (
       <SummaryCard state={state} date={summaryDate} today={model.today} watch={ext?.watch} onClose={() => setSummaryHidden(summaryDate)} />
@@ -316,17 +384,7 @@ export default function TodayView() {
         </div>
       </Disclosure>
 
-      {mvdOpen && (
-        <MvdModal
-          open
-          onClose={() => setMvdOpen(false)}
-          state={state}
-          today={model.today}
-          events={events}
-          activeRef={timerRef}
-          moduleOf={moduleInfo}
-        />
-      )}
+      {mvd}
     </div>,
   );
 }

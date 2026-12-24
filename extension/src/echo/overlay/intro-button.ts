@@ -12,10 +12,10 @@ export const INTRO_BUTTON_CSS = `
 .wrap { display: flex; align-items: center; gap: 6px; animation: lc-skip-in 200ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 .skip {
   display: inline-flex; align-items: center; gap: 10px;
-  height: 46px; padding: 0 18px 0 20px; border-radius: 10px;
-  font: 600 15px/1 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
-  letter-spacing: 0.01em; color: #F4F4F5; cursor: pointer;
-  background: rgba(16, 17, 21, 0.78);
+  height: 46px; padding: 0 18px 0 20px; border-radius: 6px;
+  font: 600 15px/1 "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+  letter-spacing: 0.01em; color: #F2F2F0; cursor: pointer;
+  background: rgba(20, 21, 23, 0.88);
   -webkit-backdrop-filter: blur(16px) saturate(140%);
   backdrop-filter: blur(16px) saturate(140%);
   border: 1px solid rgba(255, 255, 255, 0.16);
@@ -28,10 +28,10 @@ export const INTRO_BUTTON_CSS = `
 .skip svg { width: 16px; height: 16px; flex: none; opacity: 0.9; }
 .close {
   width: 28px; height: 28px; border-radius: 8px; border: none; padding: 0; cursor: pointer;
-  background: transparent; color: rgba(244, 244, 245, 0.55); font: 500 16px/1 system-ui, sans-serif;
+  background: transparent; color: rgba(242, 242, 240, 0.75); font: 500 16px/1 system-ui, sans-serif;
 }
-.close:hover { color: #F4F4F5; background: rgba(16, 17, 21, 0.6); }
-.skip:focus-visible, .close:focus-visible { outline: 2px solid #8B7CF6; outline-offset: 2px; }
+.close:hover { color: #F2F2F0; background: rgba(20, 21, 23, 0.7); }
+.skip:focus-visible, .close:focus-visible { outline: 2px solid #F2F2F0; outline-offset: 2px; }
 @keyframes lc-skip-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .wrap { animation: none; } .skip { transition: none; } }
 `;

@@ -19,6 +19,9 @@
     totalSeconds?: number;
   }
 
+  /** The app's off-white: the only colour added to Echo360's player. */
+  const OFF_WHITE = '#F2F2F0';
+
   type DurationKind = 'finite' | 'live' | 'unknown';
 
   function formatSpeed(s: number): string {
@@ -38,16 +41,13 @@
     if (seconds === null) return;
     if (kind !== 'finite') return;
     if (!Number.isFinite(seconds) || seconds <= 0) return;
-    el.appendChild(document.createTextNode(`${etaMainPart(seconds)} @ `));
+    el.appendChild(document.createTextNode(`${etaMainPart(seconds)} at `));
     const strong = document.createElement('strong');
     strong.style.fontWeight = '700';
     strong.textContent = formatSpeed(speed);
     el.appendChild(strong);
-    if (speed > 2) {
-      el.appendChild(document.createTextNode(' ⚡'));
-    }
     if (paused) {
-      el.appendChild(document.createTextNode(' · paused'));
+      el.appendChild(document.createTextNode(', paused'));
     }
   }
 
@@ -93,9 +93,9 @@
       margin-left: 12px;
       font-family: ${anchorStyle.fontFamily};
       font-size: ${anchorStyle.fontSize};
-      font-weight: ${anchorStyle.fontWeight};
+      font-weight: 600;
       line-height: ${anchorStyle.lineHeight};
-      color: #46B864;
+      color: ${anchorStyle.color};
       user-select: none;
     `;
     anchor.insertAdjacentElement('afterend', span);
@@ -126,7 +126,7 @@
     if (!video.paused && Number.isFinite(remaining) && remaining > 0) {
       const finish = new Date(Date.now() + remaining * 1000);
       const clock = finish.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-      etaSpan.appendChild(document.createTextNode(` · finishes at ${clock}`));
+      etaSpan.appendChild(document.createTextNode(`, ends ${clock}`));
     }
   }
 
@@ -294,12 +294,12 @@
       position: fixed;
       top: 20px;
       right: 20px;
-      background: rgba(0, 0, 0, 0.8);
-      color: #46B864;
-      padding: 10px 20px;
-      border-radius: 25px;
+      background: #141517;
+      color: ${OFF_WHITE};
+      padding: 10px 16px;
+      border-radius: 6px;
       font-size: 18px;
-      font-weight: bold;
+      font-weight: 600;
       font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
       z-index: 999999;
       transition: opacity 0.3s ease;
@@ -377,7 +377,7 @@
       speedSpan.textContent = speedText;
 
       if (speed > 2) {
-        speedSpan.style.color = '#46B864';
+        speedSpan.style.color = OFF_WHITE;
         speedSpan.setAttribute('title', 'Speed above Echo360 native cap');
       } else {
         // S1: clear our override so Echo360's default styling shows through.
@@ -502,7 +502,7 @@
     label.textContent = 'Time saved: ';
     const value = document.createElement('span');
     value.setAttribute('data-custom-stat-value', 'true');
-    value.style.cssText = 'color: #46B864; font-weight: 600;';
+    value.style.cssText = `color: ${OFF_WHITE}; font-weight: 600;`;
     row.appendChild(label);
     row.appendChild(value);
     return row;
@@ -738,7 +738,7 @@
       position: relative;
       width: 32px;
       height: 18px;
-      background: ${hideSlowSpeeds ? '#46B864' : '#8C0047'};
+      background: ${hideSlowSpeeds ? OFF_WHITE : '#5A5D63'};
       border-radius: 18px;
       transition: background-color 0.2s;
       flex-shrink: 0;
@@ -748,7 +748,7 @@
       position: absolute;
       width: 14px;
       height: 14px;
-      background: white;
+      background: ${hideSlowSpeeds ? '#141517' : OFF_WHITE};
       border-radius: 50%;
       top: 2px;
       left: 2px;
@@ -764,7 +764,8 @@
       e.stopPropagation();
       hideSlowSpeeds = !hideSlowSpeeds;
       toggleSwitch.setAttribute('aria-checked', hideSlowSpeeds ? 'true' : 'false');
-      toggleSwitch.style.background = hideSlowSpeeds ? '#46B864' : '#8C0047';
+      toggleSwitch.style.background = hideSlowSpeeds ? OFF_WHITE : '#5A5D63';
+      toggleKnob.style.background = hideSlowSpeeds ? '#141517' : OFF_WHITE;
       toggleKnob.style.transform = `translateX(${hideSlowSpeeds ? '14px' : '0'})`;
       applySlowSpeedFilter();
       window.postMessage({
@@ -824,7 +825,7 @@
       addCustomSpeedOptions();
     }
 
-    // Ensure speed button span stays green (fallback) — only at >2x
+    // Ensure speed button span keeps its marker (fallback) — only at >2x
     const speedButton = document.querySelector('[data-testid="playback-speed-button"]') as HTMLElement;
     if (speedButton) {
       const spans = speedButton.querySelectorAll('span');
@@ -832,11 +833,11 @@
       if (speedSpan) {
         if (targetSpeed > 2) {
           if (!speedSpan.style.color) {
-            speedSpan.style.color = '#46B864';
+            speedSpan.style.color = OFF_WHITE;
           }
         } else {
-          // S1-4: don't let the fallback loop re-green at ≤2x.
-          if (speedSpan.style.color === 'rgb(70, 184, 100)' || speedSpan.style.color === '#46B864') {
+          // S1-4: don't let the fallback loop mark it again at ≤2x.
+          if (speedSpan.style.color === 'rgb(242, 242, 240)' || speedSpan.style.color === OFF_WHITE) {
             speedSpan.style.color = '';
           }
         }

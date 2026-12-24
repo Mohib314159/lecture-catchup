@@ -51,24 +51,37 @@ export function remainingWallSec(v: PlaybackView): number | undefined {
   return left / speed;
 }
 
-/** The green video ETA: "29 min left @ 2x · finishes at 0:33" (or "· paused"). Null when unknown or ended. */
-export function videoEtaText(v: PlaybackView, nowMs: number): string | null {
+/** What the card says about the recording: "29 min left", then "at 2x, ends 0:33" (or "at 2x, paused"). */
+export interface VideoLeft {
+  /** The big part: "29", "1h 5m", "<1". */
+  num: string;
+  /** "min left" or "left". */
+  unit: string;
+  /** "at 2x, ends 0:33" / "at 2x, paused". */
+  rest: string;
+  /** For the small strip: "ends 0:33" / "paused". */
+  short: string;
+}
+
+/** Null when the length is unknown or the recording is over. */
+export function videoLeft(v: PlaybackView, nowMs: number): VideoLeft | null {
   const rem = remainingWallSec(v);
   if (rem === undefined || rem <= 0) return null;
-  const head = `${etaMainPart(rem)} @ ${fmtSpeed(v.speed > 0 ? v.speed : 1)}`;
-  return v.paused ? `${head} · paused` : `${head} · finishes at ${clockAt(nowMs + rem * 1000)}`;
+  const [, num, unit] = /^(.+?) ((?:min )?left)$/.exec(etaMainPart(rem))!;
+  const short = v.paused ? 'paused' : `ends ${clockAt(nowMs + rem * 1000)}`;
+  return { num, unit, rest: `at ${fmtSpeed(v.speed > 0 ? v.speed : 1)}, ${short}`, short };
 }
 
 /**
  * Study estimate: the rest of the video at this speed, times the learned study factor
- * ((1 + notes overhead) × your measured pace). "≈ 41 min with notes · done ≈ 0:45".
+ * ((1 + notes overhead) × your measured pace). "About 41 min with notes, done by 0:45".
  */
 export function studyEtaText(v: PlaybackView, factor: number, nowMs: number): string | null {
   const rem = remainingWallSec(v);
   if (rem === undefined || rem <= 0) return null;
   const f = Number.isFinite(factor) && factor > 0 ? factor : 1;
   const min = (rem * f) / 60;
-  return `≈ ${min < 1 ? '<1 min' : fmtMin(min)} with notes · done ≈ ${clockAt(nowMs + rem * f * 1000)}`;
+  return `${min < 1 ? 'Under a minute' : `About ${fmtMin(min)}`} with notes, done by ${clockAt(nowMs + rem * f * 1000)}`;
 }
 
 /** Actual vs estimated minutes: "7 min ahead of the estimate" / "5 min behind" / "right on the estimate". */

@@ -352,19 +352,19 @@ describe('intro skip and outro advance', () => {
 });
 
 describe('overlay controller', () => {
-  it('renders the module title, the green ETA and a separately labelled study estimate', () => {
+  it('renders the module title, the time left and a separately labelled study estimate', () => {
     const s = linkedState();
     const h = setup(s);
     h.st.paused = false;
     h.ctl.tick();
     const lec = s.lectures.find((l) => l.echoLessonId === LESSON)!;
     expect(q(h, '.title')!.textContent).toContain(lec.title);
-    expect(q(h, '.eta')!.textContent).toMatch(/^30 min left @ 2x · finishes at /);
-    expect(q(h, '.study')!.textContent).toMatch(/with notes · done ≈/);
+    expect(q(h, '.eta')!.textContent).toMatch(/^30min leftat 2x, ends /);
+    expect(q(h, '.study')!.textContent).toMatch(/with notes, done by /);
     // Rate change re-renders immediately (no wait for the next tick).
     h.st.playbackRate = 3;
     h.v.dispatchEvent(new Event('ratechange'));
-    expect(q(h, '.eta')!.textContent).toMatch(/^20 min left @ 3x/);
+    expect(q(h, '.eta')!.textContent).toMatch(/^20min leftat 3x/);
     h.ctl.destroy();
   });
 
@@ -393,7 +393,7 @@ describe('overlay controller', () => {
     h.ctl.tick();
     expect(h.events.map((e) => [e.type, e.source])).toEqual([['complete', 'final-window']]);
     expect(banner(h)).toBe('auto');
-    expect(q(h, '[data-act="complete"]')!.textContent).toBe('Completed ✓ Undo');
+    expect(q(h, '[data-act="complete"]')!.textContent).toBe('Completed Undo');
     clickText(h, '.banner', 'Undo');
     expect(h.events.map((e) => [e.type, e.source])).toEqual([
       ['complete', 'final-window'],
@@ -673,14 +673,67 @@ describe('overlay controller', () => {
     }
   });
 
-  it('minimise keeps the green ETA visible and is remembered', () => {
+  it('minimise keeps the time left visible and is remembered', () => {
     const h = setup(linkedState());
     h.st.paused = false;
     h.ctl.tick();
     q(h, '[data-act="min"]')!.click();
     expect(h.shadow.querySelector('.min')).not.toBeNull();
-    expect(q(h, '.mini-eta')!.textContent).toMatch(/min left @ 2x/);
+    expect(q(h, '.mini-eta')!.textContent).toMatch(/^30 min left, ends /);
     expect(localStorage.getItem('lc-overlay-min')).toBe('true');
+    h.ctl.destroy();
+  });
+});
+
+describe('folding away while the video plays', () => {
+  const setupPlaying = () => {
+    const h = setup(linkedState());
+    h.st.paused = false;
+    h.ctl.tick();
+    return h;
+  };
+  const folded = (h: Harness) => h.shadow.querySelector('.folded') !== null;
+  const host = (h: Harness) => h.shadow.host as HTMLElement;
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it('folds to the strip after a few seconds, opens under the pointer and on pause', () => {
+    const h = setupPlaying();
+    expect(folded(h)).toBe(false);
+    vi.advanceTimersByTime(4100);
+    expect(folded(h)).toBe(true);
+    expect(q(h, '.mini-eta')!.textContent).toMatch(/^30 min left, ends /);
+    host(h).dispatchEvent(new Event('pointerenter'));
+    expect(folded(h)).toBe(false);
+    vi.advanceTimersByTime(20_000); // the pointer is still on it
+    expect(folded(h)).toBe(false);
+    host(h).dispatchEvent(new Event('pointerleave'));
+    vi.advanceTimersByTime(1600);
+    expect(folded(h)).toBe(true);
+    h.st.paused = true;
+    h.v.dispatchEvent(new Event('pause'));
+    expect(folded(h)).toBe(false);
+    vi.advanceTimersByTime(20_000);
+    expect(folded(h)).toBe(false);
+    expect(localStorage.getItem('lc-overlay-min')).toBeNull(); // not the - button: nothing is remembered
+    h.ctl.destroy();
+  });
+
+  it('stays open while a note is being written, and when folding is turned off', () => {
+    const h = setupPlaying();
+    q(h, '[data-act="note"]')!.click();
+    vi.advanceTimersByTime(20_000);
+    expect(folded(h)).toBe(false);
+    clickText(h, '.form', 'Cancel');
+    vi.advanceTimersByTime(4100);
+    expect(folded(h)).toBe(true);
+    const box = q(h, '[data-fold]') as HTMLInputElement;
+    host(h).dispatchEvent(new Event('pointerenter'));
+    box.click();
+    host(h).dispatchEvent(new Event('pointerleave'));
+    vi.advanceTimersByTime(20_000);
+    expect(folded(h)).toBe(false);
+    expect(localStorage.getItem('lc-overlay-fold')).toBe('false');
     h.ctl.destroy();
   });
 });
@@ -705,7 +758,7 @@ describe('Previous lecture', () => {
     const h = setup(s, {}, 'LESSON-3');
     h.ctl.tick();
     expect(button(h).hidden).toBe(false);
-    expect(button(h).textContent).toBe('← Previous lecture');
+    expect(button(h).textContent).toBe('Previous');
     expect(button(h).title).toBe('Go back to: Lecture 1');
     button(h).click();
     await Promise.resolve();

@@ -41,10 +41,11 @@ function useMediaQuery(q: string): boolean {
 }
 
 /** Keep a sticky side panel exactly as tall as the visible area below the app header. */
-function useFillHeight(ref: RefObject<HTMLElement>, active: boolean, headerPx = 56) {
+function useFillHeight(ref: RefObject<HTMLElement>, active: boolean) {
   useEffect(() => {
     const el = ref.current;
     if (!active || !el) return;
+    const headerPx = parseFloat(getComputedStyle(el).top) || 56;
     const fit = () => {
       const top = Math.max(headerPx, el.getBoundingClientRect().top);
       el.style.height = `${Math.max(240, window.innerHeight - top)}px`;
@@ -56,7 +57,7 @@ function useFillHeight(ref: RefObject<HTMLElement>, active: boolean, headerPx = 
       window.removeEventListener('scroll', fit);
       window.removeEventListener('resize', fit);
     };
-  }, [ref, active, headerPx]);
+  }, [ref, active]);
 }
 
 function isTypingTarget(t: EventTarget | null): boolean {
@@ -263,7 +264,7 @@ export default function PlanView() {
 
   return (
     <div className="flex min-h-full">
-      <div className={`min-w-0 flex-1 px-4 py-6 md:px-8 md:py-8 ${panelOpen && !wide ? 'pb-[72vh]' : ''}`}>
+      <div className={`min-w-0 flex-1 px-4 py-6 md:px-[var(--lc-edge,2rem)] md:py-8 ${panelOpen && !wide ? 'pb-[72vh]' : ''}`}>
         {/* Forecast headline + actions: What if stays visible, the occasional fixes sit in one menu. */}
         <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
           {hasModules ? (
@@ -410,7 +411,7 @@ export default function PlanView() {
         <aside
           ref={asideRef}
           aria-label="What if"
-          className="sticky top-14 flex h-[calc(100vh-3.5rem)] w-[340px] shrink-0 flex-col self-start border-l border-line bg-surface"
+          className="sticky top-[var(--lc-head,3.5rem)] flex h-[calc(100vh-var(--lc-head,3.5rem))] w-[340px] shrink-0 flex-col self-start border-l border-line bg-surface"
         >
           {panel}
         </aside>

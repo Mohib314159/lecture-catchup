@@ -3,6 +3,7 @@ import { openTask } from '../../state/workspace';
 import { Check, ExternalLink } from 'lucide-react';
 import { lectureProgress, type AppState, type ISODate, type PlanTask } from '@core';
 import { Modal, ModuleDot, ProgressBar } from '../../components/ui';
+import { hue } from '../../components/ui/hue';
 import { formatDate, formatMin, pct, relativeDay } from '../../lib/format';
 import { Pill } from './controls';
 import { partLabel } from './Board';
@@ -44,7 +45,7 @@ export function TaskModal({ task, part, state, today, onClose, onDone }: Props) 
   return (
     <Modal open onClose={onClose} title={kindLabel} width={440}>
       <div className="flex items-start gap-3">
-        <span aria-hidden className="mt-1 h-9 w-[3px] shrink-0 rounded-full" style={{ backgroundColor: module?.color }} />
+        <span aria-hidden className="mt-1 h-9 w-[3px] shrink-0 rounded-full" style={{ backgroundColor: hue(module?.color) }} />
         <div className="min-w-0 flex-1">
           <div className="text-lg font-semibold text-ink">{task.title}</div>
           <div className="mt-0.5 flex items-center gap-2 text-sm text-ink-3">

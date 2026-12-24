@@ -140,8 +140,8 @@ export function showToast(doc: Document, text: string) {
   const el = doc.createElement('div');
   el.textContent = text;
   el.style.cssText =
-    'position:fixed;top:16px;right:16px;z-index:2147483647;font:13px system-ui,sans-serif;background:#111318;' +
-    'border:1px solid #22262F;color:#E8EAEE;padding:8px 12px;border-radius:8px;';
+    'position:fixed;top:16px;right:16px;z-index:2147483647;font:600 14px "Segoe UI",system-ui,sans-serif;background:#141517;' +
+    'color:#F2F2F0;padding:12px 16px;border-radius:6px;box-shadow:0 8px 24px rgba(0,0,0,.3);';
   doc.body.appendChild(el);
   setTimeout(() => el.remove(), 4000);
 }

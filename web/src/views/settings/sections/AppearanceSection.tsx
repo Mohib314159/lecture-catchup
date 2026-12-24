@@ -1,13 +1,14 @@
 /**
- * Settings > Appearance: colour palette (saved in prefs.appearance.palette, so it follows you between the
- * website and the extension) and, on Night, the night-sky backdrop (this device only).
+ * Settings > Appearance: the look and the colour palette (saved in prefs.appearance, so they follow you between
+ * the website and the extension) and, on the original look with Night, the night-sky backdrop (this device only).
  */
 import { useState } from 'react';
 import { Check } from 'lucide-react';
 import { prefsOf } from '@core';
 import { mutate, useAppState } from '../../../state/store';
 import { Segmented } from '../../../components/ui';
-import { paletteOf, setBackdrop, setPaletteLocal, storedBackdrop, type Backdrop, type Palette } from '../../../components/shell/appearance';
+import { paletteOf, setBackdrop, setPaletteLocal, storedBackdrop, useLook, type Backdrop, type Palette } from '../../../components/shell/appearance';
+import { LookPicker } from '../../../components/shell/LookPicker';
 import { Row, Section } from '../parts';
 
 /** Swatch colours are literal on purpose: each card previews its own palette whatever is active. */
@@ -34,6 +35,13 @@ const OPTIONS: { id: Palette; name: string; blurb: string; bg: string; surface: 
     dots: ['#4A5FD0', '#17806F', '#9A6410'],
   },
 ];
+
+/** What each palette becomes in the newer looks (topnav.css): one purple for everything, no teal. */
+const NEW_LOOK: Record<Palette, Partial<(typeof OPTIONS)[number]>> = {
+  night: { blurb: 'Near-black and purple.', bg: '#141517', surface: '#1B1C1F', line: '#2D2F33', ink: '#F2F2F0', muted: '#A2A4A8', accent: '#BB91FF', dots: ['#8B9CF7', '#FF754A', '#E5B25D'] },
+  stone: { blurb: 'Warm graphite and purple.', accent: '#BB91FF', dots: ['#97A6F2', '#F37952', '#E2B467'] },
+  paper: { blurb: 'Off-white and ink, with purple.', accent: '#6B3FC9', dots: ['#4A5FD0', '#BF4213', '#9A6410'] },
+};
 
 function choose(p: Palette) {
   setPaletteLocal(p);
@@ -90,17 +98,19 @@ function Swatch({ o, selected, onPick }: { o: (typeof OPTIONS)[number]; selected
 }
 
 export default function AppearanceSection() {
+  const look = useLook();
   const palette = useAppState(paletteOf);
   const [backdrop, setB] = useState<Backdrop>(storedBackdrop);
 
   return (
-    <Section title="Appearance" hint="Colours for the whole app. Saved with your settings.">
-      <div role="radiogroup" aria-label="Palette" className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-        {OPTIONS.map((o) => (
+    <Section title="Appearance" hint="How the whole app looks. Saved with your settings.">
+      <LookPicker />
+      <div role="radiogroup" aria-label="Palette" className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-3">
+        {OPTIONS.map((o) => (look === 'classic' ? o : { ...o, ...NEW_LOOK[o.id] })).map((o) => (
           <Swatch key={o.id} o={o} selected={palette === o.id} onPick={() => choose(o.id)} />
         ))}
       </div>
-      {palette === 'night' && (
+      {look === 'classic' && palette === 'night' && (
         <Row label="Night sky backdrop" help="A starry backdrop behind translucent panels. On this device only.">
           <Segmented
             size="sm"

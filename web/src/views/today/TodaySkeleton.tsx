@@ -34,3 +34,25 @@ export function TodaySkeleton() {
     </div>
   );
 }
+
+/** The same for the newer looks: one tall block for the next task, then the list and the finish date. */
+export function LookSkeleton() {
+  return (
+    <div aria-busy="true" aria-label="Building today's plan">
+      <div className="h-[280px] animate-pulse bg-raised" />
+      <div className="flex gap-[112px] px-[var(--lc-edge)] pt-10">
+        <div className="min-w-0 flex-1 space-y-7">
+          {Array.from({ length: 6 }, (_, i) => (
+            <div key={i} className="flex items-center gap-5">
+              <Block className="h-3.5 w-3.5" />
+              <Block className="h-4 w-52 max-w-[50%]" />
+              <Block className="ml-auto h-4 w-12" />
+            </div>
+          ))}
+          <p className="text-sm text-ink-3">Building today's plan…</p>
+        </div>
+        <Block className="hidden h-24 w-[324px] lg:block" />
+      </div>
+    </div>
+  );
+}

@@ -151,9 +151,9 @@ try {
   await sleep(4000);
   await v('(v.pause(), true)');
   const eta = await waitFor(() => ov(`return root.querySelector('.eta')?.textContent;`), 3000);
-  check('green video ETA text present (paused)', /min left @ 3x · paused/.test(String(eta)), String(eta));
+  check('video time left shown (paused)', /min left\s*at 3x, paused/.test(String(eta)), String(eta));
   const study = await ov(`return root.querySelector('.study')?.textContent;`);
-  check('separate study-finish estimate shown', /with notes · done ≈/.test(String(study)), String(study));
+  check('separate study-finish estimate shown', /with notes, done by /.test(String(study)), String(study));
 
   // ---------------------------------------------------------------- final window (auto-tick off): prompt
   await v('(v.currentTime = 75, true)');
@@ -176,7 +176,7 @@ try {
     return r?.events?.some((e) => e.type === 'complete' && e.source === 'final-window') ? r : null;
   }, 6000);
   check('auto-tick: entering the final window writes a final-window completion event', !!ticked, JSON.stringify((await record())?.events ?? null));
-  check('auto-tick shows Undo on the player', (await banner()) === 'auto' && (await completeBtn()) === 'Completed ✓ Undo', `${await banner()} / ${await completeBtn()}`);
+  check('auto-tick shows Undo on the player', (await banner()) === 'auto' && (await completeBtn()) === 'Completed Undo', `${await banner()} / ${await completeBtn()}`);
   check('auto-tick does not pause or close the video', !lp.isClosed() && (await v('v.isConnected')) === true);
 
   // ---------------------------------------------------------------- app-side merge

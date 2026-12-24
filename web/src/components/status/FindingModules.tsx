@@ -12,7 +12,7 @@ import { navigate } from '../../router';
 
 function Count({ n, label }: { n: number; label: string }) {
   return (
-    <div className="min-w-0 flex-1 px-4 py-3 text-left">
+    <div className="lc-find-count min-w-0 flex-1 px-4 py-3 text-left">
       <div className="num text-2xl font-semibold leading-none text-ink">{n}</div>
       <div className="mt-1.5 text-xs text-ink-3">{label}</div>
     </div>
@@ -33,7 +33,7 @@ export function FindingModules() {
   const note = status.moodle?.message && !signedOut ? status.moodle.message : undefined;
 
   return (
-    <div className="card mx-auto max-w-xl px-6 py-10 text-center">
+    <div className="lc-find card mx-auto max-w-xl px-6 py-10 text-center">
       <h2 className="text-base font-medium text-ink">Finding your modules</h2>
       <p className="mx-auto mt-1.5 max-w-sm text-sm text-ink-3">
         {isExtension
@@ -43,12 +43,12 @@ export function FindingModules() {
 
       {isExtension && (
         <>
-          <div className="mt-6 flex divide-x divide-line rounded-lg border border-line bg-raised/40" role="status" aria-label="Discovery progress">
+          <div className="lc-find-counts mt-6 flex divide-x divide-line rounded-lg border border-line bg-raised/40" role="status" aria-label="Discovery progress">
             <Count n={moodleCourses} label="Moodle courses this year" />
             <Count n={echoCourses} label="Echo360 courses checked" />
             <Count n={pdfs} label="PDFs downloaded" />
           </div>
-          <div className="mt-4 flex min-h-[28px] items-center justify-center gap-2 text-sm text-ink-3">
+          <div className="lc-find-now mt-4 flex min-h-[28px] items-center justify-center gap-2 text-sm text-ink-3">
             {signedOut ? (
               <>
                 <span>Moodle needs you to sign in.</span>

@@ -290,7 +290,7 @@ try {
   // ---- a study session running and the ChatGPT panel open: the session bar must not sit on the panel
   await ctx.route(/^https:\/\/chatgpt\.com\//, (route) => route.abort()); // never opened; belt and braces
   await go('#/today');
-  await app.getByRole('button', { name: 'Start studying' }).click();
+  await app.getByRole('button', { name: /^(Start studying|Resume at )/ }).click();
   await app.bringToFront();
   await go('#/sheet/demo-m1-s5');
   await app.getByRole('button', { name: 'Ask ChatGPT' }).click();

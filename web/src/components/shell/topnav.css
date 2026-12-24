@@ -1,0 +1,81 @@
+/* The top menu (TopNav.tsx), and what the newer looks share: page edges that line up with it. */
+html:not([data-look='classic']) { --lc-edge: clamp(16px, 4.4vw, 64px); }
+html:not([data-look='classic']) .lc-main { --lc-gutter: var(--lc-edge); }
+@media (min-width: 768px) { html:not([data-look='classic']) { --lc-head: 64px; } } /* the height above sticky and full-height panels */
+
+/* The newer looks have one colour of their own, purple: the band, buttons, counts and focus. No teal and no green:
+   the second module's mark is coral, and a "good" green is plain ink. The original keeps its own colours. */
+html:not([data-look='classic']) { --c-mod2: 255 117 74; } /* #ff754a */
+html:not([data-look='classic'])[data-palette='stone'] {
+  --c-mod2: 243 121 82; /* #f37952 */
+  --c-accent: 187 145 255; /* #bb91ff */
+  --c-accent-ink: 18 12 28;
+  --c-good: var(--c-ink);
+  --focus: 187 145 255;
+}
+html:not([data-look='classic'])[data-palette='paper'] {
+  --c-mod2: 191 66 19; /* #bf4213 */
+  --c-accent: 107 63 201; /* #6b3fc9, the same purple dark enough to read on paper */
+  --c-good: var(--c-ink);
+  --focus: 107 63 201;
+}
+
+/* The band look on Night: neutral near-black instead of blue-black. */
+html[data-look='band'][data-palette='night'] {
+  --c-canvas: 20 21 23; /* #141517 */
+  --c-surface: 27 28 31;
+  --c-raised: 35 37 40;
+  --c-overlay: 45 47 51;
+  --c-line: 45 47 51; /* #2d2f33 */
+  --c-line-strong: 64 67 72;
+  --c-ink: 242 242 240; /* #f2f2f0 */
+  --c-ink-2: 196 198 200;
+  --c-ink-3: 162 164 168; /* #a2a4a8 */
+  --c-ink-4: 92 95 101;
+  --c-accent: 187 145 255; /* #bb91ff */
+  --c-accent-ink: 18 12 28; /* #120c1c */
+  --c-good: var(--c-ink);
+  --c-bad: 238 147 162; /* #ee93a2 */
+  --focus: 187 145 255;
+}
+
+.tn { position: sticky; top: 0; z-index: 30; display: none; height: 64px; flex-shrink: 0; font-family: theme('fontFamily.display'); font-size: 14px; container-type: inline-size; }
+@media (min-width: 768px) { .tn { display: block; } }
+.tn-in { display: flex; height: 100%; max-width: 1720px; margin-inline: auto; padding-inline: var(--lc-edge); align-items: center; }
+.tn-mark { flex-shrink: 0; margin-right: 58px; font-size: 17px; font-weight: 800; color: rgb(var(--c-ink)); }
+.tn-nav { display: flex; min-width: 0; gap: 30px; overflow-x: auto; scrollbar-width: none; }
+.tn-nav::-webkit-scrollbar { display: none; }
+.tn-nav a { flex-shrink: 0; padding-block: 8px; color: rgb(var(--c-ink-3)); }
+.tn-nav a:hover { color: rgb(var(--c-ink)); }
+.tn-nav a[aria-current] { font-weight: 800; color: rgb(var(--c-ink)); }
+.tn-count { font-weight: 700; color: rgb(var(--c-accent)); font-variant-numeric: tabular-nums; }
+.tn-title { margin-left: 30px; flex-shrink: 0; font-size: 14px; font-weight: 800; letter-spacing: 0; color: rgb(var(--c-ink)); }
+.tn-side { display: flex; flex-shrink: 0; margin-left: auto; padding-left: 20px; align-items: center; gap: 6px; }
+.tn-item, .tn-side .btn-ghost { display: inline-flex; height: 36px; align-items: center; gap: 8px; border-radius: 6px; padding-inline: 10px; font-size: 14px; color: rgb(var(--c-ink-3)); }
+.tn-item.text-warn { color: rgb(var(--c-warn)); font-weight: 700; }
+.tn-item:hover, .tn-side .btn-ghost:hover { color: rgb(var(--c-ink)); background: rgb(var(--c-ink) / 0.06); }
+.tn-side .btn-ghost > svg { width: 16px; height: 16px; }
+.tn-side > :last-child { margin-right: -10px; }
+.tn-key { font-variant-numeric: tabular-nums; opacity: 0.8; }
+.tn-icon { display: none; }
+@container (max-width: 1240px) { .tn-mark { margin-right: 36px; } .tn-nav { gap: 22px; } .tn-key { display: none; } }
+@container (max-width: 1060px) {
+  .tn-mark { margin-right: 26px; }
+  .tn-nav { gap: 18px; }
+  .tn-icon { display: block; }
+  .tn-word, .tn-side .btn-ghost span { display: none; }
+  .tn-side { gap: 0; }
+}
+@container (max-width: 900px) { .tn-mark { display: none; } .tn-nav { gap: clamp(12px, 2.1cqw, 18px); } } /* Today is the same link; every page name has to fit */
+
+/* ---- screens with nothing on them yet: said plainly and large, not in a floating box ---- */
+html:not([data-look='classic']) .lc-empty-title { font-family: theme('fontFamily.display'); font-size: 22px; line-height: 28px; font-weight: 800; letter-spacing: -0.02em; }
+html:not([data-look='classic']) .lc-find { max-width: none; margin: 0; padding: clamp(16px, 5vh, 56px) 0 0; border: 0; border-radius: 0; background: none; box-shadow: none; text-align: left; }
+html:not([data-look='classic']) .lc-find h2 { font-family: theme('fontFamily.display'); font-size: clamp(36px, 6vw, 84px); line-height: 1.1; font-weight: 800; letter-spacing: -0.045em; }
+html:not([data-look='classic']) .lc-find h2 + p { margin: 12px 0 0; max-width: 560px; font-size: 17px; line-height: 26px; }
+html:not([data-look='classic']) .lc-find-counts { margin-top: 44px; gap: clamp(28px, 6vw, 88px); border: 0; background: none; }
+html:not([data-look='classic']) .lc-find-count { flex: none; padding: 0; border: 0; }
+html:not([data-look='classic']) .lc-find-count .num { font-family: theme('fontFamily.display'); font-size: clamp(44px, 6vw, 76px); font-weight: 300; letter-spacing: -0.04em; }
+html:not([data-look='classic']) .lc-find-count .num + div { margin-top: 6px; font-size: 15px; line-height: 20px; }
+html:not([data-look='classic']) .lc-find-now { justify-content: flex-start; margin-top: 32px; font-size: 16px; gap: 12px; }
+@media (max-width: 640px) { html:not([data-look='classic']) .lc-find-counts { gap: 20px; } html:not([data-look='classic']) .lc-find-count { flex: 1; } }

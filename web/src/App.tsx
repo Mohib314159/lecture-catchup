@@ -8,6 +8,8 @@ import { NAV, TITLES } from './components/shell/nav';
 import { Sidebar } from './components/shell/Sidebar';
 import { MobileTabBar } from './components/shell/MobileTabBar';
 import { Header } from './components/shell/Header';
+import { TopNav } from './components/shell/TopNav';
+import { storedLook, useLook } from './components/shell/appearance';
 import { SampleBanner } from './components/shell/SampleBanner';
 import { ConnectionNotice } from './components/status/ConnectionNotice';
 import { ProgressBreakdown } from './components/shell/OverallProgress';
@@ -76,7 +78,7 @@ function useGlobalKeys() {
         gPending.current = window.setTimeout(() => (gPending.current = null), 1200);
         return;
       }
-      if (k === '[') {
+      if (k === '[' && storedLook() === 'classic') {
         e.preventDefault();
         ui.toggleSidebar();
         return;
@@ -114,12 +116,15 @@ export default function App() {
   }, [route]);
 
   const wide = useFullWidth(route);
+  // The original look has the sidebar and header; the others one menu along the top (phones keep the header).
+  const sidebar = useLook() === 'classic';
   const View = VIEWS[route];
   return (
     <div className="flex min-h-full">
-      <Sidebar route={route} progress={progress} />
+      {sidebar && <Sidebar route={route} progress={progress} />}
       <div className="flex min-w-0 flex-1 flex-col">
-        <Header route={route} progress={progress} plan={plan} />
+        {!sidebar && <TopNav route={route} />}
+        <Header route={route} progress={progress} plan={plan} phoneOnly={!sidebar} />
         <SampleBanner />
         <ConnectionNotice route={route} />
         <main className="lc-main min-w-0 flex-1 pb-16 md:pb-0" data-wide={wide} key={route}>
