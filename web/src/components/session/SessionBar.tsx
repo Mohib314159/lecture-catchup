@@ -31,10 +31,13 @@ export function SessionBar({ className = '', compact = false }: { className?: st
       ref={measure}
       role="region"
       aria-label="Study session"
-      className={`card pointer-events-auto relative flex min-h-[52px] w-full max-w-[860px] flex-wrap items-center gap-x-3 gap-y-2 overflow-hidden px-3 py-2 ${wide('sm:flex-nowrap')} ${className}`}
+      className={`lc-run card pointer-events-auto relative flex min-h-[52px] w-full max-w-[860px] flex-wrap items-center gap-x-3 gap-y-2 overflow-hidden px-3 py-2 ${wide('sm:flex-nowrap')} ${className}`}
     >
-      <span aria-hidden className="absolute inset-y-0 left-0 w-1" style={{ backgroundColor: hue(tint) }} />
+      <span aria-hidden className="lc-run-tint absolute inset-y-0 left-0 w-1" style={{ backgroundColor: hue(tint) }} />
       {children}
+      {snap.estMin > 0 && (snap.phase === 'running' || snap.phase === 'paused') && (
+        <i aria-hidden className="lc-run-line" style={{ ['--at' as string]: `${Math.min(100, (snap.elapsedSec / (snap.estMin * 60)) * 100)}%` }} />
+      )}
     </div>
   );
 
@@ -104,14 +107,14 @@ export function SessionBar({ className = '', compact = false }: { className?: st
   const frac = snap.estMin > 0 ? Math.min(1, snap.elapsedSec / (snap.estMin * 60)) : 0;
 
   // On phones: one line of status, then a row of buttons.
-  const button = `h-10 flex-1 justify-center px-2 [&>svg]:hidden ${wide('sm:h-auto sm:flex-none sm:px-3 sm:[&>svg]:block')}`;
+  const button = `h-10 flex-1 justify-center px-2 [&>svg]:hidden ${wide('sm:h-9 sm:flex-none sm:px-3 sm:[&>svg]:block')}`;
   return shell(
     <>
       <span className={`ml-1 flex w-full min-w-0 gap-1 ${wide('sm:w-auto sm:flex-1 sm:flex-col sm:items-stretch')} ${snap.breakSuggested ? 'flex-col' : 'items-center gap-x-3'}`}>
         <span className={`flex min-w-0 flex-1 items-center gap-2 ${wide('sm:flex-none')}`}>
           <ModuleDot color={color} size={8} />
           <span className="truncate text-sm font-medium text-ink">{c?.title}</span>
-          <span className={`hidden shrink-0 text-xs text-ink-3 ${wide('sm:inline')}`}>{c ? kindLabel(c) : ''}</span>
+          <span className={`lc-run-kind hidden shrink-0 text-xs text-ink-3 ${wide('sm:inline')}`}>{c ? kindLabel(c) : ''}</span>
           {paused && <span className="pill shrink-0" style={{ ['--tint' as string]: 'rgb(var(--c-warn))' }}>Paused</span>}
         </span>
         {snap.breakSuggested ? (
@@ -131,7 +134,7 @@ export function SessionBar({ className = '', compact = false }: { className?: st
               {snap.estMin > 0 && <> / {formatMin(snap.estMin)}</>}
             </span>
             {snap.estMin > 0 && (
-              <span className={`hidden h-1 w-24 shrink-0 overflow-hidden rounded-full bg-raised ${wide('sm:block')}`} aria-hidden>
+              <span className={`lc-run-mini hidden h-1 w-24 shrink-0 overflow-hidden rounded-full bg-raised ${wide('sm:block')}`} aria-hidden>
                 <span className="block h-full rounded-full" style={{ width: `${frac * 100}%`, backgroundColor: over ? 'rgb(var(--c-warn))' : hue(color) }} />
               </span>
             )}
@@ -140,7 +143,7 @@ export function SessionBar({ className = '', compact = false }: { className?: st
         )}
       </span>
       <span className={`flex w-full items-center gap-1 ${wide('sm:w-auto sm:gap-3')}`}>
-        <button type="button" className={`btn-ghost h-10 shrink-0 ${wide('sm:h-auto')}`} onClick={() => session.reopenCurrent()} title="Reopen this task's window" aria-label="Reopen this task's window">
+        <button type="button" className={`btn-ghost h-10 shrink-0 ${wide('sm:h-9')}`} onClick={() => session.reopenCurrent()} title="Reopen this task's window" aria-label="Reopen this task's window">
           <ExternalLink size={14} />
         </button>
         {paused ? (

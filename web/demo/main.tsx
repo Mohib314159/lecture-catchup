@@ -19,13 +19,6 @@ async function boot() {
   if (found === 'seed') await seed(base, __DEMO_PDFS__);
   adoptCaptures();
 
-  // The welcome steps are about installing and connecting, which a demo cannot do.
-  const skipWelcome = () => {
-    if (location.hash.startsWith('#/welcome')) location.replace('#/today');
-  };
-  skipWelcome();
-  window.addEventListener('hashchange', skipWelcome);
-
   // Lectures stay in this tab; university sites are only reachable with the extension.
   const open = window.open.bind(window);
   window.open = (url?: string | URL, target?: string, features?: string) => {
@@ -45,6 +38,8 @@ async function boot() {
   const pdfs = () => storePdfs(base, __DEMO_PDFS__).catch(() => demoNotice('The demo PDFs could not be loaded. Reload to try again.'));
   const first = /^#\/(sheet|library|search)/.test(location.hash);
   if (first) await pdfs();
+  // There is nothing to connect to here, so the first screens skip that step.
+  (await import('../src/state/onboarding')).withoutConnecting();
   await import('../src/main');
   showBar(base);
   if (!first) void pdfs();

@@ -26,7 +26,7 @@ export function showBar(base: string): void {
     'div',
     { id: 'demo-bar', role: 'note' },
     el('p', {}, `${DEMO_LABEL}. Nothing here is a real course, and nothing leaves your browser.`),
-    el('div', {}, reset, el('a', { href: REPO_URL, target: '_blank', rel: 'noopener noreferrer' }, 'GitHub')),
+    el('div', {}, el('a', { href: `${new URL(base).pathname}#/welcome` }, 'Show me round'), reset, el('a', { href: REPO_URL, target: '_blank', rel: 'noopener noreferrer' }, 'GitHub')),
   );
   document.body.prepend(bar);
   const measure = () => document.documentElement.style.setProperty('--demo-h', `${bar.offsetHeight}px`);

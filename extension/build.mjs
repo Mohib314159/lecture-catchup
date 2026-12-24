@@ -40,6 +40,7 @@ for (const [out, format] of Object.entries(ENTRIES)) {
     alias: { '@core': join(root, '..', 'core', 'src') },
     logLevel: 'warning',
     legalComments: 'none',
+    loader: { '.woff2': 'binary' },
     minify: !process.env.LC_READABLE,
   });
   built.push(out);
@@ -68,6 +69,7 @@ writeFileSync(join(dist, 'manifest.json'), JSON.stringify(manifest, null, 2));
 
 // Static files.
 for (const f of ['popup.html', 'popup.css']) cpSync(src('popup', f), join(dist, 'popup', f));
+cpSync(src('fonts', 'plus-jakarta-sans.woff2'), join(dist, 'popup', 'plus-jakarta-sans.woff2'));
 mkdirSync(join(dist, 'icons'), { recursive: true });
 for (const f of readdirSync(join(root, 'icons')).filter((f) => f.endsWith('.png'))) cpSync(join(root, 'icons', f), join(dist, 'icons', f));
 cpSync(join(root, 'LICENSES'), join(dist, 'LICENSES'), { recursive: true });

@@ -17,9 +17,8 @@
 }
 #demo-bar button:hover, #demo-bar a:hover { background: rgba(255, 255, 255, 0.08); }
 @media (max-width: 560px) {
-  #demo-bar { justify-content: space-between; gap: 8px; font-size: 12px; }
-  #demo-bar div { flex-direction: column; gap: 0; }
-  #demo-bar button, #demo-bar a { height: 32px; justify-content: flex-end; }
+  #demo-bar { flex-direction: column; gap: 0; padding-top: 6px; font-size: 12px; text-align: center; }
+  #demo-bar button, #demo-bar a { height: 34px; }
 }
 
 #demo-notice {

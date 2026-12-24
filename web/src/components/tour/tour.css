@@ -1,0 +1,30 @@
+/* The quick tour (Tour.tsx). The hole's huge shadow is what dims the page. */
+.tour { position: fixed; inset: 0; z-index: 90; font-family: theme('fontFamily.display'); }
+.tour-hole { position: absolute; top: 0; left: 0; border-radius: 8px; box-shadow: 0 0 0 2px #bb91ff, 0 0 0 200vmax rgb(8 8 10 / 0.74); transition: transform 0.34s cubic-bezier(0.2, 0.8, 0.2, 1), width 0.34s cubic-bezier(0.2, 0.8, 0.2, 1), height 0.34s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.tour-hole[data-none] { transform: translate(50vw, 50vh); width: 0; height: 0; box-shadow: 0 0 0 200vmax rgb(8 8 10 / 0.74); }
+.tour-card { position: absolute; top: 0; left: 0; width: min(360px, calc(100vw - 24px)); padding: 22px 24px 20px; border-radius: 8px; background: #f2f2f0; color: #141517; visibility: hidden; transition: transform 0.34s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.tour-card[data-ready] { visibility: visible; }
+.tour-card[data-wide] { width: min(420px, calc(100vw - 24px)); padding-top: 0; }
+.tour-card h2 { font-size: 26px; line-height: 32px; font-weight: 800; letter-spacing: -0.03em; }
+.tour-card p { margin-top: 6px; font-size: 16px; line-height: 24px; font-weight: 500; color: #45474c; }
+.tour-acts { display: flex; align-items: center; gap: 20px; margin-top: 18px; font-size: 15px; font-weight: 700; }
+.tour-acts button { cursor: pointer; line-height: 40px; text-decoration: underline; text-decoration-color: rgb(20 21 23 / 0.3); text-underline-offset: 6px; }
+.tour-acts button:hover { text-decoration-color: currentColor; }
+.tour-acts .tour-next { min-width: 104px; border-radius: 6px; background: #141517; color: #fff; text-decoration: none; }
+.tour-acts .tour-next:hover { background: #2b2d31; }
+.tour-card button:focus-visible { outline-color: #6b3fc9; }
+.tour-acts > span { margin-left: auto; font-weight: 500; color: #5e6066; font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: reduce) { .tour-hole, .tour-card { transition: none; } }
+
+/* The mini window on a lecture, drawn small on a slide. */
+.tour-mini { display: flex; height: 218px; margin: 0 -24px 20px; padding: 18px 18px 0 24px; justify-content: space-between; border-radius: 8px 8px 0 0; background: #fff; border-bottom: 1px solid #dcdcd8; overflow: hidden; }
+.tour-mini > p { margin: 0; font-family: Georgia, 'Times New Roman', serif; font-size: 15px; line-height: 26px; color: #6a6c72; }
+.tour-mini > div { width: 212px; height: 190px; flex: none; border-radius: 8px; overflow: hidden; background: #141517; color: #f2f2f0; box-shadow: 0 10px 24px rgb(0 0 0 / 0.28); font-size: 11px; line-height: 15px; font-weight: 600; }
+.tour-mini section { position: relative; padding: 12px 14px 15px; background: #bb91ff; color: #120c1c; }
+.tour-mini section::after { content: ''; position: absolute; inset: auto 0 0; height: 5px; background: linear-gradient(90deg, #fff 42%, #865ec2 42%); }
+.tour-mini strong { display: block; font-size: 17px; line-height: 22px; font-weight: 800; letter-spacing: -0.03em; }
+.tour-mini b { font-size: 38px; line-height: 44px; font-weight: 300; letter-spacing: -0.04em; }
+.tour-mini ul { display: flex; border-bottom: 1px solid #2d2f33; }
+.tour-mini li { flex: 1; text-align: center; line-height: 36px; }
+.tour-mini li + li { border-left: 1px solid #2d2f33; }
+.tour-mini em { display: block; text-align: center; font-style: normal; line-height: 38px; font-size: 12px; }

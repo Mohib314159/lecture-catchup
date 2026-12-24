@@ -29,6 +29,7 @@ import RevisitView from './views/revisit/RevisitView';
 import SheetWorkspace from './views/workspace/SheetWorkspace';
 import ExamView from './views/exam/ExamView';
 import WelcomeView from './views/welcome/WelcomeView';
+import { TourHost } from './components/tour/Tour';
 import { AppEffects } from './state/effects';
 import { QuickCapture } from './components/notes/QuickCapture';
 import { SessionHost } from './components/session';
@@ -119,6 +120,16 @@ export default function App() {
   // The original look has the sidebar and header; the others one menu along the top (phones keep the header).
   const sidebar = useLook() === 'classic';
   const View = VIEWS[route];
+  if (route === 'welcome') {
+    // The first screens have the window to themselves.
+    return (
+      <>
+        <WelcomeView />
+        <ToastHost />
+        <AppEffects />
+      </>
+    );
+  }
   return (
     <div className="flex min-h-full">
       {sidebar && <Sidebar route={route} progress={progress} />}
@@ -140,6 +151,7 @@ export default function App() {
       <ShortcutsModal />
       <QuickCapture />
       <SessionHost />
+      <TourHost />
       <ToastHost />
       <AppEffects />
     </div>

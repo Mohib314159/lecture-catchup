@@ -10,6 +10,7 @@ import type { BookmarkTag, NavAction } from '@core';
 import { BOOKMARK_TAGS } from './captures';
 import { fmtClock, type VideoLeft } from './format';
 import { SHORTCUTS, isTypingTarget } from './keys';
+import { useAppFont } from '../../lib/font';
 import { OVERLAY_CSS } from './styles';
 
 export interface PanelVM {
@@ -86,6 +87,8 @@ const MIN_KEY = 'lc-overlay-min';
 const FOLD_KEY = 'lc-overlay-fold';
 /** Playing and left alone for this long: fold down to the strip. */
 export const FOLD_AFTER_MS = 4000;
+/** From here on "Mark complete" is the button that stands out. */
+const NEARLY_DONE = 0.85;
 /** The pointer has only just left: fold again sooner. */
 export const FOLD_AGAIN_MS = 1500;
 
@@ -131,7 +134,9 @@ export class OverlayPanel {
     title: HTMLSpanElement;
     miniEta: HTMLSpanElement;
     minBtn: HTMLButtonElement;
+    now: HTMLDivElement;
     body: HTMLDivElement;
+    panel: HTMLDivElement;
     num: HTMLSpanElement;
     unit: HTMLSpanElement;
     rest: HTMLDivElement;
@@ -175,12 +180,12 @@ export class OverlayPanel {
     const dot = h('span', { class: 'dot' });
     const title = h('span', { class: 'title' });
     const miniEta = h('span', { class: 'mini-eta' });
-    const keysBtn = h('button', { class: 'icon', type: 'button', title: 'Keyboard shortcuts', 'aria-label': 'Keyboard shortcuts', text: '?' });
+    const keysBtn = h('button', { class: 'icon keys-btn', type: 'button', title: 'Keyboard shortcuts', 'aria-label': 'Keyboard shortcuts', text: '?' });
     const minBtn = h('button', { class: 'icon', type: 'button', 'data-act': 'min' });
     const askBtn = handlers.ask
-      ? h('button', { class: 'icon ask', type: 'button', 'data-act': 'ask', title: 'Ask ChatGPT about this frame (Alt+Shift+W)', text: 'Ask' })
+      ? h('button', { class: 'b', type: 'button', 'data-act': 'ask', title: 'Ask ChatGPT about this frame (Alt+Shift+W)', text: 'Ask' })
       : null;
-    const hdr = h('div', { class: 'hdr' }, [dot, title, miniEta, askBtn, keysBtn, minBtn]);
+    const hdr = h('div', { class: 'hdr' }, [dot, title, miniEta, keysBtn, minBtn]);
 
     const num = h('span', { class: 'num' });
     const unit = h('span', { class: 'unit' });
@@ -211,24 +216,24 @@ export class OverlayPanel {
       h('div', { class: 'kh' }, ['Hold ', h('kbd', { text: 'Alt' }), h('kbd', { text: 'Shift' }), ' and press']),
       ...SHORTCUTS.map((s) => h('div', { class: 'k' }, [h('kbd', { text: s.key }), h('span', { text: s.label })])),
     ]);
-    const body = h('div', { class: 'body' }, [
+    const now = h('div', { class: 'now' }, [
       h('div', { class: 'eta' }, [h('div', { class: 'big' }, [num, unit]), rest]),
-      studyLine,
-      track,
-      meta,
-      complete,
-      h('div', { class: 'tools' }, [h('span', { class: 'split' }, [bm, bmTag]), note, conf]),
+      h('div', { class: 'under' }, [studyLine, meta]),
+    ]);
+    const body = h('div', { class: 'body' }, [
+      h('div', { class: 'tools' }, [note, h('span', { class: 'split' }, [bm, bmTag]), conf, askBtn]),
       formSlot,
+      complete,
       keys,
       h('div', { class: 'nav' }, [back, h('span', { class: 'sp' }), previousLecture, nextLecture, nextTask]),
     ]);
     const card = h('div', { class: 'card', hidden: '' });
     const banner = h('div', { class: 'banner', hidden: '', role: 'status', 'aria-live': 'polite' });
-    const panel = h('div', { class: 'panel', role: 'region', 'aria-label': 'Catch-up lecture controls' }, [hdr, body, card, banner]);
+    const panel = h('div', { class: 'panel', role: 'region', 'aria-label': 'Catch-up lecture controls' }, [hdr, now, track, body, card, banner]);
     this.wrap = h('div', {}, [panel]);
     this.root.append(this.wrap);
 
-    this.els = { dot, title, miniEta, minBtn, body, num, unit, rest, studyLine, track, fill, meta, complete, previousLecture, nextLecture, nextTask, formSlot, keys, card, banner };
+    this.els = { dot, title, miniEta, minBtn, now, body, panel, num, unit, rest, studyLine, track, fill, meta, complete, previousLecture, nextLecture, nextTask, formSlot, keys, card, banner };
     this.minimised = readJSON<boolean>(MIN_KEY) === true;
     this.applyMinimised();
 
@@ -245,6 +250,7 @@ export class OverlayPanel {
       });
     }
     this.enableDrag(hdr);
+    this.enableDrag(now);
 
     this.host.addEventListener('pointerenter', () => {
       this.pointerIn = true;
@@ -259,6 +265,7 @@ export class OverlayPanel {
   }
 
   mount(container: Element = document.body ?? document.documentElement): void {
+    useAppFont();
     if (this.host.parentNode !== container) container.appendChild(this.host);
     const pos = readJSON<{ x: number; y: number }>(POS_KEY);
     if (pos && Number.isFinite(pos.x) && Number.isFinite(pos.y)) this.place(pos.x, pos.y);
@@ -283,26 +290,35 @@ export class OverlayPanel {
     this.lastVm = vm;
     const e = this.els;
     e.dot.style.background = vm.color;
-    setText(e.title, vm.title);
-    e.title.title = vm.title;
+    if (e.title.title !== vm.title) {
+      // "Analysis · Compactness I": the module small, the lecture big. The text itself stays whole for screen readers.
+      const cut = vm.linked ? vm.title.indexOf(' · ') : -1;
+      const name = h('span', { class: 'name', text: vm.title.slice(cut < 0 ? 0 : cut + 3) });
+      e.title.replaceChildren(...(cut < 0 ? [name] : [h('span', { class: 'place', text: vm.title.slice(0, cut) }), h('span', { class: 'sep', text: ' · ' }), name]));
+      e.title.title = vm.title;
+    }
     setText(e.num, vm.left?.num ?? (vm.ended ? 'Finished' : 'Waiting'));
     setText(e.unit, vm.left?.unit ?? '');
     e.num.parentElement!.classList.toggle('words', !vm.left);
+    e.num.parentElement!.classList.toggle('long', (vm.left?.num.length ?? 0) > 4);
     setText(e.rest, vm.left?.rest ?? (vm.ended ? '' : 'for the video to load'));
     e.miniEta.replaceChildren(...(vm.left ? [h('b', { text: `${vm.left.num} ${vm.left.unit}` }), `, ${vm.left.short}`] : [vm.title]));
-    e.studyLine.hidden = !vm.studyEta;
+    e.studyLine.hidden = !vm.studyEta || vm.done;
     setText(e.studyLine, vm.studyEta ?? '');
     e.studyLine.title = `Rest of the video at this speed × ${vm.studyFactor.toFixed(2)} (notes overhead and your measured pace)`;
     const pct = vm.watched === undefined ? undefined : Math.floor(vm.watched * 100);
-    e.track.hidden = pct === undefined;
+    e.track.classList.toggle('none', pct === undefined);
     e.track.setAttribute('aria-valuenow', String(pct ?? 0));
     e.fill.style.width = `${Math.min(100, pct ?? 0)}%`;
-    setText(e.meta, vm.completionText ?? [...(pct === undefined ? [] : [`${pct}% watched`]), vm.active].join(', '));
+    setText(e.meta, vm.completionText ?? (pct === undefined ? '' : `${pct}%`));
+    e.meta.classList.toggle('long', !!vm.completionText);
+    e.meta.title = [...(pct === undefined ? [] : [`${pct}% watched`]), vm.active].join(', ');
     if (e.complete.dataset.done !== String(vm.done)) {
       e.complete.dataset.done = String(vm.done);
       e.complete.replaceChildren(...(vm.done ? [h('span', { text: 'Completed' }), ' ', h('u', { text: 'Undo' })] : ['Mark complete']));
     }
-    e.complete.className = vm.done ? 'b done' : 'b primary';
+    // Quiet until the end is near: marking a lecture done with half of it left is nearly always a slip.
+    e.complete.className = vm.done ? 'b done' : vm.ended || (vm.watched ?? 0) >= NEARLY_DONE ? 'b primary' : 'b';
     e.complete.title = vm.done ? 'Undo completion (Alt+Shift+D)' : 'Mark this lecture complete (Alt+Shift+D)';
     e.previousLecture.hidden = !vm.previousLectureTitle;
     e.previousLecture.title = vm.previousLectureTitle ? `Go back to: ${vm.previousLectureTitle}` : '';
@@ -368,10 +384,14 @@ export class OverlayPanel {
     const card = this.els.card;
     this.stopCountdown();
     card.replaceChildren();
-    card.append(h('h3', { text: t.heading }));
-    if (t.stat) card.append(h('div', { class: 'stat', text: t.stat }));
-    if (t.delta) card.append(h('div', { class: t.delta.tone === 'even' ? 'stat' : t.delta.tone, text: t.delta.text }));
-    const row = h('div', { class: 'row' });
+    card.append(
+      h('div', { class: 'say' }, [
+        h('h3', { text: t.heading }),
+        t.stat ? h('div', { class: 'stat', text: t.stat }) : null,
+        t.delta ? h('div', { class: t.delta.tone === 'even' ? 'stat' : t.delta.tone, text: t.delta.text }) : null,
+      ]),
+    );
+    const row = h('div', { class: 'row cells' });
     for (const a of t.actions) {
       const btn = h('button', { class: a.primary ? 'b primary' : a.quiet ? 'b ghost' : 'b', type: 'button', text: a.label });
       btn.addEventListener('click', (ev) => {
@@ -387,6 +407,7 @@ export class OverlayPanel {
       this.hideTransition();
     });
     row.append(stay);
+    row.querySelector('.b:not(.primary)')?.classList.add('first');
     card.append(row);
     if (t.note) card.append(h('div', { class: 'stat', role: 'status', text: t.note }));
     if (t.countdownSec && t.countdownSec > 0 && t.onCountdownDone) {
@@ -412,7 +433,7 @@ export class OverlayPanel {
       }, 1000);
     }
     card.hidden = false;
-    this.els.body.hidden = true;
+    this.showNow(false);
     if (this.minimised) this.setMinimised(false);
   }
 
@@ -420,7 +441,13 @@ export class OverlayPanel {
     this.stopCountdown();
     this.els.card.hidden = true;
     this.els.card.replaceChildren();
-    this.els.body.hidden = false;
+    this.showNow(true);
+  }
+
+  /** The time left and its buttons, or the "Lecture complete" screen in their place. */
+  private showNow(v: boolean): void {
+    this.els.now.hidden = this.els.body.hidden = this.els.track.hidden = !v;
+    this.els.panel.classList.toggle('over', !v);
   }
 
   get transitionOpen(): boolean {

@@ -1,0 +1,34 @@
+/* Studying, in the new looks: the strip while a task runs, the purple moment when one is finished, and the queue. */
+html:not([data-look='classic']) .lc-run { border: 0; border-radius: 10px; min-height: 60px; padding: 10px 14px 13px 18px; background: rgb(var(--c-raised)); box-shadow: 0 0 0 1px rgb(var(--c-line)), 0 14px 36px rgb(0 0 0 / 0.35); }
+html:not([data-look='classic']) .lc-run .text-sm { font-size: 15px; line-height: 22px; font-weight: 600; }
+html:not([data-look='classic']) :is(.lc-run-tint, .lc-run-mini, .lc-run-kind) { display: none; }
+html:not([data-look='classic']) .lc-run button:not([aria-label]) > svg { display: none; }
+html:not([data-look='classic']) .lc-run button { font-size: 14px; font-weight: 600; }
+/* The finished card says all of this already, bigger. */
+html:not([data-look='classic']) .lc-done + .lc-run { display: none; }
+.lc-run-line { display: none; }
+html:not([data-look='classic']) .lc-run-line { display: block; position: absolute; inset: auto 0 0; height: 4px; background: linear-gradient(90deg, rgb(var(--c-accent)) var(--at), rgb(var(--c-line)) var(--at)); }
+
+html:not([data-look='classic']) .lc-done { padding: 0 18px 18px; border: 0; border-radius: 10px; overflow: hidden; }
+html:not([data-look='classic']) .lc-done-top { margin-inline: -18px; padding: 16px 18px 16px; background: #bb91ff; color: #120c1c; }
+html:not([data-look='classic']) .lc-done-top :is(.label, .num, .text-ink, .text-sm) { color: inherit !important; }
+html:not([data-look='classic']) .lc-done-top > .label { font-size: 14px; font-weight: 600; }
+html:not([data-look='classic']) .lc-done-top > .label + div { margin-top: 0; }
+html:not([data-look='classic']) .lc-done-top > .label + div > :first-child { display: none; }
+html:not([data-look='classic']) .lc-done-top .font-display { font-size: 26px; line-height: 34px; font-weight: 800; letter-spacing: -0.035em; }
+html:not([data-look='classic']) .lc-done-top .grid { margin-top: 8px; grid-template-columns: auto auto 1fr; gap: 26px; }
+html:not([data-look='classic']) .lc-done-top .tile { padding: 0; border: 0; background: none; }
+html:not([data-look='classic']) .lc-done-top .num { font-family: theme('fontFamily.display'); font-size: 38px; line-height: 44px; font-weight: 300; letter-spacing: -0.04em; white-space: nowrap; }
+html:not([data-look='classic']) .lc-done-top .text-sm { font-size: 17px; line-height: 44px; font-weight: 700; white-space: nowrap; }
+html:not([data-look='classic']) .lc-done-next { margin: 0 -18px; padding: 12px 18px; border-width: 0 0 1px; border-radius: 0; }
+html:not([data-look='classic']) .lc-done .btn-primary { width: 100%; height: 46px; justify-content: center; font-size: 15px; font-weight: 700; }
+
+html:not([data-look='classic']) .lc-queue { padding: 0; border: 0; background: none; box-shadow: none; }
+html:not([data-look='classic']) .lc-queue .heading { font-family: theme('fontFamily.display'); font-size: 22px; line-height: 28px; font-weight: 800; letter-spacing: -0.02em; }
+html:not([data-look='classic']) .lc-queue-track { height: 6px; border-radius: 0; }
+html:not([data-look='classic']) .lc-queue-track > div { border-radius: 0; }
+html:not([data-look='classic']) .lc-queue ol { margin-top: 14px; }
+html:not([data-look='classic']) .lc-queue ol > li { margin: 0; border-radius: 0; border-width: 0 0 1px; background: none; }
+html:not([data-look='classic']) .lc-queue ol > li:hover { background: rgb(var(--c-raised)); }
+html:not([data-look='classic']) .lc-queue ol > li[class*='bg-accent'] { background: rgb(var(--c-accent) / 0.14); }
+@media (max-width: 640px) { html:not([data-look='classic']) .lc-done .kbd { display: none; } }

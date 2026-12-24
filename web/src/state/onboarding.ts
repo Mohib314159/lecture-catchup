@@ -11,6 +11,11 @@ export const WELCOME_KEY = 'lc:welcomeSeen';
 /** On the website, the extension's copy of the state arrives a moment after load. */
 const BRIDGE_WAIT_MS = 1200;
 
+/** The public demo has nothing to connect to, so its first screens leave that step out. */
+let connect = true;
+export const canConnect = (): boolean => connect;
+export const withoutConnecting = (): void => void (connect = false);
+
 export function hasRealData(s: Partial<AppState> | null | undefined): boolean {
   return !!s && !s.isSample && !!(s.modules?.length || s.sessions?.length);
 }

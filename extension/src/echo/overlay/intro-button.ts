@@ -5,6 +5,8 @@
  * Clicks and keys never reach Echo360's player (a click on its container toggles play).
  */
 
+import { FONT } from '../../lib/font';
+
 export const INTRO_BUTTON_CSS = `
 :host { all: initial; }
 * { box-sizing: border-box; }
@@ -13,7 +15,7 @@ export const INTRO_BUTTON_CSS = `
 .skip {
   display: inline-flex; align-items: center; gap: 10px;
   height: 46px; padding: 0 18px 0 20px; border-radius: 6px;
-  font: 600 15px/1 "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+  font: 600 15px/1 ${FONT};
   letter-spacing: 0.01em; color: #F2F2F0; cursor: pointer;
   background: rgba(20, 21, 23, 0.88);
   -webkit-backdrop-filter: blur(16px) saturate(140%);

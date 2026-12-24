@@ -1,41 +1,41 @@
 /**
- * First-run setup at #/welcome: connect, check modules, set hours, see today's plan. Every step can be
- * skipped. It only calls existing actions and reuses the Settings sections, so nothing is duplicated.
+ * The first screens, at #/welcome: pick a look, connect, check your modules, set your hours, then a quick tour of
+ * the real app. They are drawn with Today's own band, so the big title, the one big button and the line along the
+ * bottom already work the way the app does. Every step can be skipped, and Settings opens them again.
  */
-import { useState, type ReactNode } from 'react';
-import { prefsOf, today, withCourseDiscovery, type Module } from '@core';
-import { formatDate, formatHours, formatMin } from '../../lib/format';
-import { todayStats } from '../today/stats';
-import { navigate, useRouteParam } from '../../router';
-import { actions, isExtension, mutate, useAppState, useExtensionData, usePlan } from '../../state/store';
-import { useBridgeStatus } from '../../state/bridge';
-import { markWelcomeSeen } from '../../state/onboarding';
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import { prefsOf, targetDateOf, today, withCourseDiscovery, type Module, type WeeklyMinutes } from '@core';
+import { LookPicker } from '../../components/shell/LookPicker';
 import { retrySources } from '../../components/status/retry';
 import { signIn, stateText } from '../../components/status/SyncStatusPill';
 import { useSyncStatus } from '../../components/status/useSyncStatus';
-import { ModuleDot } from '../../components/ui';
-import { AvailabilitySection, PlanSection } from '../settings/SettingsView';
+import { startTour } from '../../components/tour/tourState';
+import { hue } from '../../components/ui/hue';
+import { formatDate, formatLeft, formatMin } from '../../lib/format';
+import { useOverallProgress } from '../../lib/progress';
+import { navigate, useRouteParam } from '../../router';
+import { useBridgeStatus } from '../../state/bridge';
+import { canConnect, markWelcomeSeen } from '../../state/onboarding';
+import { actions, isExtension, mutate, useAppState, useExtensionData, usePlan } from '../../state/store';
 import ModulesSection from '../settings/sections/ModulesSection';
+import { Top } from '../today/looks/Band';
+import type { Hero, HeroAction } from '../today/looks/hero';
+import './welcome.css';
 
-const STEPS = ['Connect', 'Modules', 'Hours and deadlines', 'Today'];
+type StepId = 'look' | 'connect' | 'modules' | 'hours';
+/** What the band says on each step; the page under it does the work. */
+type Head = Pick<Hero, 'title' | 'detail'> & Pick<Partial<Hero>, 'number'> & { next: string };
 
-const PLAIN_BUTTON = 'shrink-0 text-ink-2 underline-offset-4 hover:text-ink hover:underline';
+const quiet = 'wl-quiet';
 
-function Heading({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <header className="mb-8">
-      <h2 className="text-xl font-semibold text-ink">{title}</h2>
-      <p className="mt-2 max-w-lg text-sm text-ink-3">{children}</p>
-    </header>
-  );
-}
+/* ---------------- connect ---------------- */
 
 function Source({ label, ok, text, action }: { label: string; ok: boolean; text: string; action?: ReactNode }) {
   return (
-    <li className="flex min-h-[64px] items-center gap-3 px-5 py-3">
-      <span className={`h-2 w-2 shrink-0 rounded-full ${ok ? 'bg-good' : 'bg-ink-4'}`} aria-hidden />
-      <span className="w-24 shrink-0 text-sm text-ink">{label}</span>
-      <span className="min-w-0 flex-1 text-sm text-ink-3">{text}</span>
+    <li>
+      <span className="wl-mark" data-on={ok || undefined} aria-hidden />
+      <span className="wl-name">{label}</span>
+      <span className="wl-text">{text}</span>
       {action}
     </li>
   );
@@ -71,22 +71,21 @@ function ConnectStep() {
 
   return (
     <>
-      <Heading title="Connect your university">
-        Catch-up reads your courses and recordings from the pages you are already signed in to. It never sees or stores your password.
-      </Heading>
-      <ul className="card divide-y divide-line">
+      <ul className="wl-list">
         <Source label="Extension" ok={connected} text={connected ? 'Connected' : 'Not found. Install the Catch-up extension, then reload this page.'} />
         {row('moodle', 'Moodle', courses ? `${courses} ${courses === 1 ? 'course' : 'courses'} found` : '')}
         {row('echo', 'Echo360', sections ? `${sections} ${sections === 1 ? 'course' : 'courses'} found` : '')}
       </ul>
       {isExtension && (
-        <button type="button" className={`mt-4 text-sm ${PLAIN_BUTTON}`} onClick={() => retrySources(['moodle', 'echo'])}>
+        <button type="button" className={quiet} onClick={() => retrySources(['moodle', 'echo'])}>
           Check again
         </button>
       )}
     </>
   );
 }
+
+/* ---------------- modules ---------------- */
 
 function NameField({ m }: { m: Module }) {
   const [name, setName] = useState(m.name);
@@ -97,7 +96,7 @@ function NameField({ m }: { m: Module }) {
   };
   return (
     <input
-      className="input min-w-0 flex-1"
+      className="wl-field"
       aria-label={`Name of ${m.name}`}
       value={name}
       onChange={(e) => setName(e.target.value)}
@@ -121,54 +120,54 @@ function show(m: Module) {
   }));
 }
 
+const count = (n: number, one: string) => (n ? `${n} ${one}${n === 1 ? '' : 's'}` : '');
+
 function ModulesStep() {
   const modules = useAppState((s) => s.modules);
   const lectures = useAppState((s) => s.lectures);
+  const sheets = useAppState((s) => s.sheets);
   const sample = useAppState((s) => !!s.isSample);
   const shown = modules.filter((m) => !m.archived);
   const hidden = modules.filter((m) => m.archived);
   const [more, setMore] = useState(false);
+  const holds = (id: string) =>
+    [count(lectures.filter((l) => l.moduleId === id).length, 'lecture'), count(sheets.filter((x) => x.moduleId === id).length, 'sheet')].filter(Boolean).join(', ');
 
   return (
     <>
-      <Heading title="Check your modules">Rename anything that came in oddly, and hide anything you are not studying. You can change this later.</Heading>
-      {sample && <p className="mb-4 text-sm text-warn">These are sample modules. Yours replace them when they arrive.</p>}
+      {sample && canConnect() && <p className="wl-warn">These are sample modules. Yours replace them when they arrive.</p>}
       {shown.length === 0 ? (
-        <div className="card px-5 py-6 text-sm text-ink-3">
-          Nothing imported yet. Modules appear here on their own once Moodle and Echo360 have been read; you can carry on in the meantime.
-        </div>
+        <p className="wl-text">Nothing here yet. Modules turn up on their own once Moodle and Echo360 have been read, so you can carry on.</p>
       ) : (
-        <ul className="card divide-y divide-line">
+        <ul className="wl-list">
           {shown.map((m) => (
-            <li key={m.id} className="flex items-center gap-3 px-4 py-3">
-              <ModuleDot color={m.color} />
+            <li key={m.id}>
+              <span className="wl-mark" data-on style={{ '--wl-mark': hue(m.color) } as CSSProperties} aria-hidden />
               <NameField m={m} />
-              <span className="num hidden w-24 text-right text-xs text-ink-3 sm:block">
-                {lectures.filter((l) => l.moduleId === m.id).length} lectures
-              </span>
-              <button type="button" className="btn-ghost" aria-label={`Hide ${m.name}`} onClick={() => hide(m)}>
-                Hide
+              <span className="wl-text wl-count">{holds(m.id) || 'Empty so far'}</span>
+              <button type="button" className={quiet} aria-label={`Hide ${m.name}`} onClick={() => hide(m)}>
+                Not mine
               </button>
             </li>
           ))}
         </ul>
       )}
       {hidden.length > 0 && (
-        <ul className="mt-4 space-y-1">
+        <ul className="wl-hidden" aria-label="Hidden modules">
           {hidden.map((m) => (
-            <li key={m.id} className="flex items-center gap-3 px-4 text-sm text-ink-3">
-              <span className="min-w-0 flex-1 truncate">{m.name} (hidden)</span>
-              <button type="button" className={PLAIN_BUTTON} onClick={() => show(m)}>
-                Show
+            <li key={m.id}>
+              {m.name}
+              <button type="button" className={quiet} onClick={() => show(m)}>
+                Put back
               </button>
             </li>
           ))}
         </ul>
       )}
       {isExtension && (
-        <div className="mt-6">
-          <button type="button" className={`text-sm ${PLAIN_BUTTON}`} aria-expanded={more} onClick={() => setMore(!more)}>
-            {more ? 'Hide Moodle courses' : 'Missing a module? Choose from your Moodle courses'}
+        <div>
+          <button type="button" className={quiet} aria-expanded={more} onClick={() => setMore(!more)}>
+            {more ? 'Hide Moodle courses' : 'Missing one? Choose from your Moodle courses'}
           </button>
           {more && <ModulesSection />}
         </div>
@@ -177,127 +176,136 @@ function ModulesStep() {
   );
 }
 
+/* ---------------- hours ---------------- */
+
+function Dial({ label, help, text, down, up }: { label: string; help: string; text: string; down?: () => void; up?: () => void }) {
+  return (
+    <li role="group" aria-label={label}>
+      <span className="wl-name">
+        {label}
+        <small>{help}</small>
+      </span>
+      <span className="wl-dial">
+        <button type="button" aria-label={`Less: ${label}`} disabled={!down} onClick={down}>
+          −
+        </button>
+        <output>{text}</output>
+        <button type="button" aria-label={`More: ${label}`} disabled={!up} onClick={up}>
+          +
+        </button>
+      </span>
+    </li>
+  );
+}
+
+const HOUR = 60;
+const WEEKDAYS = [1, 2, 3, 4, 5];
+const WEEKEND = [0, 6];
+
 function HoursStep() {
+  const s = useAppState((x) => x.settings);
+  const weekly = useAppState((x) => x.availability.weekly);
+  const days = (label: string, help: string, which: number[]) => {
+    const min = Math.min(...which.map((d) => weekly[d]));
+    const max = Math.max(...which.map((d) => weekly[d]));
+    const h = Math.round(which.reduce((n, d) => n + weekly[d], 0) / which.length / HOUR);
+    const set = (hours: number) => actions.setWeekly(weekly.map((v, d) => (which.includes(d) ? hours * HOUR : v)) as WeeklyMinutes);
+    const text = min === max ? formatMin(min) : `${formatMin(min)} to ${formatMin(max)}`;
+    return <Dial label={label} help={help} text={min === max && max === 0 ? 'Off' : text} down={h > 0 ? () => set(h - 1) : undefined} up={h < 14 ? () => set(h + 1) : undefined} />;
+  };
+  const weeks = (n: number) => () => actions.setSettings({ targetWeeks: n });
   return (
-    <>
-      <Heading title="Set your hours and deadlines">
-        When term started, how long you want to take to catch up, and how much you can study each day. Assignment due dates come from Moodle.
-      </Heading>
-      <PlanSection />
-      <AvailabilitySection />
-    </>
+    <ul className="wl-list">
+      <Dial
+        label="Catch up in"
+        help={`By ${formatDate(targetDateOf(s.startDate, s.targetWeeks), 'long')}`}
+        text={`${s.targetWeeks} ${s.targetWeeks === 1 ? 'week' : 'weeks'}`}
+        down={s.targetWeeks > 1 ? weeks(s.targetWeeks - 1) : undefined}
+        up={s.targetWeeks < 12 ? weeks(s.targetWeeks + 1) : undefined}
+      />
+      {days('Weekdays', 'Hours you can study a day', WEEKDAYS)}
+      {days('Weekends', 'Saturday and Sunday', WEEKEND)}
+    </ul>
   );
 }
 
-/** The whole backlog in three figures from the existing plan. Nothing for sample or empty data. */
-function Backlog() {
-  const day = today();
-  const plan = usePlan(undefined, day);
+/** The last step's headline is the answer itself, and it moves as the hours change. */
+function useHoursHead(): Head {
   const state = useAppState((s) => s);
-  const s = todayStats(state, plan, day, null);
-  if (state.isSample || s.leftMin <= 0) return null;
-  const count = (n: number, one: string) => (n ? `${n} ${one}${n === 1 ? '' : 's'}` : '');
-  const figures = [
-    ['Left to do', [count(s.lecturesLeft, 'lecture'), count(s.sheetsLeft, 'sheet')].filter(Boolean).join(', ')],
-    ['Hours left', formatHours(s.leftMin)],
-    ['Expected finish', s.finishDate ? formatDate(s.finishDate, 'short') : 'Not in reach'],
-  ];
-  const target = formatDate(s.targetDate, 'short');
-  const extra = formatMin(s.extraMinPerDay);
-  return (
-    <div className="mb-8">
-      <dl className="card grid gap-4 px-5 py-4 sm:grid-cols-3" aria-label="Your backlog">
-        {figures.map(([label, value]) => (
-          <div key={label}>
-            <dt className="label">{label}</dt>
-            <dd className="num mt-1 text-lg font-semibold text-ink">{value}</dd>
-          </div>
-        ))}
-      </dl>
-      {!s.feasible && (
-        <p className="mt-2 text-sm text-warn">
-          {s.finishDate ? `That is after your target of ${target}.` : `It does not all fit at these hours.`} About {extra} more a day would meet {target}.
-        </p>
-      )}
-    </div>
-  );
+  const plan = usePlan(undefined, today());
+  const { progress } = useOverallProgress();
+  const next = 'Show me round';
+  if (state.modules.every((m) => m.archived) || progress.planLeftMin <= 0) {
+    return { title: 'How much can you do?', detail: 'Roughly is fine. The plan works itself out around these and changes when you do.', next };
+  }
+  const number = [{ n: String(Math.round(progress.planLeftMin / 60)), unit: 'h left' }];
+  if (!plan.finishDate) return { title: 'It won\u2019t all fit yet', detail: 'Add some hours or give it more weeks.', number, next };
+  const target = formatDate(plan.targetDate, 'short');
+  const extra = Math.round(plan.extraMinPerDayNeeded);
+  return {
+    title: `Caught up by ${formatDate(plan.finishDate, 'short')}`,
+    detail: plan.feasible
+      ? `${formatLeft(progress.planLeftMin)} of work at these hours. Miss a day and it moves the rest along for you.`
+      : extra > 0
+        ? `That is past ${target}. About ${formatMin(extra)} more a day would make it, or give it more weeks.`
+        : `That is past ${target}. Give it more weeks if that is fine.`,
+    number,
+    next,
+  };
 }
 
-function TodayStep() {
-  const day = today();
-  const plan = usePlan(undefined, day);
-  const modules = useAppState((s) => s.modules);
-  const tasks = plan.days[0]?.date === day ? plan.days[0].tasks : [];
-  const total = tasks.reduce((n, t) => n + t.minutes, 0);
-  const moduleName = (id: string) => modules.find((m) => m.id === id)?.name ?? '';
+/* ---------------- the frame ---------------- */
 
-  return (
-    <>
-      <Heading title="Your plan for today">
-        {tasks.length
-          ? `About ${formatMin(total)} of work. It re-plans itself every day, so a missed day just moves forward.`
-          : 'Nothing is scheduled yet. Your plan appears on Today as soon as there are lectures or sheets to do.'}
-      </Heading>
-      <Backlog />
-      {tasks.length > 0 && (
-        <ul className="card divide-y divide-line">
-          {tasks.map((t) => (
-            <li key={t.id} className="flex items-center gap-4 px-5 py-3">
-              <div className="min-w-0 flex-1">
-                <div className="truncate text-sm text-ink">{t.title}</div>
-                <div className="truncate text-xs text-ink-3">{moduleName(t.moduleId)}</div>
-              </div>
-              <span className="num text-sm text-ink-3">{formatMin(t.minutes)}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </>
-  );
-}
-
-const VIEWS = [ConnectStep, ModulesStep, HoursStep, TodayStep];
+const VIEWS: Record<StepId, () => JSX.Element> = { look: () => <LookPicker large />, connect: ConnectStep, modules: ModulesStep, hours: HoursStep };
 
 export default function WelcomeView() {
+  const steps: StepId[] = canConnect() ? ['look', 'connect', 'modules', 'hours'] : ['look', 'modules', 'hours'];
   const param = Number(useRouteParam());
-  const step = Number.isInteger(param) && param >= 1 && param <= STEPS.length ? param - 1 : 0;
+  const step = Number.isInteger(param) && param >= 1 && param <= steps.length ? param - 1 : 0;
+  const id = steps[step];
+  const last = step === steps.length - 1;
+  const hours = useHoursHead();
+  const mine = useAppState((s) => s.modules.filter((m) => !m.archived).length);
+
+  // Braces matter: newer browsers return a promise from scrollTo, which React would take for a clean-up function.
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [step]);
+
   const go = (i: number) => navigate('welcome', String(i + 1));
-  const finish = () => {
+  const finish = (then: () => void) => () => {
     markWelcomeSeen();
-    navigate('today');
+    then();
   };
-  const Step = VIEWS[step];
-  const last = step === STEPS.length - 1;
+  const leave = finish(() => navigate('today'));
 
+  const heads: Record<StepId, Head> = {
+    look: { title: 'Pick your look', detail: 'The same day, drawn your way. Swap whenever you like in Settings.', next: 'Looks good' },
+    connect: { title: 'Connect your uni', detail: 'Catch-up reads the pages you are already signed in to. It never sees your password.', next: 'Next' },
+    modules: { title: mine ? 'Are these yours?' : 'Your modules', detail: 'Click a name to change it, and take out anything you do not study.', next: mine ? 'All mine' : 'Next' },
+    hours,
+  };
+  const { next, ...head } = heads[id];
+  const links: HeroAction[] = [];
+  if (step > 0) links.push({ label: 'Back', run: () => go(step - 1) });
+  links.push(last ? { label: 'Skip the tour', run: leave } : { label: 'Skip all this', run: leave });
+
+  const hero: Hero = {
+    state: 'next',
+    place: step === 0 ? 'Welcome to Catch-up' : `Setting up, ${step + 1} of ${steps.length}`,
+    number: [{ n: String(step + 1), unit: `of ${steps.length}` }],
+    ...head,
+    progress: { value: (step + 1) / steps.length, label: 'Setup' },
+    primary: { label: next, run: last ? finish(startTour) : () => go(step + 1) },
+    links,
+  };
+  const View = VIEWS[id];
   return (
-    <div className={`mx-auto w-full px-4 pb-24 pt-8 sm:px-8 md:pt-12 ${step === 2 ? 'max-w-4xl' : 'max-w-2xl'}`}>
-      <nav aria-label="Setup steps" className="mb-10 grid grid-cols-4 gap-2">
-        {STEPS.map((label, i) => (
-          <button key={label} type="button" onClick={() => go(i)} aria-current={i === step ? 'step' : undefined} className="text-left">
-            <span className={`block h-0.5 rounded-full ${i <= step ? 'bg-accent' : 'bg-line'}`} />
-            <span className={`mt-2 block truncate text-xs ${i === step ? 'text-ink' : 'text-ink-3'}`}>{label}</span>
-          </button>
-        ))}
-      </nav>
-
-      <Step />
-
-      <div className="mt-10 flex items-center gap-3">
-        {!last && (
-          <button type="button" className={`text-sm ${PLAIN_BUTTON}`} onClick={finish}>
-            Skip setup
-          </button>
-        )}
-        <span className="flex-1" />
-        {step > 0 && (
-          <button type="button" className="btn h-10 px-4" onClick={() => go(step - 1)}>
-            Back
-          </button>
-        )}
-        <button type="button" className="btn-primary h-10 px-5" onClick={last ? finish : () => go(step + 1)}>
-          {last ? 'Go to Today' : 'Continue'}
-        </button>
+    <main className="tb wl">
+      <Top hero={hero} label="Setup" />
+      <div className="tb-in wl-body" key={id}>
+        <View />
       </div>
-    </div>
+    </main>
   );
 }

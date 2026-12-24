@@ -10,64 +10,72 @@ import { migrateState, sampleState, today } from '@core';
 
 const tick = () => act(async () => void (await new Promise((r) => setTimeout(r, 0))));
 
-describe('welcome steps', () => {
-  it('walks all four steps, hides a module and finishes on Today', async () => {
-    actions.addModule({ name: 'Algebra', color: '#888', speed: 2 } as never);
-    location.hash = '#/welcome';
-    const el = document.body.appendChild(document.createElement('div'));
-    const root = createRoot(el);
-    act(() => root.render(<WelcomeView />));
-    const press = async (label: string) => {
-      const b = [...el.querySelectorAll('button')].find((x) => x.textContent === label || x.getAttribute('aria-label') === label);
-      act(() => b!.click());
-      await tick();
-    };
-    expect(el.textContent).toContain('Connect your university');
-    await press('Continue');
-    expect(el.textContent).toContain('Check your modules');
-    await press('Hide Algebra');
-    expect(getState().modules[0].archived).toBe(true);
-    await press('Show');
-    expect(getState().modules[0].archived).toBe(false);
-    await press('Continue');
-    expect(el.textContent).toContain('Weekly availability');
-    await press('Continue');
-    expect(el.textContent).toContain('Your plan for today');
-    await press('Go to Today');
-    expect(location.hash).toBe('#/today');
-    act(() => root.unmount());
-  });
-});
-
-describe('welcome Today step figures', () => {
-  const open = async () => {
-    location.hash = '#/welcome/4';
-    const el = document.body.appendChild(document.createElement('div'));
-    const root = createRoot(el);
-    act(() => root.render(<WelcomeView />));
+function open(path = '#/welcome') {
+  location.hash = path;
+  const el = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(el);
+  act(() => root.render(<WelcomeView />));
+  const press = async (label: string) => {
+    const b = [...el.querySelectorAll('button')].find((x) => x.textContent === label || x.getAttribute('aria-label') === label);
+    act(() => b!.click());
     await tick();
-    const text = el.textContent!;
-    const figures = el.querySelector('[aria-label="Your backlog"]')?.textContent;
+  };
+  const close = () => {
     act(() => root.unmount());
     el.remove();
-    return { text, figures };
   };
-  const real = (targetWeeks: number) => {
-    const s = migrateState(sampleState());
-    actions.importJSON(JSON.stringify({ ...s, isSample: false, settings: { ...s.settings, startDate: today(), targetWeeks } }));
-  };
+  return { el, press, close, title: () => el.querySelector('h2')!.textContent };
+}
 
-  it('shows nothing for sample data', async () => {
-    actions.resetToSample();
-    expect((await open()).figures).toBeUndefined();
+describe('first screens', () => {
+  it('picks a look, checks modules, sets hours and ends on Today with the tour', async () => {
+    localStorage.clear();
+    actions.addModule({ name: 'Algebra', color: '#888', speed: 2 } as never);
+    const v = open();
+    expect(v.title()).toBe('Pick your look');
+    act(() => [...v.el.querySelectorAll<HTMLElement>('[role="radio"]')].find((x) => x.textContent!.startsWith('Original'))!.click());
+    expect(getState().prefs?.appearance?.look).toBe('classic');
+    await v.press('Looks good');
+    expect(v.title()).toBe('Connect your uni');
+    await v.press('Next');
+    expect(v.title()).toBe('Are these yours?');
+    await v.press('Hide Algebra');
+    expect(getState().modules[0].archived).toBe(true);
+    expect(v.title()).toBe('Your modules');
+    await v.press('Put back');
+    expect(getState().modules[0].archived).toBe(false);
+    await v.press('All mine');
+    const before = getState();
+    await v.press('More: Catch up in');
+    expect(getState().settings.targetWeeks).toBe(before.settings.targetWeeks + 1);
+    await v.press('Less: Weekends');
+    const w = getState().availability.weekly;
+    expect(w[0]).toBe(w[6]);
+    expect(w.slice(1, 6)).toEqual(before.availability.weekly.slice(1, 6));
+    await v.press('Show me round');
+    expect(location.hash).toBe('#/today');
+    expect(localStorage.getItem('lc:welcomeSeen')).toBe('1');
+    v.close();
   });
 
-  it('shows what is left, hours and a finish date, and says when the target is out of reach', async () => {
-    real(52);
-    const fine = await open();
-    expect(fine.figures).toMatch(/Left to do\d+ lectures?.*Hours left[\d.]+hExpected finish/);
-    expect(fine.text).not.toContain('more a day');
-    actions.importJSON(JSON.stringify({ ...getState(), availability: { weekly: [5, 5, 5, 5, 5, 5, 5], overrides: {} } }));
-    expect((await open()).text).toMatch(/About .+ more a day would meet /);
+  it('can be skipped from the first screen', async () => {
+    const v = open();
+    await v.press('Skip all this');
+    expect(location.hash).toBe('#/today');
+    v.close();
+  });
+
+  it('answers with a finish date, and says when the target is out of reach', async () => {
+    const s = migrateState(sampleState());
+    actions.importJSON(JSON.stringify({ ...s, isSample: false, settings: { ...s.settings, startDate: today(), targetWeeks: 12 }, availability: { weekly: [900, 900, 900, 900, 900, 900, 900], overrides: {} } }));
+    const v = open('#/welcome/4');
+    await tick();
+    expect(v.title()).toMatch(/^Caught up by /);
+    expect(v.el.textContent).toMatch(/\d+h left/);
+    expect(v.el.textContent).not.toContain('more a day');
+    act(() => void actions.importJSON(JSON.stringify({ ...getState(), availability: { weekly: [5, 5, 5, 5, 5, 5, 5], overrides: {} } })));
+    await tick();
+    expect(v.el.textContent).toMatch(/more a day would make it|Add some hours/);
+    v.close();
   });
 });

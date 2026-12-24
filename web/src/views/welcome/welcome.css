@@ -1,0 +1,42 @@
+/* The first screens (WelcomeView.tsx), under Today's band (looks/band.css). */
+.wl { min-height: 100vh; }
+.wl .tb-bar i { transition: width 0.4s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.wl-body { padding-block: 34px 72px; animation: wl-in 0.28s ease-out both; }
+.wl-body > * + * { margin-top: 26px; }
+@keyframes wl-in { from { opacity: 0; transform: translateY(8px); } }
+@media (prefers-reduced-motion: reduce) { .wl-body { animation: none; } .wl .tb-bar i { transition: none; } }
+
+.wl-list { max-width: 860px; }
+.wl-list > li { display: flex; min-height: 62px; align-items: center; gap: 18px; padding-block: 8px; border-bottom: 1px solid rgb(var(--c-line)); }
+.wl-mark { width: 14px; height: 14px; flex: none; box-shadow: inset 0 0 0 2px rgb(var(--c-ink-4)); }
+.wl-mark[data-on] { background: var(--wl-mark, rgb(var(--c-accent))); box-shadow: none; }
+.wl-name { flex: 0 0 180px; font-size: 19px; line-height: 26px; font-weight: 600; }
+.wl-name small { display: block; font-size: 15px; line-height: 22px; font-weight: 500; color: rgb(var(--c-ink-3)); }
+.wl-list > [role='group'] { justify-content: space-between; min-height: 78px; }
+.wl-list > [role='group'] .wl-name { flex: 1 1 auto; }
+.wl-text { min-width: 0; flex: 1; font-size: 16px; line-height: 24px; color: rgb(var(--c-ink-3)); }
+.wl-count { flex: 0 0 190px; text-align: right; font-variant-numeric: tabular-nums; }
+.wl-warn { font-size: 16px; font-weight: 600; color: rgb(var(--c-warn)); }
+.wl-field { min-width: 0; flex: 1; height: 44px; margin-left: -10px; padding-inline: 10px; border-radius: 6px; background: none; font-size: 19px; font-weight: 600; color: rgb(var(--c-ink)); text-overflow: ellipsis; }
+.wl-field:hover { background: rgb(var(--c-raised)); }
+.wl-field:focus { background: rgb(var(--c-raised)); outline: 2px solid rgb(var(--focus)); outline-offset: 0; }
+.wl-quiet { flex: none; font-size: 16px; line-height: 32px; font-weight: 600; color: rgb(var(--c-ink-2)); text-decoration: underline; text-decoration-color: rgb(var(--c-ink-4)); text-underline-offset: 6px; }
+.wl-quiet:hover { color: rgb(var(--c-ink)); text-decoration-color: currentColor; }
+.wl-hidden { font-size: 16px; line-height: 36px; color: rgb(var(--c-ink-3)); }
+.wl-hidden li { display: flex; gap: 18px; }
+
+.wl-dial { display: flex; flex: none; align-items: center; }
+.wl-dial output { min-width: 128px; text-align: center; font-size: 26px; font-weight: 300; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.wl-dial button { width: 48px; height: 48px; border-radius: 6px; background: rgb(var(--c-raised)); font-size: 24px; line-height: 1; font-weight: 500; }
+.wl-dial button:hover { background: rgb(var(--c-overlay)); }
+.wl .wl-dial button:disabled { opacity: 0.35; cursor: default; }
+
+@media (max-width: 640px) {
+  .wl-list > li { flex-wrap: wrap; column-gap: 14px; }
+  .wl-count { order: 3; flex: 1 1 100%; margin: -10px 0 4px 28px; text-align: left; }
+  .wl-name { flex: 1 1 auto; }
+  .wl-list > [role='group'] { flex-wrap: nowrap; }
+  .wl-list > li > .wl-text:not(.wl-count) { flex: 1 1 100%; margin-left: 28px; }
+  .wl-dial output { min-width: 84px; font-size: 19px; }
+  .wl-dial button { width: 42px; height: 42px; }
+}
