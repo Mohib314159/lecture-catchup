@@ -46,7 +46,7 @@ interface Harness {
   st: { duration: number; currentTime: number; paused: boolean; ended: boolean; playbackRate: number };
 }
 
-function setup(state: AppState, viewOver: Partial<TrackedWatchRecord> = {}): Harness {
+function setup(state: AppState, viewOver: Partial<TrackedWatchRecord> = {}, lessonId = LESSON): Harness {
   const store: Record<string, unknown> = {};
   (globalThis as unknown as { chrome: unknown }).chrome = {
     storage: {
@@ -59,7 +59,7 @@ function setup(state: AppState, viewOver: Partial<TrackedWatchRecord> = {}): Har
   const { v, st } = fakeVideo();
   const events: WatchEvent[] = [];
   const view: TrackedWatchRecord = {
-    lessonId: LESSON,
+    lessonId,
     url: 'u',
     coveredSec: 0,
     maxPositionSec: 0,
@@ -76,7 +76,7 @@ function setup(state: AppState, viewOver: Partial<TrackedWatchRecord> = {}): Har
   let n = 0;
   const send = vi.fn().mockResolvedValue({ ok: true });
   const deps: ControllerDeps = {
-    lessonId: LESSON,
+    lessonId,
     getVideo: () => v,
     getView: () => ({ ...view, events: [...events] }),
     addEvent: (ev, opts) => {
@@ -105,6 +105,7 @@ const clickText = (h: Harness, root: string, text: string) => {
 beforeEach(() => {
   document.body.innerHTML = '';
   localStorage.clear();
+  sessionStorage.clear();
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -681,5 +682,113 @@ describe('overlay controller', () => {
     expect(q(h, '.mini-eta')!.textContent).toMatch(/min left @ 2x/);
     expect(localStorage.getItem('lc-overlay-min')).toBe('true');
     h.ctl.destroy();
+  });
+});
+
+describe('Previous lecture', () => {
+  /** Lessons 1 to 3 of the first module, all with recordings. */
+  const three = (over: (s: AppState) => void = () => {}) =>
+    linkedState((s) => {
+      const ls = s.lectures.filter((l) => l.moduleId === s.modules[0].id).sort((a, b) => a.index - b.index);
+      ls.slice(0, 3).forEach((l, i) => {
+        l.title = `Lecture ${i + 1}`;
+        l.echoLessonId = `LESSON-${i + 1}`;
+        l.url = `https://echo360.org.uk/lesson/LESSON-${i + 1}/classroom`;
+      });
+      over(s);
+    });
+  const button = (h: Harness) => q(h, '[data-act="previous-lecture"]') as HTMLButtonElement;
+
+  it('goes back to the lecture that was open before, not just the one before in the module', async () => {
+    const s = three();
+    setup(s, {}, 'LESSON-1').ctl.destroy();
+    const h = setup(s, {}, 'LESSON-3');
+    h.ctl.tick();
+    expect(button(h).hidden).toBe(false);
+    expect(button(h).textContent).toBe('← Previous lecture');
+    expect(button(h).title).toBe('Go back to: Lecture 1');
+    button(h).click();
+    await Promise.resolve();
+    expect(h.send.mock.calls[0][0]).toEqual({ type: 'lc/nav', action: 'previous-lecture', lessonId: 'LESSON-3', toLessonId: 'LESSON-1' });
+    h.ctl.destroy();
+  });
+
+  it('with nothing open before: the one before in the module, and no button on the first lecture', () => {
+    const second = setup(three(), {}, 'LESSON-2');
+    second.ctl.tick();
+    expect(button(second).title).toBe('Go back to: Lecture 1');
+    second.ctl.destroy();
+    sessionStorage.clear();
+    const first = setup(three(), {}, 'LESSON-1');
+    first.ctl.tick();
+    expect(button(first).hidden).toBe(true);
+    first.ctl.destroy();
+  });
+
+  it('works from a lecture that is not in the dashboard', () => {
+    const s = three();
+    setup(s, {}, 'LESSON-2').ctl.destroy();
+    const h = setup(s, {}, 'SOMETHING-ELSE');
+    h.ctl.tick();
+    expect(button(h).title).toBe('Go back to: Lecture 2');
+    h.ctl.destroy();
+  });
+
+  it('the lecture you return to picks up where you left it and does not send you off again', async () => {
+    vi.useFakeTimers();
+    const s = three((x) => Object.assign(x.prefs!.tracking, { autoTickFinalWindow: true, finalWindowMin: 5, autoTickMinCoverage: 0, autoAdvance: true, autoAdvanceDelaySec: 3 }));
+    // Lecture 1 is near its end and counts down to lecture 2...
+    const one = setup(s, {}, 'LESSON-1');
+    one.ctl.tick();
+    one.st.paused = false;
+    one.st.currentTime = 3400;
+    one.v.dispatchEvent(new Event('seeked'));
+    await vi.advanceTimersByTimeAsync(3100);
+    expect(one.send.mock.calls.map((c) => c[0].action)).toEqual(['next-lecture']);
+    one.ctl.destroy();
+    document.body.innerHTML = '';
+    // ...where Previous lecture is pressed.
+    const two = setup(s, {}, 'LESSON-2');
+    two.ctl.tick();
+    button(two).click();
+    two.ctl.destroy();
+    document.body.innerHTML = '';
+    const back = setup(s, { positionSec: 3590 }, 'LESSON-1');
+    back.st.paused = false;
+    back.ctl.tick();
+    expect(back.st.currentTime).toBe(3569); // its last seconds again, not the start
+    back.v.dispatchEvent(new Event('seeked'));
+    back.st.ended = true;
+    back.ctl.tick();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(q(back, '[data-countdown]')).toBeNull();
+    expect(back.send).not.toHaveBeenCalled();
+    // Going on again is still one click.
+    clickText(back, '.card', 'Next lecture');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(back.send.mock.calls.map((c) => c[0].action)).toEqual(['next-lecture']);
+    back.ctl.destroy();
+  });
+
+  it('pressing it again keeps going back, and a failed try leaves the trail as it was', async () => {
+    const s = three();
+    for (const id of ['LESSON-3', 'LESSON-1', 'LESSON-2']) setup(s, {}, id).ctl.destroy();
+    const two = setup(s, {}, 'LESSON-2');
+    two.send.mockResolvedValue({ ok: false, reason: 'no-url' });
+    two.ctl.tick();
+    expect(button(two).title).toBe('Go back to: Lecture 1');
+    button(two).click();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(q(two, '.banner')!.textContent).toContain("Couldn't find a link for that lecture");
+    two.ctl.destroy();
+    const same = setup(s, {}, 'LESSON-2');
+    same.ctl.tick();
+    expect(button(same).title).toBe('Go back to: Lecture 1');
+    button(same).click();
+    same.ctl.destroy();
+    const one = setup(s, {}, 'LESSON-1');
+    one.ctl.tick();
+    expect(button(one).title).toBe('Go back to: Lecture 3');
+    one.ctl.destroy();
   });
 });

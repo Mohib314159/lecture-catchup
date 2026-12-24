@@ -125,6 +125,8 @@ export type NavAction =
   | 'back'
   /** Open the next lecture of the same module in the study window. */
   | 'next-lecture'
+  /** Go back to the lecture that was open before this one (toLessonId), else the one before it in the module. */
+  | 'previous-lecture'
   /** Open the next planned task for today (lecture -> study window, sheet -> app workspace). */
   | 'next-task'
   /** Open the problem sheet this lecture unlocks, in the app's sheet workspace. */
@@ -135,6 +137,8 @@ export interface NavMsg {
   action: NavAction;
   /** The Echo360 lesson the overlay is on. */
   lessonId?: string;
+  /** previous-lecture: the lesson that was open in this tab before it. */
+  toLessonId?: string;
 }
 
 export interface PrepareSitesMsg {

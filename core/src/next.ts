@@ -21,6 +21,15 @@ export function nextLectureInModule(state: AppState, lectureId: string): Lecture
     .sort((a, b) => a.index - b.index)[0];
 }
 
+/** The lecture before `lectureId` in its module, finished or not. Ones without a recording link are passed over. */
+export function previousLectureInModule(state: AppState, lectureId: string): Lecture | undefined {
+  const cur = state.lectures.find((l) => l.id === lectureId);
+  if (!cur) return undefined;
+  return state.lectures
+    .filter((l) => l.moduleId === cur.moduleId && l.index < cur.index && !!l.url)
+    .sort((a, b) => b.index - a.index)[0];
+}
+
 /**
  * First planned task for `today` that is not the excluded item and not done.
  * Falls back to the first task of the next planned day if today is finished.

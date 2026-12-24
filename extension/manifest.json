@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Catch-up for Echo360",
-  "version": "0.9.1",
+  "version": "0.9.2",
   "description": "Study planner companion: tracks Echo360 lectures, imports Moodle, and unlocks playback speeds up to 4x.",
   "permissions": [
     "storage",

@@ -5,25 +5,27 @@
  *  - runs the completion rules on the MERGED record and hands new events to the tracker;
  *  - shows the final-window prompt / auto-tick Undo, the resume chip and the completion card;
  *  - writes bookmarks, notes and confusion flags to lc:captures;
- *  - routes Back / Next lecture / Next task through the service worker (with fallbacks).
+ *  - routes Back / Previous lecture / Next lecture / Next task through the service worker (with fallbacks).
  * It never writes lc:state and never pauses (except when the student presses Ask, see ask.ts), seeks
  * (except the one-time resume, the fresh-start intro skip and the Skip intro button) or closes the video.
  * Intro / outro minutes come from trackingFor (per-module overrides); coverage is content coverage.
  */
-import { STORAGE_KEYS, type AppState, type BookmarkTag, type CaptureEvent, type WatchEvent } from '../../../../core/src/types';
+import { STORAGE_KEYS, type AppState, type BookmarkTag, type CaptureEvent, type Lecture, type WatchEvent } from '../../../../core/src/types';
 import type { NavAction } from '../../../../core/src/messages';
+import { lectureForLesson, previousLectureInModule } from '../../../../core/src/next';
 import { effectiveCompletion } from '../../../../core/src/sync';
 import { today as todayISO } from '../../../../core/src/dates';
 import { CompletionRules, effectiveDuration, explicitlyUndone } from '../completion-rules';
 import { contentFraction, trackingFor } from '../../../../core/src/coverage';
 import { hasPendingSeek } from '../seek';
 import { decideIntroSkip, decideOutro, introButtonTarget, introSkipSec, skipSettings } from '../skip-rules';
-import { formatActive, type TrackedWatchRecord } from '../watch-tracker';
+import { formatActive, lessonIdFromUrl, type TrackedWatchRecord } from '../watch-tracker';
 import { appendCapture, makeCapture } from './captures';
 import { buildContext, type OverlayContext } from './context';
 import { aheadBehindText, completionLabel, fmtClock, fmtMin, studyEtaText, videoEtaText } from './format';
 import { commandForKey, isTypingTarget } from './keys';
-import { navFailureMessage, navigate, type NavDeps } from './nav';
+import { isEchoUrl, navFailureMessage, navigate, type NavDeps } from './nav';
+import { stepBack, visit } from './trail';
 import { OverlayPanel, type PanelVM } from './panel';
 import { AskController } from './ask';
 import { IntroButton } from './intro-button';
@@ -79,8 +81,10 @@ function suppressIntro(lessonId: string): void {
 export class LessonOverlayController {
   /** The outro countdown to the next lecture is running (the video keeps playing, so it is not an 'ended' countdown). */
   private advancing = false;
-  /** "Take a break" was pressed on the end card: nothing moves on by itself again on this page. */
+  /** "Take a break" was pressed, or the student came back here with Previous lecture: nothing moves on by itself on this page. */
   private onBreak = false;
+  /** The lesson open in this tab before this one, and whether this one was opened by going back. */
+  private readonly trail: { previous?: string; returned: boolean };
   private readonly panel: OverlayPanel;
   /** "Ask ChatGPT about this frame": its card, capture and handoff. */
   private readonly ask: AskController;
@@ -111,6 +115,8 @@ export class LessonOverlayController {
   constructor(private readonly deps: ControllerDeps) {
     this.rules = new CompletionRules(deps.newId);
     this.ctx = buildContext(deps.getState(), deps.lessonId, todayISO(), deps.pageTitle());
+    this.trail = visit(deps.lessonId);
+    this.onBreak = this.trail.returned;
     this.panel = new OverlayPanel({
       toggleComplete: () => this.toggleComplete(),
       bookmark: (sec, tag, label) => this.capture('bookmark', sec, label, tag),
@@ -156,6 +162,15 @@ export class LessonOverlayController {
     this.ask.destroy();
     this.introButton.destroy();
     this.panel.destroy();
+  }
+
+  /** Where Previous lecture goes: the one open here before this, else the one before it in the module. */
+  private previousLecture(): Lecture | undefined {
+    const state = this.deps.getState();
+    if (!state) return undefined;
+    const from = this.trail.previous ? lectureForLesson(state, this.trail.previous) : undefined;
+    if (from?.url && from.id !== this.ctx.lecture?.id) return from;
+    return this.ctx.lecture ? previousLectureInModule(state, this.ctx.lecture.id) : undefined;
   }
 
   /** One step per second from lesson-content's main loop. */
@@ -325,6 +340,7 @@ export class LessonOverlayController {
     const parts: string[] = [];
     if (frac !== undefined) parts.push(`${Math.floor(frac * 100)}% watched`);
     parts.push(`${formatActive(view?.activeSec ?? 0)} active`);
+    const previous = this.previousLecture();
     const vm: PanelVM = {
       title: this.ctx.title,
       color: this.ctx.color,
@@ -335,6 +351,7 @@ export class LessonOverlayController {
       meta: parts.join(' · '),
       done: status.done,
       completionText: completionLabel(status.done, status.completion?.source, frac),
+      ...(previous ? { previousLectureTitle: previous.title } : {}),
       ...(this.ctx.next.lecture ? { nextLectureTitle: this.ctx.next.lecture.title } : {}),
       ...(this.ctx.next.task ? { nextTaskTitle: this.ctx.next.task.title } : {}),
     };
@@ -369,7 +386,9 @@ export class LessonOverlayController {
     // (a restored backup has that place but no player record).
     const here = view?.positionSec;
     const stored = this.deps.storedPositionSec?.() ?? (here !== undefined && here >= RESUME_MIN_SEC ? here : (this.ctx.lecture?.positionSec ?? here));
-    const target = resumeTarget(stored, duration, video.currentTime);
+    // Gone back to with Previous lecture: pick up where it was left, even in its last seconds.
+    const place = this.trail.returned && stored !== undefined ? Math.min(stored, duration - RESUME_TAIL_SEC - 1) : stored;
+    const target = resumeTarget(place, duration, video.currentTime);
     if (target === undefined) {
       this.maybeSkipIntro(video, duration, stored);
       return;
@@ -534,16 +553,23 @@ export class LessonOverlayController {
   private async nav(action: NavAction): Promise<void> {
     this.panel.stopCountdown();
     let detail: { reason?: string; noReply: boolean } = { noReply: false };
+    const previous = action === 'previous-lecture' ? this.previousLecture() : undefined;
+    const previousLessonId = previous?.echoLessonId ?? (previous?.url ? lessonIdFromUrl(previous.url) : undefined);
+    // Before asking: the page may be gone by the time the answer comes.
+    const undoStep = previousLessonId ? stepBack(previousLessonId) : undefined;
     const res = await navigate(
       action,
       {
         lessonId: this.deps.lessonId,
+        ...(previousLessonId ? { previousLessonId } : {}),
+        ...(previous?.url && isEchoUrl(previous.url) ? { previousLectureUrl: previous.url } : {}),
         ...(this.ctx.next.lecture?.url ? { nextLectureUrl: this.ctx.next.lecture.url } : {}),
         ...(this.ctx.next.task ? { nextTask: { kind: this.ctx.next.task.kind, ...(this.ctx.next.task.url ? { url: this.ctx.next.task.url } : {}) } } : {}),
       },
       { send: this.deps.send, assign: this.deps.assign, onDetail: (d) => (detail = d) },
     );
     if (res === 'failed') {
+      undoStep?.();
       const specific = navFailureMessage(action, detail);
       this.panel.showBanner({
         id: 'nav',

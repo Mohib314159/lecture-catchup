@@ -5,7 +5,7 @@
 import type { AppState, Lecture } from '@core';
 import type { LessonContext, NavAction } from '@core/messages';
 // Relative paths (not @core) so vitest resolves them without an alias; esbuild bundles them either way.
-import { lectureForLesson, lectureEstimateMin, nextLectureInModule, nextPlannedTask, sheetForLecture, speedForModule, studyFactor } from '../../../core/src/next';
+import { lectureForLesson, lectureEstimateMin, nextLectureInModule, nextPlannedTask, previousLectureInModule, sheetForLecture, speedForModule, studyFactor } from '../../../core/src/next';
 import { prefsOf } from '../../../core/src/migrate';
 import { isLectureUrl } from './validate';
 
@@ -40,15 +40,22 @@ function lectureTarget(l: Lecture | undefined): NavTarget {
  * Where a navigation action should go.
  * - back: the app window.
  * - next-lecture: next unfinished lecture of the same module.
+ * - previous-lecture: the lecture open before this one (`toLessonId`), else the one before it in the module.
  * - next-task: first planned task today (or the next planned day) that is not this lecture.
  */
-export function resolveNav(state: AppState | null, action: NavAction, lessonId: string | undefined, today: string): NavTarget {
+export function resolveNav(state: AppState | null, action: NavAction, lessonId: string | undefined, today: string, toLessonId?: string): NavTarget {
   if (action === 'back') return { kind: 'app' };
   if (!state) return { kind: 'none', reason: 'no-state' };
   const cur = findLecture(state, lessonId);
   if (action === 'next-lecture') {
     if (!cur) return { kind: 'none', reason: 'no-lecture' };
     return lectureTarget(nextLectureInModule(state, cur.id));
+  }
+  if (action === 'previous-lecture') {
+    const from = findLecture(state, toLessonId);
+    if (from && from.id !== cur?.id) return lectureTarget(from);
+    if (!cur) return { kind: 'none', reason: 'no-lecture' };
+    return lectureTarget(previousLectureInModule(state, cur.id));
   }
   if (action === 'sheet') {
     const sheet = cur ? sheetForLecture(state, cur) : undefined;

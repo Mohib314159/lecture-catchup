@@ -29,6 +29,7 @@ on first install. Full screen: Settings > Desktop > Full screen, or F11.
 
 - Back to Catch-up: focuses the app window (opens it if closed) and minimises the study window.
 - Next lecture: next lecture of the same module, in the study window.
+- Previous lecture: back to the lecture that was open before, where you left it (or the one before it in the module).
 - Next task: the next planned task. A lecture opens in the study window; a sheet opens in the
   app window at `#/sheet/<id>`.
 

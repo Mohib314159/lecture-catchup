@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.2 (a way back from the wrong lecture)
+
+- New on the player card: Previous lecture. It takes you back to the lecture you were just on, in the same window, at the place you left it. If you opened this one directly, it goes to the one before it in the module.
+- The lecture you go back to doesn't count down to the next one again, so you aren't sent straight off.
+
 ## 0.9.1 (fairer matching when only some lectures have transcripts)
 
 - Exam priorities no longer sends most questions to the few lectures that have a transcript. In the test, with transcripts for a tenth of the lectures, 40% of questions landed on the right topic. Now it is 67%, the same as with titles alone.

@@ -22,6 +22,7 @@ export interface PanelVM {
   meta: string;
   done: boolean;
   completionText: string;
+  previousLectureTitle?: string;
   nextLectureTitle?: string;
   nextTaskTitle?: string;
 }
@@ -123,6 +124,7 @@ export class OverlayPanel {
     studyEta: HTMLSpanElement;
     meta: HTMLDivElement;
     complete: HTMLButtonElement;
+    previousLecture: HTMLButtonElement;
     nextLecture: HTMLButtonElement;
     nextTask: HTMLButtonElement;
     formSlot: HTMLDivElement;
@@ -171,6 +173,7 @@ export class OverlayPanel {
     const note = h('button', { class: 'b', type: 'button', 'data-act': 'note', title: 'Quick note (Alt+Shift+N)', text: 'Note' });
     const conf = h('button', { class: 'b', type: 'button', 'data-act': 'confusion', title: 'Flag as confusing (Alt+Shift+Q)', text: 'Confused' });
     const back = h('button', { class: 'b', type: 'button', 'data-act': 'back', title: 'Go to the Catch-up window (this lecture stays open)', text: '← Catch-up' });
+    const previousLecture = h('button', { class: 'b', type: 'button', 'data-act': 'previous-lecture', text: '← Previous lecture' });
     const nextLecture = h('button', { class: 'b', type: 'button', 'data-act': 'next-lecture', text: 'Next lecture →' });
     const nextTask = h('button', { class: 'b', type: 'button', 'data-act': 'next-task', text: 'Next task →' });
     const formSlot = h('div');
@@ -184,7 +187,7 @@ export class OverlayPanel {
       h('div', { class: 'row' }, [complete, h('span', { class: 'split' }, [bm, bmTag]), note, conf]),
       formSlot,
       keys,
-      h('div', { class: 'row nav' }, [back, nextLecture, nextTask]),
+      h('div', { class: 'row nav' }, [back, previousLecture, nextLecture, nextTask]),
     ]);
     const card = h('div', { class: 'card', hidden: '' });
     const banner = h('div', { class: 'banner', hidden: '', role: 'status', 'aria-live': 'polite' });
@@ -192,7 +195,7 @@ export class OverlayPanel {
     this.wrap = h('div', {}, [panel]);
     this.root.append(this.wrap);
 
-    this.els = { dot, title, miniEta, minBtn, body, videoEta, studyLine, studyEta, meta, complete, nextLecture, nextTask, formSlot, keys, card, banner };
+    this.els = { dot, title, miniEta, minBtn, body, videoEta, studyLine, studyEta, meta, complete, previousLecture, nextLecture, nextTask, formSlot, keys, card, banner };
     this.minimised = readJSON<boolean>(MIN_KEY) === true;
     this.applyMinimised();
 
@@ -245,6 +248,8 @@ export class OverlayPanel {
     setText(e.complete, vm.done ? 'Completed ✓ Undo' : 'Mark complete');
     e.complete.className = vm.done ? 'b done' : 'b primary';
     e.complete.title = vm.done ? 'Undo completion (Alt+Shift+D)' : 'Mark this lecture complete (Alt+Shift+D)';
+    e.previousLecture.hidden = !vm.previousLectureTitle;
+    e.previousLecture.title = vm.previousLectureTitle ? `Go back to: ${vm.previousLectureTitle}` : '';
     e.nextLecture.hidden = !vm.nextLectureTitle;
     e.nextLecture.title = vm.nextLectureTitle ? `Next lecture: ${vm.nextLectureTitle}` : '';
     e.nextTask.hidden = !vm.nextTaskTitle;
@@ -558,6 +563,7 @@ export class OverlayPanel {
         } else this.openForm(act);
         return; // keep focus in the form
       case 'back':
+      case 'previous-lecture':
       case 'next-lecture':
       case 'next-task':
         this.handlers.nav(act);

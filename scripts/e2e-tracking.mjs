@@ -417,6 +417,26 @@ try {
     await sleep(2500);
     const n = (await completes(ids[2])).length;
     check('outro: seeking out and into the window again triggers once per lesson only', n === 1 && !ctx.pages().some((p) => p.url().includes(ids[3])), `completes=${n}`);
+
+    // Previous lecture, in the study window the extension opened.
+    const prevTitle = (p) => ovOf(p, `const b = root.querySelector('[data-act="previous-lecture"]'); return b && !b.hidden ? b.title : null;`);
+    const press = (p, act) => ovOf(p, `root.querySelector('[data-act="${act}"]').click(); return true;`);
+    const goes = (p, id) => waitFor(() => p.url().includes(id), 12000, 200);
+    check('previous: a fresh tab offers the lecture before this one', /Skip test 2$/.test(String(await prevTitle(nextPage))), String(await prevTitle(nextPage)));
+    await press(nextPage, 'previous-lecture');
+    check('previous: it opens in the same tab', !!(await goes(nextPage, ids[1])), nextPage.url().slice(0, 90));
+    await ready(nextPage);
+    await sleep(1500);
+    await nextPage.evaluate(() => { const v = document.getElementById('v'); v.muted = true; v.currentTime = 80; });
+    await sleep(7000);
+    check('previous: the lecture you came back to does not send you off again', nextPage.url().includes(ids[1]) && !(await ovOf(nextPage, `return !!root.querySelector('[data-countdown]');`)), nextPage.url().slice(0, 90));
+    await press(nextPage, 'next-lecture'); // 3 is finished by now, so this goes from 2 to 4
+    check('previous: going on again still works', !!(await goes(nextPage, ids[3])), nextPage.url().slice(0, 90));
+    await ready(nextPage);
+    const back = await waitFor(() => prevTitle(nextPage), 6000);
+    check('previous: it names the lecture you were on (2), not the one before in the module (3)', /Skip test 2$/.test(String(back)), String(back));
+    await press(nextPage, 'previous-lecture');
+    check('previous: and goes there', !!(await goes(nextPage, ids[1])), nextPage.url().slice(0, 90));
   }
 
   check('no page errors on the lesson or app pages', errors.length === 0, errors.join('; '));

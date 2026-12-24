@@ -51,6 +51,22 @@ describe('resolveNav', () => {
     expect(resolveNav(null, 'next-lecture', lesson(1), TODAY)).toEqual({ kind: 'none', reason: 'no-state' });
   });
 
+  it('previous-lecture goes back to the lecture that was open before, in any module, finished or not', () => {
+    const s = state([lec(1, { done: true, positionSec: 3000 }), lec(2), lec(3), lec(4)]);
+    expect(resolveNav(s, 'previous-lecture', lesson(4), TODAY, lesson(1))).toMatchObject({ kind: 'lecture', lectureId: 'm1-l1', resumeSec: 3000 });
+    // a lecture that isn't in the plan can still go back to where the student was
+    expect(resolveNav(s, 'previous-lecture', 'not-in-the-plan', TODAY, lesson(2))).toMatchObject({ kind: 'lecture', lectureId: 'm1-l2' });
+  });
+
+  it('previous-lecture without a known earlier page is the one before in the module', () => {
+    const s = state([lec(1, { done: true }), lec(2, { url: undefined }), lec(3)]);
+    expect(resolveNav(s, 'previous-lecture', lesson(3), TODAY)).toMatchObject({ kind: 'lecture', lectureId: 'm1-l1' });
+    expect(resolveNav(s, 'previous-lecture', lesson(3), TODAY, lesson(3))).toMatchObject({ kind: 'lecture', lectureId: 'm1-l1' });
+    expect(resolveNav(s, 'previous-lecture', lesson(3), TODAY, 'unknown')).toMatchObject({ kind: 'lecture', lectureId: 'm1-l1' });
+    expect(resolveNav(s, 'previous-lecture', lesson(1), TODAY)).toEqual({ kind: 'none', reason: 'no-next' });
+    expect(resolveNav(s, 'previous-lecture', 'unknown', TODAY)).toEqual({ kind: 'none', reason: 'no-lecture' });
+  });
+
   it('next-task skips the current lecture', () => {
     const s = state([lec(1), lec(2)]);
     const t = resolveNav(s, 'next-task', lesson(1), TODAY);

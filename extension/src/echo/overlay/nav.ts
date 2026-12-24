@@ -1,5 +1,5 @@
 /**
- * Back to Catch-up / Next lecture / Next planned task from the player.
+ * Back to Catch-up / Previous lecture / Next lecture / Next planned task from the player.
  * First asks the service worker (MSG_NAV: it owns the app and study windows). If it does not
  * answer (older worker, or it was restarting), falls back to what a content script can do safely:
  * open the dashboard with the existing MSG_OPEN_DASHBOARD, or load the next Echo360 recording in
@@ -23,9 +23,9 @@ export function navFailureMessage(action: NavAction, d: { reason?: string; noRep
   if (d.noReply) return 'Catch-up was updated: reload this page';
   switch (d.reason) {
     case 'no-next':
-      return action === 'next-task' ? 'Nothing else is planned right now' : action === 'sheet' ? 'No open problem sheet for this lecture' : 'That was the last lecture in this module';
+      return action === 'next-task' ? 'Nothing else is planned right now' : action === 'sheet' ? 'No open problem sheet for this lecture' : action === 'previous-lecture' ? 'There is no earlier lecture to go back to' : 'That was the last lecture in this module';
     case 'no-url':
-      return "Couldn't find a link for the next task";
+      return action === 'previous-lecture' ? "Couldn't find a link for that lecture" : "Couldn't find a link for the next task";
     case 'no-lecture':
     case 'no-state':
       return "This lecture isn't in your dashboard yet: open the app once to import it";
@@ -37,6 +37,9 @@ export function navFailureMessage(action: NavAction, d: { reason?: string; noRep
 export interface NavTargets {
   lessonId?: string;
   nextLectureUrl?: string;
+  /** The lesson to go back to, and its link for when the service worker doesn't answer. */
+  previousLessonId?: string;
+  previousLectureUrl?: string;
   nextTask?: { kind: 'lecture' | 'sheet'; url?: string };
 }
 
@@ -77,7 +80,7 @@ function handled(res: unknown): boolean {
 export async function navigate(action: NavAction, targets: NavTargets, deps: NavDeps): Promise<NavResult> {
   const ms = deps.timeoutMs ?? 2500;
   // A synchronous throw (extension reloaded: "context invalidated") is the same as no reply.
-  const sent = (async () => deps.send({ type: MSG_NAV, action, ...(targets.lessonId ? { lessonId: targets.lessonId } : {}) }))();
+  const sent = (async () => deps.send({ type: MSG_NAV, action, ...(targets.lessonId ? { lessonId: targets.lessonId } : {}), ...(action === 'previous-lecture' && targets.previousLessonId ? { toLessonId: targets.previousLessonId } : {}) }))();
   const res = await withTimeout(sent, ms);
   const reason = res && typeof res === 'object' && (res as { ok?: unknown }).ok === false ? (res as { reason?: unknown }).reason : undefined;
   deps.onDetail?.({ ...(typeof reason === 'string' ? { reason } : {}), noReply: res === undefined || res === null });
@@ -88,9 +91,10 @@ export async function navigate(action: NavAction, targets: NavTargets, deps: Nav
   const openDashboard = async (): Promise<NavResult> =>
     handled(await withTimeout((async () => deps.send({ type: MSG_OPEN_DASHBOARD }))(), ms)) ? 'fallback' : 'failed';
 
-  if (action === 'next-lecture') {
-    if (isEchoUrl(targets.nextLectureUrl)) {
-      deps.assign(targets.nextLectureUrl);
+  if (action === 'next-lecture' || action === 'previous-lecture') {
+    const url = action === 'next-lecture' ? targets.nextLectureUrl : targets.previousLectureUrl;
+    if (isEchoUrl(url)) {
+      deps.assign(url);
       return 'fallback';
     }
     return 'failed';

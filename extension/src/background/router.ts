@@ -46,7 +46,7 @@ type Sender = chrome.runtime.MessageSender;
 type Msg = Record<string, unknown> & { type?: unknown };
 type Handler = (msg: Msg, sender: Sender) => Promise<unknown>;
 
-const NAV_ACTIONS: NavAction[] = ['back', 'next-lecture', 'next-task', 'sheet'];
+const NAV_ACTIONS: NavAction[] = ['back', 'next-lecture', 'previous-lecture', 'next-task', 'sheet'];
 const bad = (reason: string) => ({ ok: false, reason });
 
 /* ------------------------------------ handlers ------------------------------------ */
@@ -115,8 +115,9 @@ async function onNav(msg: Msg, sender: Sender): Promise<NavReply> {
   const action = msg.action as NavAction;
   if (!NAV_ACTIONS.includes(action) || (msg.lessonId !== undefined && typeof msg.lessonId !== 'string')) return bad('bad-payload');
   const lessonId = typeof msg.lessonId === 'string' && msg.lessonId.length <= 300 ? msg.lessonId : undefined;
+  const toLessonId = typeof msg.toLessonId === 'string' && msg.toLessonId.length <= 300 ? msg.toLessonId : undefined;
   const state = action === 'back' ? null : await readState();
-  const target = resolveNav(state, action, lessonId, today());
+  const target = resolveNav(state, action, lessonId, today(), toLessonId);
   if (target.kind === 'none') return { ok: false, reason: target.reason };
   return withRegistry(async (reg) => {
     if (target.kind === 'app') {
