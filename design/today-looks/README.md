@@ -34,7 +34,7 @@ Read `TodayView.tsx`, `looks/types.ts`, `looks/Band.tsx`, `looks/hero.ts` and `m
 0.10.0 did most of this already:
 
 - The setting is `prefs.appearance.look`, typed in `core/src/types.ts`. Add `'pad' | 'shelf' | 'proof' | 'minutes'` there, and to `Look` and `LOOKS` in `web/src/components/shell/appearance.ts`. Check `web/public/palette-boot.js`, which applies the look before first paint.
-- `AppearanceSection.tsx` has the "Look" radio group with small previews. Add one for each finished look.
+- `web/src/components/shell/LookPicker.tsx` has the "Look" choices with small previews. Add one for each finished look.
 - `web/src/views/today/looks/types.ts` has `TodayLookProps`: everything a look needs. `TodayView` works it out once. A look only draws, and never reads the store or plans anything.
 - `looks/Band.tsx` is the example to follow. Put each new look beside it.
 

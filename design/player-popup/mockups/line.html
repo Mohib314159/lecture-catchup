@@ -131,7 +131,7 @@ v.markLine=v.markLine.replace(/[.]$/,'');v.toast=v.toast.replace(/[.]$/,'');v.ne
 v.enter=()=>this.setState({menu:true,lv:0});v.leave=()=>this.setState({lv:2});v.tap=()=>this.setState(q=>q.menu||q.panel?{menu:false,panel:null,lv:0}:{menu:true,lv:0});
 v.close=()=>this.setState({panel:null,menu:true,lv:3});
 v.restLabel='Catch-up: '+v.timeLine+'. Open the buttons';v.doneLine='Lecture '+s.lec+' complete, '+Math.max(1,Math.floor(s.act/60))+' min';v.nextLine=s.count>0?'Next lecture in '+s.count+' s':'Next lecture';
-v.lh=(s.done?0:v.frac*100).toFixed(1)+'%';v.lc=v.near?'#FF7B5C':'#A08BFF';
+v.lh=(s.done?0:v.frac*100).toFixed(1)+'%';v.lc=v.near?'#FF7B5C':'#BB91FF';
 return v;}
 }
 </script>

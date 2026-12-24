@@ -7,7 +7,7 @@ These are designs for Catch-up, made with the owner, a student who uses the app 
 - If two things pull against each other, this is the order: does not get in the way of the lecture or the maths, then obvious what to press, then calm, then charming.
 - Do not add features, streaks, points or numbers that the app does not have.
 
-Written against 0.10.0. If this file and the code disagree, trust the code and say so.
+Written against 0.10.0, as of commit 9a394d7. If this file and the code disagree, trust the code and say so.
 
 ## What is here
 
@@ -88,7 +88,7 @@ The catch: `marked` and `pad` need to know where each question sits on the page.
 
 ## Things that apply everywhere
 
-- **Colour.** 0.10.0 took teal and green out of the new look, so do not bring them back. The Shelf and Big number mock-ups for Today were drawn before that and still have them: pick other colours. Use the module's colour the way 0.10.0 does (`shownColor`, `bandColours.ts`).
+- **Colour.** The newer look has one colour: Today's band and the accents are always purple, whatever the module (`topnav.css`, `band.css`), and teal and green are not used as accents. `dot`, `rider` and `bar` are drawn in that purple, `#bb91ff`. The Shelf and Big number mock-ups for Today have teal and green in them: pick other colours. Where a look does show module colours, follow `shownColor`.
 - **Window height.** The Today mock-ups were drawn 940px high. Real windows are 650 to 780. The main button, today's list and the finish date must show without scrolling on a laptop. In the mock-ups they do not: Big number's button falls off the bottom, and Pad loses the finish date.
 - No gradients, glow, glass, pill badges or rows of equal cards. Nothing that looks templated or AI-made. Plain words, no em dashes.
 - Text reaches 4.5 to 1. Everything works by keyboard with a visible focus ring. Targets are 44px where there is room.
