@@ -6,24 +6,19 @@
   <link rel="stylesheet" href="popup.css">
 </head>
 <body>
-  <header>
-    <span class="title">Catch-up</span>
-    <span class="speed" id="currentSpeed" aria-live="polite">1x</span>
-  </header>
-  <section>
-    <input type="range" id="speedSlider" min="0.25" max="4" step="0.25" value="1" aria-label="Playback speed">
-    <div class="chips" role="group" aria-label="Speed presets">
-      <button class="chip" data-speed="1.5">1.5x</button>
-      <button class="chip" data-speed="1.75">1.75x</button>
-      <button class="chip" data-speed="2">2x</button>
-      <button class="chip" data-speed="2.5">2.5x</button>
-      <button class="chip" data-speed="3">3x</button>
-    </div>
-    <div class="status" id="status" role="status">Open an Echo360 lecture to change speed.</div>
-  </section>
-  <section class="counts" id="counts">Lectures tracked: 0 · Courses imported: 0</section>
-  <section class="saved" id="saved" hidden></section>
+  <h1>Catch-up</h1>
+  <p class="speed"><span id="currentSpeed" aria-live="polite">1x</span> speed</p>
+  <input type="range" id="speedSlider" min="0.25" max="4" step="0.25" value="1" aria-label="Playback speed">
+  <div class="chips" role="group" aria-label="Speed presets">
+    <button class="chip" data-speed="1.5">1.5x</button>
+    <button class="chip" data-speed="1.75">1.75x</button>
+    <button class="chip" data-speed="2">2x</button>
+    <button class="chip" data-speed="2.5">2.5x</button>
+    <button class="chip" data-speed="3">3x</button>
+  </div>
+  <p class="status" id="status" role="status">Open an Echo360 lecture to change its speed.</p>
   <button class="primary" id="openDashboard" title="Opens the Catch-up window (shortcut: Alt+Shift+C)">Open Catch-up</button>
+  <p class="counts"><span id="counts">Nothing tracked yet.</span> <span id="saved" hidden></span></p>
   <script src="popup.js"></script>
 </body>
 </html>

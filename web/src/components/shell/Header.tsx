@@ -15,13 +15,13 @@ import { useAppearanceSync } from './appearance';
 import { tint, hue } from '../ui';
 import { AssistantButton } from '../assistant/AssistantButton';
 
-export function Header({ route, progress, plan }: { route: Route; progress: OverallProgress; plan: Plan }) {
+export function Header({ route, progress, plan, phoneOnly = false }: { route: Route; progress: OverallProgress; plan: Plan; phoneOnly?: boolean }) {
   const today = todayFn();
   const wide = useFullWidth(route);
   const canWiden = route === 'backlog' || route === 'plan';
   useAppearanceSync();
   return (
-    <header className={`[container-type:inline-size] sticky top-0 z-30 flex h-16 shrink-0 items-center gap-4 px-4 md:px-6 lc-header ${BAR}`}>
+    <header className={`[container-type:inline-size] sticky top-0 z-30 flex h-16 shrink-0 items-center gap-4 px-4 md:px-6 lc-header ${BAR} ${phoneOnly ? 'md:hidden' : ''}`}>
       <div className="flex min-w-0 flex-1 basis-0 items-baseline gap-2.5 [&>h1]:shrink-0">
         <span className="md:hidden">
           <Mark size={16} />

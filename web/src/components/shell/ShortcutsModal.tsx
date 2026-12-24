@@ -1,6 +1,7 @@
 import { modKey } from '../../lib/keys';
 import { ui, useOpenPanel } from '../../lib/ui';
 import { Modal } from '../ui';
+import { useLook } from './appearance';
 import { NAV } from './nav';
 
 function Keys({ keys }: { keys: string[] }) {
@@ -19,6 +20,7 @@ function Keys({ keys }: { keys: string[] }) {
 
 export function ShortcutsModal() {
   const open = useOpenPanel() === 'shortcuts';
+  const look = useLook();
   const groups: { title: string; rows: [string, string[]][] }[] = [
     {
       title: 'General',
@@ -26,7 +28,7 @@ export function ShortcutsModal() {
         ['Command palette', [modKey, 'K']],
         ['ChatGPT panel', [modKey, '.']],
         ['Keyboard shortcuts', ['?']],
-        ['Collapse or expand the sidebar', ['[']],
+        ...(look === 'classic' ? [['Collapse or expand the sidebar', ['[']] as [string, string[]]] : []),
         ['Quick note', ['Shift', 'N']],
         ['Flag something confusing', ['Shift', 'C']],
         ['Close dialog', ['Esc']],

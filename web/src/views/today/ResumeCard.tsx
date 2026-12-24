@@ -32,18 +32,26 @@ export function openResumeTarget(t: ResumeTarget) {
   else location.hash = targetHash(t)!;
 }
 
-export function ResumeCard({ className = '' }: { className?: string }) {
+/** This launch's offer, or null. `skip` leaves out a task the page already offers as the next thing. Showing it once uses it up. */
+export function useResumeOffer(skip?: { kind: string; refId: string } | null) {
   const launch = useResumeLaunch();
   const sheets = useAppState((s) => s.sheets);
   const lectures = useAppState((s) => s.lectures);
-  const modules = useAppState((s) => s.modules);
   const ext = useExtensionData();
   const resources = useLibrary();
   const lecture = useMemo(() => lecturePlace(lectures, ext?.watch), [lectures, ext?.watch]);
   const card = useMemo(() => resolveResume({ launch, lecture, sheets, lectures, resources, now: Date.now() }), [launch, lecture, sheets, lectures, resources]);
+  const t = card?.target;
+  const same = !!t && !!skip && ((t.kind === 'lecture' && skip.kind === 'lecture' && t.lectureId === skip.refId) || (t.kind === 'sheet' && skip.kind === 'sheet' && t.sheetId === skip.refId));
 
-  const visible = !!card;
+  const visible = !!card && !same;
   useEffect(() => (visible ? resumeCardShown() : undefined), [visible]);
+  return visible ? card : null;
+}
+
+export function ResumeCard({ className = '' }: { className?: string }) {
+  const modules = useAppState((s) => s.modules);
+  const card = useResumeOffer();
   if (!card) return null;
 
   const module = card.moduleId ? modules.find((m) => m.id === card.moduleId) : undefined;

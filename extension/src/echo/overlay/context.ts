@@ -29,7 +29,13 @@ export interface OverlayContext {
   };
 }
 
-export const NEUTRAL_COLOR = '#8B7CF6';
+export const NEUTRAL_COLOR = '#A2A4A8';
+
+/** The module's colour as the app shows it: stored teal is drawn coral in every look but the original. */
+export function shownColor(color: string | undefined, look: string | undefined): string {
+  if (!color || !/^#[0-9a-f]{3,8}$/i.test(color)) return NEUTRAL_COLOR;
+  return look !== 'classic' && color.toLowerCase() === '#5fc4b4' ? '#FF754A' : color;
+}
 
 /** Parse stored lc:state; undefined if missing or unreadable (never throws). */
 export function readState(raw: unknown): AppState | undefined {
@@ -61,7 +67,7 @@ export function buildContext(state: AppState | undefined, lessonId: string, toda
     lecture,
     module,
     title: label ? `${label} · ${lecture.title}` : lecture.title,
-    color: module?.color && /^#[0-9a-f]{3,8}$/i.test(module.color) ? module.color : NEUTRAL_COLOR,
+    color: shownColor(module?.color, prefs.appearance?.look),
     studyFactor: 1,
     prefs,
     next: {},

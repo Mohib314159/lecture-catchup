@@ -22,7 +22,7 @@ import { decideIntroSkip, decideOutro, introButtonTarget, introSkipSec, skipSett
 import { formatActive, lessonIdFromUrl, type TrackedWatchRecord } from '../watch-tracker';
 import { appendCapture, makeCapture } from './captures';
 import { buildContext, type OverlayContext } from './context';
-import { aheadBehindText, completionLabel, fmtClock, fmtMin, studyEtaText, videoEtaText } from './format';
+import { aheadBehindText, completionLabel, fmtClock, fmtMin, studyEtaText, videoLeft } from './format';
 import { commandForKey, isTypingTarget } from './keys';
 import { isEchoUrl, navFailureMessage, navigate, type NavDeps } from './nav';
 import { stepBack, visit } from './trail';
@@ -337,20 +337,20 @@ export class LessonOverlayController {
     };
     // Content coverage (intro and outro left out), the same number the dashboard shows.
     const frac = view ? contentFraction(view, this.tracking(), this.ctx.module?.id, playback.durationSec) : undefined;
-    const parts: string[] = [];
-    if (frac !== undefined) parts.push(`${Math.floor(frac * 100)}% watched`);
-    parts.push(`${formatActive(view?.activeSec ?? 0)} active`);
     const previous = this.previousLecture();
     const vm: PanelVM = {
       title: this.ctx.title,
       color: this.ctx.color,
       linked: this.ctx.linked,
-      videoEta: videoEtaText(playback, now),
+      left: videoLeft(playback, now),
+      ended: !!video?.ended,
+      playing: !playback.paused,
       studyEta: this.ctx.linked ? studyEtaText(playback, this.ctx.studyFactor, now) : null,
       studyFactor: this.ctx.studyFactor,
-      meta: parts.join(' · '),
+      ...(frac !== undefined ? { watched: frac } : {}),
+      active: `${formatActive(view?.activeSec ?? 0)} active`,
       done: status.done,
-      completionText: completionLabel(status.done, status.completion?.source, frac),
+      ...(status.done ? { completionText: completionLabel(true, status.completion?.source, frac) } : {}),
       ...(previous ? { previousLectureTitle: previous.title } : {}),
       ...(this.ctx.next.lecture ? { nextLectureTitle: this.ctx.next.lecture.title } : {}),
       ...(this.ctx.next.task ? { nextTaskTitle: this.ctx.next.task.title } : {}),

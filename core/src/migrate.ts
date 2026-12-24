@@ -28,7 +28,7 @@ export const DEFAULT_PREFS: Preferences = {
   },
   library: { autoCacheModules: [], maxCacheMB: 500, hideSolutions: true },
   tutor: { enabled: true, unlockMin: [10, 20, 40] },
-  appearance: { palette: 'night' },
+  appearance: { look: 'band', palette: 'night' },
   transcripts: { save: false },
 };
 

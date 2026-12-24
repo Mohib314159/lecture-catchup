@@ -450,8 +450,13 @@ export interface Preferences {
   transcripts?: {
     save: boolean;
   };
-  /** Look of the dashboard. Optional: a missing value means palette 'night'. */
+  /** Look of the dashboard. Optional: a missing value means look 'band' and palette 'night'. */
   appearance?: {
+    /**
+     * Layout of Today and of the menu: 'band' (default: the next task in its module's colour, menu along the
+     * top) or 'classic' (the first layout, menu down the side).
+     */
+    look?: 'band' | 'classic';
     /** Colour palette: 'night' (dark violet, default), 'stone' (warm graphite, teal accent), 'paper' (light). */
     palette?: 'night' | 'stone' | 'paper';
   };

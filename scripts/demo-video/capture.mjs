@@ -248,7 +248,7 @@ async function run(ctx, { cut, view, root, outDir, demo, log }) {
   };
 
   /* ---------------- Today ---------------- */
-  await need(ap.getByRole('button', { name: /Start studying/ }), 'the Start studying button');
+  await need(ap.getByRole('button', { name: /Start studying|Resume at/ }), 'the Start studying button');
   const closeSummary = ap.getByRole('button', { name: /^(Dismiss|Close)/ });
   if (await closeSummary.count()) await closeSummary.first().click().catch(() => {});
   await sleep(3500);
@@ -256,7 +256,7 @@ async function run(ctx, { cut, view, root, outDir, demo, log }) {
   const first = await ap.getByRole('region', { name: 'Next up' }).innerText();
   if (!/Compactness I\b/.test(first)) fail(`expected Compactness I to be next on Today, got: ${first.slice(0, 80)}`);
   const before = await header();
-  const startBtn = ap.getByRole('button', { name: /Start studying/ });
+  const startBtn = ap.getByRole('button', { name: /Start studying|Resume at/ });
   const hero = await box(ap.getByRole('region', { name: 'Next up' }), 'the Next up card');
   const headProgress = await box(ap.getByRole('button', { name: /^Overall progress/ }), 'header progress');
   const list = await box(ap.getByRole('region', { name: "Today's list" }), "Today's list");

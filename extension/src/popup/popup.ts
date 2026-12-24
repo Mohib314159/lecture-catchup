@@ -15,6 +15,7 @@ function fmt(s: number): string {
 function render(speed: number): void {
   speedEl.textContent = fmt(speed);
   slider.value = String(speed);
+  slider.style.setProperty('--at', `${((Math.min(4, Math.max(0.25, speed)) - 0.25) / 3.75) * 100}%`);
   chips.forEach((c) => c.classList.toggle('active', Number(c.dataset.speed) === speed));
 }
 
@@ -55,13 +56,13 @@ function countKeys(v: unknown): number {
 chrome.storage.local.get(['lc:watch', 'lc:echoSections', 'totalTimeSavedSeconds'], (r) => {
   const lectures = countKeys(r['lc:watch']);
   const courses = countKeys(r['lc:echoSections']);
-  document.getElementById('counts')!.textContent = `Lectures tracked: ${lectures} · Courses imported: ${courses}`;
+  document.getElementById('counts')!.textContent = lectures || courses ? `${lectures} ${lectures === 1 ? 'lecture' : 'lectures'} tracked, ${courses} ${courses === 1 ? 'course' : 'courses'} imported.` : 'Nothing tracked yet.';
   const saved = r['totalTimeSavedSeconds'];
   if (typeof saved === 'number' && saved >= 60) {
     const el = document.getElementById('saved')!;
     const h = Math.floor(saved / 3600);
     const m = Math.floor((saved % 3600) / 60);
-    el.textContent = `Time saved: ${h > 0 ? `${h}h ` : ''}${m}m`;
+    el.textContent = `Watching faster has saved you ${h > 0 ? `${h}h ` : ''}${m}m.`;
     el.hidden = false;
   }
 });

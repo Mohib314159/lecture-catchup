@@ -2,10 +2,13 @@
  * The study overlay on Echo360 lesson pages: a small, draggable, minimisable panel inside a Shadow
  * DOM. It only renders what the controller gives it and reports clicks; it owns no tracking state.
  * All text goes through textContent (titles come from storage), never innerHTML.
+ *
+ * While the video plays it folds down to a small strip with the time left, so it never covers the board;
+ * pointing at it, tabbing into it or pausing opens it again. The - button keeps it small for good.
  */
 import type { BookmarkTag, NavAction } from '@core';
 import { BOOKMARK_TAGS } from './captures';
-import { fmtClock } from './format';
+import { fmtClock, type VideoLeft } from './format';
 import { SHORTCUTS, isTypingTarget } from './keys';
 import { OVERLAY_CSS } from './styles';
 
@@ -13,15 +16,20 @@ export interface PanelVM {
   title: string;
   color: string;
   linked: boolean;
-  /** Green recording ETA: "29 min left @ 2x · finishes at 0:33". */
-  videoEta: string | null;
+  /** The recording at this speed; null while its length is unknown or once it is over. */
+  left: VideoLeft | null;
+  ended: boolean;
+  playing: boolean;
   /** Study-finish estimate including notes overhead and learned pace. */
   studyEta: string | null;
   studyFactor: number;
-  /** "62% watched · 18m active". */
-  meta: string;
+  /** Content watched, 0 to 1; missing until the length is known. */
+  watched?: number;
+  /** "18m active". */
+  active: string;
   done: boolean;
-  completionText: string;
+  /** How it was completed; only when done. */
+  completionText?: string;
   previousLectureTitle?: string;
   nextLectureTitle?: string;
   nextTaskTitle?: string;
@@ -75,6 +83,11 @@ type FormKind = 'note' | 'confusion' | 'bookmark-tag';
 
 const POS_KEY = 'lc-overlay-pos';
 const MIN_KEY = 'lc-overlay-min';
+const FOLD_KEY = 'lc-overlay-fold';
+/** Playing and left alone for this long: fold down to the strip. */
+export const FOLD_AFTER_MS = 4000;
+/** The pointer has only just left: fold again sooner. */
+export const FOLD_AGAIN_MS = 1500;
 
 function h<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -119,9 +132,12 @@ export class OverlayPanel {
     miniEta: HTMLSpanElement;
     minBtn: HTMLButtonElement;
     body: HTMLDivElement;
-    videoEta: HTMLSpanElement;
+    num: HTMLSpanElement;
+    unit: HTMLSpanElement;
+    rest: HTMLDivElement;
     studyLine: HTMLDivElement;
-    studyEta: HTMLSpanElement;
+    track: HTMLDivElement;
+    fill: HTMLElement;
     meta: HTMLDivElement;
     complete: HTMLButtonElement;
     previousLecture: HTMLButtonElement;
@@ -133,6 +149,12 @@ export class OverlayPanel {
     banner: HTMLDivElement;
   };
   private minimised: boolean;
+  /** Folded for now because the video is playing (never stored). */
+  private folded = false;
+  /** The student's choice to fold while playing; on unless they turn it off. */
+  private foldOn = readJSON<boolean>(FOLD_KEY) !== false;
+  private foldTimer: ReturnType<typeof setTimeout> | undefined;
+  private pointerIn = false;
   private bannerId: string | null = null;
   private bannerTimer: ReturnType<typeof setTimeout> | undefined;
   private countdown: ReturnType<typeof setInterval> | undefined;
@@ -160,34 +182,45 @@ export class OverlayPanel {
       : null;
     const hdr = h('div', { class: 'hdr' }, [dot, title, miniEta, askBtn, keysBtn, minBtn]);
 
-    const videoEta = h('span', { class: 'eta' });
-    const studyEta = h('span', { class: 'study' });
-    const studyLine = h('div', { class: 'line', title: 'Rest of the video at this speed, plus your notes overhead and measured pace' }, [
-      h('span', { class: 'lbl', text: 'Study' }),
-      studyEta,
-    ]);
+    const num = h('span', { class: 'num' });
+    const unit = h('span', { class: 'unit' });
+    const rest = h('div', { class: 'rest' });
+    const studyLine = h('div', { class: 'study' });
+    const fill = h('i');
+    const track = h('div', { class: 'track', role: 'progressbar', 'aria-label': 'Watched', 'aria-valuemin': '0', 'aria-valuemax': '100' }, [fill]);
     const meta = h('div', { class: 'meta' });
     const complete = h('button', { class: 'b', type: 'button', 'data-act': 'complete' });
     const bm = h('button', { class: 'b', type: 'button', 'data-act': 'bookmark', title: 'Bookmark this moment (Alt+Shift+K)', text: 'Bookmark' });
-    const bmTag = h('button', { class: 'b', type: 'button', 'data-act': 'bookmark-tag', title: 'Bookmark with a tag (Alt+Shift+G)', 'aria-label': 'Bookmark with a tag', text: '▾' });
+    const bmTag = h('button', { class: 'b', type: 'button', 'data-act': 'bookmark-tag', title: 'Bookmark with a tag (Alt+Shift+G)', 'aria-label': 'Bookmark with a tag' });
     const note = h('button', { class: 'b', type: 'button', 'data-act': 'note', title: 'Quick note (Alt+Shift+N)', text: 'Note' });
     const conf = h('button', { class: 'b', type: 'button', 'data-act': 'confusion', title: 'Flag as confusing (Alt+Shift+Q)', text: 'Confused' });
     const back = h('button', { class: 'b', type: 'button', 'data-act': 'back', title: 'Go to the Catch-up window (this lecture stays open)', text: '← Catch-up' });
-    const previousLecture = h('button', { class: 'b', type: 'button', 'data-act': 'previous-lecture', text: '← Previous lecture' });
-    const nextLecture = h('button', { class: 'b', type: 'button', 'data-act': 'next-lecture', text: 'Next lecture →' });
-    const nextTask = h('button', { class: 'b', type: 'button', 'data-act': 'next-task', text: 'Next task →' });
+    const previousLecture = h('button', { class: 'b', type: 'button', 'data-act': 'previous-lecture', text: 'Previous' });
+    const nextLecture = h('button', { class: 'b', type: 'button', 'data-act': 'next-lecture', text: 'Next lecture' });
+    const nextTask = h('button', { class: 'b', type: 'button', 'data-act': 'next-task', text: 'Next task' });
     const formSlot = h('div');
+    const foldBox = h('input', { type: 'checkbox', 'data-fold': '' });
+    foldBox.checked = this.foldOn;
+    foldBox.addEventListener('change', () => {
+      this.foldOn = foldBox.checked;
+      writeJSON(FOLD_KEY, this.foldOn);
+      this.scheduleFold();
+    });
     const keys = h('div', { class: 'keys', hidden: '' }, [
-      ...SHORTCUTS.map((s) => h('div', {}, [h('kbd', { text: 'Alt' }), '+', h('kbd', { text: 'Shift' }), '+', h('kbd', { text: s.key }), ` ${s.label}`])),
+      h('label', { class: 'fold' }, [foldBox, 'Fold away while the video plays']),
+      h('div', { class: 'kh' }, ['Hold ', h('kbd', { text: 'Alt' }), h('kbd', { text: 'Shift' }), ' and press']),
+      ...SHORTCUTS.map((s) => h('div', { class: 'k' }, [h('kbd', { text: s.key }), h('span', { text: s.label })])),
     ]);
     const body = h('div', { class: 'body' }, [
-      h('div', { class: 'line' }, [h('span', { class: 'lbl', text: 'Video' }), videoEta]),
+      h('div', { class: 'eta' }, [h('div', { class: 'big' }, [num, unit]), rest]),
       studyLine,
+      track,
       meta,
-      h('div', { class: 'row' }, [complete, h('span', { class: 'split' }, [bm, bmTag]), note, conf]),
+      complete,
+      h('div', { class: 'tools' }, [h('span', { class: 'split' }, [bm, bmTag]), note, conf]),
       formSlot,
       keys,
-      h('div', { class: 'row nav' }, [back, previousLecture, nextLecture, nextTask]),
+      h('div', { class: 'nav' }, [back, h('span', { class: 'sp' }), previousLecture, nextLecture, nextTask]),
     ]);
     const card = h('div', { class: 'card', hidden: '' });
     const banner = h('div', { class: 'banner', hidden: '', role: 'status', 'aria-live': 'polite' });
@@ -195,7 +228,7 @@ export class OverlayPanel {
     this.wrap = h('div', {}, [panel]);
     this.root.append(this.wrap);
 
-    this.els = { dot, title, miniEta, minBtn, body, videoEta, studyLine, studyEta, meta, complete, previousLecture, nextLecture, nextTask, formSlot, keys, card, banner };
+    this.els = { dot, title, miniEta, minBtn, body, num, unit, rest, studyLine, track, fill, meta, complete, previousLecture, nextLecture, nextTask, formSlot, keys, card, banner };
     this.minimised = readJSON<boolean>(MIN_KEY) === true;
     this.applyMinimised();
 
@@ -212,6 +245,17 @@ export class OverlayPanel {
       });
     }
     this.enableDrag(hdr);
+
+    this.host.addEventListener('pointerenter', () => {
+      this.pointerIn = true;
+      this.unfold();
+    });
+    this.host.addEventListener('pointerleave', () => {
+      this.pointerIn = false;
+      this.scheduleFold(FOLD_AGAIN_MS);
+    });
+    this.root.addEventListener('focusin', () => this.unfold());
+    this.root.addEventListener('focusout', () => this.scheduleFold(FOLD_AGAIN_MS));
   }
 
   mount(container: Element = document.body ?? document.documentElement): void {
@@ -230,30 +274,47 @@ export class OverlayPanel {
     window.removeEventListener('resize', this.onResize);
     if (this.bannerTimer) clearTimeout(this.bannerTimer);
     if (this.countdown) clearInterval(this.countdown);
+    if (this.foldTimer) clearTimeout(this.foldTimer);
     this.host.remove();
   }
 
   render(vm: PanelVM): void {
+    const wasPlaying = this.lastVm?.playing ?? false;
     this.lastVm = vm;
     const e = this.els;
     e.dot.style.background = vm.color;
     setText(e.title, vm.title);
     e.title.title = vm.title;
-    setText(e.videoEta, vm.videoEta ?? 'Waiting for the video…');
-    setText(e.miniEta, vm.videoEta ?? vm.title);
+    setText(e.num, vm.left?.num ?? (vm.ended ? 'Finished' : 'Waiting'));
+    setText(e.unit, vm.left?.unit ?? '');
+    e.num.parentElement!.classList.toggle('words', !vm.left);
+    setText(e.rest, vm.left?.rest ?? (vm.ended ? '' : 'for the video to load'));
+    e.miniEta.replaceChildren(...(vm.left ? [h('b', { text: `${vm.left.num} ${vm.left.unit}` }), `, ${vm.left.short}`] : [vm.title]));
     e.studyLine.hidden = !vm.studyEta;
-    setText(e.studyEta, vm.studyEta ?? '');
+    setText(e.studyLine, vm.studyEta ?? '');
     e.studyLine.title = `Rest of the video at this speed × ${vm.studyFactor.toFixed(2)} (notes overhead and your measured pace)`;
-    setText(e.meta, `${vm.meta} · ${vm.completionText}`);
-    setText(e.complete, vm.done ? 'Completed ✓ Undo' : 'Mark complete');
+    const pct = vm.watched === undefined ? undefined : Math.floor(vm.watched * 100);
+    e.track.hidden = pct === undefined;
+    e.track.setAttribute('aria-valuenow', String(pct ?? 0));
+    e.fill.style.width = `${Math.min(100, pct ?? 0)}%`;
+    setText(e.meta, vm.completionText ?? [...(pct === undefined ? [] : [`${pct}% watched`]), vm.active].join(', '));
+    if (e.complete.dataset.done !== String(vm.done)) {
+      e.complete.dataset.done = String(vm.done);
+      e.complete.replaceChildren(...(vm.done ? [h('span', { text: 'Completed' }), ' ', h('u', { text: 'Undo' })] : ['Mark complete']));
+    }
     e.complete.className = vm.done ? 'b done' : 'b primary';
     e.complete.title = vm.done ? 'Undo completion (Alt+Shift+D)' : 'Mark this lecture complete (Alt+Shift+D)';
     e.previousLecture.hidden = !vm.previousLectureTitle;
     e.previousLecture.title = vm.previousLectureTitle ? `Go back to: ${vm.previousLectureTitle}` : '';
     e.nextLecture.hidden = !vm.nextLectureTitle;
+    setText(e.nextLecture, vm.previousLectureTitle ? 'Next' : 'Next lecture'); // four links have to fit on one line
+    e.nextLecture.setAttribute('aria-label', 'Next lecture');
+    e.previousLecture.setAttribute('aria-label', 'Previous lecture');
     e.nextLecture.title = vm.nextLectureTitle ? `Next lecture: ${vm.nextLectureTitle}` : '';
     e.nextTask.hidden = !vm.nextTaskTitle;
     e.nextTask.title = vm.nextTaskTitle ? `Next planned task: ${vm.nextTaskTitle}` : '';
+    if (vm.playing && !wasPlaying) this.scheduleFold();
+    else if (!vm.playing) this.unfold();
   }
 
   /* ---------------- banners ---------------- */
@@ -474,29 +535,66 @@ export class OverlayPanel {
 
   /* ---------------- minimise / position ---------------- */
 
+  /** Something is being read or typed in the card: leave it open. */
+  private get busy(): boolean {
+    return this.pointerIn || this.form !== null || this.transitionOpen || !this.els.keys.hidden || this.root.activeElement !== null;
+  }
+
+  private scheduleFold(ms = FOLD_AFTER_MS): void {
+    if (this.foldTimer) clearTimeout(this.foldTimer);
+    this.foldTimer = undefined;
+    if (!this.foldOn || this.folded || !this.lastVm?.playing) return;
+    this.foldTimer = setTimeout(() => {
+      this.foldTimer = undefined;
+      if (!this.lastVm?.playing) return;
+      if (this.busy) this.scheduleFold();
+      else this.setFolded(true);
+    }, ms);
+  }
+
+  private unfold(): void {
+    if (this.folded) this.setFolded(false);
+    this.scheduleFold();
+  }
+
+  get isFolded(): boolean {
+    return this.folded;
+  }
+
+  private setFolded(v: boolean): void {
+    this.folded = v;
+    this.applyMinimised();
+    this.clamp();
+  }
+
   toggleMinimised(): void {
     this.setMinimised(!this.minimised);
   }
 
   setMinimised(v: boolean): void {
     this.minimised = v;
+    this.folded = false;
     writeJSON(MIN_KEY, v);
+    this.scheduleFold();
     this.applyMinimised();
     this.clamp();
   }
 
   private applyMinimised(): void {
-    this.wrap.className = this.minimised ? 'min' : '';
+    this.wrap.className = this.minimised ? 'min' : this.folded ? 'min folded' : '';
     setText(this.els.minBtn, this.minimised ? '+' : '–');
     this.els.minBtn.title = this.minimised ? 'Expand (Alt+Shift+H)' : 'Minimise (Alt+Shift+H)';
     this.els.minBtn.setAttribute('aria-label', this.minimised ? 'Expand' : 'Minimise');
     if (this.lastVm) this.render(this.lastVm);
   }
 
+  /** Held by its nearer side, so folding and opening never walk it away from the edge. */
   private place(x: number, y: number): void {
-    this.host.style.left = `${Math.round(x)}px`;
+    const w = this.host.getBoundingClientRect().width;
+    const byRight = x + w / 2 > window.innerWidth / 2;
+    this.host.style.left = byRight ? 'auto' : `${Math.round(x)}px`;
+    this.host.style.right = byRight ? `${Math.round(window.innerWidth - x - w)}px` : 'auto';
     this.host.style.top = `${Math.round(y)}px`;
-    this.host.style.right = 'auto';
   }
 
   /** Keep the panel fully on screen (after a resize, minimise or restore). */

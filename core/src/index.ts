@@ -34,3 +34,4 @@ export * from './revisit';
 export * from './transcripts';
 export * from './answer';
 export * from './transcript-store';
+export * from './bandColours';
