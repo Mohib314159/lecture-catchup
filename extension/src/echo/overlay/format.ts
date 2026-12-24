@@ -20,10 +20,6 @@ export function etaMainPart(seconds: number): string {
   return `${h}h ${m}m left`;
 }
 
-export function fmtSpeed(s: number): string {
-  return `${Math.round(s * 100) / 100}x`;
-}
-
 /** Wall-clock time like the injector shows it ("0:33" / "00:33" depending on locale). */
 export function clockAt(ms: number): string {
   return new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
@@ -51,15 +47,15 @@ export function remainingWallSec(v: PlaybackView): number | undefined {
   return left / speed;
 }
 
-/** What the card says about the recording: "29 min left", then "at 2x, ends 0:33" (or "at 2x, paused"). */
+/** What is left of the recording: "29 min left", then "ends 0:33" or "paused". */
 export interface VideoLeft {
+  /** Seconds to the end at this speed. */
+  sec: number;
   /** The big part: "29", "1h 5m", "<1". */
   num: string;
   /** "min left" or "left". */
   unit: string;
-  /** "at 2x, ends 0:33" / "at 2x, paused". */
-  rest: string;
-  /** For the small strip: "ends 0:33" / "paused". */
+  /** "ends 0:33" / "paused". */
   short: string;
 }
 
@@ -69,7 +65,7 @@ export function videoLeft(v: PlaybackView, nowMs: number): VideoLeft | null {
   if (rem === undefined || rem <= 0) return null;
   const [, num, unit] = /^(.+?) ((?:min )?left)$/.exec(etaMainPart(rem))!;
   const short = v.paused ? 'paused' : `ends ${clockAt(nowMs + rem * 1000)}`;
-  return { num, unit, rest: `at ${fmtSpeed(v.speed > 0 ? v.speed : 1)}, ${short}`, short };
+  return { sec: rem, num, unit, short };
 }
 
 /**

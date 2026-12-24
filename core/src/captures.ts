@@ -28,10 +28,12 @@ export function withTombstone(state: Pick<AppState, 'deletedCaptureIds'>, itemId
 /**
  * Fold captures into state. Same reference back when nothing is added. Captures whose lesson is not
  * linked to a lecture yet are skipped (they stay in storage and merge once the lecture exists).
- * Items the user deleted are never recreated.
+ * Items the user deleted are never recreated. A capture that replaces an earlier one (its tag or reason came a
+ * moment after the save, or it was undone) takes over that item instead of adding a second.
  */
-export function mergeCaptures(state: AppState, captures: readonly CaptureEvent[] | undefined | null): AppState {
-  if (!captures || captures.length === 0) return state;
+export function mergeCaptures(start: AppState, captures: readonly CaptureEvent[] | undefined | null): AppState {
+  if (!captures || captures.length === 0) return start;
+  const state = dropReplaced(start, captures);
   const bookmarks = state.bookmarks ?? [];
   const notes = state.notes ?? [];
   const confusions = state.confusions ?? [];
@@ -43,7 +45,7 @@ export function mergeCaptures(state: AppState, captures: readonly CaptureEvent[]
   const addC: Confusion[] = [];
 
   for (const c of captures) {
-    if (!c || !c.id || dead.has(c.id)) continue;
+    if (!c || !c.id || c.removed || dead.has(c.id) || c.replaces?.some((r) => dead.has(r))) continue;
     const id = captureItemId(c.id);
     if (have.has(id)) continue;
     const lec = lectureForLesson(state, c.lessonId);
@@ -67,6 +69,15 @@ export function mergeCaptures(state: AppState, captures: readonly CaptureEvent[]
     notes: addN.length ? [...notes, ...addN] : state.notes,
     confusions: addC.length ? [...confusions, ...addC] : state.confusions,
   };
+}
+
+/** State without the items that a later capture has replaced or taken back. */
+function dropReplaced(state: AppState, captures: readonly CaptureEvent[]): AppState {
+  const gone = new Set(captures.flatMap((c) => (Array.isArray(c?.replaces) ? c.replaces : [])).map(captureItemId));
+  const stale = (x: { id: string }) => gone.has(x.id);
+  if (!gone.size || ![state.bookmarks, state.notes, state.confusions].some((l) => l?.some(stale))) return state;
+  const keep = <T extends { id: string }>(l: T[] | undefined) => l?.filter((x) => !stale(x));
+  return { ...state, bookmarks: keep(state.bookmarks), notes: keep(state.notes), confusions: keep(state.confusions) };
 }
 
 /* ------------------------------ selectors ------------------------------ */

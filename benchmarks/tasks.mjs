@@ -187,6 +187,12 @@ async function playerReady(i) {
   });
 }
 const overlay = (page, act) => page.locator(`[data-lc-overlay] [data-act="${act}"]`);
+/** Point at the dot, press More, press the button. */
+const pressMore = async (page, act) => {
+  await overlay(page, 'rest').hover();
+  await overlay(page, 'more').click();
+  await overlay(page, act).click();
+};
 const startStudying = () => app.getByRole('button', { name: /Start studying/ });
 const painted = () => app.evaluate(() => [...document.querySelectorAll('.lc-pdf-canvas-host canvas')].some((c) => c.width > 1 && c.checkVisibility({ visibilityProperty: true })));
 const timerTitle = () => app.evaluate(() => document.querySelector('section[aria-label="Question timer"] [title]')?.textContent ?? null);
@@ -283,7 +289,7 @@ async function lectureOpen(data) {
   await reset(data);
   await startStudying().click();
   const page = await playerReady(0);
-  await overlay(page, 'next-task').waitFor();
+  await overlay(page, 'next-task').waitFor({ state: 'attached' });
   return page;
 }
 
@@ -292,9 +298,9 @@ await task('next-lecture-same-module', async () => {
   const r = await repeat({
     setup: async () => {
       page = await lectureOpen(oneModule());
-      await overlay(page, 'next-lecture').waitFor();
+      await overlay(page, 'next-lecture').waitFor({ state: 'attached' });
     },
-    act: () => timed(() => overlay(page, 'next-lecture').click()),
+    act: () => timed(() => pressMore(page, 'next-lecture')),
     ready: () => playerReady(1),
   });
 
@@ -310,7 +316,7 @@ await task('next-lecture-same-module', async () => {
     return { actions: 0, countdownText: text.replace(/\d+ s$/, 'N s'), countdownSec: Number(/(\d+) s$/.exec(text)?.[1]), countdownShownToNextReadyMs: Math.round(performance.now() - t0) };
   })().catch((e) => ({ actions: null, reason: e.message.split('\n')[0] }));
   console.log(`  automatic advance: ${JSON.stringify(auto)}`);
-  record('next-lecture-same-module', { ...r, start: 'lecture 1 open', end: 'lecture 2 of the same module open, player ready', actions: [observed('player: Next lecture')], extra: { automaticAdvance: auto, discardedRuns: r.discarded } });
+  record('next-lecture-same-module', { ...r, start: 'lecture 1 open', end: 'lecture 2 of the same module open, player ready', actions: [observed('player: More'), observed('player: Next lecture')], extra: { automaticAdvance: auto, discardedRuns: r.discarded } });
 });
 
 await task('next-lecture-other-module', async () => {
@@ -318,7 +324,7 @@ await task('next-lecture-other-module', async () => {
   let sessionAfter;
   const r = await repeat({
     setup: async () => (page = await lectureOpen(twoModules())),
-    act: () => timed(() => overlay(page, 'next-task').click()),
+    act: () => timed(() => pressMore(page, 'next-task')),
     ready: () => playerReady(2),
     after: async (i) => {
       if (i < WARMUPS + N - 1) return; // look once, at the end
@@ -330,7 +336,7 @@ await task('next-lecture-other-module', async () => {
   // The same move after the lecture was marked complete on the player, once.
   const sessionAfterFinished = await (async () => {
     page = await lectureOpen(twoModules());
-    await overlay(page, 'complete').click();
+    await pressMore(page, 'complete');
     await sleep(1500);
     await page.locator('[data-lc-overlay]').getByRole('button', { name: /^Next (planned )?task/ }).filter({ visible: true }).first().click();
     await playerReady(2);
@@ -338,7 +344,7 @@ await task('next-lecture-other-module', async () => {
     return appSession();
   })().catch((e) => ({ reason: e.message.split('\n')[0] }));
   console.log(`  session after completing then Next task: ${JSON.stringify(sessionAfterFinished)}`);
-  record('next-lecture-other-module', { ...r, start: 'lecture of module A open (session running), next planned task is a lecture of module B', end: 'module B lecture open, player ready', actions: [observed('player: Next task')], extra: { appSessionAfterwards: sessionAfter, appSessionAfterCompletingFirst: sessionAfterFinished, discardedRuns: r.discarded } });
+  record('next-lecture-other-module', { ...r, start: 'lecture of module A open (session running), next planned task is a lecture of module B', end: 'module B lecture open, player ready', actions: [observed('player: More'), observed('player: Next task')], extra: { appSessionAfterwards: sessionAfter, appSessionAfterCompletingFirst: sessionAfterFinished, discardedRuns: r.discarded } });
 });
 
 await task('open-sheet', async () => {
@@ -506,7 +512,7 @@ await task('resume-lecture', async () => {
   await reset(oneModule());
   await startStudying().click();
   const page = await playerReady(0);
-  await overlay(page, 'next-task').waitFor();
+  await overlay(page, 'next-task').waitFor({ state: 'attached' });
   await page.evaluate(() => { const v = document.getElementById('v'); v.muted = true; v.currentTime = 40; return v.play(); });
   await sleep(2500);
   await page.evaluate(() => { document.getElementById('v').pause(); window.dispatchEvent(new Event('pagehide')); });

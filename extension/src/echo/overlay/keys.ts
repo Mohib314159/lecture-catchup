@@ -6,15 +6,15 @@
  * Alt+Shift+W (Ask ChatGPT about this frame) is also the manifest command "ask-frame"; when the browser
  * has it assigned, the command wins and the service worker forwards it to the overlay instead.
  */
-export type OverlayCommand = 'bookmark' | 'bookmark-tag' | 'note' | 'confusion' | 'toggle-complete' | 'minimise' | 'ask';
+export type OverlayCommand = 'bookmark' | 'label' | 'note' | 'confusion' | 'toggle-complete' | 'buttons' | 'ask';
 
 export const SHORTCUTS: { code: string; key: string; command: OverlayCommand; label: string }[] = [
   { code: 'KeyK', key: 'K', command: 'bookmark', label: 'Bookmark this moment' },
-  { code: 'KeyG', key: 'G', command: 'bookmark-tag', label: 'Bookmark with a tag' },
-  { code: 'KeyN', key: 'N', command: 'note', label: 'Quick note' },
+  { code: 'KeyG', key: 'G', command: 'label', label: 'Bookmark with a label' },
+  { code: 'KeyN', key: 'N', command: 'note', label: 'Write a note' },
   { code: 'KeyQ', key: 'Q', command: 'confusion', label: 'Flag as confusing' },
   { code: 'KeyD', key: 'D', command: 'toggle-complete', label: 'Mark complete / Undo' },
-  { code: 'KeyH', key: 'H', command: 'minimise', label: 'Minimise / expand' },
+  { code: 'KeyH', key: 'H', command: 'buttons', label: 'Show or hide the buttons' },
   { code: 'KeyW', key: 'W', command: 'ask', label: 'Ask ChatGPT about this frame' },
 ];
 

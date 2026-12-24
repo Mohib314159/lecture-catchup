@@ -1,0 +1,19 @@
+/* The menu on every page while the LaTeX look is on: same serif, links boxed the way hyperref boxes them. */
+html[data-look='proof'] .tn { font-family: 'CMU Serif', 'Latin Modern Roman', Cambria, Georgia, serif; font-size: 16px; }
+html[data-look='proof'] .tn-mark { font-weight: 700; font-size: 19px; }
+html[data-look='proof'] .tn-nav { gap: 14px; padding-block: 2px; }
+html[data-look='proof'] .tn-nav a { padding: 1px 5px; border: 1px solid #e58a8a; line-height: 22px; color: rgb(var(--c-ink)); }
+html[data-look='proof'] .tn-nav a:hover { border-color: #c40000; }
+html[data-look='proof'] .tn-nav a[aria-current] { border-color: #c40000; font-weight: 700; }
+html[data-look='proof'] .tn-count { color: rgb(var(--c-ink)); }
+html[data-look='proof'] .tn-nav a:focus-visible { outline-offset: -2px; }
+html[data-look='proof'] .tn-side > div { border-radius: 0; }
+html[data-look='proof'] .tn-nav a:focus-visible, html[data-look='proof'] .tn-side button:focus-visible { border-radius: 0; }
+html[data-look='proof'] .tn-title { font-weight: 700; font-size: 16px; }
+html[data-look='proof'] .tn-side { gap: 10px; }
+html[data-look='proof'] .tn-item, html[data-look='proof'] .tn-side .btn-ghost { font-size: 16px; }
+html[data-look='proof'] .tn-side [aria-label='Search and commands'], html[data-look='proof'] .tn-side [aria-label='ChatGPT panel'] { height: 26px; border: 1px solid #8ea6e8; border-radius: 0; padding-inline: 6px; color: rgb(var(--c-ink)); }
+html[data-look='proof'] .tn-side > :last-child { margin-right: 0; }
+@container (min-width: 1061px) { html[data-look='proof'] .tn-side [aria-label='ChatGPT panel'] svg { display: none; } }
+@container (max-width: 1060px) { html[data-look='proof'] .tn-nav { gap: 7px; } html[data-look='proof'] .tn-side { gap: 4px; } }
+@container (max-width: 900px) { html[data-look='proof'] .tn-nav { gap: 4px; } html[data-look='proof'] .tn-nav a { padding-inline: 3px; font-size: 15px; } }

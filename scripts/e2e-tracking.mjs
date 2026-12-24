@@ -133,36 +133,49 @@ try {
     // eslint-disable-next-line no-new-func
     return new Function('root', 'a', src)(root, a);
   }, [fn, arg]);
-  const banner = () => ov(`const b = root.querySelector('.banner:not([hidden])'); return b ? b.getAttribute('data-banner') : '';`);
+  const banner = () => ov(`return root.querySelector('[data-banner]')?.getAttribute('data-banner') ?? '';`);
+  const lineShown = () => ov(`return !root.querySelector('.line').hidden;`);
+  const offered = () => ov(`return !!root.querySelector('.menu [data-act="complete"].primary');`);
   const completeBtn = () => ov(`return root.querySelector('[data-act="complete"]')?.textContent ?? null;`);
   const clickAct = (act) => ov(`root.querySelector('[data-act="${act}"]').click(); return true;`);
   const flush = () => lp.evaluate(() => { window.dispatchEvent(new Event('pagehide')); });
   const v = (expr) => lp.evaluate(`(() => { const v = document.getElementById('v'); return ${expr}; })()`);
 
-  const title = await waitFor(() => ov(`return root.querySelector('.title')?.textContent;`), 10000);
-  check('overlay mounts in a shadow root with module + lecture name', typeof title === 'string' && title.includes('MA270') && title.includes('Lecture 1'), String(title));
-  const color = await ov(`return root.querySelector('.dot')?.style.background;`);
-  check('overlay shows the module colour', /124,\s*140,\s*248|#7c8cf8/i.test(String(color)), String(color));
+  const title = await waitFor(() => ov(`return root.querySelector('.rest')?.getAttribute('aria-label');`), 10000);
+  check('the dot is there and says which lecture it is on', typeof title === 'string' && title.includes('MA270') && title.includes('Lecture 1'), String(title));
+  const met = await waitFor(async () => ((await banner()) === 'hello' ? 'hello' : null), 5000);
+  check('the first time ever it says what it is for', met === 'hello', String(await banner()));
+  const hint = await ov(`const r = root.querySelector('.rest').getBoundingClientRect(); return [r.width, r.height, innerWidth - r.right, Math.round(r.top - Math.max(0, document.getElementById('v').getBoundingClientRect().top))].join();`);
+  check('the dot is 60 px, in the top right corner of the video', hint === '60,60,4,4', String(hint));
+  await lp.mouse.move(1, 1);
+  const spot = await ov(`const r = root.querySelector('.rest').getBoundingClientRect(); return { x: r.x + 30, y: r.y + 30 };`);
+  await lp.mouse.move(spot.x, spot.y, { steps: 3 });
+  check('pointing at it opens the buttons', !!(await waitFor(() => ov(`return !!root.querySelector('.menu [data-act="note"]').getClientRects().length;`), 2000)) && (await banner()) === '');
+  await lp.mouse.move(200, 500);
+  check('moving away closes them', !!(await waitFor(async () => !(await lineShown()), 3000)));
   const rate = await waitFor(() => v('v.playbackRate === 3 ? 3 : 0'), 6000);
   check("module speed (3x) applied on load through the speed control", rate === 3, `rate=${await v('v.playbackRate')}`);
 
   // Play a little at 3x, then pause.
   await v('(v.muted = true, v.play(), true)');
   await sleep(4000);
+  check('playing does not open anything', !(await lineShown()));
   await v('(v.pause(), true)');
+  await sleep(600);
+  check('pausing does not open anything', !(await lineShown()));
   const eta = await waitFor(() => ov(`return root.querySelector('.eta')?.textContent;`), 3000);
-  check('video time left shown (paused)', /min left\s*at 3x, paused/.test(String(eta)), String(eta));
-  const study = await ov(`return root.querySelector('.study')?.textContent;`);
+  check('video time left shown (paused)', /min left, paused/.test(String(eta)), String(eta));
+  const study = await ov(`return root.querySelector('.eta')?.title;`);
   check('separate study-finish estimate shown', /with notes, done by /.test(String(study)), String(study));
   const face = await lp.evaluate(() => [...document.fonts].find((f) => f.family.includes('Catch-up Jakarta'))?.status);
-  check("the window uses the app's typeface", face === 'loaded', String(face));
+  check("it uses the app's typeface", face === 'loaded', String(face));
   if (process.env.SHOT_DIR) await lp.screenshot({ path: join(process.env.SHOT_DIR, 'lecture.png') });
 
   // ---------------------------------------------------------------- final window (auto-tick off): prompt
   await v('(v.currentTime = 75, true)');
-  const prompt = await waitFor(async () => ((await banner()) === 'prompt' ? 'prompt' : null), 5000);
-  check('seeking into the final window shows the completion prompt', prompt === 'prompt', String(await banner()));
-  check('prompt does not complete anything by itself', (await completeBtn()) === 'Mark complete', String(await completeBtn()));
+  check('seeking into the final window puts Mark complete first', !!(await waitFor(offered, 5000)));
+  check('...without opening anything over the board', !(await lineShown()));
+  check('...and without completing anything by itself', (await completeBtn()) === 'Mark complete', String(await completeBtn()));
 
   // ---------------------------------------------------------------- auto-tick on: completes on re-entry
   const st = (await store())['lc:state'];
@@ -179,7 +192,7 @@ try {
     return r?.events?.some((e) => e.type === 'complete' && e.source === 'final-window') ? r : null;
   }, 6000);
   check('auto-tick: entering the final window writes a final-window completion event', !!ticked, JSON.stringify((await record())?.events ?? null));
-  check('auto-tick shows Undo on the player', (await banner()) === 'auto' && (await completeBtn()) === 'Completed Undo', `${await banner()} / ${await completeBtn()}`);
+  check('auto-tick keeps Undo ready on the player, and opens nothing', (await banner()) === 'auto' && (await completeBtn()) === 'Undo complete' && !(await lineShown()), `${await banner()} / ${await completeBtn()}`);
   check('auto-tick does not pause or close the video', !lp.isClosed() && (await v('v.isConnected')) === true);
 
   // ---------------------------------------------------------------- app-side merge
@@ -285,8 +298,9 @@ try {
   await sleep(1200);
   await v('(v.currentTime = 85, v.play(), true)');
   const card = await waitFor(() => ov(`const c = root.querySelector('.card:not([hidden])'); return c ? c.textContent : null;`), 10000);
-  check("'ended' shows the completion card with actual vs estimate", typeof card === 'string' && /Lecture complete|Recording finished/.test(card) && /Active \d+ min · estimate \d+ min/.test(card), String(card).slice(0, 160));
-  const countdown = await ov(`return root.querySelector('[data-countdown]')?.textContent ?? null;`);
+  const detail = await ov(`return root.querySelector('.card .say')?.title;`);
+  check("'ended' says so, with actual vs estimate", typeof card === 'string' && /(Lecture complete|Recording finished), \d+ min/.test(card) && /Estimate \d+ min/.test(detail), `${card} / ${detail}`);
+  const countdown = await waitFor(() => ov(`return root.querySelector('[data-countdown]')?.textContent ?? null;`), 3000);
   check('auto-return countdown runs after ended (cancelable)', /Back to Catch-up in \d s/.test(String(countdown)), String(countdown));
   const gone = await waitFor(async () => ((await ov(`return !root.querySelector('[data-countdown]');`)) ? true : null), 6000);
   check('countdown completes and hands off to Back to Catch-up', gone === true);
@@ -312,26 +326,26 @@ try {
     // eslint-disable-next-line no-new-func
     return new Function('root', src)(root);
   }, fn);
-  const bannerOf = (page) => ovOf(page, `const b = root.querySelector('.banner:not([hidden])'); return b ? b.getAttribute('data-banner') : '';`);
+  const bannerOf = (page) => ovOf(page, `return root.querySelector('[data-banner]')?.getAttribute('data-banner') ?? '';`);
+  const offeredOn = (page) => ovOf(page, `return !!root.querySelector('.menu [data-act="complete"].primary');`);
 
   // A) the duration arrives late (src attached after the content script is already running), then a
   //    seek lands in the final window with too little coverage: prompt, no auto-tick.
   const p2 = await openLesson(LESSON2, async (page) => {
     await page.evaluate(() => { const v = document.getElementById('v'); window.__src = v.getAttribute('src'); v.removeAttribute('src'); v.load(); });
   });
-  await waitFor(() => ovOf(p2, `return root.querySelector('.title')?.textContent;`), 10000);
+  await waitFor(() => ovOf(p2, `return root.querySelector('.rest')?.getAttribute('aria-label');`), 10000);
   await sleep(2500);
-  check('late duration: no prompt and no crash while the duration is unknown (NaN)', (await bannerOf(p2)) === '' && (await p2.evaluate(() => Number.isNaN(document.getElementById('v').duration))));
+  check('late duration: nothing offered and no crash while the duration is unknown (NaN)', !(await offeredOn(p2)) && (await p2.evaluate(() => Number.isNaN(document.getElementById('v').duration))));
   await p2.evaluate(() => {
     const v = document.getElementById('v');
     v.addEventListener('loadedmetadata', () => { v.currentTime = 76; }, { once: true });
     v.setAttribute('src', window.__src);
     v.load();
   });
-  const latePrompt = await waitFor(async () => ((await bannerOf(p2)) === 'prompt' ? true : null), 8000);
-  check('late duration: the final window is recognised once the duration arrives (prompt shown)', latePrompt === true, String(await bannerOf(p2)));
+  check('late duration: the final window is recognised once the duration arrives (Mark complete first)', !!(await waitFor(() => offeredOn(p2), 8000)));
   await sleep(1500);
-  check('auto-tick enabled but coverage 0 < 50%: prompt only, nothing completed', (await completes(LESSON2)).length === 0 && (await bannerOf(p2)) === 'prompt', JSON.stringify((await watchOf(LESSON2))?.events ?? null));
+  check('auto-tick enabled but coverage 0 < 50%: offered only, nothing completed', (await completes(LESSON2)).length === 0 && (await offeredOn(p2)), JSON.stringify((await watchOf(LESSON2))?.events ?? null));
 
   // B) a prefs change in the app takes effect without reloading the player.
   const stLive = (await store())['lc:state'];
@@ -347,7 +361,7 @@ try {
   await setState(seedState({ tracking: { autoTickFinalWindow: true, autoTickMinCoverage: 0.5 }, desktop: { autoReturn: false } }));
   const p3 = await openLesson(LESSON3);
   await p3.waitForFunction(() => document.getElementById('v')?.readyState >= 1, null, { timeout: 15000 });
-  await waitFor(() => ovOf(p3, `return root.querySelector('.title')?.textContent;`), 10000);
+  await waitFor(() => ovOf(p3, `return root.querySelector('.rest')?.getAttribute('aria-label');`), 10000);
   await p3.evaluate(() => { const v = document.getElementById('v'); v.muted = true; v.currentTime = 4; v.playbackRate = 3; return v.play(); });
   await sleep(18500); // ~3x: ~55 s of fresh coverage (> 50% of 90 s), position stays below 67.5 s
   await p3.evaluate(() => { document.getElementById('v').pause(); window.dispatchEvent(new Event('pagehide')); });
@@ -370,13 +384,15 @@ try {
   seed2.lectures = ids.map((id, i) => ({ id: `m1-x${i}`, moduleId: 'm1', index: i + 1, title: `Lecture ${i + 1}: Skip test ${i + 1}`, durationMin: 2, watchedFraction: 0, done: false, source: 'echo360', echoLessonId: id, url: `${HOST}/lesson/${id}/classroom` }));
   await setState(seed2);
   const t = (page) => page.evaluate(() => document.getElementById('v').currentTime);
-  const ready = async (page) => { await page.waitForFunction(() => document.getElementById('v')?.readyState >= 1, null, { timeout: 15000 }).catch(async (e) => { console.log('  (ready timeout) ' + page.url() + ' ' + await page.evaluate(() => JSON.stringify({ rs: document.getElementById('v')?.readyState, vis: document.visibilityState, src: document.getElementById('v')?.currentSrc })).catch((x) => String(x))); throw e; }); await waitFor(() => ovOf(page, `return root.querySelector('.title')?.textContent;`), 10000); };
+  const ready = async (page) => { await page.waitForFunction(() => document.getElementById('v')?.readyState >= 1, null, { timeout: 15000 }).catch(async (e) => { console.log('  (ready timeout) ' + page.url() + ' ' + await page.evaluate(() => JSON.stringify({ rs: document.getElementById('v')?.readyState, vis: document.visibilityState, src: document.getElementById('v')?.currentSrc })).catch((x) => String(x))); throw e; }); await waitFor(() => ovOf(page, `return root.querySelector('.rest')?.getAttribute('aria-label');`), 10000); };
+
+  const stay = (p) => ovOf(p, `for (const b of root.querySelectorAll('button')) if (b.getClientRects().length && /^(Stay here|Dismiss)$/.test(b.getAttribute('aria-label'))) b.click(); return true;`);
 
   const q4 = await openLesson(ids[0]);
   await ready(q4);
   const skipped = await waitFor(async () => { const x = await t(q4); return x >= 14 && x < 25 ? x : null; }, 6000);
   check('intro skip: a fresh start seeks past the intro (SIMULATED 15 s)', !!skipped, `t=${await t(q4)}`);
-  check('intro skip: "Skipped intro" chip shown', (await bannerOf(q4)) === 'intro', String(await bannerOf(q4)));
+  check('intro skip: it says so', (await bannerOf(q4)) === 'intro', String(await bannerOf(q4)));
   await ovOf(q4, `Array.from(root.querySelectorAll('.banner button')).find((b) => b.textContent === 'Watch from start').click(); return true;`);
   await sleep(500);
   check('intro skip: "Watch from start" seeks to 0', (await t(q4)) < 3, `t=${await t(q4)}`);
@@ -399,12 +415,12 @@ try {
   await q5.evaluate(() => { const v = document.getElementById('v'); v.muted = true; v.currentTime = 80; });
   const count = await waitFor(() => ovOf(q5, `return root.querySelector('[data-countdown]')?.textContent ?? null;`), 6000);
   check('outro: entering the final window auto-completes (final-window event)', ((await completes(ids[1])).some((e) => e.source === 'final-window')), JSON.stringify((await watchOf(ids[1]))?.events ?? null));
-  check('outro: a cancelable countdown to the next lecture appears', /^Next: .*Skip test 3 in \d s$/.test(String(count)), String(count));
-  check('outro: the status line says it was auto-completed at the end', ((await ovOf(q5, `return root.textContent;`)) ?? '').includes('Auto-completed · reached the end'));
+  check('outro: a cancelable countdown to the next lecture appears', /^Next lecture in \d s$/.test(String(count)) && /Skip test 3$/.test(String(await ovOf(q5, `return root.querySelector('.card .primary')?.title;`))), String(count));
+  check('outro: More says it was auto-completed at the end', ((await ovOf(q5, `return root.textContent;`)) ?? '').includes('Auto-completed · reached the end'));
   const nextPage = await waitFor(() => ctx.pages().find((p) => p.url().includes(ids[2])), 12000, 300);
   check('outro: at zero the next lecture opens (existing next-lecture path)', !!nextPage, ctx.pages().map((p) => p.url().slice(0, 70)).join(' | '));
 
-  // Cancel stops it, and a second seek into the window does not trigger it again.
+  // × (Stay here) stops it, and a second seek into the window does not trigger it again.
   if (nextPage) {
     // A page the extension opens can be loaded before Playwright's route attaches (it then reaches the real
     // network and bounces to a login page): reload it through the mock.
@@ -413,9 +429,9 @@ try {
     await sleep(1500);
     await nextPage.evaluate(() => { const v = document.getElementById('v'); v.muted = true; v.currentTime = 80; });
     await waitFor(() => ovOf(nextPage, `return root.querySelector('[data-countdown]')?.textContent ?? null;`), 6000);
-    await ovOf(nextPage, `root.querySelector('.count button').click(); return true;`);
+    await stay(nextPage);
     await sleep(5500);
-    check('outro: Cancel stops the countdown (the next lecture is not opened)', !ctx.pages().some((p) => p.url().includes(ids[3])));
+    check('outro: Stay here stops the countdown (the next lecture is not opened)', !ctx.pages().some((p) => p.url().includes(ids[3])));
     await nextPage.evaluate(() => { const v = document.getElementById('v'); v.currentTime = 5; });
     await sleep(1500);
     await nextPage.evaluate(() => { document.getElementById('v').currentTime = 82; });
@@ -424,10 +440,22 @@ try {
     check('outro: seeking out and into the window again triggers once per lesson only', n === 1 && !ctx.pages().some((p) => p.url().includes(ids[3])), `completes=${n}`);
 
     // Previous lecture, in the study window the extension opened.
-    const prevTitle = (p) => ovOf(p, `const b = root.querySelector('[data-act="previous-lecture"]'); return b && b.getClientRects().length ? b.title : null;`); // only if it is really on screen
-    const press = (p, act) => ovOf(p, `const b = root.querySelector('[data-act="${act}"]'); if (!b?.getClientRects().length) return false; b.click(); return true;`);
-    const stay = (p) => ovOf(p, `[...root.querySelectorAll('button')].find((b) => b.textContent === 'Stay here' && b.getClientRects().length)?.click(); return true;`);
-    await stay(nextPage); // the lecture-complete card has its own buttons
+    const openMore = (p) => ovOf(p, `
+      if (!root.querySelector('.more').hidden) return true;
+      if (!root.querySelector('.banner').hidden) root.querySelector('.rest').click(); // it was saying something
+      else if (root.querySelector('.menu').hidden) root.host.dispatchEvent(new PointerEvent('pointerenter'));
+      else root.querySelector('[data-act="more"]').click();
+      return false;`);
+    // Only if it is really on screen, the way a student gets there.
+    const prevTitle = async (p) => {
+      await waitFor(() => openMore(p), 3000);
+      return ovOf(p, `const b = root.querySelector('[data-act="previous-lecture"]'); return b && b.getClientRects().length ? b.title : null;`);
+    };
+    const press = async (p, act) => {
+      await waitFor(() => openMore(p), 3000);
+      return ovOf(p, `const b = root.querySelector('[data-act="${act}"]'); if (!b?.getClientRects().length) return false; b.click(); return true;`);
+    };
+    await stay(nextPage); // what to do next has its own buttons
     const goes = (p, id) => waitFor(() => p.url().includes(id), 12000, 200);
     check('previous: a fresh tab offers the lecture before this one', /Skip test 2$/.test(String(await prevTitle(nextPage))), String(await prevTitle(nextPage)));
     await press(nextPage, 'previous-lecture');

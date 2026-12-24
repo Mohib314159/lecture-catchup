@@ -55,3 +55,27 @@ export function appendCapture(stored: unknown, ev: CaptureEvent): CaptureEvent[]
   if (!seen.has(ev.id)) out.push(ev);
   return out.length > MAX_CAPTURES ? out.slice(out.length - MAX_CAPTURES) : out;
 }
+
+export interface CapturePatch {
+  text?: string;
+  tag?: BookmarkTag;
+  /** Undo: the capture is taken back. */
+  removed?: boolean;
+}
+
+/**
+ * The stored list with the capture first saved as `id` changed. It gets a new id and names the old ones, because
+ * the app may have picked the first version up already and never looks at the same id twice.
+ */
+export function amendCapture(stored: unknown, id: string, newId: string, patch: CapturePatch): CaptureEvent[] {
+  const list = Array.isArray(stored) ? stored.filter(valid) : [];
+  return list.map((c) => {
+    if (c.id !== id && !c.replaces?.includes(id)) return c;
+    const next: CaptureEvent = { ...c, id: newId, replaces: [...(c.replaces ?? []), c.id] };
+    const t = patch.text?.trim();
+    if (t) next.text = t.slice(0, MAX_TEXT);
+    if (patch.tag && TAGS.has(patch.tag)) next.tag = patch.tag;
+    if (patch.removed) next.removed = true;
+    return next;
+  });
+}

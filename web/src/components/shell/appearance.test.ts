@@ -34,6 +34,6 @@ describe('a light look shows Paper', () => {
         expect(attr('look')).toBe(look);
         expect(attr('palette')).toBe(shownPalette(look, palette));
       }
-    expect(LIGHT_LOOKS).toContain('pad');
+    expect(LIGHT_LOOKS).toEqual(['pad', 'proof']);
   });
 });

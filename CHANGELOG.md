@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.12.0 (a small face on your lectures, and two new looks)
+
+- The window on a lecture is now a small dot in the corner. Its two eyes are the minutes left and the ring is how much you have watched. It sits in the black beside the video, so it does not cover the board, and playing or pausing never opens anything.
+- Point at the dot (or press Alt+Shift+H) for one line of buttons along the top: Confused, Note, Bookmark, Ask and More. Confused and Bookmark save straight away, and you can add a reason, a tag or an undo after. Mark complete moves to the front when you are nearly finished.
+- When the lecture ends, the same line offers the next lecture, its problem sheet, a break, or Catch-up.
+- New look: Tear-off pad. Today is a coloured pad. Finish a task and the page comes off.
+- New look: LaTeX. Today is typeset like a paper, and the box at the end fills in when you are done. Both are in Settings > Appearance, and the dot changes shape to match.
+
 ## 0.11.0 (a proper first time, and the lecture window redrawn)
 
 - New first screens. Pick your look, connect, check your modules, set your hours, and see the date you would be caught up by, which moves as you change them. They are drawn like Today, so the big button is already where you expect it.

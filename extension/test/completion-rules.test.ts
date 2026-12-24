@@ -167,8 +167,8 @@ describe('effectiveDuration (HLS/MSE report NaN or Infinity before metadata)', (
   });
 });
 
-describe('promptWanted / dismissPrompt', () => {
-  it('is wanted while inside the window and not done, until dismissed; resets after leaving', () => {
+describe('promptWanted', () => {
+  it('is wanted while inside the window and not done, until answered; resets after leaving', () => {
     const r = rules();
     const p = { ...PREFS };
     expect(r.promptWanted(false, p)).toBe(false);
@@ -176,7 +176,7 @@ describe('promptWanted / dismissPrompt', () => {
     expect(r.promptWanted(false, p)).toBe(true);
     expect(r.promptWanted(true, p)).toBe(false);
     expect(r.promptWanted(false, { ...p, finalWindowPrompt: false })).toBe(false);
-    r.dismissPrompt();
+    r.markEvent(false, T0);
     expect(r.promptWanted(false, p)).toBe(false);
     r.step(input({ positionSec: 100 }));
     r.step(input({ positionSec: 3500 }));

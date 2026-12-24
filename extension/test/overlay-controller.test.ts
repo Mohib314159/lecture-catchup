@@ -95,7 +95,22 @@ function setup(state: AppState, viewOver: Partial<TrackedWatchRecord> = {}, less
 }
 
 const q = (h: Harness, sel: string) => h.shadow.querySelector(sel) as HTMLElement | null;
-const banner = (h: Harness) => q(h, '.banner:not([hidden])')?.getAttribute('data-banner') ?? null;
+/** What it has to say, whether the line is open or it waits inside. */
+const banner = (h: Harness) => q(h, '.banner')?.getAttribute('data-banner') ?? null;
+/** The one line over the lecture: which part of it is on screen, or null when only the dot is. */
+const line = (h: Harness) => (q(h, '.line')!.hidden ? null : h.shadow.querySelector('.view:not([hidden])')!.classList[1]);
+/** Mark complete has come to the front of the buttons. */
+const offered = (h: Harness) => q(h, '.menu > [data-act="complete"].primary') !== null;
+const face = (h: Harness) => q(h, '.rest svg')!.getAttribute('data-mood');
+/** Type into the open field and press Enter. */
+const type = (h: Harness, text: string) => {
+  const ta = q(h, '.form textarea') as HTMLTextAreaElement;
+  ta.value = text;
+  ta.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, composed: true }));
+};
+const flush = async () => {
+  for (let i = 0; i < 4; i++) await new Promise((r) => setTimeout(r, 0));
+};
 const clickText = (h: Harness, root: string, text: string) => {
   const b = Array.from(h.shadow.querySelectorAll<HTMLButtonElement>(`${root} button`)).find((x) => x.textContent === text);
   if (!b) throw new Error(`no button "${text}" in ${root}`);
@@ -105,6 +120,7 @@ const clickText = (h: Harness, root: string, text: string) => {
 beforeEach(() => {
   document.body.innerHTML = '';
   localStorage.clear();
+  localStorage.setItem('lc-overlay-met', 'true'); // the one-time hint has its own test
   sessionStorage.clear();
 });
 afterEach(() => {
@@ -212,7 +228,7 @@ describe('intro skip and outro advance', () => {
     h.ctl.tick();
     h.ctl.tick();
     expect(h.events).toHaveLength(1);
-    expect(banner(h)).toBe('prompt');
+    expect(offered(h)).toBe(true);
     h.ctl.destroy();
   });
 
@@ -226,7 +242,7 @@ describe('intro skip and outro advance', () => {
     h.st.currentTime = 3400;
     h.v.dispatchEvent(new Event('seeked'));
     expect(h.events.map((e) => [e.type, e.source])).toEqual([['complete', 'final-window']]);
-    expect(q(h, '[data-countdown]')!.textContent).toMatch(/^Next: .* in 3 s$/);
+    expect(q(h, '[data-countdown]')!.textContent).toBe('Next lecture in 3 s');
     h.ctl.tick(); // still playing: must NOT cancel
     expect(q(h, '[data-countdown]')).not.toBeNull();
     await vi.advanceTimersByTimeAsync(3000);
@@ -246,7 +262,7 @@ describe('intro skip and outro advance', () => {
       h.ctl.tick();
     }
     expect(h.events.map((e) => e.source)).toEqual(['coverage']);
-    expect(q(h, '[data-countdown]')?.textContent).toMatch(/^Next: /);
+    expect(q(h, '[data-countdown]')?.textContent).toMatch(/^Next lecture in \d+ s$/);
     await vi.advanceTimersByTimeAsync(20_000);
     expect(h.send).toHaveBeenCalledWith({ type: 'lc/nav', action: 'next-lecture', lessonId: LESSON });
     h.ctl.destroy();
@@ -259,24 +275,24 @@ describe('intro skip and outro advance', () => {
     h.st.currentTime = 3590;
     h.st.paused = false;
     h.ctl.tick();
-    expect(q(h, '[data-countdown]')!.textContent).toMatch(/^Next: /);
+    expect(q(h, '[data-countdown]')!.textContent).toMatch(/^Next lecture in \d+ s$/);
     h.st.currentTime = 3600;
     h.st.ended = true;
     h.st.paused = true;
     h.ctl.tick();
-    expect(q(h, '[data-countdown]')!.textContent).toMatch(/^Next: /);
+    expect(q(h, '[data-countdown]')!.textContent).toMatch(/^Next lecture in \d+ s$/);
     await vi.advanceTimersByTimeAsync(20_000);
     expect(h.send.mock.calls.map((c) => c[0].action)).toEqual(['next-lecture']);
     h.ctl.destroy();
   });
 
-  it('Cancel stops the countdown; seeking in again does not retrigger', async () => {
+  it('closing the line stops the countdown; seeking in again does not retrigger', async () => {
     vi.useFakeTimers();
     const h = setup(linkedState(autoOn({ autoAdvanceDelaySec: 3 })));
     h.ctl.tick();
     h.st.currentTime = 3400;
     h.v.dispatchEvent(new Event('seeked'));
-    clickText(h, '.count', 'Cancel');
+    (q(h, '.card .x') as HTMLButtonElement).click();
     await vi.advanceTimersByTimeAsync(5000);
     expect(h.send).not.toHaveBeenCalled();
     h.st.currentTime = 10;
@@ -298,7 +314,7 @@ describe('intro skip and outro advance', () => {
     clickText(h, '.card', 'Take a break');
     expect(q(h, '[data-countdown]')).toBeNull();
     const card = q(h, '.card')!;
-    expect(card.textContent).toContain("Paused. Start the next lecture when you're ready.");
+    expect(card.textContent).toContain('On a break');
     expect(card.textContent).not.toContain('Take a break');
     expect(Array.from(card.querySelectorAll('button')).find((b) => b.textContent === 'Next lecture')!.classList.contains('primary')).toBe(true);
     // The recording then ends: no countdown of either kind, and nothing is navigated.
@@ -352,36 +368,44 @@ describe('intro skip and outro advance', () => {
 });
 
 describe('overlay controller', () => {
-  it('renders the module title, the time left and a separately labelled study estimate', () => {
+  it('says what is left and names the lecture; the study estimate is one point away', () => {
     const s = linkedState();
     const h = setup(s);
     h.st.paused = false;
     h.ctl.tick();
     const lec = s.lectures.find((l) => l.echoLessonId === LESSON)!;
-    expect(q(h, '.title')!.textContent).toContain(lec.title);
-    expect(q(h, '.eta')!.textContent).toMatch(/^30min leftat 2x, ends /);
-    expect(q(h, '.study')!.textContent).toMatch(/with notes, done by /);
+    expect(q(h, '.rest')!.getAttribute('aria-label')).toContain(lec.title);
+    expect(q(h, '.rest')!.textContent).toBe('30');
+    expect(q(h, '.eta')!.textContent).toMatch(/^30 min left, ends /);
+    expect(q(h, '.eta')!.title).toMatch(/with notes, done by /);
     // Rate change re-renders immediately (no wait for the next tick).
     h.st.playbackRate = 3;
     h.v.dispatchEvent(new Event('ratechange'));
-    expect(q(h, '.eta')!.textContent).toMatch(/^20min leftat 3x/);
+    expect(q(h, '.eta')!.textContent).toMatch(/^20 min left/);
+    expect(q(h, '.rest')!.textContent).toBe('20');
     h.ctl.destroy();
   });
 
-  it('seeking into the final window shows the prompt; Mark complete emits an overlay event and the card (no countdown)', () => {
+  it('the final window brings Mark complete forward without opening anything; pressing it says what is next (no countdown)', () => {
     const h = setup(linkedState());
     h.ctl.tick();
     expect(banner(h)).toBeNull();
     h.st.currentTime = 3400;
     h.ctl.tick();
-    expect(banner(h)).toBe('prompt');
-    clickText(h, '.banner', 'Mark complete');
+    expect(offered(h)).toBe(true);
+    expect(line(h)).toBeNull();
+    expect(face(h)).toBe('nearly');
+    q(h, '[data-act="complete"]')!.click();
     expect(h.events).toHaveLength(1);
     expect(h.events[0]).toMatchObject({ type: 'complete', source: 'overlay' });
     expect(q(h, '.card:not([hidden])')).not.toBeNull();
     expect(q(h, '[data-countdown]')).toBeNull(); // auto-return only after 'ended'
     expect(q(h, '.card')!.textContent).toContain('Lecture complete');
-    expect(q(h, '.card')!.textContent).toMatch(/Active 30 min · estimate/);
+    expect(q(h, '.card')!.textContent).toContain('Lecture complete, 30 min');
+    expect(q(h, '.card .say')!.title).toMatch(/^Estimate /);
+    expect(line(h)).toBe('card');
+    expect(face(h)).toBe('happy');
+    expect(offered(h)).toBe(false);
     h.ctl.destroy();
   });
 
@@ -393,7 +417,9 @@ describe('overlay controller', () => {
     h.ctl.tick();
     expect(h.events.map((e) => [e.type, e.source])).toEqual([['complete', 'final-window']]);
     expect(banner(h)).toBe('auto');
-    expect(q(h, '[data-act="complete"]')!.textContent).toBe('Completed Undo');
+    expect(q(h, '[data-act="complete"]')!.textContent).toBe('Undo complete');
+    expect(line(h)).toBeNull(); // still watching: a pleased face, nothing over the board
+    expect(face(h)).toBe('happy');
     clickText(h, '.banner', 'Undo');
     expect(h.events.map((e) => [e.type, e.source])).toEqual([
       ['complete', 'final-window'],
@@ -411,7 +437,7 @@ describe('overlay controller', () => {
     h.ctl.tick(); // binds the video
     h.st.currentTime = 3400;
     h.v.dispatchEvent(new Event('seeked'));
-    expect(banner(h)).toBe('prompt');
+    expect(offered(h)).toBe(true);
     h.ctl.destroy();
   });
 
@@ -427,28 +453,7 @@ describe('overlay controller', () => {
     h.v.dispatchEvent(new Event('timeupdate'));
     // throttled to 400 ms: the second one may be skipped, the next second tick catches it
     h.ctl.tick();
-    expect(banner(h)).toBe('prompt');
-    h.ctl.destroy();
-  });
-
-  it('the prompt survives another banner and comes back; closing it with x keeps it away', () => {
-    const h = setup(linkedState());
-    h.ctl.tick();
-    h.st.currentTime = 3400;
-    h.ctl.tick();
-    expect(banner(h)).toBe('prompt');
-    // Something else replaces the one banner slot (e.g. a bookmark confirmation) and times out.
-    (h.ctl as unknown as { panel: { showBanner(s: unknown): void; hideBanner(id?: string): void } }).panel.showBanner({ id: 'captured', text: 'Bookmarked' });
-    expect(banner(h)).toBe('captured');
-    h.ctl.tick();
-    expect(banner(h)).toBe('captured'); // never steals a banner the user is reading
-    (h.ctl as unknown as { panel: { hideBanner(id?: string): void } }).panel.hideBanner('captured');
-    h.ctl.tick();
-    expect(banner(h)).toBe('prompt');
-    (q(h, '.banner .icon') as HTMLButtonElement).click();
-    h.ctl.tick();
-    h.ctl.tick();
-    expect(banner(h)).toBeNull();
+    expect(offered(h)).toBe(true);
     h.ctl.destroy();
   });
 
@@ -463,7 +468,7 @@ describe('overlay controller', () => {
     expect(banner(h)).toBeNull();
     h.st.duration = 3600;
     h.v.dispatchEvent(new Event('durationchange'));
-    expect(banner(h)).toBe('prompt');
+    expect(offered(h)).toBe(true);
     h.ctl.destroy();
   });
 
@@ -472,7 +477,7 @@ describe('overlay controller', () => {
     h.st.duration = Infinity;
     h.st.currentTime = 3400;
     h.ctl.tick();
-    expect(banner(h)).toBe('prompt');
+    expect(offered(h)).toBe(true);
     h.ctl.destroy();
   });
 
@@ -483,7 +488,7 @@ describe('overlay controller', () => {
     low.st.currentTime = 3400;
     low.ctl.tick();
     expect(low.events).toHaveLength(0);
-    expect(banner(low)).toBe('prompt');
+    expect(offered(low)).toBe(true);
     low.ctl.destroy();
     const high = setup(linkedState(prefs), { coveredSec: 1900 });
     high.ctl.tick();
@@ -502,11 +507,11 @@ describe('overlay controller', () => {
     s.prefs!.tracking.finalWindowPrompt = false;
     h.ctl.refreshContext();
     h.ctl.tick();
-    expect(banner(h)).toBeNull();
+    expect(offered(h)).toBe(false);
     s.prefs!.tracking.finalWindowPrompt = true;
     h.ctl.refreshContext();
     h.ctl.tick();
-    expect(banner(h)).toBe('prompt');
+    expect(offered(h)).toBe(true);
     h.ctl.destroy();
   });
 
@@ -530,12 +535,32 @@ describe('overlay controller', () => {
     h.ctl.destroy();
   });
 
+  it('says once ever what the dot is for, and only when it has nothing else to say', () => {
+    localStorage.removeItem('lc-overlay-met');
+    const h = setup(linkedState(), { positionSec: 1390 });
+    h.ctl.tick();
+    expect(banner(h)).toBe('resume');
+    h.ctl.destroy();
+    const p = setup(linkedState());
+    p.ctl.tick();
+    expect(banner(p)).toBe('hello');
+    expect(q(p, '.banner button')).toBeNull();
+    q(p, '.rest')!.focus(); // pointing at it does the same
+    expect(banner(p)).toBeNull();
+    expect(q(p, '.menu')!.hidden).toBe(false);
+    p.ctl.destroy();
+    const again = setup(linkedState());
+    again.ctl.tick();
+    expect(banner(again)).toBeNull();
+    again.ctl.destroy();
+  });
+
   it('resumes once at the stored position with a Start over chip', () => {
     const h = setup(linkedState(), { positionSec: 1390 });
     h.ctl.tick();
     expect(h.st.currentTime).toBe(1390);
     expect(banner(h)).toBe('resume');
-    expect(q(h, '.banner')!.textContent).toContain('Resumed at 23:10');
+    expect(q(h, '.banner')!.textContent).toContain('Picked up at 23:10');
     clickText(h, '.banner', 'Start over');
     expect(h.st.currentTime).toBe(0);
     h.ctl.tick();
@@ -584,27 +609,54 @@ describe('overlay controller', () => {
     h.ctl.destroy();
   });
 
-  it('bookmark, note and confusion append CaptureEvents to lc:captures', async () => {
+  it('a bookmark is saved on the first press; a tag, a label or an undo can follow', async () => {
     const h = setup(linkedState());
     h.st.currentTime = 1390;
     h.ctl.tick();
+    const caps = () => h.store['lc:captures'] as Record<string, unknown>[];
     q(h, '[data-act="bookmark"]')!.click();
-    q(h, '[data-act="note"]')!.click();
-    const ta = q(h, '[data-form="note"] textarea') as HTMLTextAreaElement;
-    ta.value = 'Heine-Borel';
-    ta.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, composed: true }));
-    q(h, '[data-act="bookmark-tag"]')!.click();
+    await flush();
+    expect(caps()).toEqual([expect.objectContaining({ id: 'id1', kind: 'bookmark', sec: 1390, lessonId: LESSON })]);
+    expect(q(h, '.form')!.textContent).toContain('Bookmarked at 23:10');
+    expect(face(h)).toBe('wink');
     (q(h, '[data-tag="theorem"]') as HTMLButtonElement).click();
-    clickText(h, '[data-form="bookmark-tag"]', 'Save');
-    await new Promise((r) => setTimeout(r, 0));
-    await new Promise((r) => setTimeout(r, 0));
-    const caps = h.store['lc:captures'] as { kind: string; sec: number; text?: string; tag?: string; lessonId: string }[];
-    expect(caps.map((c) => [c.kind, c.sec, c.text, c.tag])).toEqual([
-      ['bookmark', 1390, undefined, undefined],
-      ['note', 1390, 'Heine-Borel', undefined],
-      ['bookmark', 1390, undefined, 'theorem'],
+    await flush();
+    expect(caps()).toEqual([expect.objectContaining({ sec: 1390, tag: 'theorem', replaces: ['id1'] })]);
+    clickText(h, '.form', 'Label');
+    type(h, 'Heine-Borel');
+    await flush();
+    expect(caps()).toEqual([expect.objectContaining({ tag: 'theorem', text: 'Heine-Borel' })]);
+    q(h, '[data-act="bookmark"]')!.click();
+    clickText(h, '.form', 'Undo');
+    await flush();
+    expect(caps()).toHaveLength(2);
+    expect(caps()[1]).toMatchObject({ removed: true });
+    expect(line(h)).toBe('banner'); // "Removed"
+    h.ctl.destroy();
+  });
+
+  it('Confused saves at once and does not take the keyboard; a note is saved when it is written', async () => {
+    const h = setup(linkedState());
+    h.st.currentTime = 1390;
+    h.ctl.tick();
+    q(h, '[data-act="confusion"]')!.click();
+    expect(h.shadow.activeElement).toBeNull(); // Space still pauses the video
+    await flush();
+    const caps = () => (h.store['lc:captures'] as { kind: string; sec: number; text?: string }[]).map((c) => [c.kind, c.sec, c.text]);
+    expect(caps()).toEqual([['confusion', 1390, undefined]]);
+    type(h, 'why finite?');
+    await flush();
+    q(h, '[data-act="note"]')!.click();
+    expect(face(h)).toBe('note');
+    expect((h.shadow.activeElement as HTMLElement).tagName).toBe('TEXTAREA');
+    clickText(h, '.form', 'Save'); // empty: nothing to save
+    expect(line(h)).toBe('form');
+    type(h, 'Heine-Borel');
+    await flush();
+    expect(caps()).toEqual([
+      ['confusion', 1390, 'why finite?'],
+      ['note', 1390, 'Heine-Borel'],
     ]);
-    expect(caps.every((c) => c.lessonId === LESSON)).toBe(true);
     h.ctl.destroy();
   });
 
@@ -620,7 +672,6 @@ describe('overlay controller', () => {
     const pageKeys: string[] = [];
     document.addEventListener('keydown', (e) => pageKeys.push(e.key));
     h.ctl.tick();
-    (h.shadow.querySelector('.card .b.ghost') as HTMLButtonElement | null)?.click(); // "Stay here" closes the card
     q(h, '[data-act="note"]')!.click();
     const ta = q(h, '[data-form="note"] textarea')!;
     ta.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true, composed: true }));
@@ -649,7 +700,7 @@ describe('overlay controller', () => {
     try {
       const h = setup(linkedState());
       h.ctl.tick();
-      const text = () => q(h, '.banner:not([hidden]) .bt')?.textContent ?? null;
+      const text = () => q(h, '.banner:not([hidden]) .say')?.textContent ?? null;
       const click = async (act: string) => {
         q(h, `[data-act="${act}"]`)!.click();
         await vi.advanceTimersByTimeAsync(10);
@@ -672,68 +723,143 @@ describe('overlay controller', () => {
       vi.useRealTimers();
     }
   });
-
-  it('minimise keeps the time left visible and is remembered', () => {
-    const h = setup(linkedState());
-    h.st.paused = false;
-    h.ctl.tick();
-    q(h, '[data-act="min"]')!.click();
-    expect(h.shadow.querySelector('.min')).not.toBeNull();
-    expect(q(h, '.mini-eta')!.textContent).toMatch(/^30 min left, ends /);
-    expect(localStorage.getItem('lc-overlay-min')).toBe('true');
-    h.ctl.destroy();
-  });
 });
 
-describe('folding away while the video plays', () => {
+describe('staying out of the way', () => {
   const setupPlaying = () => {
     const h = setup(linkedState());
     h.st.paused = false;
     h.ctl.tick();
     return h;
   };
-  const folded = (h: Harness) => h.shadow.querySelector('.folded') !== null;
-  const host = (h: Harness) => h.shadow.host as HTMLElement;
+  const point = (h: Harness, on: boolean) => h.shadow.host.dispatchEvent(new Event(on ? 'pointerenter' : 'pointerleave'));
+  const press = (h: Harness, code: string) => window.dispatchEvent(new KeyboardEvent('keydown', { code, altKey: true, shiftKey: true, bubbles: true }));
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 
-  it('folds to the strip after a few seconds, opens under the pointer and on pause', () => {
+  it('waits with moving on until a note is finished, and pressing the dot swaps a message for the buttons', () => {
+    const h = setup(linkedState((s) => Object.assign(s.prefs!.desktop, { autoReturn: true, autoReturnSec: 3 })));
+    h.ctl.tick();
+    press(h, 'KeyN');
+    expect(line(h)).toBe('form');
+    h.st.ended = true;
+    h.st.paused = true;
+    h.v.dispatchEvent(new Event('ended'));
+    h.ctl.tick();
+    vi.advanceTimersByTime(30_000);
+    expect(line(h)).toBe('form');
+    const ta = q(h, 'textarea')!;
+    ta.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(line(h)).toBe('card');
+    expect(q(h, '[data-countdown]')!.textContent).toBe('Back to Catch-up in 3 s');
+    h.ctl.destroy();
+
+    const p = setup(linkedState(), { positionSec: 1390 });
+    p.ctl.tick();
+    expect(line(p)).toBe('banner');
+    q(p, '.rest')!.click();
+    expect(line(p)).toBe('menu');
+    p.ctl.destroy();
+  });
+
+  it('is only a dot while playing and while paused; pointing at it opens the buttons, leaving closes them', () => {
     const h = setupPlaying();
-    expect(folded(h)).toBe(false);
-    vi.advanceTimersByTime(4100);
-    expect(folded(h)).toBe(true);
-    expect(q(h, '.mini-eta')!.textContent).toMatch(/^30 min left, ends /);
-    host(h).dispatchEvent(new Event('pointerenter'));
-    expect(folded(h)).toBe(false);
-    vi.advanceTimersByTime(20_000); // the pointer is still on it
-    expect(folded(h)).toBe(false);
-    host(h).dispatchEvent(new Event('pointerleave'));
-    vi.advanceTimersByTime(1600);
-    expect(folded(h)).toBe(true);
+    vi.advanceTimersByTime(20_000);
+    expect(line(h)).toBeNull();
+    expect(face(h)).toBe('awake');
     h.st.paused = true;
     h.v.dispatchEvent(new Event('pause'));
-    expect(folded(h)).toBe(false);
+    expect(line(h)).toBeNull();
+    expect(face(h)).toBe('asleep');
+    point(h, true);
+    vi.advanceTimersByTime(60);
+    point(h, false); // just passing by
+    vi.advanceTimersByTime(2000);
+    expect(line(h)).toBeNull();
+    point(h, true);
     vi.advanceTimersByTime(20_000);
-    expect(folded(h)).toBe(false);
-    expect(localStorage.getItem('lc-overlay-min')).toBeNull(); // not the - button: nothing is remembered
+    expect(line(h)).toBe('menu');
+    point(h, false);
+    vi.advanceTimersByTime(800);
+    expect(line(h)).toBeNull();
     h.ctl.destroy();
   });
 
-  it('stays open while a note is being written, and when folding is turned off', () => {
+  it('pressing the dot opens and closes it, and it stays shut until the pointer comes back', () => {
     const h = setupPlaying();
-    q(h, '[data-act="note"]')!.click();
-    vi.advanceTimersByTime(20_000);
-    expect(folded(h)).toBe(false);
+    point(h, true);
+    vi.advanceTimersByTime(200);
+    q(h, '.rest')!.click(); // a press just after pointing means "open"
+    expect(line(h)).toBe('menu');
+    vi.advanceTimersByTime(1000);
+    q(h, '.rest')!.click();
+    vi.advanceTimersByTime(5000);
+    expect(line(h)).toBeNull();
+    point(h, false);
+    point(h, true);
+    vi.advanceTimersByTime(200);
+    expect(line(h)).toBe('menu');
+    h.ctl.destroy();
+  });
+
+  it('Alt+Shift+H opens it for the keyboard, Escape closes it', () => {
+    const h = setupPlaying();
+    press(h, 'KeyH');
+    expect(line(h)).toBe('menu');
+    expect((h.shadow.activeElement as HTMLElement).dataset.act).toBe('confusion');
+    vi.advanceTimersByTime(60_000);
+    expect(line(h)).toBe('menu');
+    h.shadow.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true }));
+    expect(line(h)).toBeNull();
+    expect(h.shadow.activeElement).toBeNull();
+    h.ctl.destroy();
+  });
+
+  it('a saved flag leaves by itself, keeping what was typed; a note waits for you', async () => {
+    const h = setupPlaying();
+    press(h, 'KeyQ');
+    expect(line(h)).toBe('form');
+    expect(face(h)).toBe('confused');
+    (q(h, '.form textarea') as HTMLTextAreaElement).value = 'the last step';
+    await vi.advanceTimersByTimeAsync(5100);
+    expect((h.store['lc:captures'] as { text?: string }[])[0].text).toBe('the last step');
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(line(h)).toBeNull();
+    press(h, 'KeyN');
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(line(h)).toBe('form');
     clickText(h, '.form', 'Cancel');
-    vi.advanceTimersByTime(4100);
-    expect(folded(h)).toBe(true);
-    const box = q(h, '[data-fold]') as HTMLInputElement;
-    host(h).dispatchEvent(new Event('pointerenter'));
-    box.click();
-    host(h).dispatchEvent(new Event('pointerleave'));
-    vi.advanceTimersByTime(20_000);
-    expect(folded(h)).toBe(false);
-    expect(localStorage.getItem('lc-overlay-fold')).toBe('false');
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(line(h)).toBeNull();
+    h.ctl.destroy();
+  });
+
+  it('More keeps the rest one press away', () => {
+    const h = setupPlaying();
+    q(h, '.rest')!.click();
+    q(h, '[data-act="more"]')!.click();
+    expect(line(h)).toBe('more');
+    expect(q(h, '.more [data-act="complete"]')!.textContent).toBe('Mark complete');
+    expect(q(h, '.keys')!.hidden).toBe(true);
+    q(h, '[data-act="keys"]')!.click();
+    expect(q(h, '.keys')!.hidden).toBe(false);
+    (q(h, '.more .x') as HTMLButtonElement).click();
+    expect(line(h)).toBe('menu');
+    expect(q(h, '.keys')!.hidden).toBe(true);
+    h.ctl.destroy();
+  });
+
+  it('remembers where it was dragged, and a drag is not a press', () => {
+    const h = setupPlaying();
+    const dot = q(h, '.rest')!;
+    const at = (type: string, x: number, y: number) => dot.dispatchEvent(Object.assign(new Event(type, { bubbles: true }), { clientX: x, clientY: y, pointerId: 1 }));
+    at('pointerdown', 10, 10);
+    at('pointermove', 40, 300);
+    at('pointerup', 40, 300);
+    dot.click();
+    expect(line(h)).toBeNull();
+    expect(JSON.parse(localStorage.getItem('lc-overlay-dot')!)).toEqual({ side: 'left', x: 30, y: 290 });
+    expect((h.shadow.host as HTMLElement).style.left).toBe('30px');
     h.ctl.destroy();
   });
 });
@@ -758,7 +884,7 @@ describe('Previous lecture', () => {
     const h = setup(s, {}, 'LESSON-3');
     h.ctl.tick();
     expect(button(h).hidden).toBe(false);
-    expect(button(h).textContent).toBe('Previous');
+    expect(button(h).textContent).toBe('Previous lecture');
     expect(button(h).title).toBe('Go back to: Lecture 1');
     button(h).click();
     await Promise.resolve();

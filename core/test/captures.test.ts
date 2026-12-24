@@ -36,6 +36,25 @@ describe('mergeCaptures', () => {
     expect(gone.deletedCaptureIds).toEqual(['c1']);
     expect(mergeCaptures(gone, [cap()])).toBe(gone);
   });
+  it('a tag added a moment later takes over the bookmark instead of adding a second', () => {
+    const first = cap({ text: undefined, tag: undefined });
+    const tagged = cap({ id: 'c2', text: undefined, tag: 'proof', replaces: ['c1'] });
+    const once = mergeCaptures(base(), [first]);
+    const out = mergeCaptures(once, [tagged]);
+    expect(out.bookmarks!.map((b) => [b.id, b.tag, b.sec])).toEqual([['cap:c2', 'proof', 125]]);
+    expect(mergeCaptures(out, [tagged])).toBe(out);
+    // The dashboard was closed in between: the same single bookmark.
+    expect(mergeCaptures(base(), [tagged]).bookmarks).toHaveLength(1);
+    // Deleted before the tag arrived: it stays deleted.
+    const gone: AppState = { ...once, bookmarks: [], deletedCaptureIds: withTombstone(once, 'cap:c1') };
+    expect(mergeCaptures(gone, [tagged]).bookmarks).toEqual([]);
+  });
+  it('undo on the player takes the item away, or never adds it', () => {
+    const undone = cap({ id: 'c2', replaces: ['c1'], removed: true });
+    expect(mergeCaptures(mergeCaptures(base(), [cap()]), [undone]).bookmarks).toEqual([]);
+    const s = base();
+    expect(mergeCaptures(s, [undone])).toBe(s);
+  });
   it('tombstone ignores app-made items', () => {
     const s = base();
     expect(withTombstone(s, 'bm-1')).toEqual([]);

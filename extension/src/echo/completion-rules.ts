@@ -96,9 +96,9 @@ export type RuleAction =
   | { kind: 'auto-ticked'; event: WatchEvent }
   /** Final window entered after coverage had already completed the lecture on this page: same next step as auto-tick. */
   | { kind: 'reached-end' }
-  /** Final window entered (manual mode): show the small Mark complete prompt. */
+  /** Final window entered (manual mode): offer Mark complete. */
   | { kind: 'prompt' }
-  /** Left the final window (e.g. seeked back): hide the prompt. */
+  /** Left the final window (e.g. seeked back). */
   | { kind: 'leave' };
 
 export function makeEvent(id: string, type: WatchEvent['type'], source: CompletionSource, nowMs: number): WatchEvent {
@@ -111,8 +111,8 @@ export class CompletionRules {
   private autoTicked = false;
   /** Armed when the final window is entered while not done; cleared by firing, a manual action or completion. */
   private armed = false;
-  /** The user dismissed (x) or answered the prompt for the current visit to the window. */
-  private promptDismissed = false;
+  /** The user already chose (Mark complete or Undo) on this visit to the window. */
+  private answered = false;
   private readonly newId: () => string;
 
   constructor(newId: () => string) {
@@ -130,18 +130,13 @@ export class CompletionRules {
    */
   markEvent(done: boolean, nowMs: number): WatchEvent {
     this.armed = false;
-    this.promptDismissed = true; // an explicit choice (including Undo) is never nagged again this visit
+    this.answered = true; // an explicit choice (including Undo) is never nagged again this visit
     return makeEvent(this.newId(), done ? 'complete' : 'uncomplete', 'overlay', nowMs);
   }
 
-  /** True while the final-window prompt should be on screen: inside the window, not done, enabled, not dismissed. */
+  /** True while Mark complete should be offered: inside the window, not done, enabled, not answered yet. */
   promptWanted(done: boolean, prefs: TrackingPrefs): boolean {
-    return this.inside && !done && prefs.finalWindowPrompt && !this.promptDismissed;
-  }
-
-  /** The user closed the prompt: stay quiet until the window is left and entered again. */
-  dismissPrompt(): void {
-    this.promptDismissed = true;
+    return this.inside && !done && prefs.finalWindowPrompt && !this.answered;
   }
 
   step(i: RuleInput): RuleAction[] {
@@ -166,7 +161,7 @@ export class CompletionRules {
     const entering = nowInside && !this.inside;
     if (!nowInside && this.inside) {
       out.push({ kind: 'leave' });
-      this.promptDismissed = false;
+      this.answered = false;
     }
     this.inside = nowInside;
     if (!nowInside) {

@@ -144,6 +144,7 @@ const handoffCalls = (h: H) => h.send.mock.calls.filter(([m]) => (m as { type: s
 beforeEach(() => {
   document.body.innerHTML = '';
   localStorage.clear();
+  localStorage.setItem('lc-overlay-met', 'true'); // the one-time hint has its own test
 });
 afterEach(() => {
   vi.restoreAllMocks();

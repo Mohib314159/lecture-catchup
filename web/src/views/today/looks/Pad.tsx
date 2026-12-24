@@ -8,14 +8,14 @@ import { useOverallProgress } from '../../../lib/progress';
 import { formatDate, formatMin } from '../../../lib/format';
 import { ui } from '../../../lib/ui';
 import { agoLabel, dismissResume } from '../../../state/resume';
-import { progressWords, type Row } from '../model';
+import type { Row } from '../model';
 import { openResumeTarget, useResumeOffer } from '../ResumeCard';
 import { RowActions } from '../TaskList';
 import type { Hero, HeroAction } from './hero';
 import { paperOf, stripStack } from './pad';
 import { Rest, Urgent, useClassCount, useRevisitDue } from './parts';
 import type { TodayLookProps } from './types';
-import { finishWords, overWords, totalsWords, yesterdayWords } from './words';
+import { finishWords, lastDone, overWords, rowNote, totalsWords, yesterdayWords } from './words';
 import '@fontsource/besley/latin-900.css';
 import '@fontsource/albert-sans/latin-400.css';
 import '@fontsource/albert-sans/latin-500.css';
@@ -151,17 +151,6 @@ function useWindowHeight() {
   return h;
 }
 
-function noteOf(row: Row): string {
-  const out = [row.moduleName];
-  if (row.late) out.push('late');
-  if (row.kind === 'sheet') {
-    if (row.part && row.part.n > 1) out.push(`part ${row.part.k} of ${row.part.n}`);
-  } else if (row.coverageNote) out.push(row.coverageNote);
-  else if (row.watchedFraction > 0.01 && row.watchedFraction < 0.99) out.push(progressWords(row));
-  else if (row.lecture && row.module) out.push(`${formatMin(row.lecture.durationMin)} at ${Number(row.module.playbackSpeed.toFixed(2))}×`);
-  return out.join(', ');
-}
-
 function Tick({ row, onToggle }: { row: Row; onToggle: (r: Row) => void }) {
   return (
     <button
@@ -181,12 +170,6 @@ function Tick({ row, onToggle }: { row: Row; onToggle: (r: Row) => void }) {
       </span>
     </button>
   );
-}
-
-/** The latest finished task, for the Undo button. */
-function lastDone(rows: Row[]): Row | undefined {
-  const at = (r: Row) => Number(r.entry?.at) || Date.parse(r.lecture?.doneAt ?? r.sheet?.doneAt ?? '') || 0;
-  return rows.filter((r) => r.done).sort((a, b) => at(a) - at(b)).pop();
 }
 
 /** The rest of today: a strip for each task still to do, then the ones already torn off. */
@@ -227,7 +210,7 @@ function Stack({ p }: { p: TodayLookProps }) {
             >
               <span className="pd-name">
                 <span className="pd-what">{row.title}</span>
-                <span className="pd-mod">{noteOf(row)}</span>
+                <span className="pd-mod">{rowNote(row)}</span>
               </span>
               <span className="pd-tools">
                 <RowActions row={row} running={running} elapsedSec={t.elapsedSec} onStop={p.onStop} />

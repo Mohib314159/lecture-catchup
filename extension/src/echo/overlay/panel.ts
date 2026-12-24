@@ -1,34 +1,39 @@
 /**
- * The study overlay on Echo360 lesson pages: a small, draggable, minimisable panel inside a Shadow
- * DOM. It only renders what the controller gives it and reports clicks; it owns no tracking state.
+ * Catch-up on an Echo360 lesson page: a small dot in the corner whose eyes are the minutes left (face.ts), inside a
+ * Shadow DOM. It only renders what the controller gives it and reports clicks; it owns no tracking state.
  * All text goes through textContent (titles come from storage), never innerHTML.
  *
- * While the video plays it folds down to a small strip with the time left, so it never covers the board;
- * pointing at it, tabbing into it or pausing opens it again. The - button keeps it small for good.
+ * It must not get in the way of a lecture. Pointing at the dot, pressing it, tabbing to it or Alt+Shift+H opens one
+ * line of buttons along the top; playing and pausing never do. Everything else (a note, tags, what to do next)
+ * happens inside that same line. It speaks first only when it moved the video for you or the lecture is over.
  */
-import type { BookmarkTag, NavAction } from '@core';
-import { BOOKMARK_TAGS } from './captures';
+import type { NavAction } from '@core';
+import { BOOKMARK_TAGS, type CapturePatch } from './captures';
+import { Face, eyeDigits, restLook, type Mood } from './face';
 import { fmtClock, type VideoLeft } from './format';
 import { SHORTCUTS, isTypingTarget } from './keys';
+import type { pictureRect } from './picture';
 import { useAppFont } from '../../lib/font';
 import { OVERLAY_CSS } from './styles';
 
 export interface PanelVM {
   title: string;
+  /** The app's look, so the two match. */
+  look?: string;
   color: string;
-  linked: boolean;
   /** The recording at this speed; null while its length is unknown or once it is over. */
   left: VideoLeft | null;
   ended: boolean;
   playing: boolean;
   /** Study-finish estimate including notes overhead and learned pace. */
   studyEta: string | null;
-  studyFactor: number;
   /** Content watched, 0 to 1; missing until the length is known. */
   watched?: number;
   /** "18m active". */
   active: string;
   done: boolean;
+  /** In the final minutes and not marked yet: Mark complete moves to the front. */
+  nearEnd?: boolean;
   /** How it was completed; only when done. */
   completionText?: string;
   previousLectureTitle?: string;
@@ -36,11 +41,13 @@ export interface PanelVM {
   nextTaskTitle?: string;
 }
 
+export type CaptureKind = 'bookmark' | 'note' | 'confusion';
+
 export interface PanelHandlers {
   toggleComplete(): void;
-  bookmark(sec: number, tag?: BookmarkTag, label?: string): void;
-  note(sec: number, text: string): void;
-  confusion(sec: number, text: string): void;
+  /** Saves at once and returns the capture's id, so a tag, a reason or an undo can follow. */
+  capture(kind: CaptureKind, sec: number, text?: string): string;
+  amend(id: string, patch: CapturePatch): void;
   nav(action: NavAction): void;
   /** Current recording position, read when a capture starts. */
   currentSec(): number;
@@ -48,8 +55,10 @@ export interface PanelHandlers {
   ask?(): void;
 }
 
-export interface BannerAction {
+export interface LineAction {
   label: string;
+  /** Shown when pointing at it. */
+  title?: string;
   primary?: boolean;
   run: () => void;
 }
@@ -57,40 +66,59 @@ export interface BannerAction {
 export interface BannerSpec {
   id: string;
   text: string;
-  tone?: 'info' | 'good';
-  actions?: BannerAction[];
+  actions?: LineAction[];
   /** Auto-hide after this long. */
   timeoutMs?: number;
-  /** Show a dismiss (×) button. Default true. */
-  dismissible?: boolean;
-  /** Called when the user closes it with the x button (not on timeout or replacement). */
-  onDismiss?: () => void;
+  /** Wait inside the line until it is opened, instead of opening it over the lecture. */
+  quiet?: boolean;
+  /** Only words: pointing at it brings the buttons. */
+  hint?: boolean;
 }
 
 export interface TransitionSpec {
   heading: string;
-  stat?: string;
-  delta?: { text: string; tone: 'ahead' | 'behind' | 'even' };
-  actions: (BannerAction & { quiet?: boolean })[];
-  /** One quiet line under the buttons. */
-  note?: string;
+  /** Shown when pointing at the heading. */
+  detail?: string;
+  /** `counts` puts the countdown in that button: "Next lecture in 9 s". */
+  actions: (LineAction & { quiet?: boolean; counts?: boolean })[];
   /** Seconds until `onCountdownDone`; omitted = no countdown. */
   countdownSec?: number;
-  countdownLabel?: string;
   onCountdownDone?: () => void;
+  /** Goes away by itself (the video is still playing). */
+  timeoutMs?: number;
 }
 
-type FormKind = 'note' | 'confusion' | 'bookmark-tag';
+/** What is being written in the line. All but the note are saved before this opens. */
+export type FormKind = 'note' | 'bookmark' | 'label' | 'confusion';
 
-const POS_KEY = 'lc-overlay-pos';
-const MIN_KEY = 'lc-overlay-min';
-const FOLD_KEY = 'lc-overlay-fold';
-/** Playing and left alone for this long: fold down to the strip. */
-export const FOLD_AFTER_MS = 4000;
-/** From here on "Mark complete" is the button that stands out. */
-const NEARLY_DONE = 0.85;
-/** The pointer has only just left: fold again sooner. */
-export const FOLD_AGAIN_MS = 1500;
+interface OpenForm {
+  kind: FormKind;
+  sec: number;
+  /** The capture already saved. */
+  id?: string;
+  /** Save what was typed, if anything. */
+  keep: () => void;
+}
+
+/** Where the dot was dragged to: from its nearer side, and from the top. */
+interface Spot {
+  side: 'left' | 'right';
+  x: number;
+  y: number;
+}
+
+const SPOT_KEY = 'lc-overlay-dot';
+const MET_KEY = 'lc-overlay-met';
+/** Position and folding of the card this replaced. */
+const OLD_KEYS = ['lc-overlay-pos', 'lc-overlay-min', 'lc-overlay-fold'];
+export const DOT_PX = 60;
+const EDGE = 4;
+/** Passing over the dot on the way to something else does not open it. */
+export const HOVER_MS = 120;
+export const LEAVE_MS = 700;
+/** A saved bookmark or flag offers its tags or reason for this long. */
+export const OFFER_MS = 5000;
+const MOOD_MS = 4000;
 
 function h<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -125,539 +153,627 @@ function writeJSON(key: string, v: unknown): void {
   }
 }
 
+const ICONS: Record<string, string> = {
+  confusion: 'M8.5 9a3.6 3.6 0 1 1 5 3.3c-1 .5-1.5 1.2-1.5 2.4M12 18.7v.1',
+  note: 'M4 20l1-4.5L16.5 4l3.5 3.5L8.5 19z',
+  bookmark: 'M7 4h10v16l-5-4-5 4z',
+  ask: 'M4 5h16v11h-8l-4.5 4v-4H4z',
+  close: 'M6 6l12 12M18 6L6 18',
+};
+
+function icon(name: string): SVGSVGElement {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  path.setAttribute('d', ICONS[name]);
+  svg.append(path);
+  return svg;
+}
+
 export class OverlayPanel {
   readonly host: HTMLDivElement;
   private readonly root: ShadowRoot;
   private readonly wrap: HTMLDivElement;
+  private readonly face = new Face();
   private readonly els: {
-    dot: HTMLSpanElement;
-    title: HTMLSpanElement;
-    miniEta: HTMLSpanElement;
-    minBtn: HTMLButtonElement;
-    now: HTMLDivElement;
-    body: HTMLDivElement;
-    panel: HTMLDivElement;
-    num: HTMLSpanElement;
-    unit: HTMLSpanElement;
-    rest: HTMLDivElement;
-    studyLine: HTMLDivElement;
-    track: HTMLDivElement;
-    fill: HTMLElement;
-    meta: HTMLDivElement;
+    rest: HTMLButtonElement;
+    line: HTMLDivElement;
+    menu: HTMLDivElement;
+    more: HTMLDivElement;
+    form: HTMLDivElement;
+    banner: HTMLDivElement;
+    card: HTMLDivElement;
+    keys: HTMLDivElement;
+    eta: HTMLSpanElement;
+    watched: HTMLSpanElement;
     complete: HTMLButtonElement;
     previousLecture: HTMLButtonElement;
     nextLecture: HTMLButtonElement;
     nextTask: HTMLButtonElement;
-    formSlot: HTMLDivElement;
-    keys: HTMLDivElement;
-    card: HTMLDivElement;
-    banner: HTMLDivElement;
+    live: HTMLDivElement;
   };
-  private minimised: boolean;
-  /** Folded for now because the video is playing (never stored). */
-  private folded = false;
-  /** The student's choice to fold while playing; on unless they turn it off. */
-  private foldOn = readJSON<boolean>(FOLD_KEY) !== false;
-  private foldTimer: ReturnType<typeof setTimeout> | undefined;
+  private open = false;
+  private openedAt = 0;
+  private moreOpen = false;
+  private hoverTimer: Timer;
+  private leaveTimer: Timer;
   private pointerIn = false;
-  private bannerId: string | null = null;
-  private bannerTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Just closed by hand: stay closed until the pointer has left. */
+  private dismissed = false;
+  private pressing = false;
+  private banner: BannerSpec | null = null;
+  private bannerTimer: Timer;
+  private transition = false;
+  private cardTimer: Timer;
   private countdown: ReturnType<typeof setInterval> | undefined;
-  private countLine: HTMLElement | null = null;
-  private form: FormKind | null = null;
+  private endCount: (() => void) | null = null;
+  private form: OpenForm | null = null;
+  private formTimer: Timer;
+  private mood: Mood | null = null;
+  private moodTimer: Timer;
+  private hopTimer: Timer;
+  private spot: Spot | null = null;
   private lastVm: PanelVM | null = null;
-  private readonly onResize = () => this.clamp();
+  private readonly onResize = () => {
+    this.place();
+    this.fit();
+  };
 
   constructor(private readonly handlers: PanelHandlers) {
     this.host = document.createElement('div');
     this.host.setAttribute('data-lc-overlay', '');
-    this.host.style.cssText = 'all:initial;position:fixed;top:72px;left:auto;right:16px;z-index:2147483646;display:block;';
+    this.host.style.cssText = `all:initial;position:fixed;top:${EDGE}px;left:auto;right:${EDGE}px;z-index:2147483646;display:block;`;
     this.root = this.host.attachShadow({ mode: 'open' });
     const style = document.createElement('style');
     style.textContent = OVERLAY_CSS;
-    this.root.append(style);
 
-    const dot = h('span', { class: 'dot' });
-    const title = h('span', { class: 'title' });
-    const miniEta = h('span', { class: 'mini-eta' });
-    const keysBtn = h('button', { class: 'icon keys-btn', type: 'button', title: 'Keyboard shortcuts', 'aria-label': 'Keyboard shortcuts', text: '?' });
-    const minBtn = h('button', { class: 'icon', type: 'button', 'data-act': 'min' });
-    const askBtn = handlers.ask
-      ? h('button', { class: 'b', type: 'button', 'data-act': 'ask', title: 'Ask ChatGPT about this frame (Alt+Shift+W)', text: 'Ask' })
-      : null;
-    const hdr = h('div', { class: 'hdr' }, [dot, title, miniEta, keysBtn, minBtn]);
+    const btn = (act: string, text: string, title: string, withIcon?: string) =>
+      h('button', { class: withIcon ? 'b has-icon' : 'b', type: 'button', 'data-act': act, title, 'aria-label': text }, [withIcon ? icon(withIcon) : null, h('span', { text })]);
 
-    const num = h('span', { class: 'num' });
-    const unit = h('span', { class: 'unit' });
-    const rest = h('div', { class: 'rest' });
-    const studyLine = h('div', { class: 'study' });
-    const fill = h('i');
-    const track = h('div', { class: 'track', role: 'progressbar', 'aria-label': 'Watched', 'aria-valuemin': '0', 'aria-valuemax': '100' }, [fill]);
-    const meta = h('div', { class: 'meta' });
+    const rest = h('button', { class: 'rest', type: 'button', 'data-act': 'rest', 'aria-expanded': 'false' }, [this.face.svg]);
+    const eta = h('span', { class: 'say eta' });
     const complete = h('button', { class: 'b', type: 'button', 'data-act': 'complete' });
-    const bm = h('button', { class: 'b', type: 'button', 'data-act': 'bookmark', title: 'Bookmark this moment (Alt+Shift+K)', text: 'Bookmark' });
-    const bmTag = h('button', { class: 'b', type: 'button', 'data-act': 'bookmark-tag', title: 'Bookmark with a tag (Alt+Shift+G)', 'aria-label': 'Bookmark with a tag' });
-    const note = h('button', { class: 'b', type: 'button', 'data-act': 'note', title: 'Quick note (Alt+Shift+N)', text: 'Note' });
-    const conf = h('button', { class: 'b', type: 'button', 'data-act': 'confusion', title: 'Flag as confusing (Alt+Shift+Q)', text: 'Confused' });
-    const back = h('button', { class: 'b', type: 'button', 'data-act': 'back', title: 'Go to the Catch-up window (this lecture stays open)', text: '← Catch-up' });
-    const previousLecture = h('button', { class: 'b', type: 'button', 'data-act': 'previous-lecture', text: 'Previous' });
-    const nextLecture = h('button', { class: 'b', type: 'button', 'data-act': 'next-lecture', text: 'Next lecture' });
-    const nextTask = h('button', { class: 'b', type: 'button', 'data-act': 'next-task', text: 'Next task' });
-    const formSlot = h('div');
-    const foldBox = h('input', { type: 'checkbox', 'data-fold': '' });
-    foldBox.checked = this.foldOn;
-    foldBox.addEventListener('change', () => {
-      this.foldOn = foldBox.checked;
-      writeJSON(FOLD_KEY, this.foldOn);
-      this.scheduleFold();
-    });
+    const menu = h('div', { class: 'view menu' }, [
+      eta,
+      btn('confusion', 'Confused', 'Flag this moment as confusing (Alt+Shift+Q)', 'confusion'),
+      btn('note', 'Note', 'Write a note (Alt+Shift+N)', 'note'),
+      btn('bookmark', 'Bookmark', 'Bookmark this moment (Alt+Shift+K)', 'bookmark'),
+      handlers.ask ? btn('ask', 'Ask', 'Ask ChatGPT about this frame (Alt+Shift+W)', 'ask') : null,
+      btn('more', 'More', 'Mark complete, other lectures, Catch-up'),
+    ]);
+    const watched = h('span', { class: 'say watched' });
+    const previousLecture = btn('previous-lecture', 'Previous lecture', '');
+    const nextLecture = btn('next-lecture', 'Next lecture', '');
+    const nextTask = btn('next-task', 'Next task', '');
+    const more = h('div', { class: 'view more' }, [
+      watched,
+      complete,
+      previousLecture,
+      nextLecture,
+      nextTask,
+      btn('back', 'Catch-up', 'Go to the Catch-up window (this lecture stays open)'),
+      btn('keys', 'Keys', 'Keyboard shortcuts'),
+      this.closeButton('Back to the other buttons', () => this.showMore(false)),
+    ]);
+    const form = h('div', { class: 'view form' });
+    const banner = h('div', { class: 'view banner', role: 'status', 'aria-live': 'polite' });
+    const card = h('div', { class: 'view card', role: 'status' });
+    const line = h('div', { class: 'line' }, [menu, more, form, banner, card]);
     const keys = h('div', { class: 'keys', hidden: '' }, [
-      h('label', { class: 'fold' }, [foldBox, 'Fold away while the video plays']),
       h('div', { class: 'kh' }, ['Hold ', h('kbd', { text: 'Alt' }), h('kbd', { text: 'Shift' }), ' and press']),
       ...SHORTCUTS.map((s) => h('div', { class: 'k' }, [h('kbd', { text: s.key }), h('span', { text: s.label })])),
+      h('div', { class: 'kf', text: 'Drag the dot to keep it somewhere else.' }),
     ]);
-    const now = h('div', { class: 'now' }, [
-      h('div', { class: 'eta' }, [h('div', { class: 'big' }, [num, unit]), rest]),
-      h('div', { class: 'under' }, [studyLine, meta]),
-    ]);
-    const body = h('div', { class: 'body' }, [
-      h('div', { class: 'tools' }, [note, h('span', { class: 'split' }, [bm, bmTag]), conf, askBtn]),
-      formSlot,
-      complete,
-      keys,
-      h('div', { class: 'nav' }, [back, h('span', { class: 'sp' }), previousLecture, nextLecture, nextTask]),
-    ]);
-    const card = h('div', { class: 'card', hidden: '' });
-    const banner = h('div', { class: 'banner', hidden: '', role: 'status', 'aria-live': 'polite' });
-    const panel = h('div', { class: 'panel', role: 'region', 'aria-label': 'Catch-up lecture controls' }, [hdr, now, track, body, card, banner]);
-    this.wrap = h('div', {}, [panel]);
-    this.root.append(this.wrap);
+    const live = h('div', { class: 'live', role: 'status', 'aria-live': 'polite' });
+    this.wrap = h('div', { class: 'wrap', role: 'region', 'aria-label': 'Catch-up lecture controls', 'data-side': 'right', 'data-look': 'dot' }, [rest, line, keys, live]);
+    this.root.append(style, this.wrap);
+    this.els = { rest, line, menu, more, form, banner, card, keys, eta, watched, complete, previousLecture, nextLecture, nextTask, live };
+    this.paint();
 
-    this.els = { dot, title, miniEta, minBtn, now, body, panel, num, unit, rest, studyLine, track, fill, meta, complete, previousLecture, nextLecture, nextTask, formSlot, keys, card, banner };
-    this.minimised = readJSON<boolean>(MIN_KEY) === true;
-    this.applyMinimised();
-
-    panel.addEventListener('click', (e) => this.onClick(e));
-    keysBtn.addEventListener('click', (e) => {
-      keys.hidden = !keys.hidden;
-      if (keys.hidden === false && this.minimised) this.setMinimised(false);
-      this.blurAfterMouse(e);
-    });
+    this.wrap.addEventListener('click', (e) => this.onClick(e));
     // Typing in our fields must not reach Echo360's page-level shortcuts (space = play, arrows = seek).
     for (const type of ['keydown', 'keyup', 'keypress'] as const) {
       this.root.addEventListener(type, (e) => {
+        if (type === 'keydown' && (e as KeyboardEvent).key === 'Escape') this.onEscape();
         if (isTypingTarget(e)) e.stopPropagation();
       });
     }
-    this.enableDrag(hdr);
-    this.enableDrag(now);
+    this.enableDrag(rest);
 
     this.host.addEventListener('pointerenter', () => {
       this.pointerIn = true;
-      this.unfold();
+      clearTimeout(this.leaveTimer);
+      if (this.dismissed || this.open) return;
+      this.hoverTimer = setTimeout(() => {
+        if (this.pointerIn && !this.pressing) this.setOpen(true);
+      }, HOVER_MS);
     });
-    this.host.addEventListener('pointerleave', () => {
+    this.host.addEventListener('pointerleave', (e) => {
       this.pointerIn = false;
-      this.scheduleFold(FOLD_AGAIN_MS);
+      this.dismissed = false;
+      clearTimeout(this.hoverTimer);
+      // A finger "leaves" the moment it lifts: give it time to press something.
+      this.closeSoon((e as PointerEvent).pointerType === 'touch' ? LEAVE_MS * 8 : LEAVE_MS);
     });
-    this.root.addEventListener('focusin', () => this.unfold());
-    this.root.addEventListener('focusout', () => this.scheduleFold(FOLD_AGAIN_MS));
+    this.root.addEventListener('focusin', (e) => {
+      if (!this.pressing && e.target === rest) this.setOpen(true);
+    });
+    this.root.addEventListener('focusout', () => this.closeSoon());
   }
 
   mount(container: Element = document.body ?? document.documentElement): void {
     useAppFont();
     if (this.host.parentNode !== container) container.appendChild(this.host);
-    const pos = readJSON<{ x: number; y: number }>(POS_KEY);
-    if (pos && Number.isFinite(pos.x) && Number.isFinite(pos.y)) this.place(pos.x, pos.y);
+    this.spot = readJSON<Spot>(SPOT_KEY) ?? null;
+    if (this.spot && !(Number.isFinite(this.spot.x) && Number.isFinite(this.spot.y))) this.spot = null;
+    try {
+      for (const k of OLD_KEYS) window.localStorage.removeItem(k);
+    } catch {
+      /* storage blocked */
+    }
     window.addEventListener('resize', this.onResize);
-    this.clamp();
-  }
-
-  get isMinimised(): boolean {
-    return this.minimised;
+    this.place();
   }
 
   destroy(): void {
     window.removeEventListener('resize', this.onResize);
-    if (this.bannerTimer) clearTimeout(this.bannerTimer);
-    if (this.countdown) clearInterval(this.countdown);
-    if (this.foldTimer) clearTimeout(this.foldTimer);
+    for (const t of [this.hoverTimer, this.leaveTimer, this.bannerTimer, this.cardTimer, this.formTimer, this.moodTimer, this.hopTimer]) clearTimeout(t);
+    clearInterval(this.countdown);
     this.host.remove();
   }
 
   render(vm: PanelVM): void {
-    const wasPlaying = this.lastVm?.playing ?? false;
+    const was = this.lastVm;
     this.lastVm = vm;
-    const e = this.els;
-    e.dot.style.background = vm.color;
-    if (e.title.title !== vm.title) {
-      // "Analysis · Compactness I": the module small, the lecture big. The text itself stays whole for screen readers.
-      const cut = vm.linked ? vm.title.indexOf(' · ') : -1;
-      const name = h('span', { class: 'name', text: vm.title.slice(cut < 0 ? 0 : cut + 3) });
-      e.title.replaceChildren(...(cut < 0 ? [name] : [h('span', { class: 'place', text: vm.title.slice(0, cut) }), h('span', { class: 'sep', text: ' · ' }), name]));
-      e.title.title = vm.title;
+    if (vm.look !== was?.look) {
+      useAppFont(vm.look);
+      this.wrap.dataset.look = restLook(vm.look);
+      this.fit();
     }
-    setText(e.num, vm.left?.num ?? (vm.ended ? 'Finished' : 'Waiting'));
-    setText(e.unit, vm.left?.unit ?? '');
-    e.num.parentElement!.classList.toggle('words', !vm.left);
-    e.num.parentElement!.classList.toggle('long', (vm.left?.num.length ?? 0) > 4);
-    setText(e.rest, vm.left?.rest ?? (vm.ended ? '' : 'for the video to load'));
-    e.miniEta.replaceChildren(...(vm.left ? [h('b', { text: `${vm.left.num} ${vm.left.unit}` }), `, ${vm.left.short}`] : [vm.title]));
-    e.studyLine.hidden = !vm.studyEta || vm.done;
-    setText(e.studyLine, vm.studyEta ?? '');
-    e.studyLine.title = `Rest of the video at this speed × ${vm.studyFactor.toFixed(2)} (notes overhead and your measured pace)`;
+    const e = this.els;
+    const time = vm.left ? `${vm.left.num} ${vm.left.unit}, ${vm.left.short}` : vm.ended ? 'Finished' : 'Waiting for the video';
+    if (setText(e.eta, time)) this.fit();
+    e.eta.title = [vm.title, vm.studyEta].filter(Boolean).join('. ');
+    e.rest.setAttribute('aria-label', `${vm.title}. ${time}. Catch-up buttons`);
     const pct = vm.watched === undefined ? undefined : Math.floor(vm.watched * 100);
-    e.track.classList.toggle('none', pct === undefined);
-    e.track.setAttribute('aria-valuenow', String(pct ?? 0));
-    e.fill.style.width = `${Math.min(100, pct ?? 0)}%`;
-    setText(e.meta, vm.completionText ?? (pct === undefined ? '' : `${pct}%`));
-    e.meta.classList.toggle('long', !!vm.completionText);
-    e.meta.title = [...(pct === undefined ? [] : [`${pct}% watched`]), vm.active].join(', ');
+    // "52% watched, about 30 min with notes": the two things the full card used to say.
+    const study = !vm.done && pct !== undefined ? vm.studyEta?.split(', ')[0].replace(/^A/, ', a') : undefined;
+    setText(e.watched, vm.completionText ?? (pct === undefined ? '' : `${pct}% watched${study ?? ''}`));
+    e.watched.title = [vm.studyEta, vm.active].filter(Boolean).join('. ');
     if (e.complete.dataset.done !== String(vm.done)) {
       e.complete.dataset.done = String(vm.done);
-      e.complete.replaceChildren(...(vm.done ? [h('span', { text: 'Completed' }), ' ', h('u', { text: 'Undo' })] : ['Mark complete']));
+      e.complete.replaceChildren(h('span', { text: vm.done ? 'Undo complete' : 'Mark complete' }));
+      e.complete.title = vm.done ? 'This lecture is marked complete. Take it back (Alt+Shift+D)' : 'Mark this lecture complete (Alt+Shift+D)';
     }
-    // Quiet until the end is near: marking a lecture done with half of it left is nearly always a slip.
-    e.complete.className = vm.done ? 'b done' : vm.ended || (vm.watched ?? 0) >= NEARLY_DONE ? 'b primary' : 'b';
-    e.complete.title = vm.done ? 'Undo completion (Alt+Shift+D)' : 'Mark this lecture complete (Alt+Shift+D)';
-    e.previousLecture.hidden = !vm.previousLectureTitle;
-    e.previousLecture.title = vm.previousLectureTitle ? `Go back to: ${vm.previousLectureTitle}` : '';
-    e.nextLecture.hidden = !vm.nextLectureTitle;
-    setText(e.nextLecture, vm.previousLectureTitle ? 'Next' : 'Next lecture'); // four links have to fit on one line
-    e.nextLecture.setAttribute('aria-label', 'Next lecture');
-    e.previousLecture.setAttribute('aria-label', 'Previous lecture');
-    e.nextLecture.title = vm.nextLectureTitle ? `Next lecture: ${vm.nextLectureTitle}` : '';
-    e.nextTask.hidden = !vm.nextTaskTitle;
-    e.nextTask.title = vm.nextTaskTitle ? `Next planned task: ${vm.nextTaskTitle}` : '';
-    if (vm.playing && !wasPlaying) this.scheduleFold();
-    else if (!vm.playing) this.unfold();
+    // It waits under More until the end is near: marking a lecture done halfway through is nearly always a slip.
+    const front = !vm.done && !!(vm.nearEnd || vm.ended);
+    e.complete.className = front ? 'b primary' : 'b';
+    if (front !== (e.complete.parentElement === e.menu)) (front ? e.eta : e.watched).after(e.complete);
+    link(e.previousLecture, 'Go back to', vm.previousLectureTitle);
+    link(e.nextLecture, 'Next lecture', vm.nextLectureTitle);
+    link(e.nextTask, 'Next planned task', vm.nextTaskTitle);
+    if (was && vm.done && !was.done) this.feel('happy', { ms: 2 * MOOD_MS, hop: true });
+    else if (was && front && !was.nearEnd && !was.ended && !vm.ended) this.feel('nearly', { hop: true });
+    else if (was?.done && !vm.done && this.mood === 'happy') this.mood = null;
+    this.drawFace();
   }
 
-  /* ---------------- banners ---------------- */
+  /* ---------------- the dot ---------------- */
+
+  private drawFace(): void {
+    const vm = this.lastVm;
+    if (!vm) return;
+    const sec = vm.left?.sec;
+    const mood: Mood =
+      this.form?.kind === 'note' ? 'note' : (this.mood ?? (vm.ended && vm.done ? 'happy' : sec !== undefined && sec < 60 ? 'nearly' : vm.ended ? 'nearly' : 'awake'));
+    this.face.set({ look: restLook(vm.look), color: vm.color, mood, digits: eyeDigits(sec), paused: !vm.playing, watched: vm.done && vm.ended ? 1 : (vm.watched ?? 0) });
+  }
+
+  /** Make a face for a moment. */
+  private feel(mood: Mood, opts: { ms?: number; hop?: boolean } = {}): void {
+    clearTimeout(this.moodTimer);
+    this.mood = mood;
+    this.moodTimer = setTimeout(() => {
+      this.mood = null;
+      this.drawFace();
+    }, opts.ms ?? MOOD_MS);
+    if (opts.hop) {
+      this.wrap.classList.add('hop');
+      clearTimeout(this.hopTimer);
+      this.hopTimer = setTimeout(() => this.wrap.classList.remove('hop'), 1100);
+    }
+    this.drawFace();
+  }
+
+  /* ---------------- opening the line ---------------- */
+
+  get isOpen(): boolean {
+    return this.open;
+  }
+
+  /** Alt+Shift+H: open the buttons with the keyboard on the first one, or close them. */
+  toggle(): void {
+    if (this.open || this.form || this.transition) this.closeAll();
+    else {
+      this.setOpen(true);
+      this.els.menu.querySelector('button')?.focus({ preventScroll: true });
+    }
+  }
+
+  private setOpen(v: boolean): void {
+    clearTimeout(this.hoverTimer);
+    if (v && !this.open) this.openedAt = Date.now();
+    this.open = v;
+    if (!v) this.moreOpen = false;
+    else if (this.banner?.hint) this.hideBanner();
+    this.paint();
+  }
+
+  private closeAll(): void {
+    this.form?.keep();
+    this.endForm();
+    if (this.transition) this.hideTransition();
+    if (this.banner && !this.banner.quiet) this.hideBanner();
+    (this.root.activeElement as HTMLElement | null)?.blur();
+    this.dismissed = this.pointerIn;
+    this.setOpen(false);
+  }
+
+  private closeSoon(ms = LEAVE_MS): void {
+    clearTimeout(this.leaveTimer);
+    if (!this.open) return;
+    this.leaveTimer = setTimeout(() => {
+      if (!this.pointerIn && !this.root.activeElement) this.setOpen(false);
+    }, ms);
+  }
+
+  private showMore(v: boolean): void {
+    this.moreOpen = v;
+    this.els.keys.hidden = true;
+    this.paint();
+  }
+
+  private onEscape(): void {
+    if (this.form) this.endForm();
+    else if (!this.els.keys.hidden) this.els.keys.hidden = true;
+    else this.closeAll();
+  }
+
+  /** One thing at a time: what is being written, then what has to be said, then the buttons. */
+  private paint(): void {
+    const e = this.els;
+    const loud = this.banner && !this.banner.quiet;
+    const view = this.form ? e.form : loud ? e.banner : this.transition ? e.card : !this.open ? null : this.banner ? e.banner : this.moreOpen ? e.more : e.menu;
+    for (const v of [e.menu, e.more, e.form, e.banner, e.card]) v.hidden = v !== view;
+    e.line.hidden = !view;
+    if (view !== e.more) e.keys.hidden = true;
+    this.wrap.classList.toggle('open', !!view);
+    e.rest.setAttribute('aria-expanded', String(!!view));
+    this.fit();
+  }
+
+  /** Narrow player: first the words next to the icons go, then the line wraps. */
+  private fit(): void {
+    const { line, rest } = this.els;
+    if (!this.host.isConnected || line.hidden) return;
+    line.classList.remove('tight', 'tighter');
+    const dot = rest.getBoundingClientRect();
+    const room = (this.wrap.dataset.side === 'right' ? dot.left : window.innerWidth - dot.right) - 2 * EDGE;
+    line.style.maxWidth = '';
+    for (const step of ['tight', 'tighter']) if (line.offsetWidth > room) line.classList.add(step);
+    if (line.classList.contains('tighter')) line.style.maxWidth = `${Math.max(180, room)}px`;
+  }
+
+  private closeButton(label: string, run: () => void): HTMLButtonElement {
+    const x = h('button', { class: 'b x', type: 'button', title: label, 'aria-label': label }, [icon('close')]);
+    x.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      run();
+    });
+    return x;
+  }
+
+  private actionButton(a: LineAction, cls: string): HTMLButtonElement {
+    const b = h('button', { class: cls, type: 'button', text: a.label, title: a.title });
+    b.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      a.run();
+      this.blurAfterMouse(ev);
+    });
+    return b;
+  }
+
+  /* ---------------- something to say ---------------- */
 
   showBanner(spec: BannerSpec): void {
     const b = this.els.banner;
-    if (this.bannerTimer) clearTimeout(this.bannerTimer);
-    this.bannerId = spec.id;
-    b.replaceChildren();
-    b.className = spec.tone === 'good' ? 'banner good' : 'banner';
+    clearTimeout(this.bannerTimer);
+    this.banner = spec;
     b.setAttribute('data-banner', spec.id);
-    b.append(h('span', { class: 'bt', text: spec.text }));
-    for (const a of spec.actions ?? []) {
-      const btn = h('button', { class: a.primary ? 'b primary' : 'b', type: 'button', text: a.label });
-      btn.addEventListener('click', (ev) => {
-        ev.stopPropagation();
-        a.run();
-      });
-      b.append(btn);
-    }
-    if (spec.dismissible !== false) {
-      const x = h('button', { class: 'icon', type: 'button', 'aria-label': 'Dismiss', text: '×' });
-      x.addEventListener('click', (ev) => {
-        ev.stopPropagation();
-        spec.onDismiss?.();
-        this.hideBanner(spec.id);
-      });
-      b.append(x);
-      b.classList.add('can-close'); // the × keeps the corner however the buttons wrap
-    }
-    b.hidden = false;
+    b.replaceChildren(
+      h('span', { class: 'say', text: spec.text }),
+      ...(spec.actions ?? []).map((a) => this.actionButton(a, a.primary ? 'b primary' : 'b')),
+      ...(spec.hint ? [] : [this.closeButton('Dismiss', () => this.hideBanner(spec.id))]),
+    );
+    if (spec.quiet) setText(this.els.live, spec.text);
     if (spec.timeoutMs) this.bannerTimer = setTimeout(() => this.hideBanner(spec.id), spec.timeoutMs);
+    this.paint();
   }
 
   hideBanner(id?: string): void {
-    if (id !== undefined && this.bannerId !== id) return;
-    if (this.bannerTimer) clearTimeout(this.bannerTimer);
-    this.bannerId = null;
-    this.els.banner.hidden = true;
+    if (!this.banner || (id !== undefined && this.banner.id !== id)) return;
+    clearTimeout(this.bannerTimer);
+    this.banner = null;
     this.els.banner.replaceChildren();
     this.els.banner.removeAttribute('data-banner');
+    setText(this.els.live, '');
+    this.paint();
+  }
+
+  /** Once ever: nobody guesses that a face with numbers for eyes has buttons in it. */
+  hello(): void {
+    if (this.banner || this.form || this.transition || this.open || readJSON(MET_KEY)) return;
+    writeJSON(MET_KEY, true);
+    this.showBanner({ id: 'hello', text: 'Point here to save a note or a bookmark', hint: true, timeoutMs: 9000 });
   }
 
   get currentBanner(): string | null {
-    return this.bannerId;
+    return this.banner?.id ?? null;
   }
 
-  /* ---------------- completion card ---------------- */
+  /* ---------------- the lecture is over ---------------- */
 
   showTransition(t: TransitionSpec): void {
     const card = this.els.card;
     this.stopCountdown();
-    card.replaceChildren();
-    card.append(
-      h('div', { class: 'say' }, [
-        h('h3', { text: t.heading }),
-        t.stat ? h('div', { class: 'stat', text: t.stat }) : null,
-        t.delta ? h('div', { class: t.delta.tone === 'even' ? 'stat' : t.delta.tone, text: t.delta.text }) : null,
-      ]),
-    );
-    const row = h('div', { class: 'row cells' });
+    clearTimeout(this.cardTimer);
+    if (this.banner && !this.banner.quiet) this.hideBanner(); // older news
+    const heading = h('span', { class: 'say', text: t.heading, ...(t.detail ? { title: t.detail } : {}) });
+    card.replaceChildren(heading);
     for (const a of t.actions) {
-      const btn = h('button', { class: a.primary ? 'b primary' : a.quiet ? 'b ghost' : 'b', type: 'button', text: a.label });
-      btn.addEventListener('click', (ev) => {
-        ev.stopPropagation();
+      const run = () => {
         this.stopCountdown();
         a.run();
-      });
-      row.append(btn);
-    }
-    const stay = h('button', { class: 'b ghost', type: 'button', text: 'Stay here' });
-    stay.addEventListener('click', (ev) => {
-      ev.stopPropagation();
-      this.hideTransition();
-    });
-    row.append(stay);
-    row.querySelector('.b:not(.primary)')?.classList.add('first');
-    card.append(row);
-    if (t.note) card.append(h('div', { class: 'stat', role: 'status', text: t.note }));
-    if (t.countdownSec && t.countdownSec > 0 && t.onCountdownDone) {
+      };
+      const b = this.actionButton({ ...a, run }, a.primary ? 'b primary' : a.quiet ? 'b quiet' : 'b');
+      card.append(b);
+      if (!a.counts || !t.countdownSec || !t.onCountdownDone) continue;
       let left = Math.round(t.countdownSec);
-      const label = h('span', { 'data-countdown': '' });
-      const cancel = h('button', { class: 'b ghost', type: 'button', text: 'Cancel' });
-      const line = h('div', { class: 'count' }, [label, cancel]);
-      const paint = () => setText(label, `${t.countdownLabel ?? 'Back to Catch-up'} in ${left} s`);
-      paint();
-      cancel.addEventListener('click', (ev) => {
-        ev.stopPropagation();
-        this.stopCountdown();
-      });
-      card.append(line);
-      this.countLine = line;
       const done = t.onCountdownDone;
+      const show = () => setText(b, `${a.label} in ${left} s`);
+      b.setAttribute('data-countdown', '');
+      show();
+      this.endCount = () => {
+        b.removeAttribute('data-countdown');
+        setText(b, a.label);
+      };
       this.countdown = setInterval(() => {
+        if (card.hidden) return; // a note is being written, or something else is on show: never leave unseen
         left -= 1;
-        if (left <= 0) {
+        if (left > 0) show();
+        else {
           this.stopCountdown();
           done();
-        } else paint();
+        }
       }, 1000);
     }
-    card.hidden = false;
-    this.showNow(false);
-    if (this.minimised) this.setMinimised(false);
+    card.append(this.closeButton('Stay here', () => this.closeAll()));
+    this.transition = true;
+    const fade = () => {
+      if (this.pointerIn) this.cardTimer = setTimeout(fade, 1000);
+      else this.hideTransition();
+    };
+    if (t.timeoutMs) this.cardTimer = setTimeout(fade, t.timeoutMs);
+    this.paint();
   }
 
   hideTransition(): void {
+    clearTimeout(this.cardTimer);
     this.stopCountdown();
-    this.els.card.hidden = true;
+    this.transition = false;
     this.els.card.replaceChildren();
-    this.showNow(true);
-  }
-
-  /** The time left and its buttons, or the "Lecture complete" screen in their place. */
-  private showNow(v: boolean): void {
-    this.els.now.hidden = this.els.body.hidden = this.els.track.hidden = !v;
-    this.els.panel.classList.toggle('over', !v);
+    this.paint();
   }
 
   get transitionOpen(): boolean {
-    return !this.els.card.hidden;
+    return this.transition;
   }
 
   get countdownRunning(): boolean {
     return this.countdown !== undefined;
   }
 
-  /** Stop (cancel) the auto-return countdown and remove its line. */
+  /** Stop the countdown; its button stays, without the seconds. */
   stopCountdown(): void {
-    if (this.countdown) clearInterval(this.countdown);
+    clearInterval(this.countdown);
     this.countdown = undefined;
-    this.countLine?.remove();
-    this.countLine = null;
+    this.endCount?.();
+    this.endCount = null;
   }
 
-  /* ---------------- capture forms ---------------- */
+  /* ---------------- capturing ---------------- */
 
-  openForm(kind: FormKind): void {
-    if (this.minimised) this.setMinimised(false);
-    if (this.transitionOpen) this.hideTransition();
-    const sec = this.handlers.currentSec();
-    this.form = kind;
-    const slot = this.els.formSlot;
-    slot.replaceChildren();
-    const close = () => {
-      this.form = null;
-      slot.replaceChildren();
-    };
-    const head = h('div', { class: 'ft' });
-    const save = h('button', { class: 'b primary', type: 'button', text: 'Save' });
-    const cancel = h('button', { class: 'b ghost', type: 'button', text: 'Cancel' });
-    const box = h('div', { class: 'form', 'data-form': kind });
-    let submit: () => void;
-    let focusEl: HTMLElement;
+  /** A bookmark and a "confused" flag are saved first; the line then offers a tag or a reason, and an undo. */
+  openForm(kind: FormKind, saved?: { id: string; sec: number }): void {
+    this.form?.keep();
+    this.endForm();
+    if (this.transition) this.hideTransition();
+    const sec = saved?.sec ?? this.handlers.currentSec();
+    const id = saved?.id ?? (kind === 'note' ? undefined : this.handlers.capture(kind === 'confusion' ? 'confusion' : 'bookmark', sec));
+    const at = fmtClock(sec);
+    const say = (text: string) => h('span', { class: 'say', text });
+    const undo = () =>
+      this.actionButton(
+        {
+          label: 'Undo',
+          run: () => {
+            this.handlers.amend(id!, { removed: true });
+            this.endForm();
+          },
+        },
+        'b quiet',
+      );
+    const el = this.els.form;
+    el.setAttribute('data-form', kind);
 
-    if (kind === 'bookmark-tag') {
-      setText(head, `Bookmark at ${fmtClock(sec)}`);
-      let tag: BookmarkTag | undefined;
-      const chips = h('div', { class: 'chips' });
-      for (const t of BOOKMARK_TAGS) {
-        const c = h('button', { class: 'chip', type: 'button', 'aria-pressed': 'false', 'data-tag': t.tag, text: t.label });
-        c.addEventListener('click', (ev) => {
-          ev.stopPropagation();
-          tag = tag === t.tag ? undefined : t.tag;
-          chips.querySelectorAll('.chip').forEach((x) => x.setAttribute('aria-pressed', String((x as HTMLElement).dataset.tag === tag)));
-        });
-        chips.append(c);
-      }
-      const label = h('input', { type: 'text', placeholder: 'Label (optional)', 'aria-label': 'Bookmark label', maxlength: '200' });
-      submit = () => {
-        this.handlers.bookmark(sec, tag, label.value);
-        close();
-      };
-      label.addEventListener('keydown', (ev) => {
-        if (ev.key === 'Enter') {
-          ev.preventDefault();
-          submit();
-        }
+    if (kind === 'bookmark') {
+      const tags = BOOKMARK_TAGS.map((t) => {
+        const chip = this.actionButton(
+          {
+            label: t.label,
+            run: () => {
+              this.handlers.amend(id!, { tag: t.tag });
+              tags.forEach((x) => x.setAttribute('aria-pressed', String(x === chip)));
+              this.formTimer = this.rearm(1200);
+            },
+          },
+          'b chip',
+        );
+        chip.setAttribute('aria-pressed', 'false');
+        chip.setAttribute('data-tag', t.tag);
+        return chip;
       });
-      box.append(head, chips, label);
-      focusEl = label;
+      const label = this.actionButton({ label: 'Label', run: () => this.openForm('label', { id: id!, sec }) }, 'b quiet');
+      el.replaceChildren(say(`Bookmarked at ${at}`), ...tags, label, undo());
+      this.form = { kind, sec, id, keep: () => undefined };
+      this.feel('wink');
     } else {
-      setText(head, kind === 'note' ? `Note at ${fmtClock(sec)}` : `Confusing at ${fmtClock(sec)}`);
-      const ta = h('textarea', {
-        placeholder: kind === 'note' ? 'Quick note (Enter saves, Shift+Enter new line)' : "What's unclear? (optional)",
-        'aria-label': kind === 'note' ? 'Note' : 'What is unclear',
-        maxlength: '4000',
-      });
-      submit = () => {
+      const field = {
+        note: { say: `Note at ${at}`, hint: 'Type it here', name: 'Note' },
+        label: { say: `Bookmarked at ${at}`, hint: 'Label', name: 'Bookmark label' },
+        confusion: { say: `Flagged as confusing at ${at}`, hint: 'What\'s unclear? (optional)', name: 'What is unclear' },
+      }[kind];
+      const ta = h('textarea', { rows: '1', placeholder: field.hint, 'aria-label': field.name, maxlength: kind === 'label' ? '200' : '4000', title: 'Enter saves, Shift+Enter starts a new line' });
+      const keep = () => {
+        const text = ta.value.trim();
+        if (!text) return;
+        if (id) this.handlers.amend(id, { text });
+        else this.handlers.capture('note', sec, text);
+      };
+      const save = () => {
         if (kind === 'note' && !ta.value.trim()) {
           ta.focus();
           return;
         }
-        if (kind === 'note') this.handlers.note(sec, ta.value);
-        else this.handlers.confusion(sec, ta.value);
-        close();
+        keep();
+        this.endForm();
       };
       ta.addEventListener('keydown', (ev) => {
-        if (ev.key === 'Enter' && !ev.shiftKey) {
-          ev.preventDefault();
-          submit();
-        }
-      });
-      box.append(head, ta);
-      focusEl = ta;
-    }
-    box.addEventListener('keydown', (ev) => {
-      if (ev.key === 'Escape') {
+        if (ev.key !== 'Enter' || ev.shiftKey || ev.isComposing) return;
         ev.preventDefault();
-        close();
+        save();
+      });
+      el.replaceChildren(
+        say(field.say),
+        ta,
+        this.actionButton({ label: 'Save', run: save }, 'b primary'),
+        id ? undo() : this.actionButton({ label: 'Cancel', run: () => this.endForm() }, 'b quiet'),
+      );
+      this.form = { kind, sec, id, keep };
+      if (kind === 'confusion') this.feel('confused');
+    }
+    this.formTimer = id ? this.rearm(OFFER_MS) : undefined;
+    this.drawFace();
+    this.paint();
+    // A flag is already saved: keep the space bar on the video unless they choose to say why.
+    if (kind === 'note' || kind === 'label') this.els.form.querySelector('textarea')?.focus({ preventScroll: true });
+  }
+
+  /** Close the offer after a while, but never while it is being used. */
+  private rearm(ms: number): Timer {
+    clearTimeout(this.formTimer);
+    return setTimeout(() => {
+      if (this.pointerIn || this.els.form.contains(this.root.activeElement)) this.formTimer = this.rearm(1000);
+      else {
+        this.form?.keep();
+        this.endForm();
       }
-    });
-    save.addEventListener('click', (ev) => {
-      ev.stopPropagation();
-      submit();
-    });
-    cancel.addEventListener('click', (ev) => {
-      ev.stopPropagation();
-      close();
-    });
-    box.append(h('div', { class: 'row' }, [save, cancel]));
-    slot.append(box);
-    focusEl.focus({ preventScroll: true });
-  }
-
-  get openFormKind(): FormKind | null {
-    return this.form;
-  }
-
-  /* ---------------- minimise / position ---------------- */
-
-  /** Something is being read or typed in the card: leave it open. */
-  private get busy(): boolean {
-    return this.pointerIn || this.form !== null || this.transitionOpen || !this.els.keys.hidden || this.root.activeElement !== null;
-  }
-
-  private scheduleFold(ms = FOLD_AFTER_MS): void {
-    if (this.foldTimer) clearTimeout(this.foldTimer);
-    this.foldTimer = undefined;
-    if (!this.foldOn || this.folded || !this.lastVm?.playing) return;
-    this.foldTimer = setTimeout(() => {
-      this.foldTimer = undefined;
-      if (!this.lastVm?.playing) return;
-      if (this.busy) this.scheduleFold();
-      else this.setFolded(true);
     }, ms);
   }
 
-  private unfold(): void {
-    if (this.folded) this.setFolded(false);
-    this.scheduleFold();
+  endForm(): void {
+    clearTimeout(this.formTimer);
+    if (!this.form) return;
+    this.form = null;
+    this.els.form.replaceChildren();
+    this.els.form.removeAttribute('data-form');
+    this.closeSoon();
+    this.drawFace();
+    this.paint();
   }
 
-  get isFolded(): boolean {
-    return this.folded;
+  get openFormKind(): FormKind | null {
+    return this.form?.kind ?? null;
   }
 
-  private setFolded(v: boolean): void {
-    this.folded = v;
-    this.applyMinimised();
-    this.clamp();
+  /* ---------------- where it sits ---------------- */
+
+  /**
+   * Called on every tick with the picture on screen. Until it is dragged, the dot keeps level with the top of the
+   * player. It fades and shrinks while the video plays only if it is over the picture rather than the black beside it.
+   */
+  settle(picture: ReturnType<typeof pictureRect>): void {
+    if (this.pressing) return;
+    if (!this.spot && picture) this.place(Math.min(Math.max(0, picture.playerTop), window.innerHeight / 2));
+    const d = this.els.rest.getBoundingClientRect();
+    const over = !!picture && d.width > 0 && d.left < picture.right - 6 && picture.left + 6 < d.right && d.top < picture.bottom && picture.top < d.bottom;
+    this.wrap.classList.toggle('faint', over && !!this.lastVm?.playing);
   }
 
-  toggleMinimised(): void {
-    this.setMinimised(!this.minimised);
-  }
+  private top = 0;
 
-  setMinimised(v: boolean): void {
-    this.minimised = v;
-    this.folded = false;
-    writeJSON(MIN_KEY, v);
-    this.scheduleFold();
-    this.applyMinimised();
-    this.clamp();
-  }
-
-  private applyMinimised(): void {
-    this.wrap.className = this.minimised ? 'min' : this.folded ? 'min folded' : '';
-    setText(this.els.minBtn, this.minimised ? '+' : '–');
-    this.els.minBtn.title = this.minimised ? 'Expand (Alt+Shift+H)' : 'Minimise (Alt+Shift+H)';
-    this.els.minBtn.setAttribute('aria-label', this.minimised ? 'Expand' : 'Minimise');
-    if (this.lastVm) this.render(this.lastVm);
-  }
-
-  /** Held by its nearer side, so folding and opening never walk it away from the edge. */
-  private place(x: number, y: number): void {
-    const w = this.host.getBoundingClientRect().width;
-    const byRight = x + w / 2 > window.innerWidth / 2;
-    this.host.style.left = byRight ? 'auto' : `${Math.round(x)}px`;
-    this.host.style.right = byRight ? `${Math.round(window.innerWidth - x - w)}px` : 'auto';
-    this.host.style.top = `${Math.round(y)}px`;
-  }
-
-  /** Keep the panel fully on screen (after a resize, minimise or restore). */
-  private clamp(): void {
-    if (!this.host.isConnected) return;
-    const r = this.host.getBoundingClientRect();
-    if (!r.width) return;
-    const maxX = Math.max(0, window.innerWidth - r.width - 4);
-    const maxY = Math.max(0, window.innerHeight - r.height - 4);
-    const x = Math.min(Math.max(4, r.left), maxX);
-    const y = Math.min(Math.max(4, r.top), maxY);
-    if (Math.abs(x - r.left) > 0.5 || Math.abs(y - r.top) > 0.5) this.place(x, y);
+  private place(top = this.top): void {
+    this.top = top;
+    const s: Spot = this.spot ?? { side: 'right', x: EDGE, y: top + EDGE };
+    const x = Math.min(Math.max(0, s.x), Math.max(0, window.innerWidth - DOT_PX - EDGE));
+    const y = Math.min(Math.max(EDGE, s.y), Math.max(EDGE, window.innerHeight - DOT_PX - EDGE));
+    const st = this.host.style;
+    st.left = s.side === 'left' ? `${Math.round(x)}px` : 'auto';
+    st.right = s.side === 'right' ? `${Math.round(x)}px` : 'auto';
+    st.top = `${Math.round(y)}px`;
+    this.wrap.dataset.side = s.side;
+    this.wrap.classList.toggle('low', y > window.innerHeight / 2);
   }
 
   private enableDrag(handle: HTMLElement): void {
     let start: { px: number; py: number; x: number; y: number } | null = null;
+    let moved = false;
     handle.addEventListener('pointerdown', (e) => {
-      if ((e.target as HTMLElement).closest('button')) return;
-      const r = this.host.getBoundingClientRect();
+      const r = handle.getBoundingClientRect();
       start = { px: e.clientX, py: e.clientY, x: r.left, y: r.top };
+      moved = false;
+      this.pressing = true;
       handle.setPointerCapture?.(e.pointerId);
-      e.preventDefault();
     });
     handle.addEventListener('pointermove', (e) => {
       if (!start) return;
-      this.place(start.x + e.clientX - start.px, start.y + e.clientY - start.py);
+      const dx = e.clientX - start.px;
+      const dy = e.clientY - start.py;
+      if (!moved && Math.hypot(dx, dy) < 5) return;
+      if (!moved) this.setOpen(false);
+      moved = true;
+      const left = start.x + dx;
+      const side = left + DOT_PX / 2 > window.innerWidth / 2 ? 'right' : 'left';
+      this.spot = { side, x: side === 'left' ? left : window.innerWidth - left - DOT_PX, y: start.y + dy };
+      this.place();
     });
     const end = () => {
-      if (!start) return;
       start = null;
-      this.clamp();
-      const r = this.host.getBoundingClientRect();
-      writeJSON(POS_KEY, { x: r.left, y: r.top });
+      this.pressing = false;
+      if (moved && this.spot) writeJSON(SPOT_KEY, this.spot);
     };
     handle.addEventListener('pointerup', end);
     handle.addEventListener('pointercancel', end);
+    // The click that ends a drag is not a press.
+    handle.addEventListener(
+      'click',
+      (e) => {
+        if (moved) e.stopImmediatePropagation();
+        moved = false;
+      },
+      true,
+    );
   }
 
   /* ---------------- clicks ---------------- */
@@ -667,26 +783,33 @@ export class OverlayPanel {
     if (!btn) return;
     const act = btn.dataset.act;
     switch (act) {
-      case 'min':
-        this.toggleMinimised();
+      case 'rest':
+        // Pointing at it opened it a moment ago: that press meant "open", not "close".
+        if (this.banner && !this.banner.quiet && !this.form) {
+          this.hideBanner(); // it has said its bit: the buttons are what the press is for
+          this.setOpen(true);
+        } else if (this.form || this.transition || (this.open && Date.now() - this.openedAt > 400)) this.closeAll();
+        else this.setOpen(true);
+        break;
+      case 'more':
+        this.showMore(true);
+        break;
+      case 'keys':
+        this.els.keys.hidden = !this.els.keys.hidden;
         break;
       case 'ask':
+        this.setOpen(false);
         this.handlers.ask?.();
         break;
       case 'complete':
         this.handlers.toggleComplete();
         break;
-      case 'bookmark':
-        this.handlers.bookmark(this.handlers.currentSec());
-        break;
-      case 'bookmark-tag':
       case 'note':
+      case 'bookmark':
       case 'confusion':
-        if (this.form === act) {
-          this.form = null;
-          this.els.formSlot.replaceChildren();
-        } else this.openForm(act);
-        return; // keep focus in the form
+        this.openForm(act);
+        if (act === 'note') return; // keep focus in the field
+        break;
       case 'back':
       case 'previous-lecture':
       case 'next-lecture':
@@ -705,6 +828,16 @@ export class OverlayPanel {
   }
 }
 
-function setText(el: HTMLElement, text: string): void {
-  if (el.textContent !== text) el.textContent = text;
+type Timer = ReturnType<typeof setTimeout> | undefined;
+
+function link(b: HTMLButtonElement, what: string, title: string | undefined): void {
+  b.hidden = !title;
+  b.title = title ? `${what}: ${title}` : '';
+}
+
+/** True when it changed. */
+function setText(el: HTMLElement, text: string): boolean {
+  if (el.textContent === text) return false;
+  el.textContent = text;
+  return true;
 }

@@ -2,6 +2,7 @@
  * The menu along the top, on every look but the original (which keeps the sidebar). It is on every page, so
  * the menu stays put as you move around. Phones keep the header and the tab bar.
  */
+import { useEffect } from 'react';
 import { Maximize2, Minimize2, Search } from 'lucide-react';
 import { today as todayFn, type SyncState } from '@core';
 import { modKey } from '../../lib/keys';
@@ -15,6 +16,7 @@ import { useSyncStatus } from '../status/useSyncStatus';
 import { NAV, TITLES } from './nav';
 import { useInboxBadge } from './optional';
 import { TimerChip } from './TimerChip';
+import { useLook } from './appearance';
 import './topnav.css';
 
 const LABEL = { moodle: 'Moodle', echo: 'Echo360' } as const;
@@ -59,6 +61,11 @@ export function TopNav({ route }: { route: Route }) {
   const revisit = useRevisitDue(state, todayFn());
   const counts: Partial<Record<Route, number>> = { inbox, revisit };
   const wide = useFullWidth(route);
+  const look = useLook();
+  // The LaTeX look sets the menu in its own font on every page; it is only fetched for that look.
+  useEffect(() => {
+    if (look === 'proof') void import('../../views/today/looks/proofNav');
+  }, [look]);
   const canWiden = route === 'backlog' || route === 'plan';
   const listed = NAV.some((n) => n.route === route);
   return (

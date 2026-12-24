@@ -454,9 +454,9 @@ export interface Preferences {
   appearance?: {
     /**
      * Layout of Today and of the menu: 'band' (default: the next task in its module's colour, menu along the
-     * top), 'pad' (a tear-off pad, always on light paper) or 'classic' (the first layout, menu down the side).
+     * top), 'pad' (a tear-off pad, always on light paper), 'proof' (typeset like a LaTeX paper, also light) or 'classic' (the first layout, menu down the side).
      */
-    look?: 'band' | 'pad' | 'classic';
+    look?: 'band' | 'pad' | 'proof' | 'classic';
     /** Colour palette: 'night' (dark violet, default), 'stone' (warm graphite, teal accent), 'paper' (light). */
     palette?: 'night' | 'stone' | 'paper';
   };
@@ -919,6 +919,10 @@ export interface CaptureEvent {
   text?: string;
   tag?: BookmarkTag;
   at: ISODateTime;
+  /** Captures this one stands in for: a tag or reason added after the first, instant save. */
+  replaces?: string[];
+  /** Taken back straight after saving: whatever it replaces goes. */
+  removed?: boolean;
 }
 
 /** Everything the extension has collected, as read by the dashboard. */

@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { aheadBehindText, completionLabel, etaMainPart, fmtClock, fmtMin, remainingWallSec, studyEtaText, videoLeft } from '../src/echo/overlay/format';
-import { MAX_CAPTURES, appendCapture, makeCapture } from '../src/echo/overlay/captures';
+import { MAX_CAPTURES, amendCapture, appendCapture, makeCapture } from '../src/echo/overlay/captures';
+import { eyeDigits } from '../src/echo/overlay/face';
+import { pictureIn } from '../src/echo/overlay/picture';
 import { commandForKey, isTypingTarget } from '../src/echo/overlay/keys';
 import { isEchoUrl, navFailureMessage, navigate } from '../src/echo/overlay/nav';
 import { NEUTRAL_COLOR, buildContext, readState, shownColor } from '../src/echo/overlay/context';
@@ -28,11 +30,11 @@ describe('format', () => {
     expect(remainingWallSec(v)).toBe(1800);
     const t = videoLeft(v, NOW)!;
     expect([t.num, t.unit]).toEqual(['30', 'min left']);
-    expect(t.rest).toMatch(/^at 2x, ends \d/);
-    expect(videoLeft({ ...v, positionSec: 1860, speed: 3 }, NOW)).toMatchObject({ num: '9', rest: expect.stringMatching(/^at 3x/) });
+    expect([t.sec, t.short]).toEqual([1800, expect.stringMatching(/^ends \d/)]);
+    expect(videoLeft({ ...v, positionSec: 1860, speed: 3 }, NOW)).toMatchObject({ num: '9', sec: 580 });
     expect(videoLeft({ ...v, speed: 0.75 }, NOW)).toMatchObject({ num: '1h 20m', unit: 'left' });
     expect(videoLeft({ ...v, positionSec: 3580 }, NOW)).toMatchObject({ num: '<1', unit: 'min left' });
-    expect(videoLeft({ ...v, paused: true }, NOW)).toMatchObject({ rest: 'at 2x, paused', short: 'paused' });
+    expect(videoLeft({ ...v, paused: true }, NOW)).toMatchObject({ short: 'paused' });
     expect(videoLeft({ ...v, positionSec: 3600 }, NOW)).toBeNull();
     expect(videoLeft({ ...v, durationSec: undefined }, NOW)).toBeNull();
     expect(videoLeft({ ...v, durationSec: Number.POSITIVE_INFINITY }, NOW)).toBeNull();
@@ -78,6 +80,33 @@ describe('captures', () => {
   });
 });
 
+describe('a tag, a reason or an undo after the save', () => {
+  it('gives the capture a new id that names every id it had, wherever the app picked it up', () => {
+    const first = [makeCapture('a', 'bookmark', 'L1', 60, NOW), makeCapture('b', 'note', 'L1', 70, NOW, 'n')];
+    const tagged = amendCapture(first, 'a', 'a2', { tag: 'proof' });
+    expect(tagged[0]).toMatchObject({ id: 'a2', kind: 'bookmark', sec: 60, tag: 'proof', replaces: ['a'] });
+    expect(tagged[1]).toBe(first[1]);
+    const labelled = amendCapture(tagged, 'a', 'a3', { text: '  Cauchy ' });
+    expect(labelled[0]).toMatchObject({ id: 'a3', tag: 'proof', text: 'Cauchy', replaces: ['a', 'a2'] });
+    expect(amendCapture(labelled, 'a', 'a4', { removed: true })[0]).toMatchObject({ id: 'a4', removed: true, replaces: ['a', 'a2', 'a3'] });
+  });
+});
+
+describe('the dot', () => {
+  it('reads the minutes left as two eyes', () => {
+    expect(eyeDigits(12 * 60 + 59)).toEqual(['1', '2']);
+    expect(eyeDigits(7 * 60)).toEqual(['0', '7']);
+    expect(eyeDigits(99 * 60)).toEqual(['9', '9']);
+    expect(eyeDigits(100 * 60)).toEqual(['2', 'h']);
+    expect(eyeDigits(59)).toBeNull();
+    expect(eyeDigits(undefined)).toBeNull();
+  });
+  it('knows the picture from the black bars around it', () => {
+    expect(pictureIn({ left: 0, right: 1533, top: 0, bottom: 784 }, 1920, 1080)).toEqual({ left: expect.closeTo(69.6, 0), right: expect.closeTo(1463.4, 0), top: 0, bottom: 784 });
+    expect(pictureIn({ left: 0, right: 100, top: 10, bottom: 110 }, 0, 0)).toEqual({ left: 0, right: 100, top: 10, bottom: 110 });
+  });
+});
+
 describe('keyboard', () => {
   const k = (code: string, over: Partial<{ altKey: boolean; shiftKey: boolean; ctrlKey: boolean; metaKey: boolean; repeat: boolean }> = {}) => ({
     code,
@@ -92,8 +121,8 @@ describe('keyboard', () => {
     expect(commandForKey(k('KeyN'))).toBe('note');
     expect(commandForKey(k('KeyQ'))).toBe('confusion');
     expect(commandForKey(k('KeyD'))).toBe('toggle-complete');
-    expect(commandForKey(k('KeyG'))).toBe('bookmark-tag');
-    expect(commandForKey(k('KeyH'))).toBe('minimise');
+    expect(commandForKey(k('KeyG'))).toBe('label');
+    expect(commandForKey(k('KeyH'))).toBe('buttons');
     expect(commandForKey(k('Space'))).toBeNull();
     expect(commandForKey(k('ArrowLeft'))).toBeNull();
     expect(commandForKey(k('KeyK', { altKey: false }))).toBeNull();

@@ -5,7 +5,7 @@ export interface TourStop {
   body: string;
   /** The part to light up; none for a stop about something on another page. */
   find?: () => HTMLElement | null;
-  /** The mini window that sits on a lecture is drawn in the card, since it is not on this page. */
+  /** What sits on a lecture is drawn in the card, since it is not on this page. */
   picture?: 'lecture';
 }
 
@@ -55,7 +55,7 @@ export const STOPS: TourStop[] = [
   {
     id: 'lecture',
     title: 'When you open a lecture',
-    body: 'This sits on the video. Notes and bookmarks remember the exact minute, and it shrinks while you watch.',
+    body: 'This dot sits in the corner. Its eyes are the minutes left. Point at it to save a note, a bookmark or a "lost me here" at that exact minute.',
     picture: 'lecture',
   },
 ];

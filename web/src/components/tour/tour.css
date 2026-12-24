@@ -17,14 +17,11 @@
 @media (prefers-reduced-motion: reduce) { .tour-hole, .tour-card { transition: none; } }
 
 /* The mini window on a lecture, drawn small on a slide. */
-.tour-mini { display: flex; height: 218px; margin: 0 -24px 20px; padding: 18px 18px 0 24px; justify-content: space-between; border-radius: 8px 8px 0 0; background: #fff; border-bottom: 1px solid #dcdcd8; overflow: hidden; }
-.tour-mini > p { margin: 0; font-family: Georgia, 'Times New Roman', serif; font-size: 15px; line-height: 26px; color: #6a6c72; }
-.tour-mini > div { width: 212px; height: 190px; flex: none; border-radius: 8px; overflow: hidden; background: #141517; color: #f2f2f0; box-shadow: 0 10px 24px rgb(0 0 0 / 0.28); font-size: 11px; line-height: 15px; font-weight: 600; }
-.tour-mini section { position: relative; padding: 12px 14px 15px; background: #bb91ff; color: #120c1c; }
-.tour-mini section::after { content: ''; position: absolute; inset: auto 0 0; height: 5px; background: linear-gradient(90deg, #fff 42%, #865ec2 42%); }
-.tour-mini strong { display: block; font-size: 17px; line-height: 22px; font-weight: 800; letter-spacing: -0.03em; }
-.tour-mini b { font-size: 38px; line-height: 44px; font-weight: 300; letter-spacing: -0.04em; }
-.tour-mini ul { display: flex; border-bottom: 1px solid #2d2f33; }
-.tour-mini li { flex: 1; text-align: center; line-height: 36px; }
-.tour-mini li + li { border-left: 1px solid #2d2f33; }
-.tour-mini em { display: block; text-align: center; font-style: normal; line-height: 38px; font-size: 12px; }
+.tour-mini { display: flex; height: 190px; margin: 0 -24px 20px; border-radius: 8px 8px 0 0; background: #000; overflow: hidden; }
+.tour-mini > div { flex: 1; background: #2c5748; color: #f3f6f1; }
+.tour-mini > div::before { content: ''; display: block; height: 52px; background: #f2ebe3; border-bottom: 5px solid #a99c9d; }
+.tour-mini p { margin: 0; padding: 18px 24px; font-size: 14px; line-height: 25px; }
+.tour-mini ul { position: absolute; top: 7px; right: 66px; display: flex; align-items: center; height: 38px; padding: 0 16px; gap: 16px; border-radius: 19px; background: #120c1c; color: #f6f3ff; font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+.tour-mini li:first-child { font-weight: 500; }
+.tour-mini svg { width: 46px; height: 46px; margin: 5px 6px; flex: none; }
+.tour-mini text { text-anchor: middle; font-size: 26px; font-weight: 800; fill: #120c1c; }

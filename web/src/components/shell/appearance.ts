@@ -10,13 +10,13 @@ import { useEffect } from 'react';
 import type { AppState } from '@core';
 import { useAppState } from '../../state/store';
 
-export type Look = 'band' | 'pad' | 'classic';
+export type Look = 'band' | 'pad' | 'proof' | 'classic';
 export type Palette = 'night' | 'stone' | 'paper';
 export type Backdrop = 'sky' | 'plain';
 
-export const LOOKS: Look[] = ['band', 'pad', 'classic'];
+export const LOOKS: Look[] = ['band', 'pad', 'proof', 'classic'];
 /** Looks drawn on light paper: while one is on, the whole app shows Paper and the saved palette waits. */
-export const LIGHT_LOOKS: Look[] = ['pad'];
+export const LIGHT_LOOKS: Look[] = ['pad', 'proof'];
 export const PALETTES: Palette[] = ['night', 'stone', 'paper'];
 const LOOK_KEY = 'lc:look';
 const PALETTE_KEY = 'lc:palette';

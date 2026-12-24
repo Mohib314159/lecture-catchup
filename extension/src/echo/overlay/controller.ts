@@ -3,14 +3,14 @@
  * lesson-content.ts creates one controller per tracked lesson (frame with the video) and calls
  * tick() once a second. The controller:
  *  - runs the completion rules on the MERGED record and hands new events to the tracker;
- *  - shows the final-window prompt / auto-tick Undo, the resume chip and the completion card;
+ *  - offers Mark complete in the final minutes, an Undo after an auto-tick, the resume note and what comes next;
  *  - writes bookmarks, notes and confusion flags to lc:captures;
  *  - routes Back / Previous lecture / Next lecture / Next task through the service worker (with fallbacks).
  * It never writes lc:state and never pauses (except when the student presses Ask, see ask.ts), seeks
  * (except the one-time resume, the fresh-start intro skip and the Skip intro button) or closes the video.
  * Intro / outro minutes come from trackingFor (per-module overrides); coverage is content coverage.
  */
-import { STORAGE_KEYS, type AppState, type BookmarkTag, type CaptureEvent, type Lecture, type WatchEvent } from '../../../../core/src/types';
+import { STORAGE_KEYS, type AppState, type CaptureEvent, type Lecture, type WatchEvent } from '../../../../core/src/types';
 import type { NavAction } from '../../../../core/src/messages';
 import { lectureForLesson, previousLectureInModule } from '../../../../core/src/next';
 import { effectiveCompletion } from '../../../../core/src/sync';
@@ -20,13 +20,14 @@ import { contentFraction, trackingFor } from '../../../../core/src/coverage';
 import { hasPendingSeek } from '../seek';
 import { decideIntroSkip, decideOutro, introButtonTarget, introSkipSec, skipSettings } from '../skip-rules';
 import { formatActive, lessonIdFromUrl, type TrackedWatchRecord } from '../watch-tracker';
-import { appendCapture, makeCapture } from './captures';
+import { amendCapture, appendCapture, makeCapture, type CapturePatch } from './captures';
 import { buildContext, type OverlayContext } from './context';
 import { aheadBehindText, completionLabel, fmtClock, fmtMin, studyEtaText, videoLeft } from './format';
 import { commandForKey, isTypingTarget } from './keys';
 import { isEchoUrl, navFailureMessage, navigate, type NavDeps } from './nav';
 import { stepBack, visit } from './trail';
-import { OverlayPanel, type PanelVM } from './panel';
+import { pictureRect } from './picture';
+import { OverlayPanel, type PanelVM, type TransitionSpec } from './panel';
 import { AskController } from './ask';
 import { IntroButton } from './intro-button';
 import { lessonFromContext } from './ask-prompt';
@@ -83,6 +84,8 @@ export class LessonOverlayController {
   private advancing = false;
   /** "Take a break" was pressed, or the student came back here with Previous lecture: nothing moves on by itself on this page. */
   private onBreak = false;
+  /** In the final minutes and not marked yet. */
+  private nearEnd = false;
   /** The lesson open in this tab before this one, and whether this one was opened by going back. */
   private readonly trail: { previous?: string; returned: boolean };
   private readonly panel: OverlayPanel;
@@ -119,9 +122,8 @@ export class LessonOverlayController {
     this.onBreak = this.trail.returned;
     this.panel = new OverlayPanel({
       toggleComplete: () => this.toggleComplete(),
-      bookmark: (sec, tag, label) => this.capture('bookmark', sec, label, tag),
-      note: (sec, text) => this.capture('note', sec, text),
-      confusion: (sec, text) => this.capture('confusion', sec, text),
+      capture: (kind, sec, text) => this.capture(kind, sec, text),
+      amend: (id, patch) => this.amend(id, patch),
       nav: (a) => void this.nav(a),
       currentSec: () => this.deps.getVideo()?.currentTime ?? 0,
       ask: () => this.ask.toggle(),
@@ -207,6 +209,7 @@ export class LessonOverlayController {
     const duration = this.durationNow(video, view);
     if (duration === undefined) return;
     if (Number.isFinite(video.duration) && video.duration > 0) this.maybeResume(video, duration, view);
+    if (this.resumeChecked) this.panel.hello();
     const status = effectiveCompletion(this.ctx.lecture, view ?? undefined);
     const tracking = this.tracking();
     this.updateIntroButton(video, duration, tracking);
@@ -229,27 +232,20 @@ export class LessonOverlayController {
         this.deps.addEvent(a.event, { coverage: a.event.source === 'coverage' });
         if (a.event.type === 'complete') done = true;
         if (a.event.source === 'coverage' && !status.done) {
-          // Watched enough: say so (this used to complete silently, with no way to undo).
-          this.panel.hideBanner('prompt');
+          // The dot looks pleased; the words and the Undo wait in its line, so nothing opens over the lecture.
           this.panel.showBanner({
             id: 'auto',
-            tone: 'good',
-            text: 'Auto-completed · you have watched most of it.',
+            quiet: true,
+            text: 'Marked complete, you have watched most of it',
             actions: [{ label: 'Undo', run: () => this.setComplete(false, false) }],
-            timeoutMs: 20_000,
+            timeoutMs: 60_000,
           });
         }
       } else if (a.kind === 'auto-ticked' || a.kind === 'reached-end') {
         this.onAutoTicked();
-      } else if (a.kind === 'prompt') {
-        this.showPrompt();
-      } else if (a.kind === 'leave') this.panel.hideBanner('prompt');
+      }
     }
-    if (done) this.panel.hideBanner('prompt');
-    else if (this.rules.promptWanted(done, tracking) && this.panel.currentBanner === null) {
-      // Another banner (resume, captured...) may have replaced the prompt: bring it back once the slot is free.
-      this.showPrompt();
-    }
+    this.nearEnd = this.rules.promptWanted(done, tracking);
 
     const ended = video.ended;
     // A countdown to the next lecture that is still running when the recording ends keeps going.
@@ -257,6 +253,8 @@ export class LessonOverlayController {
     // Never auto-return while the video is playing again (seeked back and pressed play).
     if (!this.panel.countdownRunning) this.advancing = false;
     if (!ended && !video.paused && this.panel.countdownRunning && !this.advancing) this.panel.stopCountdown();
+    // Went back to a part of it: what to do next is no longer the question.
+    if (!ended && this.wasEnded && this.panel.transitionOpen) this.panel.hideTransition();
     this.wasEnded = ended;
   }
 
@@ -294,31 +292,21 @@ export class LessonOverlayController {
     const next = this.ctx.next.lecture;
     const mode = decideOutro({ hasNextLecture: !!next, autoAdvance: set.autoAdvance && !this.onBreak });
     if (mode === 'countdown' && next) {
-      this.panel.hideBanner('prompt');
       this.panel.hideBanner('auto');
       this.advancing = true;
-      this.showCard(false, { advance: { title: next.title, sec: set.delaySec } });
+      this.showCard(false, { advanceSec: set.delaySec });
       return;
     }
     this.panel.showBanner({
       id: 'auto',
-      tone: 'good',
-      text: 'Auto-completed · reached the end. Keep watching as long as you like.',
+      quiet: true,
+      text: 'Marked complete',
       actions: [
-        { label: 'Undo', run: () => this.setComplete(false, false) },
         ...(mode === 'button' ? [{ label: 'Next lecture', primary: true, run: () => void this.nav('next-lecture') }] : []),
         ...(this.ctx.next.sheet ? [{ label: 'Problem sheet', run: () => void this.nav('sheet') }] : []),
+        { label: 'Undo', run: () => this.setComplete(false, false) },
       ],
-      timeoutMs: 20_000,
-    });
-  }
-
-  private showPrompt(): void {
-    this.panel.showBanner({
-      id: 'prompt',
-      text: 'Final minutes. Mark this lecture complete?',
-      actions: [{ label: 'Mark complete', primary: true, run: () => this.setComplete(true, true) }],
-      onDismiss: () => this.rules.dismissPrompt(),
+      timeoutMs: 60_000,
     });
   }
 
@@ -340,22 +328,23 @@ export class LessonOverlayController {
     const previous = this.previousLecture();
     const vm: PanelVM = {
       title: this.ctx.title,
+      look: this.ctx.prefs.appearance?.look,
       color: this.ctx.color,
-      linked: this.ctx.linked,
       left: videoLeft(playback, now),
       ended: !!video?.ended,
       playing: !playback.paused,
       studyEta: this.ctx.linked ? studyEtaText(playback, this.ctx.studyFactor, now) : null,
-      studyFactor: this.ctx.studyFactor,
       ...(frac !== undefined ? { watched: frac } : {}),
       active: `${formatActive(view?.activeSec ?? 0)} active`,
       done: status.done,
+      nearEnd: this.nearEnd,
       ...(status.done ? { completionText: completionLabel(true, status.completion?.source, frac) } : {}),
       ...(previous ? { previousLectureTitle: previous.title } : {}),
       ...(this.ctx.next.lecture ? { nextLectureTitle: this.ctx.next.lecture.title } : {}),
       ...(this.ctx.next.task ? { nextTaskTitle: this.ctx.next.task.title } : {}),
     };
     this.panel.render(vm);
+    this.panel.settle(pictureRect());
   }
 
   private bindVideo(v: HTMLVideoElement | null): void {
@@ -404,7 +393,7 @@ export class LessonOverlayController {
     }
     this.panel.showBanner({
       id: 'resume',
-      text: `Resumed at ${fmtClock(target)}`,
+      text: `Picked up at ${fmtClock(target)}`,
       actions: [
         {
           label: 'Start over',
@@ -420,7 +409,7 @@ export class LessonOverlayController {
           },
         },
       ],
-      timeoutMs: 12_000,
+      timeoutMs: 8000,
     });
   }
 
@@ -448,7 +437,7 @@ export class LessonOverlayController {
           },
         },
       ],
-      timeoutMs: 12_000,
+      timeoutMs: 8000,
     });
   }
 
@@ -476,74 +465,88 @@ export class LessonOverlayController {
     const status = effectiveCompletion(this.ctx.lecture, this.deps.getView() ?? undefined);
     if (status.done === done) return;
     this.deps.addEvent(this.rules.markEvent(done, Date.now()));
-    this.panel.hideBanner('prompt');
+    this.nearEnd = false;
     this.panel.hideBanner('auto');
     if (done && showCard) this.showCard(false);
     if (!done) {
       if (this.panel.transitionOpen) this.panel.hideTransition();
-      this.panel.showBanner({ id: 'undone', text: 'Marked not complete.', timeoutMs: 5000 });
+      this.panel.showBanner({ id: 'undone', text: 'Marked not complete', timeoutMs: 3000 });
     }
     this.renderNow();
   }
 
-  /** The completion card: actual vs estimate and what to do next. Auto-return only after 'ended'. */
-  private showCard(ended: boolean, opts: { advance?: { title: string; sec: number } } = {}): void {
+  /**
+   * What to do now, in the line. Opens by itself only because the lecture is over (or was just marked complete);
+   * it moves on by itself only after 'ended', or when the student has asked for that.
+   */
+  private showCard(ended: boolean, opts: { advanceSec?: number } = {}): void {
     const view = this.deps.getView();
-    const status = effectiveCompletion(this.ctx.lecture, view ?? undefined);
+    const { done } = effectiveCompletion(this.ctx.lecture, view ?? undefined);
     const activeMin = (view?.activeSec ?? 0) / 60;
     const est = this.ctx.estimateMin;
-    const delta = aheadBehindText(activeMin, est);
-    const actions: { label: string; primary?: boolean; quiet?: boolean; run: () => void }[] = [];
-    if (!status.done) actions.push({ label: 'Mark complete', primary: true, run: () => this.setComplete(true, true) });
-    if (this.ctx.next.lecture) actions.push({ label: 'Next lecture', primary: status.done, run: () => void this.nav('next-lecture') });
-    const sheet = this.ctx.next.sheet;
-    if (sheet) actions.push({ label: 'Problem sheet', run: () => void this.nav('sheet') });
-    if (this.ctx.next.task && this.ctx.next.task.refId !== this.ctx.next.lecture?.id && this.ctx.next.task.refId !== sheet?.id) {
-      actions.push({ label: 'Next planned task', primary: status.done && !this.ctx.next.lecture, run: () => void this.nav('next-task') });
-    }
-    actions.push({ label: 'Back to Catch-up', primary: status.done && actions.every((a) => !a.primary), run: () => void this.nav('back') });
-    // Every completion, manual or automatic, can be taken back from the card itself (stops any countdown).
-    if (status.done) actions.push({ label: 'Undo', run: () => this.setComplete(false, false) });
-    if (this.ctx.next.lecture && !this.onBreak) {
+    const { lecture: next, sheet, task } = this.ctx.next;
+    const desk = this.ctx.prefs.desktop;
+    const advancing = opts.advanceSec !== undefined && !this.onBreak;
+    const returning = ended && desk.autoReturn && !advancing && !this.onBreak;
+    const back = () => void this.nav('back');
+    const actions: TransitionSpec['actions'] = [];
+    if (!done) actions.push({ label: 'Mark complete', primary: true, run: () => this.setComplete(true, true) });
+    if (next) actions.push({ label: 'Next lecture', title: next.title, primary: done, counts: advancing, run: () => void this.nav('next-lecture') });
+    if (sheet) actions.push({ label: 'Problem sheet', title: sheet.title, run: () => void this.nav('sheet') });
+    if (!next && task && task.refId !== sheet?.id) actions.push({ label: 'Next task', primary: done, run: () => void this.nav('next-task') });
+    if (returning || !actions.length) actions.push({ label: 'Back to Catch-up', primary: done && actions.every((a) => !a.primary), counts: returning, run: back });
+    else if (!advancing) actions.push({ label: 'Catch-up', title: 'Go to the Catch-up window (this lecture stays open)', quiet: true, run: back });
+    if (advancing) {
       actions.push({
         label: 'Take a break',
-        quiet: true,
         run: () => {
           this.onBreak = true;
           this.advancing = false;
-          this.showCard(ended); // the same card, without a countdown
+          this.showCard(ended); // the same choices, without a countdown
         },
       });
     }
-    const desk = this.ctx.prefs.desktop;
+    // Every completion, manual or automatic, can be taken back from here (stops any countdown).
+    if (done) actions.push({ label: 'Undo', quiet: true, run: () => this.setComplete(false, false) });
     this.panel.showTransition({
-      heading: status.done ? 'Lecture complete' : 'Recording finished',
-      stat: est !== undefined ? `Active ${fmtMin(activeMin)} · estimate ${fmtMin(est)}` : `Active ${fmtMin(activeMin)}`,
-      ...(delta ? { delta: { text: delta, tone: delta.includes('ahead') ? 'ahead' : delta.includes('behind') ? 'behind' : 'even' } } : {}),
+      heading: `${this.onBreak && !this.trail.returned ? 'On a break' : done ? 'Lecture complete' : 'Recording finished'}, ${fmtMin(activeMin)}`,
+      ...(est !== undefined ? { detail: [`Estimate ${fmtMin(est)}`, aheadBehindText(activeMin, est)].filter(Boolean).join('. ') } : {}),
       actions,
-      ...(this.onBreak
-        ? { note: "Paused. Start the next lecture when you're ready." }
-        : opts.advance
-        ? { countdownSec: opts.advance.sec, countdownLabel: `Next: ${opts.advance.title}`, onCountdownDone: () => void this.nav('next-lecture') }
-        : ended && desk.autoReturn
-        ? { countdownSec: desk.autoReturnSec > 0 ? desk.autoReturnSec : 10, countdownLabel: 'Back to Catch-up', onCountdownDone: () => void this.nav('back') }
-        : {}),
+      ...(advancing
+        ? { countdownSec: opts.advanceSec, onCountdownDone: () => void this.nav('next-lecture') }
+        : returning
+          ? { countdownSec: desk.autoReturnSec > 0 ? desk.autoReturnSec : 10, onCountdownDone: back }
+          : ended
+            ? {}
+            : { timeoutMs: 10_000 }),
     });
   }
 
   /* ---------------- captures ---------------- */
 
-  private capture(kind: CaptureEvent['kind'], sec: number, text?: string, tag?: BookmarkTag): void {
-    const ev = makeCapture(this.deps.newId(), kind, this.deps.lessonId, sec, Date.now(), text, tag);
+  private capture(kind: CaptureEvent['kind'], sec: number, text?: string): string {
+    const ev = makeCapture(this.deps.newId(), kind, this.deps.lessonId, sec, Date.now(), text);
+    this.updateCaptures((stored) => appendCapture(stored, ev), kind === 'note' ? `Note saved at ${fmtClock(sec)}` : undefined);
+    return ev.id;
+  }
+
+  /** A tag, a label or a reason for something already saved, or its undo. */
+  private amend(id: string, patch: CapturePatch): void {
+    const said = patch.removed ? 'Removed' : patch.text ? 'Saved' : undefined; // a tag shows as pressed
+    this.updateCaptures((stored) => amendCapture(stored, id, this.deps.newId(), patch), said);
+  }
+
+  /** One write after another, so a quick second change never works on an old list. */
+  private updateCaptures(change: (stored: unknown) => CaptureEvent[], said?: string): void {
     const key = STORAGE_KEYS.captures;
     this.capturesChain = this.capturesChain
       .then(async () => {
         const got = await chrome.storage.local.get(key);
-        await chrome.storage.local.set({ [key]: appendCapture(got[key], ev) });
-        const what = kind === 'bookmark' ? 'Bookmarked' : kind === 'note' ? 'Note saved' : 'Flagged as confusing';
-        this.panel.showBanner({ id: 'captured', tone: 'good', text: `${what} at ${fmtClock(sec)}.`, timeoutMs: 3500 });
+        await chrome.storage.local.set({ [key]: change(got[key]) });
+        if (said) this.panel.showBanner({ id: 'captured', text: said, timeoutMs: 2500 });
       })
       .catch(() => {
+        this.panel.endForm();
         this.panel.showBanner({ id: 'captured', text: 'Could not save. Reload the page and try again.', timeoutMs: 6000 });
       });
   }
@@ -593,9 +596,7 @@ export class LessonOverlayController {
     e.stopPropagation();
     switch (cmd) {
       case 'bookmark':
-        this.capture('bookmark', this.deps.getVideo()?.currentTime ?? 0);
-        break;
-      case 'bookmark-tag':
+      case 'label':
       case 'note':
       case 'confusion':
         this.panel.openForm(cmd);
@@ -603,8 +604,8 @@ export class LessonOverlayController {
       case 'toggle-complete':
         this.toggleComplete();
         break;
-      case 'minimise':
-        this.panel.toggleMinimised();
+      case 'buttons':
+        this.panel.toggle();
         break;
       case 'ask':
         this.ask.toggle();

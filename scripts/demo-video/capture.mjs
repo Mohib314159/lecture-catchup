@@ -276,7 +276,7 @@ async function run(ctx, { cut, view, root, outDir, demo, log }) {
   await lp.setViewportSize(LESSON_VIEWS[cut]);
   // The extension opened the tab before the route could attach: load it again through the mock.
   await lp.goto(`${HOST}/lesson/${demo.DEMO_LECTURE_ID}/classroom`);
-  const overlay = lp.locator('[data-lc-overlay] .panel');
+  const overlay = lp.locator('[data-lc-overlay] .rest');
   await need(overlay, 'the lecture overlay');
   const skip = lp.locator('[data-lc-skip-intro] button.skip');
   await need(skip, 'the Skip intro button');
@@ -299,11 +299,11 @@ async function run(ctx, { cut, view, root, outDir, demo, log }) {
   if (!np) fail('Next lecture did not open the next lecture');
   await np.setViewportSize(LESSON_VIEWS[cut]);
   await np.goto(`${HOST}/lesson/demo-m1-l16/classroom`);
-  await need(np.locator('[data-lc-overlay] .panel'), 'the overlay on the next lecture');
+  await need(np.locator('[data-lc-overlay] .rest'), 'the overlay on the next lecture');
   await need(np.locator('[data-lc-overlay] .title').filter({ hasText: /Compactness II/ }), 'the next lecture title');
   await np.evaluate(() => document.getElementById('v').play());
   await sleep(1500);
-  scenes.next = { ...(await live(np, 1.2)), panel: await box(np.locator('[data-lc-overlay] .panel'), 'overlay panel') };
+  scenes.next = { ...(await live(np, 1.2)), panel: await box(np.locator('[data-lc-overlay] .rest'), 'overlay panel') };
   await np.evaluate(() => document.getElementById('v').pause());
   await np.close();
 

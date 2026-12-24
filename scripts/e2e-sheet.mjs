@@ -200,14 +200,14 @@ try {
   await lp.goto(`${HOST}/lesson/${LESSON}/classroom`);
   await lp.waitForFunction(() => document.getElementById('v')?.readyState >= 1, null, { timeout: 15000 });
   const overlayClick = (text) => lp.evaluate((t) => {
-    const b = [...(document.querySelector('[data-lc-overlay]')?.shadowRoot?.querySelectorAll('button') ?? [])].find((x) => x.textContent === t && x.offsetParent);
+    const b = [...(document.querySelector('[data-lc-overlay]')?.shadowRoot?.querySelectorAll('button') ?? [])].find((x) => x.textContent.replace(/ in \d+ s$/, '') === t && x.getClientRects().length);
     b?.click();
     return !!b;
   }, text);
-  await waitFor(() => lp.evaluate(() => !!document.querySelector('[data-lc-overlay]')?.shadowRoot?.querySelector('.title')?.textContent));
+  await waitFor(() => lp.evaluate(() => !!document.querySelector('[data-lc-overlay]')?.shadowRoot?.querySelector('.rest')?.getAttribute('aria-label')));
   await lp.evaluate(() => { const v = document.getElementById('v'); v.muted = true; v.currentTime = 89; return v.play(); });
   // The extension only reuses a window it opened itself, so open the app from the player first.
-  await waitFor(() => overlayClick('Back to Catch-up'), 10000);
+  await waitFor(() => overlayClick('Catch-up'), 10000);
   app = await waitFor(async () => ctx.pages().find((p) => p.url().startsWith(appUrl)), 10000);
   await app.setViewportSize({ width: 1440, height: 900 });
   await app.getByRole('navigation').first().waitFor();

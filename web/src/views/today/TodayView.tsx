@@ -35,9 +35,10 @@ import { BandToday } from './looks/Band';
 
 // Lazy, so its fonts and styles stay out of the first load.
 const PadToday = lazy(() => import('./looks/Pad'));
+const ProofToday = lazy(() => import('./looks/Proof'));
 
 /** The looks other than the original, which is drawn below. All of them get the same data and actions. */
-const LOOK_VIEWS: Record<Exclude<Look, 'classic'>, ComponentType<TodayLookProps>> = { band: BandToday, pad: PadToday };
+const LOOK_VIEWS: Record<Exclude<Look, 'classic'>, ComponentType<TodayLookProps>> = { band: BandToday, pad: PadToday, proof: ProofToday };
 /** Looks that draw finished tasks after the others, so the keyboard walks the list in the order it is seen. */
 const DONE_LAST: Look[] = ['pad'];
 

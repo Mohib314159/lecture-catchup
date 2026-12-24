@@ -7,6 +7,7 @@ import { setLookLocal, useLook, type Look } from './appearance';
 const CARDS: { id: Look; name: string; blurb: string }[] = [
   { id: 'band', name: 'Band', blurb: 'One thing to do next, big and purple.' },
   { id: 'pad', name: 'Tear-off pad', blurb: 'Finish a task, rip off the page.' },
+  { id: 'proof', name: 'LaTeX', blurb: 'Today, typeset like a paper. QED.' },
   { id: 'classic', name: 'Original', blurb: 'Quiet and simple, with the menu down the side.' },
 ];
 
@@ -51,6 +52,31 @@ function LookPreview({ id }: { id: Look }) {
         {strip('#6a94f7', 8, 4)}
         {strip('#ff7f6b', 6, 8)}
         {strip('#bb91ff', 11, 12)}
+      </span>
+    );
+  }
+  if (id === 'proof') {
+    const serif = "'CMU Serif', 'Latin Modern Roman', Cambria, Georgia, serif";
+    const line = (n: string, w: number) => (
+      <span className="flex items-end gap-1" style={{ fontSize: 8, lineHeight: '10px' }}>
+        {n}
+        <span style={{ width: w, height: 3, marginBottom: 2, background: '#777' }} />
+        <span style={{ flex: 1, borderBottom: '1.5px dotted #111' }} />
+        <span style={{ width: 6, height: 6, border: '1px solid #111', marginBottom: 1 }} />
+      </span>
+    );
+    return (
+      <span className="flex h-full flex-col gap-[3px] px-[16%] py-2" style={{ background: '#fff', color: '#111', fontFamily: serif }}>
+        <span className="text-center" style={{ fontSize: 14, lineHeight: '15px' }}>Today</span>
+        <span className="mx-auto block h-[2px] w-[70%]" style={{ background: '#999' }} />
+        <span style={{ fontSize: 10, lineHeight: '12px', fontWeight: 700 }}>1&ensp;Carry on</span>
+        <span className="flex items-center justify-between">
+          <span style={{ width: '46%', height: 11, background: '#111' }} />
+          <span style={{ width: 9, height: 9, border: '1.5px solid #111' }} />
+        </span>
+        <span style={{ fontSize: 10, lineHeight: '12px', fontWeight: 700 }}>2&ensp;Lectures</span>
+        {line('2.1', 40)}
+        {line('2.2', 28)}
       </span>
     );
   }

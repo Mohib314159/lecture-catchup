@@ -1,9 +1,9 @@
-/** Short lines the looks share: the finish date, yesterday, and today's totals. Pure functions. */
+/** Short lines the looks share: the finish date, yesterday, today's totals and a row's note. Pure functions. */
 import { addDays, diffDays, type AppState, type EchoWatchRecord, type ISODate, type Plan } from '@core';
 import { dailySummary } from '@core/summary';
 import { formatDate, formatLeft, formatMin, pct } from '../../../lib/format';
 import type { OverallProgress } from '../../../lib/progress';
-import type { TodayModel } from '../model';
+import { progressWords, type Row, type TodayModel } from '../model';
 
 export interface FinishWords {
   /** 'Tue 12 Jan', or null when the plan has no end yet. */
@@ -65,4 +65,22 @@ export function overWords(model: TodayModel): string | null {
   if (t.capacityMin === 0 && t.plannedMin > 0) return 'Planned on a day off';
   const over = t.plannedMin - t.capacityMin;
   return over > 5 && t.capacityMin > 0 ? `${formatMin(over)} more than the ${formatMin(t.capacityMin)} you have today` : null;
+}
+
+/** The few words beside a task in a list: module, late, part, how far in or how long the recording is. */
+export function rowNote(row: Row): string {
+  const out = [row.moduleName];
+  if (row.late) out.push('late');
+  if (row.kind === 'sheet') {
+    if (row.part && row.part.n > 1) out.push(`part ${row.part.k} of ${row.part.n}`);
+  } else if (row.coverageNote) out.push(row.coverageNote);
+  else if (row.watchedFraction > 0.01 && row.watchedFraction < 0.99) out.push(progressWords(row));
+  else if (row.lecture && row.module) out.push(`${formatMin(row.lecture.durationMin)} at ${Number(row.module.playbackSpeed.toFixed(2))}×`);
+  return out.join(', ');
+}
+
+/** The latest finished task, for an Undo button. */
+export function lastDone(rows: Row[]): Row | undefined {
+  const at = (r: Row) => Number(r.entry?.at) || Date.parse(r.lecture?.doneAt ?? r.sheet?.doneAt ?? '') || 0;
+  return rows.filter((r) => r.done).sort((a, b) => at(a) - at(b)).pop();
 }

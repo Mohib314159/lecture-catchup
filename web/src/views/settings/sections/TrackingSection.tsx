@@ -141,7 +141,7 @@ export default function TrackingSection() {
       </Row>
       <Row
         label="Outro length"
-        help="The last minutes of a recording, where Mark complete appears on the player. Short recordings use at most their last quarter."
+        help="The last minutes of a recording, where Mark complete moves to the front on the player. Short recordings use at most their last quarter."
       >
         <Segmented
           size="sm"
@@ -150,7 +150,7 @@ export default function TrackingSection() {
           onChange={(v) => setTracking({ finalWindowMin: Number(v) })}
         />
       </Row>
-      <Row label="Prompt in the outro" help="Show a small Mark complete prompt on the player when you reach it.">
+      <Row label="Offer Mark complete in the outro" help="It moves to the front of the buttons on the player when you reach it. Nothing opens by itself.">
         <Segmented size="sm" options={ON_OFF} value={t.finalWindowPrompt ? 'on' : 'off'} onChange={(v) => setTracking({ finalWindowPrompt: v === 'on' })} />
       </Row>
       <Row
