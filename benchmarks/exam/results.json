@@ -152,6 +152,32 @@
    "all": 109
   }
  ],
+ "someTranscripts": [
+  {
+   "lecturesWithTranscript": 0,
+   "right": 67.3
+  },
+  {
+   "lecturesWithTranscript": 0.03,
+   "right": 67.3
+  },
+  {
+   "lecturesWithTranscript": 0.1,
+   "right": 67.7
+  },
+  {
+   "lecturesWithTranscript": 0.3,
+   "right": 67.2
+  },
+  {
+   "lecturesWithTranscript": 0.6,
+   "right": 66.5
+  },
+  {
+   "lecturesWithTranscript": 1,
+   "right": 74.5
+  }
+ ],
  "reading": {
   "papers": 23,
   "everyQuestionFound": 22,

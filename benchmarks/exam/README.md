@@ -51,6 +51,7 @@ With half the course, past papers then add nothing. The page doesn't know which 
 
 - Every question was found in 22 of 23 papers. The reader was adjusted on these same papers, so expect less on others. Scans can't be read.
 - A question's first lecture was on a right topic for 82 of 110 questions (77 from transcripts alone, 74 of 109 from titles alone). The settings were chosen on the first 8 papers and scored on the other 15. The page lets you change any lecture.
+- With transcripts for only some lectures it falls back to what titles alone give: 67% with a tenth of them, 75% with all. 0.9.0 dropped to 40% there, because a lecture with a transcript won on ordinary words.
 
 ## Limits
 

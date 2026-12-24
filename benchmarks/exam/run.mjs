@@ -135,11 +135,29 @@ const matching = Object.entries(sets).map(([name, set]) => {
   );
   return { name, right, all };
 });
+/** Most students have transcripts for some lectures only. Average of 12 random draws. */
+let seed = 3;
+const draw = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+const someTranscripts = [0, 0.03, 0.1, 0.3, 0.6, 1].map((share) => {
+  let right = 0;
+  let all = 0;
+  for (let k = 0; k < (share % 1 ? 12 : 1); k++) {
+    const match = core.lectureMatcher(lectures.map((l) => ({ ...l, text: draw() < share ? l.text : '' })));
+    for (const i of tests)
+      read[i].questions.forEach((q, n) => {
+        const best = Object.entries(match(q.text)).sort((x, y) => y[1] - x[1])[0]?.[0];
+        if (!papers[i].questions[n]) return;
+        all++;
+        right += Number(!!best && !!papers[i].questions[n][topicOf[best]]);
+      });
+  }
+  return { lecturesWithTranscript: share, right: round((100 * right) / all, 1) };
+});
 const reading = { papers: papers.length, everyQuestionFound: read.filter((p, i) => p.questions.length === papers[i].questions.length).length, questions: sum(papers.map((p) => p.questions.length)) };
-const out = { kind: 'observed-published-exams', scoredPapers: tests.length, course: { lectures: COURSE, time: HALF }, results, lectureResults, builtUp, differences, matching, reading };
+const out = { kind: 'observed-published-exams', scoredPapers: tests.length, course: { lectures: COURSE, time: HALF }, results, lectureResults, builtUp, differences, matching, someTranscripts, reading };
 writeFileSync(here('results.json'), `${JSON.stringify(out, null, 1)}\n`);
 console.table(results);
 console.table(lectureResults);
 console.table(builtUp);
 console.table(differences);
-console.log(JSON.stringify({ matching, reading }));
+console.log(JSON.stringify({ matching, someTranscripts, reading }));

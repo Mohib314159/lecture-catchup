@@ -199,7 +199,7 @@ function Papers({ moduleId, papers, lectures }: { moduleId: string; papers: Exam
             </button>
             {addButton}
           </div>
-          <p className="mt-1 text-xs leading-relaxed text-ink-3">Check the lecture beside each question. In our test on real exams, 3 in 4 landed on the right topic. If a topic isn’t taught any more, choose “Not in my lectures” and its marks stop counting.</p>
+          <p className="mt-1 text-xs leading-relaxed text-ink-3">Check the lecture beside each question. In our test on real exams, 2 in 3 landed on the right topic from titles alone, and 3 in 4 with transcripts. If a topic isn’t taught any more, choose “Not in my lectures” and its marks stop counting.</p>
           {lost > 0 && (
             <p className="num mt-2 text-xs leading-relaxed text-warn">
               {lost} of {all} questions have no lecture yet, so their marks aren’t counted. Choose one beside each, or give Catch-up more to go on (lecture titles, notes, or saved transcripts, which you can turn on in Settings) and press Match again.

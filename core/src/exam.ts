@@ -132,15 +132,18 @@ function scorer(texts: string[]): (words: Map<string, number>) => number[] {
 /** Lecture id -> share of the question, adding up to 1. Empty when nothing matches. */
 export type LectureShares = Record<string, number>;
 
-/** Titles and texts count the same: titles say what a lecture is about, transcripts catch what they leave out. */
+/** Titles say what a lecture is about, transcripts catch what they leave out. */
 export function lectureMatcher(lectures: readonly LectureText[]): (question: string) => LectureShares {
   const byTitle = scorer(lectures.map((l) => l.title));
   const byText = scorer(lectures.map((l) => l.text));
+  // With one transcript saved, that lecture would win every question on ordinary words. So texts only count
+  // as much as titles once every lecture has one.
+  const trust = (lectures.filter((l) => l.text.trim()).length / lectures.length) ** 2;
   const both = (text: string) => {
     const w = counts(text);
     const a = byTitle(w);
     const b = byText(w);
-    return a.map((x, i) => x + b[i]);
+    return a.map((x, i) => x + trust * b[i]);
   };
   return (question) => {
     const whole = both(question);

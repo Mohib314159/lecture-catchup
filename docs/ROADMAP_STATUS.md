@@ -1,4 +1,4 @@
-# Roadmap status (0.9.0)
+# Roadmap status (0.9.1)
 
 Read from the code, not from older docs. Audit base: commit 8839cf7 (0.5.0), updated for the changes in 0.6.0.
 DONE means implemented and covered by code or tests in simulated pages; it is not proof of behaviour on real Warwick or Edge.

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.1 (fairer matching when only some lectures have transcripts)
+
+- Exam priorities no longer sends most questions to the few lectures that have a transcript. In the test, with transcripts for a tenth of the lectures, 40% of questions landed on the right topic. Now it is 67%, the same as with titles alone.
+
 ## 0.9.0 (what to study first before an exam)
 
 - New: Exam priorities, on each module's page in Backlog. Add past papers as PDFs and say how many hours you have. Catch-up finds the questions and marks, works out which lecture each came from, and lists the lectures worth the most for the time they take, with the past questions to practise.

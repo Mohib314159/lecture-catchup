@@ -54,6 +54,11 @@ describe('lectureMatcher', () => {
     expect(match('Let A be a matrix. (a) Find its determinant by cofactors. (b) Find the eigenvalues and eigenvectors.')).toEqual(expect.objectContaining({ c: expect.any(Number), a: expect.any(Number) }));
   });
 
+  it('does not send everything to the one lecture that has a transcript', () => {
+    const one = lectureMatcher([{ id: 'x', title: 'Groups and subgroups', text: 'we use this to show that no group of this order is simple' }, { id: 'y', title: 'Sylow theorems', text: '' }, { id: 'z', title: 'Rings', text: '' }]);
+    expect(one('Use the Sylow theorems to show that no group of order 40 is simple.')).toEqual({ y: 1 });
+  });
+
   it('says nothing when nothing fits', () => {
     expect(match('Prove Lagrange.')).toEqual({});
     expect(lectureMatcher([])('Anything')).toEqual({});
