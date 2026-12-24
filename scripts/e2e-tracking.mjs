@@ -419,8 +419,10 @@ try {
     check('outro: seeking out and into the window again triggers once per lesson only', n === 1 && !ctx.pages().some((p) => p.url().includes(ids[3])), `completes=${n}`);
 
     // Previous lecture, in the study window the extension opened.
-    const prevTitle = (p) => ovOf(p, `const b = root.querySelector('[data-act="previous-lecture"]'); return b && !b.hidden ? b.title : null;`);
-    const press = (p, act) => ovOf(p, `root.querySelector('[data-act="${act}"]').click(); return true;`);
+    const prevTitle = (p) => ovOf(p, `const b = root.querySelector('[data-act="previous-lecture"]'); return b && b.getClientRects().length ? b.title : null;`); // only if it is really on screen
+    const press = (p, act) => ovOf(p, `const b = root.querySelector('[data-act="${act}"]'); if (!b?.getClientRects().length) return false; b.click(); return true;`);
+    const stay = (p) => ovOf(p, `[...root.querySelectorAll('button')].find((b) => b.textContent === 'Stay here' && b.getClientRects().length)?.click(); return true;`);
+    await stay(nextPage); // the lecture-complete card has its own buttons
     const goes = (p, id) => waitFor(() => p.url().includes(id), 12000, 200);
     check('previous: a fresh tab offers the lecture before this one', /Skip test 2$/.test(String(await prevTitle(nextPage))), String(await prevTitle(nextPage)));
     await press(nextPage, 'previous-lecture');
@@ -430,6 +432,7 @@ try {
     await nextPage.evaluate(() => { const v = document.getElementById('v'); v.muted = true; v.currentTime = 80; });
     await sleep(7000);
     check('previous: the lecture you came back to does not send you off again', nextPage.url().includes(ids[1]) && !(await ovOf(nextPage, `return !!root.querySelector('[data-countdown]');`)), nextPage.url().slice(0, 90));
+    await stay(nextPage);
     await press(nextPage, 'next-lecture'); // 3 is finished by now, so this goes from 2 to 4
     check('previous: going on again still works', !!(await goes(nextPage, ids[3])), nextPage.url().slice(0, 90));
     await ready(nextPage);
