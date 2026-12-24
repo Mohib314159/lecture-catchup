@@ -2,7 +2,7 @@
  * Lecture transcripts: parsing Echo360's transcript JSON (and VTT/SRT captions) and searching the
  * locally saved cues. Pure, deterministic, on-device. See docs/TRANSCRIPTS.md.
  */
-import { parseQuery, tokenize, type ParsedQuery, type Range } from './search';
+import { SearchIndex, parseQuery, tokenize, type ParsedQuery, type Range } from './search';
 import type { Lecture } from './types';
 
 export interface TranscriptCue {
@@ -190,6 +190,8 @@ export interface TranscriptHit {
   ranges: Range[];
   marker?: CueMarker;
   score: number;
+  /** One of the closest moments: not every word that was typed was said there. */
+  partial?: true;
 }
 
 export interface TranscriptGroup {
@@ -284,6 +286,93 @@ export function searchCues(cues: TranscriptCue[], query: string | ParsedQuery): 
     out.push({ sec: c.start, ...excerpt(text, idx.map((k) => [toks[k].s, toks[k].e] as Range)), ...(marker ? { marker } : {}), score });
   }
   return out;
+}
+
+const WINDOW_SEC = 60;
+const MOMENTS = 24;
+const MOMENTS_PER_LECTURE = 3;
+
+/**
+ * Transcripts by the minute, for questions: people rarely say every word of a question in one breath.
+ * Fed one transcript at a time, so the caller can spread the work out.
+ */
+export class TranscriptIndex {
+  private ix = new SearchIndex();
+  private have = new Map<string, { rec: TranscriptRecord; ids: string[] }>();
+
+  /** Already in, unchanged. Records are read afresh from storage, so they are compared by when they were fetched. */
+  has(rec: TranscriptRecord): boolean {
+    const old = this.have.get(rec.lessonId)?.rec;
+    return !!old && old.fetchedAt === rec.fetchedAt && old.cues.length === rec.cues.length;
+  }
+
+  put(rec: TranscriptRecord): void {
+    this.drop(rec.lessonId);
+    const by = new Map<number, string[]>();
+    for (const c of rec.cues) {
+      const w = Math.floor(c.start / WINDOW_SEC);
+      const list = by.get(w);
+      if (list) list.push(c.text);
+      else by.set(w, [c.text]);
+    }
+    const ids: string[] = [];
+    for (const [w, said] of by) {
+      const id = `${rec.lessonId}@${w}`;
+      ids.push(id);
+      this.ix.add({ id, type: 'lecture', title: '', text: said.join(' '), source: rec.lessonId, target: { kind: 'notes' } });
+    }
+    this.have.set(rec.lessonId, { rec, ids });
+  }
+
+  /** Forget transcripts that are no longer saved. */
+  keepOnly(lessonIds: ReadonlySet<string>): void {
+    for (const id of [...this.have.keys()]) if (!lessonIds.has(id)) this.drop(id);
+  }
+
+  private drop(lessonId: string): void {
+    for (const id of this.have.get(lessonId)?.ids ?? []) this.ix.remove(id);
+    this.have.delete(lessonId);
+  }
+
+  /** The best minutes, best first, as [lesson id, minute, what was said]. Only lessons `allowed` lets through. */
+  minutes(query: string, allowed: (lessonId: string) => boolean, limit = MOMENTS): { lessonId: string; minute: number; text: string; partial: boolean; score: number }[] {
+    return this.ix.find(query, { limit, bare: true, only: (d) => allowed(d.source) }).map((h) => ({
+      lessonId: h.doc.source,
+      minute: Number(h.doc.id.slice(h.doc.id.lastIndexOf('@') + 1)),
+      text: h.doc.text ?? '',
+      partial: !!h.partial,
+      score: h.score,
+    }));
+  }
+
+  /** Moments for lectures that word-for-word search found nothing in, best lecture first. */
+  moments(lectures: readonly Lecture[], query: string, moduleId: string | undefined, skip: ReadonlySet<string>): TranscriptGroup[] {
+    const byLesson = new Map<string, Lecture>();
+    for (const l of lectures) {
+      const key = transcriptKeyOf(l);
+      if (key && !skip.has(l.id) && (!moduleId || l.moduleId === moduleId)) byLesson.set(key, l);
+    }
+    const words = new Set(tokenize(query).map((t) => t.t));
+    const out = new Map<string, TranscriptGroup>();
+    for (const m of this.minutes(query, (id) => byLesson.has(id))) {
+      const lectureId = byLesson.get(m.lessonId)!.id;
+      let g = out.get(lectureId);
+      if (!g) out.set(lectureId, (g = { lectureId, lessonId: m.lessonId, hits: [], score: m.score }));
+      if (g.hits.length >= MOMENTS_PER_LECTURE) continue;
+      // Jump to the line of that minute that says most of it.
+      const cues = this.have.get(m.lessonId)!.rec.cues.filter((c) => Math.floor(c.start / WINDOW_SEC) === m.minute);
+      let best = cues[0];
+      let most = -1;
+      for (const c of cues) {
+        const n = new Set(tokensOf(c).filter((t) => t.t.length > 2 && words.has(t.t)).map((t) => t.t)).size;
+        if (n > most) [most, best] = [n, c];
+      }
+      const ranges = tokensOf(best).filter((t) => t.t.length > 2 && words.has(t.t)).map((t) => [t.s, t.e] as Range);
+      g.hits.push({ sec: best.start, ...excerpt(best.text, ranges), score: m.score, partial: true });
+    }
+    for (const g of out.values()) g.hits.sort((a, b) => a.sec - b.sec);
+    return [...out.values()];
+  }
 }
 
 /** Hits grouped by lecture, best lecture first. `lectures` also fixes the order between equals. */

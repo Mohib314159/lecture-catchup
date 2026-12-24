@@ -1,0 +1,740 @@
+[
+ {
+  "n": 0,
+  "kind": "page",
+  "answer": "algebra-notes/mit18_703s13_pra_l_8.pdf#5",
+  "question": "how can I tell a subgroup is normal just by looking at conjugacy classes?",
+  "words": "normal subgroup conjugacy classes",
+  "split": "test",
+  "typo": "normal subgroup conjugcay classes"
+ },
+ {
+  "n": 1,
+  "kind": "page",
+  "answer": "algebra-notes/mit18_703s13_pra_l_9.pdf#1",
+  "question": "when can a subgroup be the kernel of some homomorphism?",
+  "words": "quotient group left cosets",
+  "split": "test",
+  "typo": "quotinet group left cosets"
+ },
+ {
+  "n": 2,
+  "kind": "page",
+  "answer": "algebra-notes/mit18_703s13_pra_l_13.pdf#1",
+  "question": "what is a group called when it can't be broken down any further?",
+  "words": "simple group definition",
+  "split": "tune",
+  "typo": "simple group defniition"
+ },
+ {
+  "n": 3,
+  "kind": "page",
+  "answer": "algebra-notes/mit18_703s13_pra_l_13.pdf#5",
+  "question": "how big is the largest of the exceptional groups that don't fit a family?",
+  "words": "monster group order",
+  "split": "tune",
+  "typo": "monsetr group order"
+ },
+ {
+  "n": 4,
+  "kind": "page",
+  "answer": "algebra-notes/mit18_703s13_pra_l_20.pdf#1",
+  "question": "what do I need from a ring to be able to do division with remainder?",
+  "words": "euclidean domain definition",
+  "split": "tune",
+  "typo": "euclidean domain defiition"
+ },
+ {
+  "n": 5,
+  "kind": "page",
+  "answer": "algebra-notes/mit18_703s13_pra_l_7.pdf#2",
+  "question": "why is adding real numbers really the same as multiplying positive ones?",
+  "words": "exponential isomorphism real numbers",
+  "split": "tune",
+  "typo": "expoonential isomorphism real numbers"
+ },
+ {
+  "n": 6,
+  "kind": "page",
+  "answer": "algebra-notes/mit18_703s13_pra_l_22.pdf#2",
+  "question": "how can polynomials be used to check if a number is prime, and why is it slow?",
+  "words": "primality test polynomial",
+  "split": "tune",
+  "typo": "primality test pollynomial"
+ },
+ {
+  "n": 7,
+  "kind": "page",
+  "answer": "algebra-notes/mit18_703s13_pra_l_10.pdf#4",
+  "question": "why does dividing out by commutators make a group abelian?",
+  "words": "commutator subgroup abelian quotient",
+  "split": "test",
+  "typo": "commuutator subgroup abelian quotient"
+ },
+ {
+  "n": 8,
+  "kind": "page",
+  "answer": "algebra-notes/mit18_703s13_pra_l_21.pdf#2",
+  "question": "what does it mean to plug a value into a polynomial as a ring map?",
+  "words": "evaluation homomorphism kernel",
+  "split": "test",
+  "typo": "evaluation homoomrphism kernel"
+ },
+ {
+  "n": 9,
+  "kind": "page",
+  "answer": "algebra-notes/mit18_703s13_pra_l_7.pdf#1",
+  "question": "why are the triangle symmetries and permutations of three things the same group?",
+  "words": "isomorphism definition D3 S3",
+  "split": "tune",
+  "typo": "isomorpphism definition D3 S3"
+ },
+ {
+  "n": 10,
+  "kind": "page",
+  "answer": "algebra-notes/mit18_703s13_pra_l_10.pdf#3",
+  "question": "which subgroups stay put under every automorphism, not only conjugation?",
+  "words": "characteristic subgroup centre",
+  "split": "test",
+  "typo": "charateristic subgroup centre"
+ },
+ {
+  "n": 11,
+  "kind": "page",
+  "answer": "algebra-notes/mit18_703s13_pra_l_12.pdf#2",
+  "question": "how do you describe a group using generators and relations?",
+  "words": "group presentation free group",
+  "split": "test",
+  "typo": "group pressentation free group"
+ },
+ {
+  "n": 12,
+  "kind": "page",
+  "answer": "algebra-notes/mit18_703s13_pra_l_10.pdf#1",
+  "question": "proof that the image of a homomorphism looks like the group divided by its kernel",
+  "words": "first isomorphism theorem proof",
+  "split": "test",
+  "typo": "first isomorpihsm theorem proof"
+ },
+ {
+  "n": 13,
+  "kind": "page",
+  "answer": "algebra-notes/mit18_703s13_pra_l_8.pdf#2",
+  "question": "why is the set of things sent to the identity a subgroup?",
+  "words": "kernel is a subgroup",
+  "split": "tune",
+  "typo": "kernel is a subbgroup"
+ },
+ {
+  "n": 14,
+  "kind": "page",
+  "answer": "algebra-notes/mit18_703s13_pra_l_7.pdf#3",
+  "question": "can every group be thought of as a group of permutations?",
+  "words": "cayley's theorem",
+  "split": "test",
+  "typo": "cayley's thorem"
+ },
+ {
+  "n": 15,
+  "kind": "page",
+  "answer": "analysis-notes/mit18_100af20_lec53.pdf#2",
+  "question": "how do you show the least upper bound of 1 - 1/n is 1?",
+  "words": "supremum 1 - 1/n archimedean",
+  "split": "test",
+  "typo": "supremum 1 - 1/n archimeddean"
+ },
+ {
+  "n": 16,
+  "kind": "page",
+  "answer": "analysis-notes/mit18_100af20_lec142.pdf#3",
+  "question": "example of proving a function with a jump at zero isn't continuous",
+  "words": "not continuous negation epsilon delta",
+  "split": "test",
+  "typo": "not contiuous negation epsilon delta"
+ },
+ {
+  "n": 17,
+  "kind": "page",
+  "answer": "analysis-notes/mit18_100af20_lec182.pdf#3",
+  "question": "is there a continuous function you can't differentiate at any point?",
+  "words": "weierstrass nowhere differentiable",
+  "split": "test",
+  "typo": "weierstrass nowhere differentiiable"
+ },
+ {
+  "n": 18,
+  "kind": "page",
+  "answer": "analysis-notes/mit18_100af20_lec103.pdf#3",
+  "question": "when does adding up powers of r give a finite answer and what is it?",
+  "words": "geometric series sum",
+  "split": "test",
+  "typo": "geomeric series sum"
+ },
+ {
+  "n": 19,
+  "kind": "page",
+  "answer": "analysis-notes/mit18_100af20_lec123.pdf#3",
+  "question": "why does a series with alternating signs and shrinking terms converge?",
+  "words": "alternating series test",
+  "split": "test",
+  "typo": "altenrating series test"
+ },
+ {
+  "n": 20,
+  "kind": "page",
+  "answer": "analysis-notes/mit18_100af20_lec223.pdf#4",
+  "question": "where does the integration by parts formula come from?",
+  "words": "integration by parts proof",
+  "split": "tune",
+  "typo": "integratoin by parts proof"
+ },
+ {
+  "n": 21,
+  "kind": "page",
+  "answer": "analysis-notes/mit18_100af20_lec255.pdf#5",
+  "question": "bounding the constant in the polynomials that approximate a continuous function",
+  "words": "c_n less than sqrt n",
+  "split": "test",
+  "typo": null
+ },
+ {
+  "n": 22,
+  "kind": "page",
+  "answer": "diffyqs.pdf#243",
+  "question": "equation for how a plucked guitar string moves",
+  "words": "one dimensional wave equation",
+  "split": "test",
+  "typo": "one dimensinoal wave equation"
+ },
+ {
+  "n": 24,
+  "kind": "page",
+  "answer": "diffyqs.pdf#17",
+  "question": "what is the difference between an ODE and a PDE?",
+  "words": "classification of differential equations",
+  "split": "tune",
+  "typo": "classsification of differential equations"
+ },
+ {
+  "n": 25,
+  "kind": "page",
+  "answer": "diffyqs.pdf#238",
+  "question": "why does heat flow turn a rough starting temperature into a smooth one?",
+  "words": "heat equation smooths",
+  "split": "test",
+  "typo": "heat equattion smooths"
+ },
+ {
+  "n": 26,
+  "kind": "page",
+  "answer": "diffyqs.pdf#111",
+  "question": "what happens to a spring when you push it with a repeating force?",
+  "words": "forced oscillations resonance",
+  "split": "tune",
+  "typo": "forced oscillatins resonance"
+ },
+ {
+  "n": 27,
+  "kind": "page",
+  "answer": "diffyqs.pdf#298",
+  "question": "what does multiplying by an exponential do to a Laplace transform?",
+  "words": "laplace shifting property",
+  "split": "tune",
+  "typo": "laplace shiftng property"
+ },
+ {
+  "n": 28,
+  "kind": "page",
+  "answer": "diffyqs.pdf#187",
+  "question": "solving a system with a forcing term by splitting it along eigenvectors",
+  "words": "nonhomogeneous systems eigenvector decomposition",
+  "split": "tune",
+  "typo": "nonhomogeneuos systems eigenvector decomposition"
+ },
+ {
+  "n": 29,
+  "kind": "page",
+  "answer": "diffyqs.pdf#334",
+  "question": "practice questions on finding the radius of convergence",
+  "words": "power series exercises radius of convergence",
+  "split": "test",
+  "typo": "power series exercises radius of connvergence"
+ },
+ {
+  "n": 30,
+  "kind": "page",
+  "answer": "diffyqs.pdf#219",
+  "question": "why does an odd function have no cosine terms in its Fourier series?",
+  "words": "sine and cosine series odd function",
+  "split": "test",
+  "typo": "sine and cosine series odd functoin"
+ },
+ {
+  "n": 31,
+  "kind": "page",
+  "answer": "diffyqs.pdf#413",
+  "question": "how do I know whether a linear system has one solution or infinitely many?",
+  "words": "free variables pivot unique solution",
+  "split": "test",
+  "typo": "free varibales pivot unique solution"
+ },
+ {
+  "n": 32,
+  "kind": "page",
+  "answer": "diffyqs.pdf#155",
+  "question": "what are the natural ways two connected carts swing?",
+  "words": "normal modes of oscillation",
+  "split": "test",
+  "typo": "normal modes of oscilation"
+ },
+ {
+  "n": 33,
+  "kind": "page",
+  "answer": "diffyqs.pdf#386",
+  "question": "what is n-dimensional space and how do you add vectors in it?",
+  "words": "n-tuples vectors operations",
+  "split": "tune",
+  "typo": "n-tuples vectors opeerations"
+ },
+ {
+  "n": 34,
+  "kind": "page",
+  "answer": "diffyqs.pdf#324",
+  "question": "heat in an endless rod when you control the flow at one end",
+  "words": "laplace half-infinite rod heat flux",
+  "split": "test",
+  "typo": "lapplace half-infinite rod heat flux"
+ },
+ {
+  "n": 35,
+  "kind": "page",
+  "answer": "diffyqs.pdf#134",
+  "question": "how do you find the inverse of a big matrix by row operations?",
+  "words": "computing matrix inverse",
+  "split": "tune",
+  "typo": "computng matrix inverse"
+ },
+ {
+  "n": 36,
+  "kind": "page",
+  "answer": "diffyqs.pdf#55",
+  "question": "exercises on drawing phase diagrams and deciding which critical points are stable",
+  "words": "autonomous equations exercises phase diagram",
+  "split": "test",
+  "typo": "autonnomous equations exercises phase diagram"
+ },
+ {
+  "n": 37,
+  "kind": "page",
+  "answer": "diffyqs.pdf#381",
+  "question": "what is the shape that chaotic solutions settle towards?",
+  "words": "strange attractor",
+  "split": "test",
+  "typo": "strange attraactor"
+ },
+ {
+  "n": 38,
+  "kind": "transcript",
+  "answer": "linear-transcripts/lecture-11-matrix-spaces-rank-1-small-world-graphs@37",
+  "question": "dimensions of the four subspaces of a rank one matrix",
+  "words": "rank one matrix null space dimension",
+  "split": "test",
+  "typo": "rank one matrix null space dimenssion"
+ },
+ {
+  "n": 39,
+  "kind": "transcript",
+  "answer": "linear-transcripts/lecture-10-the-four-fundamental-subspaces@3",
+  "question": "the professor corrects his mistake about independent columns",
+  "words": "equal rows not invertible row space",
+  "split": "tune",
+  "typo": "equal rows not inveritble row space"
+ },
+ {
+  "n": 40,
+  "kind": "transcript",
+  "answer": "linear-transcripts/lecture-30-linear-transformations-and-their-matrices@48",
+  "question": "how do you write the matrix for taking a derivative?",
+  "words": "matrix of linear transformation derivative",
+  "split": "tune",
+  "typo": "matrix of linear trasformation derivative"
+ },
+ {
+  "n": 41,
+  "kind": "transcript",
+  "answer": "linear-transcripts/lecture-6-column-space-and-nullspace@10",
+  "question": "why is the overlap of two subspaces also a subspace?",
+  "words": "intersection of subspaces",
+  "split": "tune",
+  "typo": "intersectiion of subspaces"
+ },
+ {
+  "n": 42,
+  "kind": "transcript",
+  "answer": "linear-transcripts/lecture-20-cramers-rule-inverse-matrix-and-volume@40",
+  "question": "what happens to a box's volume if you double one side, and how does that match the determinant?",
+  "words": "determinant volume of box",
+  "split": "test",
+  "typo": "determiannt volume of box"
+ },
+ {
+  "n": 43,
+  "kind": "transcript",
+  "answer": "linear-transcripts/lecture-12-graphs-networks-incidence-matrices@42",
+  "question": "why does nodes minus edges plus loops always come out as one?",
+  "words": "euler's formula graph",
+  "split": "test",
+  "typo": "euler's forrmula graph"
+ },
+ {
+  "n": 44,
+  "kind": "transcript",
+  "answer": "linear-transcripts/lecture-29-singular-value-decomposition@1",
+  "question": "which factorisation works for absolutely every matrix?",
+  "words": "singular value decomposition",
+  "split": "test",
+  "typo": "singular value decompoosition"
+ },
+ {
+  "n": 45,
+  "kind": "transcript",
+  "answer": "linear-transcripts/lecture-7-solving-ax-0-pivot-variables-special-solutions@26",
+  "question": "why do the special solutions have the free column numbers with the signs flipped?",
+  "words": "special solutions free columns signs",
+  "split": "tune",
+  "typo": "special solutioons free columns signs"
+ },
+ {
+  "n": 46,
+  "kind": "transcript",
+  "answer": "linear-transcripts/lecture-30-linear-transformations-and-their-matrices@10",
+  "question": "is turning the whole plane by 45 degrees a linear transformation?",
+  "words": "rotation linear transformation",
+  "split": "test",
+  "typo": "rotation linear transformtion"
+ },
+ {
+  "n": 47,
+  "kind": "transcript",
+  "answer": "linear-transcripts/lecture-14-orthogonal-vectors-and-subspaces@12",
+  "question": "where does the test for perpendicular vectors come from?",
+  "words": "orthogonal vectors pythagoras dot product zero",
+  "split": "test",
+  "typo": "orthogoal vectors pythagoras dot product zero"
+ },
+ {
+  "n": 48,
+  "kind": "transcript",
+  "answer": "linear-transcripts/lecture-30-linear-transformations-and-their-matrices@8",
+  "question": "why is shifting the plane not linear?",
+  "words": "shift plane not linear transformation",
+  "split": "test",
+  "typo": "shift plane not linear transfomration"
+ },
+ {
+  "n": 49,
+  "kind": "transcript",
+  "answer": "linear-transcripts/lecture-31-change-of-basis-image-compression@30",
+  "question": "why are the wavelet vectors a nice basis?",
+  "words": "wavelet basis orthogonal",
+  "split": "test",
+  "typo": "wavelet basis orthoonal"
+ },
+ {
+  "n": 50,
+  "kind": "transcript",
+  "answer": "linear-transcripts/lecture-14-orthogonal-vectors-and-subspaces@27",
+  "question": "can two perpendicular lines in 3D be the row space and null space?",
+  "words": "orthogonal subspaces three dimensions",
+  "split": "test",
+  "typo": "orthhogonal subspaces three dimensions"
+ },
+ {
+  "n": 51,
+  "kind": "transcript",
+  "answer": "linear-transcripts/lecture-4-factorization-into-a-lu@8",
+  "question": "first example of getting from A to U with an elimination matrix",
+  "words": "elimination two by two LU",
+  "split": "tune",
+  "typo": "elmination two by two LU"
+ },
+ {
+  "n": 52,
+  "kind": "transcript",
+  "answer": "linear-transcripts/lecture-25-symmetric-matrices-and-positive-definiteness@17",
+  "question": "why do you take the conjugate when finding the length of a complex vector?",
+  "words": "x bar transpose x complex",
+  "split": "test",
+  "typo": "x bar trnaspose x complex"
+ },
+ {
+  "n": 53,
+  "kind": "transcript",
+  "answer": "linear-transcripts/lecture-24-markov-matrices-fourier-series@27",
+  "question": "people moving between California and Massachusetts each year",
+  "words": "markov matrix population california",
+  "split": "test",
+  "typo": "markov matrix popualtion california"
+ },
+ {
+  "n": 54,
+  "kind": "transcript",
+  "answer": "analysis-transcripts/18100a-lecture-22-multicam@5",
+  "question": "why can you split an integral at a point in the middle?",
+  "words": "additivity riemann integral",
+  "split": "test",
+  "typo": "additivtiy riemann integral"
+ },
+ {
+  "n": 55,
+  "kind": "transcript",
+  "answer": "analysis-transcripts/18100a-lecture-7-multicam@47",
+  "question": "what does it mean to pick out some terms of a sequence in order?",
+  "words": "subsequence definition",
+  "split": "tune",
+  "typo": "subseuence definition"
+ },
+ {
+  "n": 56,
+  "kind": "transcript",
+  "answer": "analysis-transcripts/18100a-lecture-24-multicam@33",
+  "question": "when can you swap two limits to show the limit function is continuous?",
+  "words": "uniform limit continuous interchange limits",
+  "split": "tune",
+  "typo": "uniform limit continuous interchage limits"
+ },
+ {
+  "n": 57,
+  "kind": "transcript",
+  "answer": "analysis-transcripts/18100a-lecture-16-multicam2@13",
+  "question": "proof that a continuous function on a closed interval can't blow up",
+  "words": "continuous function bounded bolzano-weierstrass",
+  "split": "test",
+  "typo": "cotninuous function bounded bolzano-weierstrass"
+ },
+ {
+  "n": 58,
+  "kind": "transcript",
+  "answer": "analysis-transcripts/18100a-lecture-7-multicam@8",
+  "question": "why does the sequence flipping between plus and minus one have no limit?",
+  "words": "(-1)^n does not converge",
+  "split": "test",
+  "typo": "(-1)^n does not convege"
+ },
+ {
+  "n": 59,
+  "kind": "transcript",
+  "answer": "analysis-transcripts/18100a-lecture-2-multicammp4@32",
+  "question": "what does it mean for a set to be countable?",
+  "words": "countable uncountable definition",
+  "split": "test",
+  "typo": "countable uncounable definition"
+ },
+ {
+  "n": 60,
+  "kind": "transcript",
+  "answer": "analysis-transcripts/18100a-lecture-2-multicammp4@66",
+  "question": "proof about natural numbers and products of primes having the same size",
+  "words": "cardinality prime factorization rationals",
+  "split": "test",
+  "typo": "cardinality prime factrization rationals"
+ },
+ {
+  "n": 61,
+  "kind": "transcript",
+  "answer": "analysis-transcripts/18100a-lecture-14-multicam@5",
+  "question": "why can't you just plug in zero to find the limit of x sin(1/x)?",
+  "words": "x sin 1/x limit",
+  "split": "test",
+  "typo": null
+ },
+ {
+  "n": 62,
+  "kind": "transcript",
+  "answer": "analysis-transcripts/18100a-lecture-17-multicam@41",
+  "question": "why does x squared stop being uniformly continuous on the whole real line?",
+  "words": "x^2 not uniformly continuous",
+  "split": "test",
+  "typo": "x^2 not uniformly continous"
+ },
+ {
+  "n": 63,
+  "kind": "transcript",
+  "answer": "analysis-transcripts/18100a-lecture-16-multicam2@46",
+  "question": "halving an interval again and again to find a root",
+  "words": "bisection midpoint intermediate value theorem",
+  "split": "test",
+  "typo": "bisection midpoint intermedate value theorem"
+ },
+ {
+  "n": 64,
+  "kind": "transcript",
+  "answer": "analysis-transcripts/18100a-lecture-25-multicam@67",
+  "question": "how is uniform continuity used to prove continuous functions can be integrated?",
+  "words": "riemann integral uniform continuity max min",
+  "split": "test",
+  "typo": "riemann integral uniform continuty max min"
+ },
+ {
+  "n": 65,
+  "kind": "transcript",
+  "answer": "analysis-transcripts/18100a-lecture-7-multicam@41",
+  "question": "showing a number is zero because its size is below every epsilon",
+  "words": "absolute value L less than epsilon",
+  "split": "tune",
+  "typo": "absloute value L less than epsilon"
+ },
+ {
+  "n": 66,
+  "kind": "transcript",
+  "answer": "analysis-transcripts/18100a-lecture-22-multicam@21",
+  "question": "if one function is below another, is its integral smaller too?",
+  "words": "integral preserves inequality",
+  "split": "tune",
+  "typo": "integral preserves inqeuality"
+ },
+ {
+  "n": 67,
+  "kind": "page",
+  "answer": "algebra-notes/mit18_703s13_pra_l_3.pdf#5",
+  "question": "how many cosets do the even integers have inside the integers?",
+  "words": "index of a subgroup",
+  "split": "tune",
+  "typo": "index of a subrgoup"
+ },
+ {
+  "n": 68,
+  "kind": "page",
+  "answer": "algebra-notes/mit18_703s13_pra_l_14.pdf#1",
+  "question": "what are the rules a ring has to follow?",
+  "words": "ring axioms",
+  "split": "test",
+  "typo": "ring axoims"
+ },
+ {
+  "n": 69,
+  "kind": "page",
+  "answer": "algebra-notes/mit18_703s13_pra_l_9.pdf#3",
+  "question": "checking that multiplying cosets really gives a group",
+  "words": "G/H group axioms cosets",
+  "split": "test",
+  "typo": "G/H group axiooms cosets"
+ },
+ {
+  "n": 70,
+  "kind": "page",
+  "answer": "algebra-notes/mit18_703s13_pra_l_21.pdf#1",
+  "question": "which polynomials have a multiplicative inverse?",
+  "words": "units in polynomial ring",
+  "split": "test",
+  "typo": "units in polnomial ring"
+ },
+ {
+  "n": 71,
+  "kind": "page",
+  "answer": "algebra-notes/mit18_703s13_pra_l_19.pdf#3",
+  "question": "is something you can't factor always prime?",
+  "words": "irreducible vs prime element",
+  "split": "tune",
+  "typo": "irreudcible vs prime element"
+ },
+ {
+  "n": 72,
+  "kind": "page",
+  "answer": "algebra-notes/mit18_703s13_pra_l_22.pdf#8",
+  "question": "last part of the proof that the fast primality test is right, using a finite field",
+  "words": "AKS proof finite field",
+  "split": "test",
+  "typo": "AKS proof fiite field"
+ },
+ {
+  "n": 73,
+  "kind": "page",
+  "answer": "algebra-notes/mit18_703s13_pra_l_1.pdf#2",
+  "question": "does RF mean do R first or F first?",
+  "words": "symmetries of a triangle composition",
+  "split": "test",
+  "typo": "symmetries of a triangle compostion"
+ },
+ {
+  "n": 74,
+  "kind": "page",
+  "answer": "analysis-notes/mit18_100af20_lec195.pdf#2",
+  "question": "how do you prove the derivative of a function inside a function?",
+  "words": "chain rule proof relative maximum",
+  "split": "test",
+  "typo": "chain rule proof relaitve maximum"
+ },
+ {
+  "n": 75,
+  "kind": "page",
+  "answer": "analysis-notes/mit18_100af20_lec255.pdf#4",
+  "question": "can any continuous function be approximated by polynomials?",
+  "words": "weierstrass approximation theorem",
+  "split": "test",
+  "typo": "weierstrass approximatiion theorem"
+ },
+ {
+  "n": 76,
+  "kind": "page",
+  "answer": "analysis-notes/mit18_100af20_lec194.pdf#3",
+  "question": "why does every set of natural numbers have a smallest element?",
+  "words": "well-ordering property induction",
+  "split": "test",
+  "typo": "well-ordering property inuction"
+ },
+ {
+  "n": 77,
+  "kind": "page",
+  "answer": "analysis-notes/mit18_100af20_lec113.pdf#4",
+  "question": "why does 1/n^p add up to something finite when p is bigger than 1?",
+  "words": "p-series converges proof",
+  "split": "test",
+  "typo": "p-series converes proof"
+ },
+ {
+  "n": 78,
+  "kind": "page",
+  "answer": "analysis-notes/mit18_100af20_lec255.pdf#6",
+  "question": "where the approximating polynomials are shown to get close everywhere at once",
+  "words": "P_n converges uniformly to f proof",
+  "split": "tune",
+  "typo": "P_n conveges uniformly to f proof"
+ },
+ {
+  "n": 79,
+  "kind": "page",
+  "answer": "analysis-notes/mit18_100af20_lec163.pdf#1",
+  "question": "do continuous functions on a closed interval always reach a highest and lowest value?",
+  "words": "min max theorem bounded function",
+  "split": "test",
+  "typo": "min max theorem bounded functoin"
+ },
+ {
+  "n": 80,
+  "kind": "page",
+  "answer": "analysis-notes/mit18_100af20_lec123.pdf#2",
+  "question": "showing the exponential series converges for every x",
+  "words": "ratio test x^n/n!",
+  "split": "test",
+  "typo": null
+ },
+ {
+  "n": 81,
+  "kind": "page",
+  "answer": "analysis-notes/mit18_100af20_lec113.pdf#2",
+  "question": "why does a series of positive terms converge exactly when its partial sums don't grow forever?",
+  "words": "non-negative series bounded partial sums",
+  "split": "test",
+  "typo": "non-negative series bounnded partial sums"
+ },
+ {
+  "n": 82,
+  "kind": "page",
+  "answer": "analysis-notes/mit18_100af20_lec83.pdf#3",
+  "question": "why is the limit of a sum the sum of the limits?",
+  "words": "limit of sum of sequences proof",
+  "split": "test",
+  "typo": "limit of sum of sequecnes proof"
+ }
+]

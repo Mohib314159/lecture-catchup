@@ -8,7 +8,8 @@
  *   term is also a prefix match, so results appear while typing.
  * - Field boosts: title > body (notes etc.) > text (PDF pages).
  * - A term that occurs nowhere (a typo) falls back to the closest spellings that do, and the hits say so.
- * - Never invents matches otherwise: a document is returned only if every term really occurs in it.
+ * - find() is what the app shows: documents with every term first, then the closest ones, marked `partial`.
+ *   search() alone never invents matches: a document is returned only if every term really occurs in it.
  */
 import type { AppState, LibraryResource, ModuleId, NoteTarget } from './types';
 
@@ -57,6 +58,8 @@ export interface SearchHit {
   snippet?: { field: SearchField; text: string; ranges: Range[] };
   /** Found through a close spelling of something typed, not the word itself. */
   close?: true;
+  /** Doesn't contain every word that was typed: one of the closest matches. */
+  partial?: true;
 }
 
 export interface SearchFilters {
@@ -64,6 +67,10 @@ export interface SearchFilters {
   /** Only these types. Empty or missing = all. */
   types?: SearchType[];
   limit?: number;
+  /** Any other condition. Only for an index in the same thread. */
+  only?: (doc: SearchDoc) => boolean;
+  /** Leave out highlights and excerpts, which take most of the time in a long list. */
+  bare?: boolean;
 }
 
 export interface IndexStats {
@@ -182,6 +189,18 @@ export function parseQuery(q: string): ParsedQuery {
 /* Index                                                               */
 /* ------------------------------------------------------------------ */
 
+/** Stemmed words that say nothing about the subject of a question. */
+export const SMALL_WORDS = new Set(
+  terms(
+    `a about after all also always an and any are as at be because been before being between both but by can could did do does doing done
+    each ever every explain explained explains for from get gets give given gives going had has have having he her him his how i if in into
+    is it its just know let like look looks make makes me mean means more most my need no not of off on one only or other our out over
+    really said same say says she should show showing shows so some still such tell than that the their them then there these they thing
+    things this those through to too up us use used very was way ways we were what when where whether which while who whole why will with
+    work works would you your lecturer lecture professor`,
+  ),
+);
+
 const FIELDS: SearchField[] = ['title', 'body', 'text'];
 const BOOST: Record<SearchField, number> = { title: 3, body: 1.6, text: 1 };
 const K1 = 1.2;
@@ -199,6 +218,11 @@ interface Stored {
 type Posting = [number, number, number]; // tf per field: title, body, text
 
 const clean = (s: string | undefined) => (s ?? '').replace(/\s+/g, ' ').trim();
+
+/** With fewer hits than this, the closest matches are added: at most CLOSEST_HITS, none scoring under this share of the best. */
+const ENOUGH_HITS = 10;
+const CLOSEST_HITS = 20;
+const CLOSEST_SHARE = 0.4;
 
 /** Shortest word that is ever matched by a close spelling. */
 const MIN_CLOSE_LEN = 5;
@@ -337,7 +361,36 @@ export class SearchIndex {
   }
 
   search(query: string, filters: SearchFilters = {}): SearchHit[] {
+    return this.rank(parseQuery(query), filters, false);
+  }
+
+  /**
+   * What the search box shows: everything that contains every word, then, if that is only a few, the closest
+   * matches. So a whole question finds its page although no page repeats all of its words.
+   */
+  find(query: string, filters: SearchFilters = {}): SearchHit[] {
+    const all = this.search(query, filters);
+    if (all.length >= ENOUGH_HITS) return all;
+    const have = new Set(all.map((h) => h.doc.id));
+    const near = this.ask(query, { ...filters, limit: ENOUGH_HITS + CLOSEST_HITS }).filter((h) => !have.has(h.doc.id));
+    const least = (near[0]?.score ?? 0) * CLOSEST_SHARE;
+    return [...all, ...near.filter((h) => h.score >= least).slice(0, CLOSEST_HITS).map((h) => ({ ...h, partial: true as const }))].slice(0, filters.limit ?? 100);
+  }
+
+  /**
+   * Best matches for a question in plain words: small words are ignored and not every other word has to occur.
+   * Quoted phrases still do.
+   */
+  ask(query: string, filters: SearchFilters = {}): SearchHit[] {
     const pq = parseQuery(query);
+    const keep = pq.words.map((w, i) => ({ w, i })).filter(({ w }) => !SMALL_WORDS.has(w));
+    if (!keep.length) return this.rank(pq, filters, false);
+    const at = pq.prefix?.kind === 'word' ? keep.findIndex(({ i }) => i === pq.prefix!.index) : -1;
+    const prefix = pq.prefix?.kind === 'word' ? (at >= 0 ? { kind: 'word' as const, index: at } : null) : pq.prefix;
+    return this.rank({ words: keep.map(({ w }) => w), phrases: pq.phrases, prefix }, filters, true);
+  }
+
+  private rank(pq: ParsedQuery, filters: SearchFilters, any: boolean): SearchHit[] {
     const groups: { terms: string[]; exact: boolean; word: boolean }[] = []; // each group: alternatives for one required term
     const expand = (term: string, prefix: boolean): string[] => {
       if (!prefix || term.length < 2) return [term];
@@ -376,12 +429,16 @@ export class SearchIndex {
       for (const t of g.terms) for (const id of this.post.get(t)?.keys() ?? []) ids.add(id);
       return ids;
     });
-    sets.sort((a, b) => a.size - b.size);
-    let cand = sets[0];
-    for (let i = 1; i < sets.length && cand.size; i++) {
-      const next = new Set<string>();
-      for (const id of cand) if (sets[i].has(id)) next.add(id);
-      cand = next;
+    let cand: Set<string>;
+    if (any) cand = new Set(sets.flatMap((s) => [...s]));
+    else {
+      sets.sort((a, b) => a.size - b.size);
+      cand = sets[0];
+      for (let i = 1; i < sets.length && cand.size; i++) {
+        const next = new Set<string>();
+        for (const id of cand) if (sets[i].has(id)) next.add(id);
+        cand = next;
+      }
     }
     if (!cand.size) return [];
 
@@ -394,6 +451,7 @@ export class SearchIndex {
       const st = this.docs.get(id)!;
       if (filters.moduleId && st.doc.moduleId !== filters.moduleId) continue;
       if (types && !types.has(st.doc.type)) continue;
+      if (filters.only && !filters.only(st.doc)) continue;
       if (pq.phrases.length) {
         const ok = pq.phrases.every((ph, pi) => {
           const pre = pq.prefix?.kind === 'phrase' && pq.prefix.index === pi;
@@ -421,6 +479,7 @@ export class SearchIndex {
 
     hits.sort((a, b) => b.score - a.score || typeOrder(a.doc.type) - typeOrder(b.doc.type) || (a.doc.id < b.doc.id ? -1 : 1));
     const top = hits.slice(0, filters.limit ?? 100);
+    if (filters.bare) return top;
     const matcher = buildMatcher(groups);
     for (const h of top) {
       const st = this.docs.get(h.doc.id)!;

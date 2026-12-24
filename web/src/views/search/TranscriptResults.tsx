@@ -4,7 +4,7 @@ import { useViewState } from '../../state/viewState';
 import { searchTranscripts, type TranscriptGroup, type TranscriptHit } from '@core';
 import { formatSec } from '@core/search';
 import { openLecture } from '../../state/workspace';
-import { useTranscripts } from '../../state/transcripts';
+import { useTranscriptMinutes, useTranscripts } from '../../state/transcripts';
 import { useAppState } from '../../state/store';
 import { ModuleDot } from '../../components/ui';
 import { Marked } from './parts';
@@ -34,10 +34,14 @@ export function useTranscriptResults(query: string, moduleId: string, active: bo
     return () => clearTimeout(t);
   }, [query]);
 
-  const groups = useMemo(
-    () => (active && term.trim() ? searchTranscripts(records, lectures, term.trim(), moduleId || undefined) : []),
-    [active, records, lectures, term, moduleId],
-  );
+  const asking = active && !!term.trim();
+  const minutes = useTranscriptMinutes(asking);
+  const groups = useMemo(() => {
+    if (!asking) return [];
+    const exact = searchTranscripts(records, lectures, term.trim(), moduleId || undefined);
+    if (exact.length >= GROUPS_SHOWN || !minutes) return exact;
+    return [...exact, ...minutes.moments(lectures, term.trim(), moduleId || undefined, new Set(exact.map((g) => g.lectureId)))];
+  }, [asking, records, lectures, term, moduleId, minutes]);
   const shown = useMemo(
     () =>
       (all ? groups : groups.slice(0, GROUPS_SHOWN)).map((g) => {
@@ -113,6 +117,7 @@ export function TranscriptResults({
                     <span className="min-w-0 flex-1 break-words text-xs leading-relaxed text-ink-2">
                       <Marked text={hit.snippet} ranges={hit.ranges} />
                     </span>
+                    {hit.partial && <span className="shrink-0 text-2xs text-ink-4">closest moment</span>}
                     {hit.marker && <span className="shrink-0 text-2xs text-ink-4">possible {hit.marker}</span>}
                   </button>
                 );

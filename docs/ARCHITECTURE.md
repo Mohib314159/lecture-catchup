@@ -46,7 +46,13 @@ The service worker manages one app window, one study window and a minimised help
 - Estimate = duration / speed x (1 + overhead) x learned velocity.
 - Each day is filled within comfort bands, stretching only when a target needs it.
 - Sheets are placed after their lectures.
-- Re-plans from today on every open.
+- Re-plans from today on every open. The plan that was shown is saved (`AppState.kept`) and `replan.ts` moves only what has to move. A new plan is made when the settings change, or when keeping the old one would cost a deadline.
+
+## Search and answers
+
+- `core/src/search.ts`: an inverted index, built in a worker. Every word first, then the closest matches. Pages are added as PDFs are saved or changed.
+- `core/src/transcripts.ts`: saved transcripts indexed by the minute, two per step so the page stays responsive.
+- `core/src/answer.ts` and `web/src/state/answer.ts`: the browser's built-in model (Prompt API) reads the best five pages and three lecture minutes one at a time. An answer is shown only if its words are in the extract and a separate question to the model agrees. Solutions that are still hidden are never read.
 
 ## Storage keys
 

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.8.0 (plans that stay put, whole questions in Search)
+
+- After a missed day, a day off or new work, your plan stays as it was and only what has to move does. In tests on made-up backlogs, a missed day used to move about 136 of 157 items. Now it moves about 15, and you finish on the same day.
+- If keeping the plan would make a sheet late that a new plan would save, you get the new plan. Plan > Adjust > Make a new plan does it by hand.
+- Undo after a day off or a missed day puts the plan back exactly.
+- Search takes whole questions. When no page has every word, it shows the closest ones and says so. Lecture transcripts work the same way, down to the minute.
+- In a test on 82 questions about real open courses, half of them full sentences now bring up the right place in the first five results. Before, none did.
+- Experimental: where your browser has its own language model, Search can answer a question from your pages and transcripts, with the exact line and a link to it. It runs on your computer, only when you ask, and nothing is sent. The model is small and often wrong (6 of 16 answers in our test), so check the source.
+
 ## 0.7.0 (your timetable on Today, faster search, sharper pictures)
 
 - A timetable file from Tabula (Export as iCal) now shows today's classes on Today, with their time and place, and each lecture's recording once it is posted.

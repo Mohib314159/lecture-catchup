@@ -15,7 +15,7 @@ self.onmessage = (e: MessageEvent<In>) => {
       for (const d of m.upsert) index.add(d);
       self.postMessage({ id: m.id, ok: true });
     } else {
-      self.postMessage({ id: m.id, ok: true, hits: index.search(m.q, m.filters) });
+      self.postMessage({ id: m.id, ok: true, hits: index.find(m.q, m.filters) });
     }
   } catch (err) {
     self.postMessage({ id: m.id, ok: false, error: String(err) });

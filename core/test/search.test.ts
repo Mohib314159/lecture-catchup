@@ -74,6 +74,29 @@ describe('search', () => {
     expect(editDistance('abc', 'abcdef', 2)).toBe(3);
   });
 
+  it('answers a whole question with the closest pages, after any that have every word', () => {
+    const ix = build();
+    expect(ix.search('why is every normal subgroup useful for making a quotient?')).toEqual([]);
+    const hits = ix.find('why is every normal subgroup useful for making a quotient?');
+    expect(hits.slice(0, 2).map((h) => h.doc.id).sort()).toEqual(['a', 'b']); // the ones about quotients
+    expect(hits.every((h) => h.partial)).toBe(true);
+    const some = ix.find('normal quotient');
+    expect(some.slice(0, 2).map((h) => [h.doc.id, !!h.partial]).sort()).toEqual([['a', false], ['b', false]]);
+    expect(some.slice(2).every((h) => h.partial)).toBe(true);
+    expect(new Set(some.map((h) => h.doc.id)).size).toBe(some.length);
+    expect(ix.find('eigenvalue')).toEqual([]);
+    expect(ix.find('"subgroup normal"')).toEqual([]); // quotes still mean exactly this
+    expect(ix.find('what is it about')).toEqual([]);
+  });
+
+  it('stops adding close matches once there are plenty with every word', () => {
+    const ix = new SearchIndex();
+    for (let i = 0; i < 12; i++) ix.add(doc(`full${i}`, { body: 'open cover' }));
+    for (let i = 0; i < 12; i++) ix.add(doc(`half${i}`, { body: 'open' }));
+    expect(ix.find('open cover').map((h) => !!h.partial)).toEqual(Array(12).fill(false));
+    expect(ix.find('open cover', { limit: 3 })).toHaveLength(3);
+  });
+
   it('supports exact phrases', () => {
     const ix = build();
     const ids = ix.search('"normal subgroup"').map((h) => h.doc.id).sort();

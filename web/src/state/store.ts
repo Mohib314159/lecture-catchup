@@ -4,16 +4,19 @@
  * - Persists to chrome.storage.local when running inside the extension (live Echo360/Moodle data),
  *   otherwise to localStorage (Render / static hosting).
  * - Views read with useAppState(selector) and change state ONLY through `actions`.
- * - The plan is derived (never stored): usePlan() recomputes it from state + today.
+ * - The plan is derived: usePlan() works it out from state + today. The one last shown is saved (state.kept), so
+ *   that a missed day moves as little of it as possible.
  */
-import { useMemo, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import {
   buildPlan,
   dropSampleForRealData,
   emptyState,
   hasSampleEntities,
+  keepPlan,
   mergeExtensionData,
   migrateState,
+  sameKeptPlan,
   sampleStateWithHistory,
   SCHEMA_VERSION,
   STORAGE_KEYS,
@@ -134,7 +137,23 @@ export function usePlan(opts?: PlanOptions, day: string = todayFn()): Plan {
   const s = useAppState((x) => x);
   const key = JSON.stringify(opts ?? null);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  return useMemo(() => buildPlan(s, day, opts), [s, day, key]);
+  const plan = useMemo(() => buildPlan(s, day, opts), [s, day, key]);
+  const shown = !opts && day === todayFn();
+  useEffect(() => {
+    if (shown) keepShown(s, plan);
+  }, [shown, s, plan]);
+  return plan;
+}
+
+let keptFor: AppState | null = null;
+
+/** Remember the plan as it was shown. Not an edit: `updatedAt` stays, so it never wins over a real change elsewhere. */
+function keepShown(s: AppState, plan: Plan) {
+  if (s !== state || s === keptFor) return;
+  const kept = keepPlan(s, plan);
+  // Once per change of state, whatever the planner answers next.
+  keptFor = sameKeptPlan(s.kept, kept) ? s : { ...s, kept };
+  if (keptFor !== s) set(keptFor);
 }
 
 /* ------------------------------------------------------------------ */
@@ -383,6 +402,13 @@ export const actions = {
   },
   setWeekly(weekly: AppState['availability']['weekly']) {
     update((s) => ({ ...s, availability: { ...s.availability, weekly } }));
+  },
+  /** Drop the kept plan, or put an earlier one back (undo). Without one the planner starts from nothing. */
+  setKeptPlan(kept?: AppState['kept']) {
+    update((s) => {
+      const { kept: _old, ...rest } = s;
+      return kept ? { ...rest, kept } : rest;
+    });
   },
   setOverride(date: string, minutes: number | null) {
     update((s) => {

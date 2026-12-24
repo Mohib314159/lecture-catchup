@@ -5,6 +5,7 @@ import {
   parseVtt,
   searchCues,
   searchTranscripts,
+  TranscriptIndex,
   transcriptKeyOf,
   type TranscriptRecord,
 } from '../src/transcripts';
@@ -74,6 +75,26 @@ describe('transcript search', () => {
     const lectures = [lec('a', 'm1'), lec('b', 'm1'), lec('c', 'm2')];
     expect(searchTranscripts(records, lectures, 'compact').map((g) => g.lectureId)[0]).toBe('b');
     expect(searchTranscripts(records, lectures, 'compact', 'm1').map((g) => g.lectureId)).toEqual(['b', 'a']);
+  });
+
+  it('finds the minute a question is about, and skips lectures that were found word for word', () => {
+    const lec = (id: string, moduleId: string) => ({ id, moduleId, echoLessonId: `L-${id}` }) as Lecture;
+    const rec = (id: string, cues: [number, string][]): TranscriptRecord => ({ lessonId: `L-${id}`, status: 'ok', cues: cues.map(([s, t]) => cue(s, t)), fetchedAt: '1' });
+    const ix = new TranscriptIndex();
+    const a = rec('a', [[5, 'welcome back everyone'], [130, 'there are only two cosets'], [150, 'so a subgroup of index two is normal']]);
+    ix.put(a);
+    ix.put(rec('b', [[10, 'a normal distribution']]));
+    const lectures = [lec('a', 'm1'), lec('b', 'm2')];
+    const q = 'why is every subgroup of index two normal?';
+    const got = ix.moments(lectures, q, undefined, new Set());
+    expect(got[0].lectureId).toBe('a');
+    expect(got[0].hits[0]).toMatchObject({ sec: 150, partial: true });
+    expect(ix.moments(lectures, q, 'm2', new Set()).map((g) => g.lectureId)).toEqual(['b']);
+    expect(ix.moments(lectures, q, undefined, new Set(['a'])).map((g) => g.lectureId)).toEqual(['b']);
+    expect(ix.has({ ...a })).toBe(true);
+    expect(ix.has({ ...a, fetchedAt: '2' })).toBe(false);
+    ix.keepOnly(new Set(['L-b']));
+    expect(ix.moments(lectures, q, undefined, new Set()).map((g) => g.lectureId)).toEqual(['b']);
   });
 
   it('finds the lesson id from the lecture or its URL', () => {

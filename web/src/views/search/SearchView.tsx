@@ -16,6 +16,7 @@ import { openSearchTarget, useSearch } from '../../state/search';
 import { useRouteQuery } from '../../router';
 import { EmptyState, ModuleDot } from '../../components/ui';
 import { CoverageLine, Marked } from './parts';
+import { AnswerCard, isQuestion } from './AnswerCard';
 import { openTranscriptRow, TranscriptResults, useTranscriptResults } from './TranscriptResults';
 import { useSaveTranscripts } from '../../state/transcripts';
 import { navigate } from '../../router';
@@ -95,7 +96,7 @@ export default function SearchView() {
   const groups = useMemo(() => {
     if (onlyTranscripts) return [];
     const out = GROUPS.map((g) => ({ ...g, hits: results.filter((h) => g.types.includes(h.doc.type)) })).filter((g) => g.hits.length);
-    out.sort((a, b) => b.hits[0].score - a.hits[0].score);
+    out.sort((a, b) => Number(!!a.hits[0].partial) - Number(!!b.hits[0].partial) || b.hits[0].score - a.hits[0].score);
     return out;
   }, [results, onlyTranscripts]);
 
@@ -107,6 +108,16 @@ export default function SearchView() {
   }, [sel]);
 
   const query = input.trim();
+  const yet = status.pdfsPending > 0 ? ' yet' : '';
+  const best = groups[0]?.hits[0];
+  const note =
+    !best || transcripts.groups.some((g) => !g.hits[0]?.partial)
+      ? ''
+      : best.close
+        ? `No exact match for “${query}”${yet}. Showing close spellings.`
+        : best.partial
+          ? `Nothing has all of these words${yet}. These come closest.`
+          : '';
   const colorOf = (id?: string) => allModules.find((m) => m.id === id)?.color;
   let idx = -1;
 
@@ -209,7 +220,8 @@ export default function SearchView() {
           />
         ) : (
           <>
-          {!onlyTranscripts && results[0]?.close && <p className="mb-3 px-1 text-sm text-ink-3">No exact match for “{query}”{status.pdfsPending > 0 ? ' yet' : ''}. Showing close spellings.</p>}
+          {isQuestion(query) && <AnswerCard question={query} moduleId={moduleId || undefined} />}
+          {note && <p className="mb-3 px-1 text-sm text-ink-3">{note}</p>}
           {groups.map((g) => {
             const shown = expanded[g.id] ? g.hits : g.hits.slice(0, PER_GROUP);
             return (

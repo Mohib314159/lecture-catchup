@@ -311,6 +311,7 @@ export function purgeLegacySample(s: AppState): AppState {
     // Built from sample tasks; today's plan is rebuilt from the real data.
     delete next.queue;
     delete next.mvd;
+    delete next.kept;
   }
   return next;
 }

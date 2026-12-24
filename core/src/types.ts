@@ -597,6 +597,8 @@ export interface AppState {
    * so skipped items roll forward on their own because the plan is rebuilt daily. Entries are task keys `${kind}:${refId}`.
    */
   queue?: { date: ISODate; order: string[]; skipped: string[]; added?: string[] };
+  /** The plan the student last saw, so that a missed day moves as little of it as possible (core/replan.ts). */
+  kept?: KeptPlan;
   /** True while the state is the built-in sample data and the user has not edited it. */
   isSample?: boolean;
   /** Last time the user changed anything. Used to sync the website and the extension (newest wins). */
@@ -606,6 +608,13 @@ export interface AppState {
 /* ------------------------------------------------------------------ */
 /* Scheduler output                                                    */
 /* ------------------------------------------------------------------ */
+
+/** A plan as it is saved: which item, on which day, for how many minutes. */
+export interface KeptPlan {
+  /** The settings it was made with; different settings ask for a new plan. */
+  key: string;
+  items: [key: string, date: ISODate, minutes: number][];
+}
 
 export interface PlanTask {
   /** Stable id: `${kind}:${refId}:${date}`. */
@@ -699,6 +708,8 @@ export interface Plan {
 }
 
 export interface PlanOptions {
+  /** Ignore the kept plan. */
+  fresh?: boolean;
   /** Temporary settings for what-if simulations; the stored settings stay unchanged. */
   settingsOverride?: Partial<PlanSettings>;
   /** Temporary per-module playback speeds for what-if simulations. */

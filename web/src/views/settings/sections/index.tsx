@@ -13,9 +13,10 @@ import DiagnosticsSection from './DiagnosticsSection';
 import ModulesSection from './ModulesSection';
 import AppearanceSection from './AppearanceSection';
 import TranscriptSection from './TranscriptSection';
+import AnswerSection from './AnswerSection';
 import WelcomeSection from './WelcomeSection';
 
-export const EXTRA_SECTIONS = [ModulesSection, AppearanceSection, TrackingSection, DesktopSection, LibrarySection, TranscriptSection, CalendarSection, TutorSection, RevisitSection, DataSection, DiagnosticsSection, WelcomeSection];
+export const EXTRA_SECTIONS = [ModulesSection, AppearanceSection, TrackingSection, DesktopSection, LibrarySection, TranscriptSection, AnswerSection, CalendarSection, TutorSection, RevisitSection, DataSection, DiagnosticsSection, WelcomeSection];
 
 export function ExtraSettings() {
   return (

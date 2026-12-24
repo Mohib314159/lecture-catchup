@@ -105,7 +105,7 @@ if (s.planning) {
   for (const m of s.planning.metrics.filter((m) => m.id.startsWith('method/'))) lines.push(`| ${m.id.slice(7)} | ${r(m.overloadedDays)} | ${r(m.overloadMin)} | ${r(m.sheetsBeforeLectures)} | ${r(m.missedDeadlines)} |`);
   lines.push(
     '',
-    `After one missed day, ${r(get('missed-day/items-on-that-day'))} items need a new day at the very least. The app's new plan moves ${r(get('missed-day/items-that-change-day'))} of ${r(get('missed-day/items-planned'))} items and its finish date by ${r(get('missed-day/finish-moves'))} days.`,
+    `After one missed day, ${r(get('missed-day/items-on-that-day'))} items need a new day at the very least. A new plan from nothing, which is what the app made up to 0.7.0, moves ${r(get('missed-day/items-that-change-day'))} of ${r(get('missed-day/items-planned'))} items and its finish date by ${r(get('missed-day/finish-moves'))} days.`,
   );
 }
 

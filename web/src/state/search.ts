@@ -43,7 +43,7 @@ export class LocalEngine implements Engine {
     for (const d of upsert) this.ix.add(d);
   }
   async query(q: string, filters: SearchFilters) {
-    return this.ix.search(q, filters);
+    return this.ix.find(q, filters);
   }
   dispose() {}
 }
@@ -579,6 +579,11 @@ export function useSearch(query: string, filters: SearchFilters = {}): UseSearch
   const visible = useMemo(() => withoutHiddenPages(results, hidden), [results, hidden]);
 
   return { results: visible, status, searching };
+}
+
+/** The index Search uses, for work outside a component. It is up to date while Search is open. */
+export function searchIndexer(): Indexer {
+  return indexer();
 }
 
 /** Test hook: wait for the indexer to apply the given data. */

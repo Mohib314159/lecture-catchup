@@ -1,4 +1,4 @@
-# Roadmap status (0.7.0)
+# Roadmap status (0.8.0)
 
 Read from the code, not from older docs. Audit base: commit 8839cf7 (0.5.0), updated for the changes in 0.6.0.
 DONE means implemented and covered by code or tests in simulated pages; it is not proof of behaviour on real Warwick or Edge.
@@ -107,7 +107,7 @@ BLOCKED needs a real account, real devices or a decision. Tests named here were 
 | 23 | Chapter and proof markers | MISSING | Chapter and definition/theorem/proof markers. |
 | 24 | Proof bookmarks | PARTIAL | Proof bookmarks exist; no explicit link to confusion points. |
 | 25 | No uploads, user deletion | DONE | Nothing uploaded; delete per module or all. |
-| 26 | Local extraction and search | DONE | Local deterministic search only. |
+| 26 | Local extraction and search | DONE | Word search over pages, notes and transcripts, scored in `benchmarks/retrieval`. Optional answers with their source from the browser's own model (`state/answer.ts`), experimental: 10 of 16 shown were right in testing. |
 
 ### Sheet workspace
 

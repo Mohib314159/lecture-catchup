@@ -1,0 +1,52 @@
+[
+ {
+  "n": 1000,
+  "kind": "none",
+  "question": "how do you price an option with the Black-Scholes formula?"
+ },
+ {
+  "n": 1001,
+  "kind": "none",
+  "question": "what does the central limit theorem say about averages of random samples?"
+ },
+ {
+  "n": 1002,
+  "kind": "none",
+  "question": "how does a Turing machine decide whether to halt?"
+ },
+ {
+  "n": 1003,
+  "kind": "none",
+  "question": "what is the Euler-Lagrange equation in the calculus of variations?"
+ },
+ {
+  "n": 1004,
+  "kind": "none",
+  "question": "why is the fundamental group of the circle the integers?"
+ },
+ {
+  "n": 1005,
+  "kind": "none",
+  "question": "how do you compute a residue at a pole?"
+ },
+ {
+  "n": 1006,
+  "kind": "none",
+  "question": "what is the p-value in a hypothesis test?"
+ },
+ {
+  "n": 1007,
+  "kind": "none",
+  "question": "how does the RSA algorithm encrypt a message?"
+ },
+ {
+  "n": 1008,
+  "kind": "none",
+  "question": "what is a Nash equilibrium in game theory?"
+ },
+ {
+  "n": 1009,
+  "kind": "none",
+  "question": "how do Christoffel symbols describe curvature?"
+ }
+]

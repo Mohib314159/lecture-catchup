@@ -1,9 +1,10 @@
 /**
  * Adaptive catch-up scheduler.
  *
- * The plan is a pure function of (state, today). It is rebuilt from scratch every time the
- * dashboard renders, so missed work automatically rolls forward and the plan always
- * reflects what is actually left.
+ * The plan is a pure function of (state, today), worked out every time the dashboard renders, so
+ * missed work automatically rolls forward and the plan always reflects what is actually left.
+ * Once a plan has been shown it is kept (state.kept) and only what has to move does: see
+ * replan.ts. What follows is how a plan is made from nothing.
  *
  * How a day is filled
  * -------------------
@@ -54,6 +55,7 @@ import type {
   WeeklyMinutes,
 } from './types';
 import { addDays, diffDays, targetDateOf, weekday } from './dates';
+import { itemKey, keptPlanKey, replan, type ReplanItem } from './replan';
 import { computeVelocity, lectureBaseMin, lectureRemainingMin, sheetRemainingMin } from './velocity';
 
 const EPS = 0.5; // minutes
@@ -149,7 +151,25 @@ const validMinutes = (x: unknown): x is number => typeof x === 'number' && Numbe
 const idx = (l: Lecture) => (Number.isFinite(l.index) ? l.index : 0);
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
+/**
+ * The plan from today on. With a kept plan (state.kept) as little of it moves as possible; it is made afresh when
+ * the settings behind it changed, when the caller asks "what if", or when keeping it would miss a deadline or the
+ * target date that a fresh plan makes.
+ */
 export function buildPlan(state: AppState, today: ISODate, opts: PlanOptions = {}): Plan {
+  const whatIf = opts.fresh || opts.settingsOverride || opts.weeklyOverride || opts.speedOverride;
+  const keep = !whatIf && Array.isArray(state.kept?.items) && state.kept.key === keptPlanKey(state);
+  const kept = keep ? layOut(state, today, opts, true) : null;
+  const late = (p: Plan) => new Set(p.days.flatMap((d) => d.tasks.filter((t) => t.late).map((t) => t.refId))).size;
+  if (kept?.feasible && !late(kept)) return kept;
+  const fresh = layOut(state, today, opts, false)!;
+  if (!kept) return fresh;
+  const worse = late(kept) > late(fresh) || (fresh.feasible && !kept.feasible) || (kept.unscheduled?.length ?? 0) > (fresh.unscheduled?.length ?? 0);
+  return worse ? fresh : kept;
+}
+
+/** Null only when `keep` is set and the kept plan cannot be carried on. */
+function layOut(state: AppState, today: ISODate, opts: PlanOptions, keep: boolean): Plan | null {
   const settings: PlanSettings = { ...state.settings, ...(opts.settingsOverride ?? {}) };
   const weekly = opts.weeklyOverride ?? state.availability.weekly;
   const overrides = state.availability.overrides ?? {};
@@ -298,6 +318,11 @@ export function buildPlan(state: AppState, today: ISODate, opts: PlanOptions = {
   const pins = (mvd?.taskIds ?? []).map(parsePlanTaskId).filter((p): p is NonNullable<typeof p> => !!p);
   const lectureById = new Map(lectures.map((l) => [l.id, l]));
 
+  /* ---------------- blocks carried over from the kept plan ---------------- */
+
+  const given = keep ? carryOver() : new Map<number, { kind: TaskKind; refId: string; min: number }[]>();
+  if (!given) return null;
+
   /* ---------------- day loop ---------------- */
 
   const sheetsPlanned = new Map<ModuleId, number>();
@@ -334,7 +359,25 @@ export function buildPlan(state: AppState, today: ISODate, opts: PlanOptions = {
       break;
     }
 
-    if (cap > 0) {
+    if (given.has(i)) {
+      const doneToday = usedL + usedS;
+      for (const b of given.get(i)!) {
+        if (b.kind === 'lecture') {
+          const ms = mods.get(lectureById.get(b.refId)!.moduleId)!;
+          if (ms.queue[0]?.lecture.id !== b.refId) return null;
+          placeLecture(day, ms, ms.queue[0], Math.min(b.min, ms.queue[0].remaining), date);
+          usedL += b.min;
+        } else {
+          placeSheet(day, sheetsLeft.find((w) => w.sheet.id === b.refId)!, b.min, date, lateSheets);
+          usedS += b.min;
+        }
+      }
+      // A kept day may be a few minutes over (replan.ts, overBy). Show what fits.
+      const fits = Math.min(1, (cap - doneToday) / Math.max(EPS, usedL + usedS - doneToday));
+      if (fits < 1) for (const t of day.tasks) if (!isDoneTask(t)) t.minutes *= Math.max(0, fits);
+      countLeft();
+      if (overTarget) scheduledAfterTarget += usedL + usedS - doneToday;
+    } else if (cap > 0 && !keep) {
       const doneToday = usedL + usedS;
 
       // 0. Minimum viable day: the chosen tasks go first, in the chosen order.
@@ -386,11 +429,7 @@ export function buildPlan(state: AppState, today: ISODate, opts: PlanOptions = {
       }
 
       const newWork = usedL + usedS - doneToday;
-      // An item within EPS of done counts as done here too: otherwise the crumbs of several items add up to
-      // "work left" that nothing can plan, and a plan that fits is called impossible.
-      const left = (w: { remaining: number }) => (w.remaining > EPS ? w.remaining : 0);
-      lecLeft = [...mods.values()].reduce((a, ms) => a + ms.queue.reduce((b, w) => b + left(w), 0), 0);
-      sheetLeft = sheetsLeft.reduce((a, w) => a + left(w), 0);
+      countLeft();
       if (overTarget) scheduledAfterTarget += newWork;
     }
 
@@ -496,6 +535,57 @@ export function buildPlan(state: AppState, today: ISODate, opts: PlanOptions = {
   };
 
   /* ---------------- helpers that need closure state ---------------- */
+
+  /** An item within EPS of done counts as done: otherwise the crumbs of several items add up to "work left" that
+   * nothing can plan, and a plan that fits is called impossible. */
+  function countLeft() {
+    const left = (w: { remaining: number }) => (w.remaining > EPS ? w.remaining : 0);
+    lecLeft = [...mods.values()].reduce((a, ms) => a + ms.queue.reduce((b, w) => b + left(w), 0), 0);
+    sheetLeft = sheetsLeft.reduce((a, w) => a + left(w), 0);
+  }
+
+  /** The kept plan with room found for what was missed (core/replan.ts), by day number, in the order to place it. */
+  function carryOver(): Map<number, { kind: TaskKind; refId: string; min: number }[]> | null {
+    const items: ReplanItem[] = [
+      ...[...mods.values()].flatMap((ms) => ms.queue.map((w, n) => ({ kind: 'lecture' as const, refId: w.lecture.id, moduleId: ms.module.id, min: w.remaining, index: idx(w.lecture) + n * 1e-6 }))),
+      ...sheetsLeft.map((w) => ({
+        kind: 'sheet' as const,
+        refId: w.sheet.id,
+        moduleId: w.module.id,
+        min: w.remaining,
+        index: w.after + 1e-3,
+        due: w.sheet.dueDate ? diffDays(today, w.sheet.dueDate) : undefined,
+      })),
+    ];
+    const free = [...caps];
+    free[0] = Math.max(0, free[0] - day0Done.reduce((n, t) => n + t.minutes, 0));
+    let kept = state.kept!.items.map(([key, date, min]) => ({ key, day: diffDays(today, date), min })).filter((b) => Number.isInteger(b.day) && b.min > 0);
+    if (mvd) {
+      // Today is what was chosen for the short day; the rest of today's work has to find another one.
+      let left = free[0];
+      const chosen = pins.flatMap((p) => {
+        const i = items.find((x) => x.kind === p.kind && x.refId === p.refId);
+        const min = i ? Math.min(i.min, left) : 0;
+        left -= min;
+        return min > EPS ? [{ key: itemKey(p.kind, p.refId), day: 0, min }] : [];
+      });
+      kept = [...chosen, ...kept.filter((b) => b.day !== 0)];
+      free[0] -= left;
+    }
+    const blocks = replan({ items, caps: free, kept, minChunk });
+    if (!blocks) return null;
+    const out = new Map<number, { kind: TaskKind; refId: string; min: number }[]>();
+    // The order of the day stays as it was shown. A lecture that joins goes before the next ones of its module.
+    const shownAt = new Map(kept.map((b, n) => [`${b.key} ${b.day}`, n]));
+    const at = new Map(blocks.map((b) => [b, shownAt.get(`${itemKey(b.item.kind, b.item.refId)} ${b.day}`) ?? kept.length]));
+    for (const b of blocks) {
+      if (b.item.kind !== 'lecture') continue;
+      for (const c of blocks) if (c.day === b.day && c.item.kind === 'lecture' && c.item.moduleId === b.item.moduleId && c.item.index > b.item.index) at.set(b, Math.min(at.get(b)!, at.get(c)!));
+    }
+    blocks.sort((a, b) => a.day - b.day || Number(a.item.kind === 'sheet') - Number(b.item.kind === 'sheet') || at.get(a)! - at.get(b)! || a.item.index - b.item.index);
+    for (const b of blocks) out.set(b.day, [...(out.get(b.day) ?? []), { kind: b.item.kind, refId: b.item.refId, min: b.min }]);
+    return out;
+  }
 
   function countDays(from: number, to: number): number {
     let c = 0;

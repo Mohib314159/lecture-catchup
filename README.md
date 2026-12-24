@@ -54,10 +54,11 @@ Built by a Warwick mathematics student.
 ### Make a plan that adjusts to real life
 
 - Estimate remaining work using playback speed, time spent studying and your progress.
-- Replan around deadlines, daily study capacity and imported calendar commitments.
+- Replan around deadlines, daily study capacity and imported calendar commitments. Miss a day and the rest of the plan stays where it was: about 15 of 157 items move in [tests on made-up backlogs](benchmarks/replanning/README.md), down from 136.
 - See today's classes from your timetable file, each with its recording, and switch to working from home.
 - See deadline risk, choose a shorter plan on a busy day and review what you've accomplished.
-- Search across lectures, sheets, PDF text, bookmarks and notes.
+- Search across lectures, sheets, PDF text, transcripts, bookmarks and notes, with a few words or a whole question. [Scored on 82 labelled questions](benchmarks/retrieval/README.md) about open courses.
+- Experimental: get a short answer with the exact line it came from, written on your device by the browser's own model. No key, no account, nothing sent. It is often wrong, and the same page says how often.
 
 ## Privacy and control
 

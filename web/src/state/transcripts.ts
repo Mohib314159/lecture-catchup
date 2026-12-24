@@ -2,9 +2,10 @@
  * The app's side of the local transcript library (docs/TRANSCRIPTS.md): the opt-in setting, reading
  * what the service worker stored, "Fetch transcript" and deletion. Nothing here leaves the device.
  */
-import { useEffect, useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import {
   MSG_TRANSCRIPT_FETCH,
+  TranscriptIndex,
   idbTranscriptStore,
   memoryTranscriptStore,
   prefsOf,
@@ -51,6 +52,45 @@ export function useTranscripts(): ReadonlyMap<string, TranscriptRecord> {
     return () => window.removeEventListener('focus', onFocus);
   }, []);
   return useSyncExternalStore(subscribe, () => records, () => records);
+}
+
+/** Transcripts by the minute, for whole questions (core TranscriptIndex). Built when first needed. */
+const byMinute = new TranscriptIndex();
+let filling: Promise<void> | null = null;
+/** A 50-minute lecture takes about 10 ms, so the page never stalls between these. */
+const PER_STEP = 2;
+
+function fillMinutes(): Promise<void> {
+  filling ??= (async () => {
+    for (;;) {
+      const ok = [...records.values()].filter((r) => r.status === 'ok');
+      byMinute.keepOnly(new Set(ok.map((r) => r.lessonId)));
+      const todo = ok.filter((r) => !byMinute.has(r));
+      if (!todo.length) return;
+      for (const r of todo.slice(0, PER_STEP)) byMinute.put(r);
+      await new Promise((r) => setTimeout(r, 0));
+    }
+  })().finally(() => (filling = null));
+  return filling;
+}
+
+/** The minute index once everything saved is in it; null before that or when `active` is off. */
+export function useTranscriptMinutes(active: boolean): TranscriptIndex | null {
+  const records = useTranscripts();
+  const [ready, setReady] = useState<ReadonlyMap<string, TranscriptRecord> | null>(null);
+  useEffect(() => {
+    let on = active;
+    if (active) void fillMinutes().then(() => on && setReady(records));
+    return () => {
+      on = false;
+    };
+  }, [active, records]);
+  return active && ready ? byMinute : null;
+}
+
+export async function transcriptMinutes(...args: Parameters<TranscriptIndex['minutes']>): Promise<ReturnType<TranscriptIndex['minutes']>> {
+  await fillMinutes();
+  return byMinute.minutes(...args);
 }
 
 export const useSaveTranscripts = (): boolean => prefsOf({ prefs: useAppState((s) => s.prefs) }).transcripts?.save === true;

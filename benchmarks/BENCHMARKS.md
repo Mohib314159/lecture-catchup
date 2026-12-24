@@ -40,6 +40,12 @@ node benchmarks/planning.mjs      # a missed day, and plans made by simple rules
 ```
 
 ```bash
+node benchmarks/replanning/run.mjs   # keeping the plan against starting again and an exact solver
+```
+
+Two tests have their own page: [finding the right page and answering from it](retrieval/README.md) and [replanning after a missed day](replanning/README.md).
+
+```bash
 node benchmarks/library.mjs       # PDF requests and stored copies (needs openssl)
 ```
 
@@ -147,7 +153,7 @@ Time and record six questions: Fast keeps lap times only, with no solved or atte
 
 Ask ChatGPT for a hint with the question in view: Up to the paste. The app’s prompt holds the module, sheet, question and hint rules; the by-hand ones do not.
 
-Move the work after a missed day: The least a person could do: find a new day for each item that was missed. Adding up hours and checking deadlines is not counted. The app spreads all the remaining work again instead.
+Move the work after a missed day: The least a person could do: find a new day for each item that was missed. Adding up hours and checking deadlines is not counted. The app replans all the remaining work instead. This was measured on a version that made a new plan each time; from 0.8.0 most work stays where it was ([replanning](replanning/README.md)).
 
 ### How much of a lecture was watched (observed-synthetic)
 
@@ -172,7 +178,7 @@ The tracker's largest miss is an undercount: many small skips lose up to about a
 | fill each free day in order | 0 (0 to 0) | 0 (0 to 0) | 0 (0 to 0) | 1 (0 to 6) |
 | deadlines first | 0 (0 to 0) | 0 (0 to 0) | 15 (8 to 19) | 0 (0 to 0) |
 
-After one missed day, 8 (4 to 13) items need a new day at the very least. The app's new plan moves 136 (67 to 156) of 157 (136 to 174) items and its finish date by 1 (0 to 2) days.
+After one missed day, 8 (4 to 13) items need a new day at the very least. A new plan from nothing, which is what the app made up to 0.7.0, moves 136 (67 to 156) of 157 (136 to 174) items and its finish date by 1 (0 to 2) days.
 
 ### PDFs: requests and copies (observed-synthetic, stand-in Moodle on this machine)
 

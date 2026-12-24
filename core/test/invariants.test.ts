@@ -12,6 +12,8 @@ import {
   buildPlan,
   capacityFor,
   computeVelocity,
+  keepPlan,
+  sameKeptPlan,
   diffDays,
   lectureRemainingMin,
   sheetRemainingMin,
@@ -120,7 +122,7 @@ function remainingByItem(s: AppState): Map<string, number> {
   return out;
 }
 
-function checkInvariants(s: AppState, p: Plan, label: string) {
+function checkInvariants(s: AppState, p: Plan, label: string, estimateSlack = 0) {
   const tasks = allTasks(p);
   const unscheduled = p.unscheduled ?? [];
 
@@ -159,7 +161,7 @@ function checkInvariants(s: AppState, p: Plan, label: string) {
     if (!Number.isFinite(r) || r <= 0.5) continue;
     const got = (planned.get(k) ?? 0) + (reported.get(k) ?? 0);
     const blocks = tasks.filter((t) => `${t.kind}:${t.refId}` === k).length + 1;
-    expect(Math.abs(got - r), `${label}: ${k} planned ${planned.get(k) ?? 0} + unscheduled ${reported.get(k) ?? 0} vs ${r.toFixed(1)}`).toBeLessThanOrEqual(blocks);
+    expect(Math.abs(got - r), `${label}: ${k} planned ${planned.get(k) ?? 0} + unscheduled ${reported.get(k) ?? 0} vs ${r.toFixed(1)}`).toBeLessThanOrEqual(blocks + r * estimateSlack);
   }
 
   // A sheet never comes before the unfinished lectures up to its prerequisite.
@@ -405,5 +407,110 @@ describe('minimum viable day pins (state.mvd)', () => {
     expect(p.days[0].tasks.map((t) => t.refId)).toEqual(['a-l1']);
     const stale = { ...s, mvd: { ...s.mvd!, date: addDays(TODAY, -1) } };
     expect(buildPlan(stale, TODAY).days[0].tasks.some((t) => t.refId === 'a-l1' || t.refId === 'b-l1')).toBe(true);
+  });
+});
+
+describe('a kept plan (minimum-disruption replanning)', () => {
+  const TOMORROW = addDays(TODAY, 1);
+  const keep = (s: AppState, day = TODAY): AppState => ({ ...s, kept: keepPlan(s, buildPlan(s, day)) });
+  /** Item -> its days from `from` on. */
+  const daysOf = (p: Plan, from: string) => {
+    const out = new Map<string, string>();
+    for (const t of allTasks(p)) if (t.date >= from) out.set(`${t.kind}:${t.refId}`, `${out.get(`${t.kind}:${t.refId}`) ?? ''} ${t.date}`);
+    return out;
+  };
+  const moved = (a: Plan, b: Plan, from: string) => {
+    const now = daysOf(b, from);
+    return [...daysOf(a, a.generatedFor)].filter(([k, d]) => now.has(k) && now.get(k) !== d).length;
+  };
+  // A kept day may be up to 5% over, or a few minutes on a short day; the minutes shown are trimmed to fit.
+  const SLACK = 0.2;
+
+  it('keeps every planning rule after a missed day, a lost evening, a new lecture and progress', () => {
+    for (let seed = 1; seed <= 200; seed++) {
+      const s = keep(randomState(seed));
+      const first = s.lectures.find((l) => !l.done);
+      const cases: Record<string, [AppState, string]> = {
+        unchanged: [s, TODAY],
+        'missed day': [s, TOMORROW],
+        'missed week': [s, addDays(TODAY, 7)],
+        'lost evening': [{ ...s, availability: { ...s.availability, busy: { ...s.availability.busy, [TOMORROW]: 400 } } }, TODAY],
+        'new lecture': [{ ...s, lectures: [...s.lectures, lec(s.modules[0].id, 3.5, { id: 'new' })] }, TODAY],
+        progress: [{ ...s, lectures: s.lectures.map((l) => (l === first ? { ...l, done: true, watchedFraction: 1, doneAt: `${TODAY}T12:00:00Z` } : l)) }, TODAY],
+      };
+      for (const [name, [next, day]] of Object.entries(cases)) checkInvariants(next, buildPlan(next, day), `seed ${seed}, ${name}`, SLACK);
+    }
+  }, 60_000);
+
+  it('settles: replanning the plan it made changes nothing', () => {
+    for (let seed = 1; seed <= 150; seed++) {
+      const s = keep(randomState(seed));
+      const next = keepPlan(s, buildPlan(s, TOMORROW));
+      const again = keepPlan(s, buildPlan({ ...s, kept: next }, TOMORROW));
+      const twice = keepPlan(s, buildPlan({ ...s, kept: again }, TOMORROW));
+      expect(sameKeptPlan(again, twice), `seed ${seed}`).toBe(true);
+    }
+  }, 30_000);
+
+  /** Four weeks of work in five modules, most days nearly full. */
+  const busyMonth = () => {
+    const modules = [1, 2, 3, 4, 5].map((m) => mod(`m${m}`, { overhead: 0.35 }));
+    return keep(state({
+      modules,
+      lectures: modules.flatMap((m) => Array.from({ length: 22 }, (_, i) => lec(m.id, i + 1))),
+      sheets: modules.flatMap((m) => Array.from({ length: 7 }, (_, k) => sheet(m.id, k + 1, { afterLecture: 3 * (k + 1), dueDate: k % 3 === 2 ? addDays(TODAY, 10 + 2 * k) : undefined }))),
+      availability: { weekly: flat(400), overrides: {} },
+    }));
+  };
+
+  it('moves little after a missed day, where starting again moves most of the plan', () => {
+    const s = busyMonth();
+    const plan = buildPlan(s, TODAY);
+    const missed = plan.days[0].tasks.length;
+    const steady = moved(plan, buildPlan(s, TOMORROW), TOMORROW);
+    const fresh = moved(plan, buildPlan(s, TOMORROW, { fresh: true }), TOMORROW);
+    expect(missed).toBeGreaterThan(3);
+    expect(steady).toBeLessThanOrEqual(missed * 3);
+    expect(fresh).toBeGreaterThan(steady * 3);
+  });
+
+  it('a day off moves that day and little else', () => {
+    const s = busyMonth();
+    const day = addDays(TODAY, 4);
+    const plan = buildPlan(s, TODAY);
+    const off = { ...s, availability: { ...s.availability, overrides: { [day]: 0 } } };
+    const after = buildPlan(off, TODAY);
+    expect(after.days.find((d) => d.date === day)!.tasks).toEqual([]);
+    expect(moved(plan, after, TODAY)).toBeLessThanOrEqual(plan.days[4].tasks.length * 3);
+  });
+
+  it('starts again when the settings behind the plan change, for what-ifs, and when asked', () => {
+    const s = keep(randomState(7));
+    const same = (a: Plan, b: Plan) => expect(allTasks(a).map((t) => t.id)).toEqual(allTasks(b).map((t) => t.id));
+    const { kept: _k, ...plain } = s;
+    same(buildPlan(s, TOMORROW, { fresh: true }), buildPlan(plain, TOMORROW));
+    same(buildPlan(s, TOMORROW, { settingsOverride: { targetWeeks: 9 } }), buildPlan(plain, TOMORROW, { settingsOverride: { targetWeeks: 9 } }));
+    const longer = { ...s.settings, targetWeeks: s.settings.targetWeeks + 2 };
+    same(buildPlan({ ...s, settings: longer }, TOMORROW), buildPlan({ ...plain, settings: longer }, TOMORROW));
+  });
+
+  it('on a short day keeps what was chosen for today and finds room for the rest', () => {
+    const s = busyMonth();
+    const plan = buildPlan(s, TODAY);
+    const pick = plan.days[0].tasks[0];
+    const short = { ...s, availability: { ...s.availability, overrides: { [TODAY]: 60 } }, mvd: { date: TODAY, minutes: 60, taskIds: [pick.id] } };
+    const after = buildPlan(short, TODAY);
+    expect(after.days[0].tasks.map((t) => t.refId)).toEqual([pick.refId]);
+    checkInvariants(short, after, 'short day', SLACK);
+    expect(moved(plan, after, TODAY)).toBeLessThanOrEqual(plan.days[0].tasks.length * 3);
+  });
+
+  it('ignores a damaged saved plan', () => {
+    const s = randomState(3);
+    const key = keepPlan(s, buildPlan(s, TODAY)).key;
+    for (const items of [undefined, [['lecture:nope', 'not a date', 5]], [['sheet:m1-s1', TODAY, NaN]]]) {
+      const bad = { ...s, kept: { key, items } as unknown as AppState['kept'] };
+      checkInvariants(bad, buildPlan(bad, TODAY), 'damaged', SLACK);
+    }
   });
 });

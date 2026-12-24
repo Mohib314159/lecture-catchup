@@ -3,7 +3,7 @@
  * Keyboard: ←/→ scroll the board by a day, W toggles the what-if panel.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
-import { CalendarPlus, CalendarX2, ChevronDown, ChevronLeft, ChevronRight, Moon, SlidersHorizontal } from 'lucide-react';
+import { CalendarPlus, CalendarX2, ChevronDown, ChevronLeft, ChevronRight, Moon, RefreshCw, SlidersHorizontal } from 'lucide-react';
 import { diffDays, targetDateOf, today as todayFn, type ISODate, type PlanTask } from '@core';
 import { actions, useAppState, usePlan } from '../../state/store';
 import { FindingModules } from '../../components/status/FindingModules';
@@ -161,26 +161,34 @@ export default function PlanView() {
 
   const todayDay = current.days.find((d) => d.date === today);
   const todayOff = todayDay ? todayDay.capacityMin <= 0 : state.availability.overrides[today] === 0;
+  /** Undo puts the plan back as it was, not only the setting. */
+  const andPlan = (undo: () => void) => {
+    const before = state.kept;
+    return () => {
+      undo();
+      actions.setKeptPlan(before);
+    };
+  };
   const missedToday = () => {
     const prev = state.availability.overrides[today];
     actions.setOverride(today, 0);
-    notify("Today cleared. Its work moved to the coming days.", () => actions.setOverride(today, prev ?? null));
+    notify("Today cleared. Its work moved to the coming days.", andPlan(() => actions.setOverride(today, prev ?? null)));
+  };
+  const planAfresh = () => {
+    actions.setKeptPlan(undefined);
+    notify('New plan made from what is left', andPlan(() => undefined));
   };
 
   const extendTarget = () => {
     const prev = state.settings.targetWeeks;
     actions.setSettings({ targetWeeks: prev + 1 });
-    notify(`Target moved to ${formatDate(targetDateOf(state.settings.startDate, prev + 1), 'short')}`, () =>
-      actions.setSettings({ targetWeeks: prev }),
-    );
+    notify(`Target moved to ${formatDate(targetDateOf(state.settings.startDate, prev + 1), 'short')}`, andPlan(() => actions.setSettings({ targetWeeks: prev })));
   };
 
   const toggleDayOff = (date: ISODate, off: boolean) => {
     const prev = state.availability.overrides[date];
     actions.setOverride(date, off ? 0 : null);
-    notify(off ? `${formatDate(date, 'short')} is now a day off` : `${formatDate(date, 'short')} restored`, () =>
-      actions.setOverride(date, prev ?? null),
-    );
+    notify(off ? `${formatDate(date, 'short')} is now a day off` : `${formatDate(date, 'short')} restored`, andPlan(() => actions.setOverride(date, prev ?? null)));
   };
 
   const markDone = (t: PlanTask, whole: boolean) => {
@@ -286,6 +294,7 @@ export default function PlanView() {
                 },
                 { label: 'Take a day off…', icon: <Moon size={16} strokeWidth={1.75} />, onSelect: () => setDayOffOpen(true) },
                 { label: 'Push the target back a week', icon: <CalendarPlus size={16} strokeWidth={1.75} />, onSelect: extendTarget },
+                { label: 'Make a new plan', icon: <RefreshCw size={16} strokeWidth={1.75} />, onSelect: planAfresh, title: 'Start again from what is left. Most work will change day.' },
               ]}
             />
             <button

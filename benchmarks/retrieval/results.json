@@ -1,0 +1,247 @@
+{
+ "answers": {
+  "kind": "observed-open-course-material",
+  "model": "microsoft/Aion-1.0-Instruct-2.3B, run on a CPU outside the browser",
+  "questions": {
+   "answerable": 30,
+   "unanswerable": 10,
+   "withLabelledPlaceAmongExtracts": 16
+  },
+  "withoutCheck": {
+   "questionsAnswered": 16,
+   "answersShown": 24,
+   "right": 11,
+   "questionsWithARightAnswer": 10
+  },
+  "withCheck": {
+   "questionsAnswered": 12,
+   "answersShown": 16,
+   "right": 10,
+   "questionsWithARightAnswer": 9
+  },
+  "unanswerableLeftUnanswered": 10,
+  "marks": {
+   "63/3": {
+    "right": 0,
+    "check": 0
+   },
+   "80/6": {
+    "right": 1,
+    "check": 1
+   },
+   "19/6": {
+    "right": 0,
+    "check": 0
+   },
+   "19/7": {
+    "right": 1,
+    "check": 0
+   },
+   "34/6": {
+    "right": 0,
+    "check": 0
+   },
+   "31/0": {
+    "right": 1,
+    "check": 1
+   },
+   "31/5": {
+    "right": 0,
+    "check": 0
+   },
+   "31/6": {
+    "right": 0,
+    "check": 0
+   },
+   "31/7": {
+    "right": 1,
+    "check": 1
+   },
+   "29/6": {
+    "right": 0,
+    "check": 1
+   },
+   "22/1": {
+    "right": 1,
+    "check": 0
+   },
+   "22/3": {
+    "right": 1,
+    "check": 1
+   },
+   "60/3": {
+    "right": 0,
+    "check": 1
+   },
+   "52/0": {
+    "right": 0,
+    "check": 1
+   },
+   "52/6": {
+    "right": 1,
+    "check": 1
+   },
+   "81/1": {
+    "right": 0,
+    "check": 1
+   },
+   "81/7": {
+    "right": 1,
+    "check": 1
+   },
+   "77/5": {
+    "right": 0,
+    "check": 1
+   },
+   "37/0": {
+    "right": 0,
+    "check": 0
+   },
+   "37/1": {
+    "right": 1,
+    "check": 1
+   },
+   "42/5": {
+    "right": 1,
+    "check": 1
+   },
+   "42/7": {
+    "right": 0,
+    "check": 1
+   },
+   "47/0": {
+    "right": 0,
+    "check": 0
+   },
+   "47/7": {
+    "right": 0,
+    "check": 0
+   },
+   "69/3": {
+    "right": 1,
+    "check": 1
+   },
+   "75/5": {
+    "right": 1,
+    "check": 1
+   }
+  }
+ },
+ "search": {
+  "kind": "observed-open-course-material",
+  "corpus": {
+   "pages": 726,
+   "transcripts": 60
+  },
+  "scores": [
+   {
+    "split": "tune",
+    "wording": "question",
+    "version": "0.7.0",
+    "asked": 26,
+    "first": 0,
+    "topFive": 0
+   },
+   {
+    "split": "tune",
+    "wording": "question",
+    "version": "0.8.0",
+    "asked": 26,
+    "first": 3,
+    "topFive": 10
+   },
+   {
+    "split": "tune",
+    "wording": "words",
+    "version": "0.7.0",
+    "asked": 26,
+    "first": 11,
+    "topFive": 14
+   },
+   {
+    "split": "tune",
+    "wording": "words",
+    "version": "0.8.0",
+    "asked": 26,
+    "first": 13,
+    "topFive": 19
+   },
+   {
+    "split": "tune",
+    "wording": "typo",
+    "version": "0.7.0",
+    "asked": 26,
+    "first": 9,
+    "topFive": 11
+   },
+   {
+    "split": "tune",
+    "wording": "typo",
+    "version": "0.8.0",
+    "asked": 26,
+    "first": 13,
+    "topFive": 19
+   },
+   {
+    "split": "test",
+    "wording": "question",
+    "version": "0.7.0",
+    "asked": 56,
+    "first": 0,
+    "topFive": 0
+   },
+   {
+    "split": "test",
+    "wording": "question",
+    "version": "0.8.0",
+    "asked": 56,
+    "first": 11,
+    "topFive": 31
+   },
+   {
+    "split": "test",
+    "wording": "words",
+    "version": "0.7.0",
+    "asked": 56,
+    "first": 27,
+    "topFive": 37
+   },
+   {
+    "split": "test",
+    "wording": "words",
+    "version": "0.8.0",
+    "asked": 56,
+    "first": 30,
+    "topFive": 49
+   },
+   {
+    "split": "test",
+    "wording": "typo",
+    "version": "0.7.0",
+    "asked": 53,
+    "first": 20,
+    "topFive": 27
+   },
+   {
+    "split": "test",
+    "wording": "typo",
+    "version": "0.8.0",
+    "asked": 53,
+    "first": 25,
+    "topFive": 46
+   }
+  ],
+  "indexing": {
+   "pagesMs": 249,
+   "transcriptsMs": 369
+  },
+  "memoryMB": {
+   "pages": 13,
+   "transcripts": 28
+  },
+  "searchMs": {
+   "median": 1.2,
+   "slowest": 107.2
+  }
+ }
+}
