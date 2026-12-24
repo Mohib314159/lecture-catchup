@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Problem sheet: the question pad</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Mock-up: The question pad. Open it in a browser: the buttons work.
+     The layout is the markup inside <x-dc>; the behaviour is the class in the script at the bottom.
+     The next script is only a tiny viewer so this file opens on its own. Do not port it. -->
+<style>x-dc:not([data-on]){visibility:hidden}
+@font-face{font-family:'Albert Sans';font-weight:500;src:url(../../today-looks/fonts/albert-sans-latin-500-normal.woff2) format('woff2')}
+@font-face{font-family:'Albert Sans';font-weight:600;src:url(../../today-looks/fonts/albert-sans-latin-600-normal.woff2) format('woff2')}
+@font-face{font-family:'Albert Sans';font-weight:700;src:url(../../today-looks/fonts/albert-sans-latin-700-normal.woff2) format('woff2')}
+@font-face{font-family:'Besley';font-weight:900;src:url(../../today-looks/fonts/besley-latin-900-normal.woff2) format('woff2')}
+</style>
+<script>
+// a tiny viewer, so a mock-up opens on its own
+class DCLogic{constructor(p){this.props=p||{};this.state={}}setState(s){this.state={...this.state,...(typeof s==='function'?s(this.state,this.props):s)};this.__r&&this.__r()}forceUpdate(){this.__r&&this.__r()}componentDidMount(){}componentWillUnmount(){}renderVals(){return{}}}
+window.DCLogic=DCLogic;
+function boot(){
+ const root=document.querySelector('x-dc');const src=document.querySelector('script[type="text/x-dc"]').textContent;
+ const K=(0,eval)('(function(DCLogic){'+src+'\nreturn Component})')(DCLogic);
+ const tpl=root.cloneNode(true);tpl.querySelectorAll('helmet').forEach(h=>{[...h.children].forEach(c=>document.head.appendChild(c.cloneNode(true)));h.remove()});
+ const inst=new K({});
+ const look=(p,sc)=>{p=p.trim();if(p==='true')return true;if(p==='false')return false;return p.split('.').reduce((o,k)=>o==null?undefined:o[k],sc)};
+ const missing=new Set();
+ const fill=(t,sc)=>t.replace(/\{\{([^}]+)\}\}/g,(m,p)=>{const v=look(p,sc);if(v===undefined)missing.add(p.trim());return v==null||v===false||v===true?'':v});
+ // handlers live on the element, so a redraw can swap them without touching focus, hover or typed text
+ const on=(e,ev,f)=>{e.__h=e.__h||{};if(!(ev in e.__h))e.addEventListener(ev,x=>e.__h[ev]&&e.__h[ev](x));e.__h[ev]=f};
+ const same=(a,b)=>a.nodeType===b.nodeType&&(a.nodeType!==1||a.localName===b.localName&&a.id===b.id&&a.getAttribute('data-key')===b.getAttribute('data-key'));
+ function morph(a,b){let x=a.firstChild,y=b.firstChild;while(y){const ny=y.nextSibling;if(!x)a.appendChild(y);else{const nx=x.nextSibling;
+  if(!same(x,y))a.replaceChild(y,x);else if(x.nodeType===3){if(x.nodeValue!==y.nodeValue)x.nodeValue=y.nodeValue}
+  else if(x.nodeType===1){for(const t of [...x.attributes])if(!y.hasAttribute(t.name))x.removeAttribute(t.name);for(const t of y.attributes)if(x.getAttribute(t.name)!==t.value)x.setAttribute(t.name,t.value);
+   if(x.type==='range')x.value=y.getAttribute('value');for(const k in x.__h||{})if(!(y.__h&&k in y.__h))x.__h[k]=null;for(const k in y.__h||{})on(x,k,y.__h[k]);morph(x,y)}
+  x=nx}y=ny}while(x){const nx=x.nextSibling;a.removeChild(x);x=nx}}
+ function build(n,sc,out){
+  if(n.nodeType===3){out.appendChild(document.createTextNode(fill(n.nodeValue,sc)));return}
+  if(n.nodeType!==1)return;const tag=n.localName;
+  if(tag==='sc-for'){const l=look(n.getAttribute('list').replace(/[{}]/g,''),sc)||[];l.forEach((it,i)=>[...n.childNodes].forEach(c=>build(c,{...sc,[n.getAttribute('as')]:it,$index:i},out)));return}
+  if(tag==='sc-if'){const v=look(n.getAttribute('value').replace(/[{}]/g,''),sc);if(v===undefined)missing.add('if:'+n.getAttribute('value'));if(v)[...n.childNodes].forEach(c=>build(c,sc,out));return}
+  const e=document.createElementNS(n.namespaceURI,n.tagName.toLowerCase()===tag?tag:n.localName);
+  for(const a of n.attributes){const w=/^\{\{([^}]+)\}\}$/.exec(a.value);
+   if(/^on[a-z]/.test(a.name)){const f=look(w[1],sc);if(typeof f==='function')on(e,a.name.slice(2),f);else missing.add('fn:'+a.value);continue}
+   if(w){const v=look(w[1],sc);if(v===undefined)missing.add(w[1]);if(v===false||v==null)continue;e.setAttribute(a.name,v===true?'':v);continue}
+   e.setAttribute(a.name,fill(a.value,sc))}
+  [...n.childNodes].forEach(c=>build(c,sc,e));out.appendChild(e)}
+ let first=true;
+ const render=()=>{const f=document.createDocumentFragment();const v=inst.renderVals();[...tpl.childNodes].forEach(c=>build(c,v,f));if(first){root.replaceChildren(f);root.setAttribute('data-on','');first=false}else morph(root,f);window.__missing=[...missing]};
+ inst.__r=render;render();inst.componentDidMount();window.__inst=inst}
+window.addEventListener('DOMContentLoaded',()=>{try{boot()}catch(e){document.body.innerHTML='<pre>'+e.stack+'</pre>';window.__err=e.stack}});
+</script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;background:#F3F4F1}
+a{color:inherit}a:hover{color:inherit}
+button{cursor:pointer;font-family:inherit}
+button:focus-visible{outline:3px solid #1F5FE0;outline-offset:2px}
+.tx:hover,.ti:hover{text-decoration:underline;text-underline-offset:4px}.tab{transition:transform .15s}.tab:hover{transform:translateY(-6px)}.big:hover{transform:translateY(-2px)}.corner svg{transition:transform .2s;transform-origin:100% 100%}.corner:hover svg{transform:scale(1.14)}
+.tear{animation:tear .75s cubic-bezier(.5,0,.9,.6)}@keyframes tear{from{transform:none}to{transform:translateY(120%) rotate(-9deg)}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</helmet>
+<div style="position: relative; width: 1533px; height: 862px; overflow: hidden; background: #F3F4F1; color: #10201C; font-family: 'Albert Sans', system-ui, sans-serif">
+<header style="position: absolute; left: 40px; right: 40px; top: 0; height: 56px; display: flex; align-items: center; gap: 26px; font-size: 16px; font-weight: 600"><button type="button" class="tx" style="border: 0; background: none; padding: 0; height: 44px; font-size: 16px; font-weight: 600; color: #10201C">Back to Today</button><span>Problem Sheet 5: Compactness</span><span style="margin-left: auto">{{doneCount}}</span><button type="button" class="tx" onClick="{{whole}}" style="border: 0; background: none; padding: 0; height: 44px; font-size: 16px; font-weight: 600; color: #10201C">{{wholeLabel}}</button><button type="button" class="tx" onClick="{{tool}}" style="border: 0; background: none; padding: 0; height: 44px; font-size: 16px; font-weight: 600; color: #10201C">Tools</button></header>
+<sc-if value="{{tools}}" hint-placeholder-val="{{false}}"><div style="position: absolute; right: 40px; top: 54px; width: 230px; background: #10201C; color: #FFFFFF; padding: 8px 0; display: flex; flex-direction: column; z-index: 6"><button type="button" class="ti" onClick="{{tool}}" style="border: 0; background: none; height: 42px; padding: 0 18px; font-size: 16px; font-weight: 600; text-align: left; color: #FFFFFF">Zoom in</button><button type="button" class="ti" onClick="{{tool}}" style="border: 0; background: none; height: 42px; padding: 0 18px; font-size: 16px; font-weight: 600; text-align: left; color: #FFFFFF">Zoom out</button><button type="button" class="ti" onClick="{{tool}}" style="border: 0; background: none; height: 42px; padding: 0 18px; font-size: 16px; font-weight: 600; text-align: left; color: #FFFFFF">Fit to the window</button><button type="button" class="ti" onClick="{{tool}}" style="border: 0; background: none; height: 42px; padding: 0 18px; font-size: 16px; font-weight: 600; text-align: left; color: #FFFFFF">Search in the sheet</button><button type="button" class="ti" onClick="{{tool}}" style="border: 0; background: none; height: 42px; padding: 0 18px; font-size: 16px; font-weight: 600; text-align: left; color: #FFFFFF">Open relevant notes</button><button type="button" class="ti" onClick="{{tool}}" style="border: 0; background: none; height: 42px; padding: 0 18px; font-size: 16px; font-weight: 600; text-align: left; color: #FFFFFF">Ask for a hint</button><button type="button" class="ti" onClick="{{tool}}" style="border: 0; background: none; height: 42px; padding: 0 18px; font-size: 16px; font-weight: 600; text-align: left; color: #FFFFFF">Show solutions</button><button type="button" class="ti" onClick="{{tool}}" style="border: 0; background: none; height: 42px; padding: 0 18px; font-size: 16px; font-weight: 600; text-align: left; color: #FFFFFF">Change PDF</button><button type="button" class="ti" onClick="{{tool}}" style="border: 0; background: none; height: 42px; padding: 0 18px; font-size: 16px; font-weight: 600; text-align: left; color: #FFFFFF">Open the original</button></div></sc-if>
+<div style="position: absolute; left: 40px; right: 40px; top: 56px; height: 34px; background: #10201C; border-radius: 6px 6px 0 0; display: flex; justify-content: space-around; align-items: center"><span style="width: 14px; height: 14px; border-radius: 50%; background: #F3F4F1"></span><span style="width: 14px; height: 14px; border-radius: 50%; background: #F3F4F1"></span></div>
+<main style="position: absolute; left: 40px; right: 40px; top: 90px; height: 672px; background: {{sheet}}; border-top: 4px dotted #10201C; box-sizing: border-box; overflow: hidden">
+<sc-if value="{{going}}" hint-placeholder-val="{{true}}"><div style="position: absolute; left: 44px; top: 28px; font-family: Besley, Georgia, serif; font-weight: 900; font-size: 104px; line-height: 110px; letter-spacing: -0.04em">{{label}}</div><div style="position: absolute; right: 44px; top: 42px; display: flex; align-items: center; gap: 18px"><span style="font-size: 56px; line-height: 64px; font-weight: 600; font-variant-numeric: tabular-nums">{{time}}</span><button type="button" class="tx" onClick="{{toggle}}" aria-label="{{pauseLabel}}" style="width: 52px; height: 52px; border: 3px solid #10201C; border-radius: 50%; background: none; color: #10201C; padding: 0; display: flex; align-items: center; justify-content: center"><sc-if value="{{run}}" hint-placeholder-val="{{true}}"><svg aria-hidden="true" width="14" height="16" viewBox="0 0 14 16"><path d="M2 1h3v14H2zM9 1h3v14H9z" fill="currentColor"></path></svg></sc-if><sc-if value="{{paused}}" hint-placeholder-val="{{false}}"><svg aria-hidden="true" width="14" height="16" viewBox="0 0 14 16"><path d="M2 1l11 7-11 7z" fill="currentColor"></path></svg></sc-if></button></div>
+<sc-if value="{{one}}" hint-placeholder-val="{{true}}"><div role="img" aria-label="The question, from your sheet" style="position: absolute; left: 44px; top: 190px; display: flex; flex-direction: column; gap: 14px"><sc-if value="{{hasIntro}}" hint-placeholder-val="{{true}}"><div style="width: 1316px; height: {{ih}}; overflow: hidden"><img src="sheet5.png" alt="" style="display: block; width: 1326px; height: 1145px; margin: {{im}} 0 0 -10px; mix-blend-mode: multiply"></div></sc-if><div style="width: 1316px; height: {{qh}}; overflow: hidden"><img src="sheet5.png" alt="" style="display: block; width: 1326px; height: 1145px; margin: {{qm}} 0 0 -10px; mix-blend-mode: multiply"></div></div></sc-if>
+<div style="position: absolute; left: 44px; bottom: 40px; display: flex; align-items: center; gap: 14px"><button type="button" class="big" onClick="{{solved}}" style="height: 72px; border: 0; border-radius: 4px; background: #10201C; color: #FFFFFF; font-size: 24px; font-weight: 700; padding: 0 52px">Solved</button><button type="button" class="big" onClick="{{attempted}}" style="height: 72px; border: 3px solid #10201C; border-radius: 4px; background: none; color: #10201C; font-size: 22px; font-weight: 700; padding: 0 32px">Attempted</button><button type="button" class="tx" onClick="{{skipIt}}" style="height: 72px; border: 0; background: none; color: #10201C; font-size: 22px; font-weight: 700; padding: 0 20px">Skip</button><sc-if value="{{hasLast}}" hint-placeholder-val="{{false}}"><span style="margin-left: 26px; font-size: 17px; font-weight: 600">{{lastLine}}. <button type="button" class="tx" onClick="{{undo}}" style="border: 0; background: none; height: 44px; padding: 0 4px; font-size: 17px; font-weight: 700; color: #10201C; text-decoration: underline">Undo</button></span></sc-if></div>
+<button type="button" onClick="{{solved}}" aria-label="Solved, tear off this question" class="corner" style="position: absolute; right: 0; bottom: 0; width: 150px; height: 150px; border: 0; background: none; padding: 0"><svg aria-hidden="true" width="150" height="150" viewBox="0 0 176 176" style="display: block"><path d="M176 0V176H0z" fill="{{under}}"></path><path d="M176 0L0 176C16 120 26 70 22 22C70 26 120 16 176 0z" fill="#FFFFFF"></path></svg></button></sc-if>
+<sc-if value="{{all}}" hint-placeholder-val="{{false}}"><div style="position: absolute; inset: 0; background: #FFFFFF; z-index: 2; display: flex; justify-content: center; align-items: center"><img src="sheet5.png" alt="Problem Sheet 5, Compactness: six questions on compact metric spaces" style="display: block; width: 745px; height: 644px"></div></sc-if>
+<sc-if value="{{fin}}" hint-placeholder-val="{{false}}"><div style="position: absolute; left: 44px; top: 60px"><p style="margin: 0; font-family: Besley, Georgia, serif; font-weight: 900; font-size: 104px; line-height: 112px; letter-spacing: -0.04em">First pass done</p><p style="margin: 26px 0 0; font-size: 28px; line-height: 38px; font-weight: 600">{{sumLine}}.<br>{{total}}.</p><p style="margin: 26px 0 0; font-size: 20px; line-height: 28px; font-weight: 500">Press a question below to try it again.</p></div></sc-if>
+<sc-if value="{{tearA}}" hint-placeholder-val="{{false}}"><div data-key="tearA" aria-hidden="true" class="tear" style="position: absolute; inset: 0; background: {{tc}}; transform: translateY(120%) rotate(-9deg); z-index: 4"><span style="position: absolute; left: 44px; top: 28px; font-family: Besley, Georgia, serif; font-weight: 900; font-size: 104px; line-height: 110px; letter-spacing: -0.04em">{{tl}}</span></div></sc-if><sc-if value="{{tearB}}" hint-placeholder-val="{{false}}"><div data-key="tearB" aria-hidden="true" class="tear" style="position: absolute; inset: 0; background: {{tc}}; transform: translateY(120%) rotate(-9deg); z-index: 4"><span style="position: absolute; left: 44px; top: 28px; font-family: Besley, Georgia, serif; font-weight: 900; font-size: 104px; line-height: 110px; letter-spacing: -0.04em">{{tl}}</span></div></sc-if>
+</main>
+<nav aria-label="Questions" style="position: absolute; left: 40px; right: 40px; top: 770px; display: flex; gap: 6px"><sc-for list="{{qs}}" as="q" hint-placeholder-count="9"><button type="button" class="tab" onClick="{{q.go}}" aria-label="{{q.aria}}" style="flex: 1 1 0; height: 64px; border: 0; background: {{q.bg}}; color: {{q.fg}}; font-size: 18px; font-weight: 700; padding: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px"><span>{{q.label}}</span><span style="font-size: 14px; line-height: 18px; font-weight: 600">{{q.word}}</span></button></sc-for></nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1533,"height":862}}'>
+class Component extends DCLogic {
+constructor(p){super(p);this.state={i:4,sec:14,run:true,st:[['s',412],['s',188],['s',241],['a',655],null,null,null,null,null],last:null,rate:0,tools:false,tear:0,skip:0};}
+componentDidMount(){this.iv=setInterval(()=>this.setState(s=>({sec:s.run&&s.i<9?s.sec+1:s.sec,skip:s.skip>0?s.skip-1:0})),1000);}
+componentWillUnmount(){clearInterval(this.iv);}
+press(o){this.setState(s=>{if(s.i>=9)return {};const st=s.st.slice();st[s.i]=[o,s.sec];let n=s.i+1;while(n<9&&st[n])n++;if(n>=9){n=st.findIndex(x=>!x);if(n<0)n=9;}return {st,last:{i:s.i,o,sec:s.sec},i:n,sec:0,run:true,rate:0,tools:false,tear:s.tear+1};});}
+undo(){this.setState(s=>{if(!s.last)return {};const st=s.st.slice();st[s.last.i]=null;return {st,i:s.last.i,sec:s.last.sec,last:null,run:true};});}
+jump(k){this.setState(s=>{const st=s.st.slice();const c=st[k];st[k]=null;return {st,i:k,sec:c?c[1]:0,last:null,run:true,tools:false};});}
+base(){const s=this.state,Q=[["1", 63, 105, null], ["2(a)", 138, 160, [117, 136]], ["2(b)", 161, 183, [117, 136]], ["2(c)", 184, 207, [117, 136]], ["3(a)", 241, 262, [217, 240]], ["3(b)", 265, 285, [217, 240]], ["4", 300, 319, null], ["5", 325, 364, null], ["6", 376, 416, null]],p2=n=>String(n).padStart(2,'0'),mm=x=>Math.floor(x/60)+':'+p2(Math.floor(x%60)),W={s:'solved',a:'attempted',k:'skipped'};
+const c=o=>s.st.filter(x=>x&&x[0]===o).length,fin=s.i>=9,cur=Q[Math.min(8,s.i)];
+return {s,Q,mm,cur,fin,going:!fin,label:cur[0],time:mm(s.sec),run:s.run&&!fin,paused:!s.run&&!fin,pauseLabel:s.run?'Pause':'Resume',
+toggle:()=>this.setState({run:!s.run}),solved:()=>this.press('s'),attempted:()=>this.press('a'),skipIt:()=>this.press('k'),undo:()=>this.undo(),
+tools:s.tools,tool:()=>this.setState({tools:!s.tools}),
+hasLast:!!s.last,lastLine:s.last?Q[s.last.i][0]+' '+W[s.last.o]+' in '+mm(s.last.sec):'',
+rates:[1,2,3,4,5].map(n=>({n,sel:s.rate===n,unsel:s.rate!==n,pick:()=>this.setState({rate:n})})),
+doneCount:c('s')+' of 9 solved',sumLine:c('s')+' solved, '+c('a')+' attempted, '+c('k')+' skipped',total:Math.round(s.st.reduce((a,x)=>a+(x?x[1]:0),0)/60)+' min in all',left:9-s.st.filter(Boolean).length,
+qs:Q.map((q,k)=>({label:q[0],k,cur:k===s.i&&!fin,solved:!!s.st[k]&&s.st[k][0]==='s',att:!!s.st[k]&&s.st[k][0]==='a',skp:!!s.st[k]&&s.st[k][0]==='k',todo:!s.st[k]&&k!==s.i,t:s.st[k]?mm(s.st[k][1]):'',go:()=>this.jump(k),aria:'Question '+q[0]+(s.st[k]?', '+W[s.st[k][0]]+' in '+mm(s.st[k][1]):k===s.i?', now':', to do')}))};}
+
+renderVals(){const v=this.base(),s=this.state;
+const K=2.74,c=v.cur,COL=['#4F7DF3','#FFB52E','#FFB52E','#FFB52E','#FF7A66','#FF7A66','#B48CF2','#F59AC4','#7FC4F5'];
+v.sheet=v.fin?'#FFFFFF':COL[s.i];let n=s.i+1;while(n<9&&s.st[n])n++;v.under=n<9?COL[n]:'#FFFFFF';if(v.under===v.sheet)v.under='#F3F4F1';
+v.all=!!s.all&&!v.fin;v.one=!v.all;v.whole=()=>this.setState({all:!s.all});v.wholeLabel=s.all?'One question':'Whole sheet';
+v.hasIntro=!!c[3];v.ih=c[3]?((c[3][1]-c[3][0])*K)+'px':'0px';v.im=c[3]?(-c[3][0]*K)+'px':'0px';v.qh=((c[2]-c[1])*K)+'px';v.qm=(-c[1]*K)+'px';
+v.tc=s.last?COL[s.last.i]:'#FFFFFF';v.tl=s.last?v.Q[s.last.i][0]:'';v.tearA=!!s.last&&s.tear%2===1;v.tearB=!!s.last&&s.tear%2===0;
+v.qs.forEach((q,k)=>{q.bg=q.cur?'#10201C':q.solved||q.att||q.skp?'#DADCD6':COL[k];q.fg=q.cur?'#FFFFFF':'#10201C';q.word=q.cur?'now':q.solved?'solved':q.att?'attempted':q.skp?'skipped':'to do';});
+return v;}
+}
+</script>
+</body>
+</html>

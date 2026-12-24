@@ -14,7 +14,7 @@
 @font-face{font-family:'Albert Sans';font-weight:600;src:url(../fonts/albert-sans-latin-600-normal.woff2) format('woff2')}
 @font-face{font-family:'Albert Sans';font-weight:700;src:url(../fonts/albert-sans-latin-700-normal.woff2) format('woff2')}</style>
 <script>
-// tiny local stand-in for the canvas runtime, for previews only
+// a tiny viewer, so a mock-up opens on its own
 class DCLogic{constructor(p){this.props=p||{};this.state={}}setState(s){this.state={...this.state,...(typeof s==='function'?s(this.state,this.props):s)};this.__r&&this.__r()}forceUpdate(){this.__r&&this.__r()}componentDidMount(){}componentWillUnmount(){}renderVals(){return{}}}
 window.DCLogic=DCLogic;
 function boot(){
@@ -25,6 +25,14 @@ function boot(){
  const look=(p,sc)=>{p=p.trim();if(p==='true')return true;if(p==='false')return false;return p.split('.').reduce((o,k)=>o==null?undefined:o[k],sc)};
  const missing=new Set();
  const fill=(t,sc)=>t.replace(/\{\{([^}]+)\}\}/g,(m,p)=>{const v=look(p,sc);if(v===undefined)missing.add(p.trim());return v==null||v===false||v===true?'':v});
+ // handlers live on the element, so a redraw can swap them without touching focus, hover or typed text
+ const on=(e,ev,f)=>{e.__h=e.__h||{};if(!(ev in e.__h))e.addEventListener(ev,x=>e.__h[ev]&&e.__h[ev](x));e.__h[ev]=f};
+ const same=(a,b)=>a.nodeType===b.nodeType&&(a.nodeType!==1||a.localName===b.localName&&a.id===b.id&&a.getAttribute('data-key')===b.getAttribute('data-key'));
+ function morph(a,b){let x=a.firstChild,y=b.firstChild;while(y){const ny=y.nextSibling;if(!x)a.appendChild(y);else{const nx=x.nextSibling;
+  if(!same(x,y))a.replaceChild(y,x);else if(x.nodeType===3){if(x.nodeValue!==y.nodeValue)x.nodeValue=y.nodeValue}
+  else if(x.nodeType===1){for(const t of [...x.attributes])if(!y.hasAttribute(t.name))x.removeAttribute(t.name);for(const t of y.attributes)if(x.getAttribute(t.name)!==t.value)x.setAttribute(t.name,t.value);
+   if(x.type==='range')x.value=y.getAttribute('value');for(const k in x.__h||{})if(!(y.__h&&k in y.__h))x.__h[k]=null;for(const k in y.__h||{})on(x,k,y.__h[k]);morph(x,y)}
+  x=nx}y=ny}while(x){const nx=x.nextSibling;a.removeChild(x);x=nx}}
  function build(n,sc,out){
   if(n.nodeType===3){out.appendChild(document.createTextNode(fill(n.nodeValue,sc)));return}
   if(n.nodeType!==1)return;const tag=n.localName;
@@ -32,12 +40,13 @@ function boot(){
   if(tag==='sc-if'){const v=look(n.getAttribute('value').replace(/[{}]/g,''),sc);if(v===undefined)missing.add('if:'+n.getAttribute('value'));if(v)[...n.childNodes].forEach(c=>build(c,sc,out));return}
   const e=document.createElementNS(n.namespaceURI,n.tagName.toLowerCase()===tag?tag:n.localName);
   for(const a of n.attributes){const w=/^\{\{([^}]+)\}\}$/.exec(a.value);
-   if(/^on[a-z]/.test(a.name)){const f=look(w[1],sc);if(typeof f==='function')e.addEventListener(a.name.slice(2),f);else missing.add('fn:'+a.value);continue}
+   if(/^on[a-z]/.test(a.name)){const f=look(w[1],sc);if(typeof f==='function')on(e,a.name.slice(2),f);else missing.add('fn:'+a.value);continue}
    if(w){const v=look(w[1],sc);if(v===undefined)missing.add(w[1]);if(v===false||v==null)continue;e.setAttribute(a.name,v===true?'':v);continue}
    e.setAttribute(a.name,fill(a.value,sc))}
   [...n.childNodes].forEach(c=>build(c,sc,e));out.appendChild(e)}
- const render=()=>{const f=document.createDocumentFragment();const v=inst.renderVals();[...tpl.childNodes].forEach(c=>build(c,v,f));root.replaceChildren(f);window.__missing=[...missing]};
- inst.__r=render;render();root.setAttribute('data-on','');inst.componentDidMount();window.__inst=inst}
+ let first=true;
+ const render=()=>{const f=document.createDocumentFragment();const v=inst.renderVals();[...tpl.childNodes].forEach(c=>build(c,v,f));if(first){root.replaceChildren(f);root.setAttribute('data-on','');first=false}else morph(root,f);window.__missing=[...missing]};
+ inst.__r=render;render();inst.componentDidMount();window.__inst=inst}
 window.addEventListener('DOMContentLoaded',()=>{try{boot()}catch(e){document.body.innerHTML='<pre>'+e.stack+'</pre>';window.__err=e.stack}});
 </script>
 </head>

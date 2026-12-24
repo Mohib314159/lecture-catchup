@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Today: the orrery</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Mock-up: The orrery. Open it in a browser: the buttons work.
+     The layout is the markup inside <x-dc>; the behaviour is the class in the script at the bottom.
+     The next script is only a tiny viewer so this file opens on its own. Do not port it. -->
+<style>x-dc:not([data-on]){visibility:hidden}
+@font-face{font-family:'Jost';font-weight:400;src:url(../../today-looks/fonts/jost-latin-400-normal.woff2) format('woff2')}
+@font-face{font-family:'Jost';font-weight:500;src:url(../../today-looks/fonts/jost-latin-500-normal.woff2) format('woff2')}
+@font-face{font-family:'Jost';font-weight:600;src:url(../../today-looks/fonts/jost-latin-600-normal.woff2) format('woff2')}
+@font-face{font-family:'Jost';font-weight:700;src:url(../../today-looks/fonts/jost-latin-700-normal.woff2) format('woff2')}
+@font-face{font-family:'Bodoni Moda';font-weight:400 900;src:url(../../today-looks/fonts/bodoni-moda-latin-opsz-normal.woff2) format('woff2')}
+</style>
+<script>
+// a tiny viewer, so a mock-up opens on its own
+class DCLogic{constructor(p){this.props=p||{};this.state={}}setState(s){this.state={...this.state,...(typeof s==='function'?s(this.state,this.props):s)};this.__r&&this.__r()}forceUpdate(){this.__r&&this.__r()}componentDidMount(){}componentWillUnmount(){}renderVals(){return{}}}
+window.DCLogic=DCLogic;
+function boot(){
+ const root=document.querySelector('x-dc');const src=document.querySelector('script[type="text/x-dc"]').textContent;
+ const K=(0,eval)('(function(DCLogic){'+src+'\nreturn Component})')(DCLogic);
+ const tpl=root.cloneNode(true);tpl.querySelectorAll('helmet').forEach(h=>{[...h.children].forEach(c=>document.head.appendChild(c.cloneNode(true)));h.remove()});
+ const inst=new K({});
+ const look=(p,sc)=>{p=p.trim();if(p==='true')return true;if(p==='false')return false;return p.split('.').reduce((o,k)=>o==null?undefined:o[k],sc)};
+ const missing=new Set();
+ const fill=(t,sc)=>t.replace(/\{\{([^}]+)\}\}/g,(m,p)=>{const v=look(p,sc);if(v===undefined)missing.add(p.trim());return v==null||v===false||v===true?'':v});
+ // handlers live on the element, so a redraw can swap them without touching focus, hover or typed text
+ const on=(e,ev,f)=>{e.__h=e.__h||{};if(!(ev in e.__h))e.addEventListener(ev,x=>e.__h[ev]&&e.__h[ev](x));e.__h[ev]=f};
+ const same=(a,b)=>a.nodeType===b.nodeType&&(a.nodeType!==1||a.localName===b.localName&&a.id===b.id&&a.getAttribute('data-key')===b.getAttribute('data-key'));
+ function morph(a,b){let x=a.firstChild,y=b.firstChild;while(y){const ny=y.nextSibling;if(!x)a.appendChild(y);else{const nx=x.nextSibling;
+  if(!same(x,y))a.replaceChild(y,x);else if(x.nodeType===3){if(x.nodeValue!==y.nodeValue)x.nodeValue=y.nodeValue}
+  else if(x.nodeType===1){for(const t of [...x.attributes])if(!y.hasAttribute(t.name))x.removeAttribute(t.name);for(const t of y.attributes)if(x.getAttribute(t.name)!==t.value)x.setAttribute(t.name,t.value);
+   if(x.type==='range')x.value=y.getAttribute('value');for(const k in x.__h||{})if(!(y.__h&&k in y.__h))x.__h[k]=null;for(const k in y.__h||{})on(x,k,y.__h[k]);morph(x,y)}
+  x=nx}y=ny}while(x){const nx=x.nextSibling;a.removeChild(x);x=nx}}
+ function build(n,sc,out){
+  if(n.nodeType===3){out.appendChild(document.createTextNode(fill(n.nodeValue,sc)));return}
+  if(n.nodeType!==1)return;const tag=n.localName;
+  if(tag==='sc-for'){const l=look(n.getAttribute('list').replace(/[{}]/g,''),sc)||[];l.forEach((it,i)=>[...n.childNodes].forEach(c=>build(c,{...sc,[n.getAttribute('as')]:it,$index:i},out)));return}
+  if(tag==='sc-if'){const v=look(n.getAttribute('value').replace(/[{}]/g,''),sc);if(v===undefined)missing.add('if:'+n.getAttribute('value'));if(v)[...n.childNodes].forEach(c=>build(c,sc,out));return}
+  const e=document.createElementNS(n.namespaceURI,n.tagName.toLowerCase()===tag?tag:n.localName);
+  for(const a of n.attributes){const w=/^\{\{([^}]+)\}\}$/.exec(a.value);
+   if(/^on[a-z]/.test(a.name)){const f=look(w[1],sc);if(typeof f==='function')on(e,a.name.slice(2),f);else missing.add('fn:'+a.value);continue}
+   if(w){const v=look(w[1],sc);if(v===undefined)missing.add(w[1]);if(v===false||v==null)continue;e.setAttribute(a.name,v===true?'':v);continue}
+   e.setAttribute(a.name,fill(a.value,sc))}
+  [...n.childNodes].forEach(c=>build(c,sc,e));out.appendChild(e)}
+ let first=true;
+ const render=()=>{const f=document.createDocumentFragment();const v=inst.renderVals();[...tpl.childNodes].forEach(c=>build(c,v,f));if(first){root.replaceChildren(f);root.setAttribute('data-on','');first=false}else morph(root,f);window.__missing=[...missing]};
+ inst.__r=render;render();inst.componentDidMount();window.__inst=inst}
+window.addEventListener('DOMContentLoaded',()=>{try{boot()}catch(e){document.body.innerHTML='<pre>'+e.stack+'</pre>';window.__err=e.stack}});
+</script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;background:#17357F}
+a{color:#CDD3E6;text-decoration:none}a:hover{color:#F6EBCF}
+button{cursor:pointer}
+button:focus-visible,a:focus-visible{outline:3px solid #F6EBCF;outline-offset:3px}
+.pl{transition:transform 1.1s cubic-bezier(.4,0,.2,1)}.sun{transition:transform .2s}.sun:hover{transform:scale(1.04)}@media (max-width:700px){.sun{font-size:11px!important;gap:2px!important}.sun svg{width:15px;height:17px}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</helmet>
+<div style="min-height: 940px; box-sizing: border-box; background: #17357F; color: #F6EBCF; font-family: Jost, Futura, system-ui, sans-serif; font-size: 16px; line-height: 21px; padding: 20px 56px 20px 30px; display: flex; flex-wrap: wrap; align-items: center; gap: 24px 60px">
+<div style="flex: 3 1 480px; min-width: 0"><div style="position: relative; width: 100%; max-width: 900px; aspect-ratio: 1; margin: 0 auto"><svg viewBox="0 0 900 900" role="img" aria-label="Five modules as orbits of thirty lectures each. Each planet sits at the next lecture" style="display: block; width: 100%; height: 100%; font-family: Jost, sans-serif"><path d="M450.00 287.00L450.00 277.00M483.89 290.56L485.97 280.78M516.30 301.09L520.37 291.96M545.81 318.13L551.69 310.04M571.13 340.93L578.56 334.24M591.16 368.50L599.82 363.50M605.02 399.63L614.53 396.54M612.11 432.96L622.05 431.92M612.11 467.04L622.05 468.08M605.02 500.37L614.53 503.46M591.16 531.50L599.82 536.50M571.13 559.07L578.56 565.76M545.81 581.87L551.69 589.96M516.30 598.91L520.37 608.04M483.89 609.44L485.97 619.22M450.00 613.00L450.00 623.00M416.11 609.44L414.03 619.22M383.70 598.91L379.63 608.04M354.19 581.87L348.31 589.96M328.87 559.07L321.44 565.76M308.84 531.50L300.18 536.50M294.98 500.37L285.47 503.46M287.89 467.04L277.95 468.08M287.89 432.96L277.95 431.92M294.98 399.63L285.47 396.54M308.84 368.50L300.18 363.50M328.87 340.93L321.44 334.24M354.19 318.13L348.31 310.04M383.70 301.09L379.63 291.96M416.11 290.56L414.03 280.78" stroke="#F6EBCF" stroke-width="1.4" opacity="0.6"></path><circle cx="450" cy="450" r="168" fill="none" stroke="#F6EBCF" stroke-width="1.2" opacity="0.6"></circle><path id="cu-orb-0" d="M272.74 474.91A179 179 0 0 1 443.75 271.11" fill="none"></path><path d="M450.00 223.00L450.00 213.00M497.20 227.96L499.28 218.18M542.33 242.63L546.40 233.49M583.43 266.35L589.31 258.26M618.69 298.11L626.13 291.42M646.59 336.50L655.25 331.50M665.89 379.85L675.40 376.76M675.76 426.27L685.70 425.23M675.76 473.73L685.70 474.77M665.89 520.15L675.40 523.24M646.59 563.50L655.25 568.50M618.69 601.89L626.13 608.58M583.43 633.65L589.31 641.74M542.33 657.37L546.40 666.51M497.20 672.04L499.28 681.82M450.00 677.00L450.00 687.00M402.80 672.04L400.72 681.82M357.67 657.37L353.60 666.51M316.57 633.65L310.69 641.74M281.31 601.89L273.87 608.58M253.41 563.50L244.75 568.50M234.11 520.15L224.60 523.24M224.24 473.73L214.30 474.77M224.24 426.27L214.30 425.23M234.11 379.85L224.60 376.76M253.41 336.50L244.75 331.50M281.31 298.11L273.87 291.42M316.57 266.35L310.69 258.26M357.67 242.63L353.60 233.49M402.80 227.96L400.72 218.18" stroke="#F6EBCF" stroke-width="1.4" opacity="0.6"></path><circle cx="450" cy="450" r="232" fill="none" stroke="#F6EBCF" stroke-width="1.2" opacity="0.6"></circle><path id="cu-orb-1" d="M209.36 483.82A243 243 0 0 1 441.52 207.15" fill="none"></path><path d="M450.00 159.00L450.00 149.00M510.50 165.36L512.58 155.58M568.36 184.16L572.43 175.02M621.05 214.58L626.92 206.49M666.26 255.28L673.69 248.59M702.01 304.50L710.67 299.50M726.76 360.08L736.27 356.99M739.41 419.58L749.35 418.54M739.41 480.42L749.35 481.46M726.76 539.92L736.27 543.01M702.01 595.50L710.67 600.50M666.26 644.72L673.69 651.41M621.05 685.42L626.92 693.51M568.36 715.84L572.43 724.98M510.50 734.64L512.58 744.42M450.00 741.00L450.00 751.00M389.50 734.64L387.42 744.42M331.64 715.84L327.57 724.98M278.95 685.42L273.08 693.51M233.74 644.72L226.31 651.41M197.99 595.50L189.33 600.50M173.24 539.92L163.73 543.01M160.59 480.42L150.65 481.46M160.59 419.58L150.65 418.54M173.24 360.08L163.73 356.99M197.99 304.50L189.33 299.50M233.74 255.28L226.31 248.59M278.95 214.58L273.08 206.49M331.64 184.16L327.57 175.02M389.50 165.36L387.42 155.58" stroke="#F6EBCF" stroke-width="1.4" opacity="0.6"></path><circle cx="450" cy="450" r="296" fill="none" stroke="#F6EBCF" stroke-width="1.2" opacity="0.6"></circle><path id="cu-orb-2" d="M145.99 492.73A307 307 0 0 1 439.29 143.19" fill="none"></path><path d="M450.00 95.00L450.00 85.00M523.81 102.76L525.89 92.98M594.39 125.69L598.46 116.56M658.66 162.80L664.54 154.71M713.82 212.46L721.25 205.77M757.44 272.50L766.10 267.50M787.63 340.30L797.14 337.21M803.06 412.89L813.00 411.85M803.06 487.11L813.00 488.15M787.63 559.70L797.14 562.79M757.44 627.50L766.10 632.50M713.82 687.54L721.25 694.23M658.66 737.20L664.54 745.29M594.39 774.31L598.46 783.44M523.81 797.24L525.89 807.02M450.00 805.00L450.00 815.00M376.19 797.24L374.11 807.02M305.61 774.31L301.54 783.44M241.34 737.20L235.46 745.29M186.18 687.54L178.75 694.23M142.56 627.50L133.90 632.50M112.37 559.70L102.86 562.79M96.94 487.11L87.00 488.15M96.94 412.89L87.00 411.85M112.37 340.30L102.86 337.21M142.56 272.50L133.90 267.50M186.18 212.46L178.75 205.77M241.34 162.80L235.46 154.71M305.61 125.69L301.54 116.56M376.19 102.76L374.11 92.98" stroke="#F6EBCF" stroke-width="1.4" opacity="0.6"></path><circle cx="450" cy="450" r="360" fill="none" stroke="#F6EBCF" stroke-width="1.2" opacity="0.6"></circle><path id="cu-orb-3" d="M82.61 501.63A371 371 0 0 1 437.05 79.23" fill="none"></path><path d="M450.00 31.00L450.00 21.00M537.11 40.16L539.19 30.37M620.42 67.22L624.49 58.09M696.28 111.02L702.16 102.93M761.38 169.63L768.81 162.94M812.86 240.50L821.52 235.50M848.49 320.52L858.00 317.43M866.70 406.20L876.65 405.16M866.70 493.80L876.65 494.84M848.49 579.48L858.00 582.57M812.86 659.50L821.52 664.50M761.38 730.37L768.81 737.06M696.28 788.98L702.16 797.07M620.42 832.78L624.49 841.91M537.11 859.84L539.19 869.63M450.00 869.00L450.00 879.00M362.89 859.84L360.81 869.63M279.58 832.78L275.51 841.91M203.72 788.98L197.84 797.07M138.62 730.37L131.19 737.06M87.14 659.50L78.48 664.50M51.51 579.48L42.00 582.57M33.30 493.80L23.35 494.84M33.30 406.20L23.35 405.16M51.51 320.52L42.00 317.43M87.14 240.50L78.48 235.50M138.62 169.63L131.19 162.94M203.72 111.02L197.84 102.93M279.58 67.22L275.51 58.09M362.89 40.16L360.81 30.37" stroke="#F6EBCF" stroke-width="1.4" opacity="0.6"></path><circle cx="450" cy="450" r="424" fill="none" stroke="#F6EBCF" stroke-width="1.2" opacity="0.6"></circle><path id="cu-orb-4" d="M19.23 510.54A435 435 0 0 1 434.82 15.26" fill="none"></path><path d="M450 338V14" stroke="#F6EBCF" stroke-width="1.2" opacity="0.6"></path><path d="M450.00 338.00L450.00 312.00M478.99 341.82L483.13 326.36M506.00 353.01L519.00 330.49M529.20 370.80L540.51 359.49M546.99 394.00L569.51 381.00M558.18 421.01L573.64 416.87M562.00 450.00L588.00 450.00M558.18 478.99L573.64 483.13M546.99 506.00L569.51 519.00M529.20 529.20L540.51 540.51M506.00 546.99L519.00 569.51M478.99 558.18L483.13 573.64M450.00 562.00L450.00 588.00M421.01 558.18L416.87 573.64M394.00 546.99L381.00 569.51M370.80 529.20L359.49 540.51M353.01 506.00L330.49 519.00M341.82 478.99L326.36 483.13M338.00 450.00L312.00 450.00M341.82 421.01L326.36 416.87M353.01 394.00L330.49 381.00M370.80 370.80L359.49 359.49M394.00 353.01L381.00 330.49M421.01 341.82L416.87 326.36" stroke="#FFB81C" stroke-width="5"></path><sc-for list="{{orbits}}" as="o" hint-placeholder-count="5"><path d="{{o.arc}}" fill="none" stroke="{{o.color}}" stroke-width="7"></path><path d="{{o.today}}" fill="none" stroke="#F6EBCF" stroke-width="7" stroke-dasharray="4 5"></path><text font-size="16" fill="#F6EBCF" letter-spacing="0.6"><textPath href="{{o.ref}}" startOffset="100%" text-anchor="end">{{o.label}}</textPath></text><g class="pl" style="transform: rotate({{o.deg}}); transform-origin: 450px 450px"><circle cx="450" cy="{{o.cy}}" r="{{o.halo}}" fill="#17357F" stroke="#F6EBCF" stroke-width="2"></circle><circle cx="450" cy="{{o.cy}}" r="{{o.pr}}" fill="{{o.color}}"></circle></g></sc-for><path d="{{beam}}" stroke="#FFB81C" stroke-width="2.5" fill="none"></path></svg>
+<button type="button" onClick="{{go}}" class="sun" style="position: absolute; left: 38.6%; top: 38.6%; width: 22.8%; height: 22.8%; border: 0; border-radius: 50%; background: #FFB81C; color: #0E2255; font-family: inherit; font-weight: 600; font-size: clamp(14px, 1.7vw, 24px); line-height: 1.12; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 0 2.5%"><sc-if value="{{off}}" hint-placeholder-val="{{true}}"><svg aria-hidden="true" width="30" height="34" viewBox="0 0 18 20" style="flex: none"><path d="M1 1l16 9-16 9z" fill="#0E2255"></path></svg></sc-if><sc-if value="{{on}}" hint-placeholder-val="{{false}}"><svg aria-hidden="true" width="30" height="34" viewBox="0 0 18 20" style="flex: none"><path d="M2 1h5v18H2zM11 1h5v18h-5z" fill="#0E2255"></path></svg></sc-if><span>{{press}}</span></button></div></div>
+<main style="flex: 2 1 390px; min-width: 0; min-height: 890px; display: flex; flex-direction: column; padding: 10px 0 4px; box-sizing: border-box">
+<nav aria-label="Main" style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; font-size: 14px; line-height: 20px; "><span style="font-size: 17px; font-weight: 700; color: #F6EBCF; margin-right: 12px; font-family: 'Bodoni Moda', Didot, 'Bodoni MT', serif; font-size: 20px">Catch-up</span><a href="#today" aria-current="page" style="color: #F6EBCF; font-weight: 700">Today</a><a href="#plan">Plan</a><a href="#backlog">Backlog</a><a href="#insights">Insights</a><a href="#library">Library</a><a href="#notes">Notes</a><a href="#inbox">Inbox <span style="color: #F6EBCF; font-weight: 700">1</span></a><a href="#revisit">Revisit</a><a href="#settings">Settings</a><span style="margin-left: auto; display: flex; flex-wrap: wrap; gap: 8px 20px"><a href="#search">Search lectures, sheets, notes <span style="margin-left: 6px">Ctrl K</span></a><a href="#chatgpt">ChatGPT</a></span></nav>
+<section aria-label="Carry on" style="margin-top: 50px"><div style="font-size: 18px">{{module}}{{place}}</div>
+<h1 style="margin: 6px 0 0; font-family: 'Bodoni Moda', Didot, 'Bodoni MT', serif; font-weight: 500; font-size: {{hs}}; line-height: 1; letter-spacing: -0.02em">{{title}}</h1>
+<p style="margin: 16px 0 0; font-size: 18px; line-height: 25px; color: #CDD3E6">{{meta}}</p><div style="display: flex; gap: 26px; font-size: 17px"><button type="button" style="border: 0; background: none; font-family: inherit; font-size: inherit; color: #F6EBCF; padding: 12px 0; min-height: 44px">{{openLabel}}</button><button type="button" style="border: 0; background: none; font-family: inherit; font-size: inherit; color: #F6EBCF; padding: 12px 0; min-height: 44px">Timer</button><button type="button" onClick="{{finish}}" style="border: 0; background: none; font-family: inherit; font-size: inherit; color: #F6EBCF; padding: 12px 0; min-height: 44px">Done</button></div></section>
+<section aria-label="Rest of today" style="margin-top: 14px; border-top: 1px solid #5F76B5; padding-top: 8px"><sc-for list="{{rest}}" as="r" hint-placeholder-count="7"><div style="display: flex; gap: 16px; padding: 7px 0; opacity: {{r.op}}"><button type="button" aria-label="{{r.aria}}" onClick="{{r.toggle}}" style="flex: none; width: 44px; height: 44px; margin: -12px; padding: 12px; border: 0; background: none"><span style="display: flex; align-items: center; justify-content: center; width: 20px; height: 20px; box-sizing: border-box; border: 2px solid #CDD3E6; border-radius: 50%"><svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" style="visibility: {{r.mark}}"><path d="M1 6.5l3.2 3.2L11 2.5" fill="none" stroke="#F6EBCF" stroke-width="2.4"></path></svg></span></button><a href="#open" style="flex: 1; color: #F6EBCF"><span style="display: flex; justify-content: space-between; gap: 12px"><span style="font-size: 18px; font-weight: 500; text-decoration: {{r.deco}}"><span style="display: inline-block; width: 11px; height: 11px; border-radius: 50%; background: {{r.color}}; margin-right: 10px"></span>{{r.title}}</span><span style="white-space: nowrap">{{r.time}}</span></span><span style="color: #CDD3E6; padding-left: 21px; display: block">{{r.module}}, {{r.note}}</span></a></div></sc-for></section>
+<div style="margin-top: auto; padding-top: 14px; color: #CDD3E6; font-size: 15px"><span style="font-family: 'Bodoni Moda', Didot, 'Bodoni MT', serif; font-size: 27px; line-height: 36px; color: #F6EBCF">Finish Tue 12 Jan</span><br>On track. {{overall}}. {{count}}, {{spent}}. <a href="#short" style="text-decoration: underline; text-underline-offset: 3px">Short on time?</a><br><span>Yesterday, Wed 23 Dec: big day, 5 lectures done. <a href="#details" style="text-decoration: underline; text-underline-offset: 3px">Details</a></span> <span style="display: inline-flex; gap: 14px; margin-left: 8px"><a href="#revisit">Revisit, 2 due</a><a href="#more" title="Overview, tomorrow, recent activity">More</a></span></div></main></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":940}}'>
+class Component extends DCLogic {
+constructor(props){super(props);this.state={done:{},on:false,flip:0,last:-1};}
+core(C){
+const s=this.state,f=m=>m<60?m+'m':Math.floor(m/60)+'h'+(m%60?' '+m%60+'m':'');
+const raw=[
+['Sylow theorems II','Algebra',20,'50m at 2×','42% watched, ~20m left with notes. Recording 50m at 2×.','18 of 30'],
+['Bifurcations I','Mathematical Modelling',37,'50m at 1.75×','Recording 50m at 1.75×. ~37m with notes.','13 of 30'],
+['Bifurcations II','Mathematical Modelling',37,'50m at 1.75×','Recording 50m at 1.75×. ~37m with notes.','14 of 30'],
+['Compactness I','Analysis',35,'50m at 2×','Recording 50m at 2×. ~35m with notes.','15 of 30'],
+['Matchings II','Combinatorics',34,'50m at 2×','Recording 50m at 2×. ~34m with notes.','16 of 30'],
+['Spherical geometry I','Geometry',29,'50m at 2.25×','Recording 50m at 2.25×. ~29m with notes.','19 of 30'],
+['Problem Sheet 4: Completeness','Analysis',45,'Late','45m of ~2h 30m total, 70% done, due Tue 22 Dec.','Late'],
+['Problem Sheet 5: Compactness','Analysis',64,'Part 1 of 2','Part 1 of 2. 1h 4m of ~2h 30m total, due Mon 28 Dec.','']];
+const tasks=raw.map((r,i)=>({i,title:r[0],module:r[1],min:r[2],time:f(r[2]),note:r[3],meta:r[4],place:r[5],sheet:i>5,late:i===6,color:C?C[r[1]]:'',done:!!s.done[i],left:!s.done[i],deco:s.done[i]?'line-through':'none',op:s.done[i]?0.55:1,mark:s.done[i]?'visible':'hidden',aria:'Mark '+r[0]+(s.done[i]?' not done':' done'),toggle:()=>this.tick(i)}));
+const cur=tasks.find(t=>t.left),n=tasks.filter(t=>t.done).length,m=tasks.reduce((a,t)=>a+(t.done?t.min:0),0);
+tasks.forEach(t=>{t.now=t===cur;t.later=t.left&&t!==cur});
+const pct=Math.round(46.7+m*0.0091),hrs=Math.round(97.35-m/60);
+return {f,tasks,cur,n,m,pct,hrs,all:!cur,some:!!cur,on:s.on,off:!s.on,rest:tasks.filter(t=>t!==cur),todo:tasks.filter(t=>t.later),
+lectures:tasks.filter(t=>!t.sheet&&t!==cur),sheets:tasks.filter(t=>t.sheet&&t!==cur),
+title:cur?cur.title:"Today’s list is done",module:cur?cur.module:'Today',place:cur&&!cur.sheet?', '+cur.place:'',curColor:cur?cur.color:'',
+meta:cur?cur.meta:'8 tasks, 5h 1m of planned work. Friday starts with Compactness II.',
+press:!cur?'Start Compactness II early':s.on?'Pause':cur.i===0?'Carry on from 21:00':'Start studying',
+openLabel:cur&&cur.sheet?'Open sheet':'Open lecture',
+go:()=>this.go&&this.go(cur),finish:()=>cur&&this.tick(cur.i),
+count:n+' of 8 done',spent:f(m)+' of 5h 1m',overall:pct+'% done, '+hrs+'h left',
+mods:[['Analysis',16],['Algebra',13],['Geometry',12],['Combinatorics',15],['Mathematical Modelling',18]].map(a=>({name:a[0],left:a[1]-tasks.filter(t=>t.done&&!t.sheet&&t.module===a[0]).length,color:C?C[a[0]]:''}))};
+}
+tick(i){this.setState(s=>({done:{...s.done,[i]:!s.done[i]},on:false,flip:(s.flip||0)+1,last:s.done[i]?-1:i}))}
+go(cur){this.setState(s=>({on:!s.on}))}
+renderVals(){const C={Algebra:'#5FE0C0','Mathematical Modelling':'#FFB81C',Analysis:'#8FB6FF',Combinatorics:'#FF8A73',Geometry:'#E2A6FF'};const c=this.core(C),s=this.state;
+const M=[['Algebra',17],['Analysis',14],['Combinatorics',15],['Geometry',18],['Mathematical Modelling',12]],R=[168,232,296,360,424];
+const P=(r,d)=>{const a=(d-90)*Math.PI/180;return (450+r*Math.cos(a)).toFixed(2)+' '+(450+r*Math.sin(a)).toFixed(2)},arc=(r,a,b)=>b-a<.2?'M450 450':`M${P(r,a)}A${r} ${r} 0 ${b-a>180?1:0} 1 ${P(r,b)}`;let beam='M450 450';
+const orbits=M.map(([m,d],i)=>{const T=c.tasks.filter(t=>t.module===m&&!t.sheet),n=d+T.filter(t=>t.done).length,left=T.filter(t=>t.left).length,now=c.cur&&!c.cur.sheet&&c.cur.module===m,f=now&&c.cur.i===0?.42:0,a=(n+f)*12;
+if(now||(c.cur&&c.cur.sheet&&c.cur.module===m))beam=`M${P(142,a)}L${P(R[i]-(now?22:14),a)}`;
+return {arc:arc(R[i],0,a),today:arc(R[i],a,(n+left)*12),color:C[m],ref:'#cu-orb-'+i,label:m+', '+(30-n)+' left',deg:a+'deg',cy:450-R[i],pr:now?17:10,halo:now?23:14}});
+return {...c,orbits,beam,hs:c.title.length>20?'clamp(38px, 3.4vw, 49px)':'clamp(44px, 4.5vw, 65px)'}}
+}
+</script>
+</body>
+</html>

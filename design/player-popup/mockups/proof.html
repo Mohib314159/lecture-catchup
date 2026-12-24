@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Small pop-up: the box</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Mock-up: The box. Open it in a browser: the buttons work.
+     The layout is the markup inside <x-dc>; the behaviour is the class in the script at the bottom.
+     The next script is only a tiny viewer so this file opens on its own. Do not port it. -->
+<style>x-dc:not([data-on]){visibility:hidden}
+@font-face{font-family:'Mynerve';font-weight:400;src:url(../../today-looks/fonts/mynerve-latin-400-normal.woff2) format('woff2')}
+</style>
+<script>
+// a tiny viewer, so a mock-up opens on its own
+class DCLogic{constructor(p){this.props=p||{};this.state={}}setState(s){this.state={...this.state,...(typeof s==='function'?s(this.state,this.props):s)};this.__r&&this.__r()}forceUpdate(){this.__r&&this.__r()}componentDidMount(){}componentWillUnmount(){}renderVals(){return{}}}
+window.DCLogic=DCLogic;
+function boot(){
+ const root=document.querySelector('x-dc');const src=document.querySelector('script[type="text/x-dc"]').textContent;
+ const K=(0,eval)('(function(DCLogic){'+src+'\nreturn Component})')(DCLogic);
+ const tpl=root.cloneNode(true);tpl.querySelectorAll('helmet').forEach(h=>{[...h.children].forEach(c=>document.head.appendChild(c.cloneNode(true)));h.remove()});
+ const inst=new K({});
+ const look=(p,sc)=>{p=p.trim();if(p==='true')return true;if(p==='false')return false;return p.split('.').reduce((o,k)=>o==null?undefined:o[k],sc)};
+ const missing=new Set();
+ const fill=(t,sc)=>t.replace(/\{\{([^}]+)\}\}/g,(m,p)=>{const v=look(p,sc);if(v===undefined)missing.add(p.trim());return v==null||v===false||v===true?'':v});
+ // handlers live on the element, so a redraw can swap them without touching focus, hover or typed text
+ const on=(e,ev,f)=>{e.__h=e.__h||{};if(!(ev in e.__h))e.addEventListener(ev,x=>e.__h[ev]&&e.__h[ev](x));e.__h[ev]=f};
+ const same=(a,b)=>a.nodeType===b.nodeType&&(a.nodeType!==1||a.localName===b.localName&&a.id===b.id&&a.getAttribute('data-key')===b.getAttribute('data-key'));
+ function morph(a,b){let x=a.firstChild,y=b.firstChild;while(y){const ny=y.nextSibling;if(!x)a.appendChild(y);else{const nx=x.nextSibling;
+  if(!same(x,y))a.replaceChild(y,x);else if(x.nodeType===3){if(x.nodeValue!==y.nodeValue)x.nodeValue=y.nodeValue}
+  else if(x.nodeType===1){for(const t of [...x.attributes])if(!y.hasAttribute(t.name))x.removeAttribute(t.name);for(const t of y.attributes)if(x.getAttribute(t.name)!==t.value)x.setAttribute(t.name,t.value);
+   if(x.type==='range')x.value=y.getAttribute('value');for(const k in x.__h||{})if(!(y.__h&&k in y.__h))x.__h[k]=null;for(const k in y.__h||{})on(x,k,y.__h[k]);morph(x,y)}
+  x=nx}y=ny}while(x){const nx=x.nextSibling;a.removeChild(x);x=nx}}
+ function build(n,sc,out){
+  if(n.nodeType===3){out.appendChild(document.createTextNode(fill(n.nodeValue,sc)));return}
+  if(n.nodeType!==1)return;const tag=n.localName;
+  if(tag==='sc-for'){const l=look(n.getAttribute('list').replace(/[{}]/g,''),sc)||[];l.forEach((it,i)=>[...n.childNodes].forEach(c=>build(c,{...sc,[n.getAttribute('as')]:it,$index:i},out)));return}
+  if(tag==='sc-if'){const v=look(n.getAttribute('value').replace(/[{}]/g,''),sc);if(v===undefined)missing.add('if:'+n.getAttribute('value'));if(v)[...n.childNodes].forEach(c=>build(c,sc,out));return}
+  const e=document.createElementNS(n.namespaceURI,n.tagName.toLowerCase()===tag?tag:n.localName);
+  for(const a of n.attributes){const w=/^\{\{([^}]+)\}\}$/.exec(a.value);
+   if(/^on[a-z]/.test(a.name)){const f=look(w[1],sc);if(typeof f==='function')on(e,a.name.slice(2),f);else missing.add('fn:'+a.value);continue}
+   if(w){const v=look(w[1],sc);if(v===undefined)missing.add(w[1]);if(v===false||v==null)continue;e.setAttribute(a.name,v===true?'':v);continue}
+   e.setAttribute(a.name,fill(a.value,sc))}
+  [...n.childNodes].forEach(c=>build(c,sc,e));out.appendChild(e)}
+ let first=true;
+ const render=()=>{const f=document.createDocumentFragment();const v=inst.renderVals();[...tpl.childNodes].forEach(c=>build(c,v,f));if(first){root.replaceChildren(f);root.setAttribute('data-on','');first=false}else morph(root,f);window.__missing=[...missing]};
+ inst.__r=render;render();inst.componentDidMount();window.__inst=inst}
+window.addEventListener('DOMContentLoaded',()=>{try{boot()}catch(e){document.body.innerHTML='<pre>'+e.stack+'</pre>';window.__err=e.stack}});
+</script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;background:#000000}
+a{color:#FFFFFF}a:hover{color:#FFFFFF}
+button{cursor:pointer}button,input{font-family:inherit}
+button:focus-visible,input:focus-visible{outline:3px solid #FFFFFF;outline-offset:2px}
+.scrub:focus-visible{opacity:1!important}
+.line{animation:line .16s ease-out}@keyframes line{from{transform:translateX(14px)}to{transform:none}}
+@font-face{font-family:'CMU Serif';font-weight:400;src:url(../../today-looks/fonts/cmu-serif-latin-500-normal.woff2) format('woff2')}
+@font-face{font-family:'CMU Serif';font-weight:400;font-style:italic;src:url(../../today-looks/fonts/cmu-serif-latin-500-italic.woff2) format('woff2')}
+@font-face{font-family:'CMU Serif';font-weight:700;src:url(../../today-looks/fonts/cmu-serif-latin-700-normal.woff2) format('woff2')}.btn:hover,.chip:hover{background:#000000!important;color:#FFFFFF!important}.quiet:hover{text-decoration:underline}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</helmet>
+<div style="position: relative; width: 1533px; height: 862px; overflow: hidden; background: #000000; color: #FFFFFF; font-family: Arial, Helvetica, sans-serif">
+<svg role="img" aria-label="The lecture recording in full screen: six blackboards of worked analysis" width="1394" height="784" viewBox="0 0 1394 784" style="position: absolute; left: 71px; top: 4px; display: block"><rect width="1394" height="784" fill="#CDBFC0"></rect><rect width="1394" height="78" fill="#F2EBE3"></rect><rect y="76" width="1394" height="6" fill="#A99C9D"></rect><rect y="744" width="1394" height="40" fill="#A3928F"></rect><rect x="342" y="90" width="66" height="654" fill="#A5979A"></rect><rect x="373" y="90" width="3" height="654" fill="#8E8084"></rect><rect x="970" y="90" width="66" height="654" fill="#A5979A"></rect><rect x="1001" y="90" width="3" height="654" fill="#8E8084"></rect>
+<g fill="#F3F6F1" style="font-family: Mynerve, 'Comic Sans MS', cursive">
+<g transform="translate(-6 156)"><rect x="-6" y="-6" width="349" height="280" fill="#E7E5E0"></rect><rect width="337" height="268" fill="#2C5748"></rect><rect y="268" width="337" height="2" fill="#B9B6AF"></rect><text x="30" y="52" font-size="24">Ch 6. &#160;The derivative</text><text x="30" y="104" font-size="24">f : U &#160;to&#160; R<tspan dy="-9" font-size="17">k</tspan><tspan dy="9">&#8203;</tspan></text><text x="30" y="156" font-size="24">U open in R<tspan dy="-9" font-size="17">n</tspan><tspan dy="9">&#8203;</tspan></text><text x="30" y="208" font-size="24">x in U, v in R<tspan dy="-9" font-size="17">n</tspan><tspan dy="9">&#8203;</tspan></text><path d="M28 66h226" stroke="#F3F6F1" stroke-width="2" fill="none"></path></g>
+<g transform="translate(-6 482)"><rect x="-6" y="-6" width="349" height="262" fill="#E7E5E0"></rect><rect width="337" height="250" fill="#2C5748"></rect><rect y="250" width="337" height="2" fill="#B9B6AF"></rect><text x="30" y="52" font-size="24">Along v, look at</text><text x="30" y="102" font-size="24">g(t) = f(x + tv).</text><text x="30" y="152" font-size="24">The derivative along v</text><text x="30" y="202" font-size="24">is g’(0), if it exists.</text></g>
+<g transform="translate(420 120)"><rect x="-6" y="-6" width="552" height="238" fill="#E7E5E0"></rect><rect width="540" height="226" fill="#2C5748"></rect><rect y="226" width="540" height="2" fill="#B9B6AF"></rect><text x="24" y="52" font-size="24">Ex. &#160;f(x, y) = x y, &#160;v = (a, b).</text><text x="24" y="100" font-size="24">g(t) = (x + ta)(y + tb)</text><text x="24" y="148" font-size="24">&#160;&#160;&#160;&#160;&#160;= xy + t(ay + bx) + t<tspan dy="-9" font-size="17">2</tspan><tspan dy="9">&#8203;</tspan>ab</text><text x="24" y="196" font-size="24">g’(0) = ay + bx</text></g>
+<g transform="translate(420 366)"><rect x="-6" y="-6" width="552" height="272" fill="#E7E5E0"></rect><rect width="540" height="260" fill="#2C5748"></rect><rect y="260" width="540" height="2" fill="#B9B6AF"></rect><text x="24" y="52" font-size="24">Is it linear in v? &#160;Here yes:</text><text x="24" y="104" font-size="24">(a, b) goes to ay + bx.</text><text x="24" y="156" font-size="24">In general, no. &#160;It can exist for</text><text x="24" y="208" font-size="24">every v without being linear.</text></g>
+<g transform="translate(1048 178)"><rect x="-6" y="-6" width="364" height="274" fill="#E7E5E0"></rect><rect width="352" height="262" fill="#2C5748"></rect><rect y="262" width="352" height="2" fill="#B9B6AF"></rect><text x="24" y="52" font-size="24">Rk. &#160;Having every</text><text x="24" y="104" font-size="24">directional derivative</text><text x="24" y="156" font-size="24">is weaker than being</text><text x="24" y="208" font-size="24">differentiable.</text></g>
+<g transform="translate(1048 497)"><rect x="-6" y="-6" width="364" height="247" fill="#E7E5E0"></rect><rect width="352" height="235" fill="#2C5748"></rect><rect y="235" width="352" height="2" fill="#B9B6AF"></rect><text x="24" y="52" font-size="24">Next: &#160;f is differentiable</text><text x="24" y="100" font-size="24">at x if one linear map A</text><text x="24" y="148" font-size="24">fits f near x in every</text><text x="24" y="196" font-size="24">direction at once.</text></g>
+</g></svg>
+<div style="position: absolute; left: 17px; right: 17px; top: 796px; height: 20px"><span aria-hidden="true" style="position: absolute; inset: 8px 0 8px 0; background: #D8D8DA"></span><span aria-hidden="true" style="position: absolute; left: 0; top: 8px; height: 4px; width: {{posPct}}; background: #C8175D"></span><label for="scrub" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%)">Position in the recording</label><input id="scrub" class="scrub" type="range" min="0" max="3585" step="1" value="{{pos}}" onChange="{{seek}}" onInput="{{seek}}" style="position: absolute; inset: 0; width: 100%; height: 20px; margin: 0; opacity: 0; cursor: pointer"></div>
+<div style="position: absolute; left: 12px; right: 18px; top: 816px; height: 44px; display: flex; align-items: center; gap: 4px; font-size: 14px"><button type="button" onClick="{{play}}" aria-label="{{playLabel}}" style="border: 0; background: none; padding: 0; color: #FFFFFF; width: 36px; height: 44px; display: flex; align-items: center; justify-content: center"><sc-if value="{{off}}" hint-placeholder-val="{{true}}"><svg aria-hidden="true" width="14" height="16" viewBox="0 0 14 16"><path d="M1 1l12 7-12 7z" fill="none" stroke="#FFFFFF" stroke-width="1.8" stroke-linejoin="round"></path></svg></sc-if><sc-if value="{{on}}" hint-placeholder-val="{{false}}"><svg aria-hidden="true" width="14" height="16" viewBox="0 0 14 16"><path d="M2 1h3v14H2zM9 1h3v14H9z" fill="#FFFFFF"></path></svg></sc-if></button><span style="margin-left: 12px; font-variant-numeric: tabular-nums">{{clock}}/59:45</span><span style="margin-left: auto; font-weight: 700; font-size: 16px">2.25x</span></div>
+<aside aria-label="Catch-up" onMouseEnter="{{enter}}" onMouseLeave="{{leave}}" style="position: absolute; top: 4px; right: 4px; display: flex; flex-direction: row-reverse; align-items: flex-start; gap: 8px; font-family: 'CMU Serif', 'Latin Modern Roman', Georgia, serif">
+<button type="button" class="rest {{dotClass}}" onClick="{{tap}}" aria-label="{{restLabel}}" style="flex: none; width: 46px; height: 46px; padding: 0; border: 0; background: none; color: inherit; display: block; margin: 5px 9px 0 0"><span style="position: relative; display: block; width: 46px; height: 46px; box-sizing: border-box; border: 2px solid #FFFFFF; background: #000000; overflow: hidden"><span style="position: absolute; left: 0; right: 0; bottom: 0; height: {{fill}}; background: #B80000; transition: height .5s"></span><span style="position: absolute; inset: 0; line-height: 41px; text-align: center; font-size: 24px; color: #FFFFFF; font-variant-numeric: tabular-nums">{{num}}</span></span></button><sc-if value="{{open}}" hint-placeholder-val="{{false}}"><div role="status" class="line" style="height: 56px; box-sizing: border-box; display: flex; align-items: center; background: #FFFFFF; color: #000000; border: 1px solid #000000; padding: 0 12px 0 18px; gap: 10px; font-size: 18px"><sc-if value="{{m.menu}}" hint-placeholder-val="{{false}}"><span style="flex: none; white-space: nowrap; margin-right: 6px; font-style: italic">{{timeLine}}</span><sc-if value="{{nearMenu}}" hint-placeholder-val="{{false}}"><button type="button" class="sb primary" onClick="{{complete}}" style="flex: none; height: 36px; border: 0; background: #000000; color: #FFFFFF; padding: 0 14px; font-size: 18px">Mark complete</button></sc-if><button type="button" class="sb btn" onClick="{{conf}}" style="flex: none; height: 36px; border: 1.5px solid #D40000; border-radius: 0; background: none; color: #000000; padding: 0 10px; font-size: 18px">Confused</button><button type="button" class="sb btn" onClick="{{note}}" style="flex: none; height: 36px; border: 1.5px solid #D40000; border-radius: 0; background: none; color: #000000; padding: 0 10px; font-size: 18px">Note</button><button type="button" class="sb btn" onClick="{{mark}}" style="flex: none; height: 36px; border: 1.5px solid #D40000; border-radius: 0; background: none; color: #000000; padding: 0 10px; font-size: 18px">Bookmark</button><button type="button" class="sb btn" onClick="{{askIt}}" style="flex: none; height: 36px; border: 1.5px solid #D40000; border-radius: 0; background: none; color: #000000; padding: 0 10px; font-size: 18px; border-color: #0077C8">Ask</button><button type="button" class="sb btn" onClick="{{more}}" style="flex: none; height: 36px; border: 1.5px solid #D40000; border-radius: 0; background: none; color: #000000; padding: 0 10px; font-size: 18px; border-color: #0077C8">More</button></sc-if><sc-if value="{{m.note}}" hint-placeholder-val="{{false}}"><span style="flex: none; white-space: nowrap; margin-right: 6px; font-style: italic">Note at {{at}}</span><label for="n1" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%)">Your note</label><input id="n1" type="text" placeholder="Type it here" style="flex: none; width: 250px; box-sizing: border-box; height: 36px; border: 1px solid #000000; border-radius: 0; background: #FFFFFF; color: #000000; padding: 0 10px; font-size: 17px"><button type="button" class="sb primary" onClick="{{saveNote}}" style="flex: none; height: 36px; border: 0; background: #000000; color: #FFFFFF; padding: 0 14px; font-size: 18px">Save</button><button type="button" class="sb quiet" onClick="{{close}}" style="flex: none; height: 44px; border: 0; background: none; color: #000000; padding: 0 6px; font-size: 18px; font-style: italic">Cancel</button></sc-if><sc-if value="{{m.conf}}" hint-placeholder-val="{{false}}"><span style="flex: none; white-space: nowrap; margin-right: 6px; font-style: italic">Flagged as confusing at {{at}}</span><label for="n2" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%)">What is unclear</label><input id="n2" type="text" placeholder="What’s unclear? (optional)" style="flex: none; width: 250px; box-sizing: border-box; height: 36px; border: 1px solid #000000; border-radius: 0; background: #FFFFFF; color: #000000; padding: 0 10px; font-size: 17px"><button type="button" class="sb primary" onClick="{{saveConf}}" style="flex: none; height: 36px; border: 0; background: #000000; color: #FFFFFF; padding: 0 14px; font-size: 18px">Save</button><button type="button" class="sb quiet" onClick="{{close}}" style="flex: none; height: 44px; border: 0; background: none; color: #000000; padding: 0 6px; font-size: 18px; font-style: italic">Close</button></sc-if><sc-if value="{{m.mark}}" hint-placeholder-val="{{false}}"><span style="flex: none; white-space: nowrap; margin-right: 6px; font-style: italic">{{markLine}}</span><sc-for list="{{tags}}" as="c" hint-placeholder-count="3"><sc-if value="{{c.sel}}" hint-placeholder-val="{{false}}"><button type="button" aria-pressed="true" onClick="{{c.pick}}" style="flex: none; height: 36px; border: 1.5px solid #000000; background: #000000; color: #FFFFFF; padding: 0 10px; font-size: 18px">{{c.t}}</button></sc-if><sc-if value="{{c.unsel}}" hint-placeholder-val="{{true}}"><button type="button" class="chip" aria-pressed="false" onClick="{{c.pick}}" style="flex: none; height: 36px; border: 1.5px solid #D40000; border-radius: 0; background: none; color: #000000; padding: 0 10px; font-size: 18px">{{c.t}}</button></sc-if></sc-for></sc-if><sc-if value="{{m.ask}}" hint-placeholder-val="{{false}}"><span style="flex: none; white-space: nowrap; margin-right: 6px; font-style: italic">Ask about this frame</span><sc-for list="{{asks}}" as="c" hint-placeholder-count="3"><sc-if value="{{c.sel}}" hint-placeholder-val="{{false}}"><button type="button" aria-pressed="true" onClick="{{c.pick}}" style="flex: none; height: 36px; border: 1.5px solid #000000; background: #000000; color: #FFFFFF; padding: 0 10px; font-size: 18px">{{c.t}}</button></sc-if><sc-if value="{{c.unsel}}" hint-placeholder-val="{{true}}"><button type="button" class="chip" aria-pressed="false" onClick="{{c.pick}}" style="flex: none; height: 36px; border: 1.5px solid #D40000; border-radius: 0; background: none; color: #000000; padding: 0 10px; font-size: 18px">{{c.t}}</button></sc-if></sc-for><button type="button" class="sb primary" onClick="{{copyAsk}}" style="flex: none; height: 36px; border: 0; background: #000000; color: #FFFFFF; padding: 0 14px; font-size: 18px">Copy &amp; open ChatGPT</button><button type="button" class="sb quiet" onClick="{{close}}" style="flex: none; height: 44px; border: 0; background: none; color: #000000; padding: 0 6px; font-size: 18px; font-style: italic">Cancel</button></sc-if><sc-if value="{{m.toast}}" hint-placeholder-val="{{false}}"><span style="flex: none; white-space: nowrap; margin-right: 6px; font-style: italic">{{toast}}</span></sc-if><sc-if value="{{m.done}}" hint-placeholder-val="{{false}}"><span style="flex: none; white-space: nowrap; margin-right: 6px; font-style: italic">{{doneLine}}</span><button type="button" class="sb primary" onClick="{{next}}" style="flex: none; height: 36px; border: 0; background: #000000; color: #FFFFFF; padding: 0 14px; font-size: 18px">{{nextLine}}</button><sc-if value="{{canRest}}" hint-placeholder-val="{{false}}"><button type="button" class="sb btn" onClick="{{rest}}" style="flex: none; height: 36px; border: 1.5px solid #D40000; border-radius: 0; background: none; color: #000000; padding: 0 10px; font-size: 18px">Take a break</button></sc-if><button type="button" class="sb quiet" onClick="{{undo}}" style="flex: none; height: 44px; border: 0; background: none; color: #000000; padding: 0 6px; font-size: 18px; font-style: italic">Undo</button></sc-if><sc-if value="{{m.more}}" hint-placeholder-val="{{false}}"><sc-if value="{{notDone}}" hint-placeholder-val="{{false}}"><button type="button" class="sb btn" onClick="{{complete}}" style="flex: none; height: 36px; border: 1.5px solid #D40000; border-radius: 0; background: none; color: #000000; padding: 0 10px; font-size: 18px">Mark complete</button></sc-if><sc-if value="{{hasPrev}}" hint-placeholder-val="{{false}}"><button type="button" class="sb btn" onClick="{{prev}}" style="flex: none; height: 36px; border: 1.5px solid #D40000; border-radius: 0; background: none; color: #000000; padding: 0 10px; font-size: 18px">Previous lecture</button></sc-if><button type="button" class="sb btn" onClick="{{next}}" style="flex: none; height: 36px; border: 1.5px solid #D40000; border-radius: 0; background: none; color: #000000; padding: 0 10px; font-size: 18px">Next lecture</button><button type="button" class="sb btn" onClick="{{task}}" style="flex: none; height: 36px; border: 1.5px solid #D40000; border-radius: 0; background: none; color: #000000; padding: 0 10px; font-size: 18px; border-color: #0077C8">Next task</button><button type="button" class="sb btn" onClick="{{back}}" style="flex: none; height: 36px; border: 1.5px solid #D40000; border-radius: 0; background: none; color: #000000; padding: 0 10px; font-size: 18px; border-color: #0077C8">Back to Catch-up</button><button type="button" class="sb quiet" onClick="{{close}}" style="flex: none; height: 44px; border: 0; background: none; color: #000000; padding: 0 6px; font-size: 18px; font-style: italic">Close</button></sc-if></div></sc-if>
+</aside>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1533,"height":862}}'>
+class Component extends DCLogic {
+constructor(props){super(props);this.state={lec:20,pos:1859,on:false,el:0,act:1440,panel:null,at:1859,toast:'',tt:0,tag:null,ask:0,done:false,auto:false,count:0,brk:false,skip:false,min:false,mood:null,mt:0,menu:false,lv:0};}
+componentDidMount(){this.iv=setInterval(()=>this.step(),1000);}
+componentWillUnmount(){clearInterval(this.iv);}
+step(){const s=this.state,n={el:s.el+1};
+if(s.lv>0){n.lv=s.lv-1;if(n.lv===0)n.menu=false;}
+if(s.on){n.pos=Math.min(3585,s.pos+2.25);n.act=s.act+1;}
+if(s.tt>0){n.tt=s.tt-1;if(n.tt===0){n.toast='';if(s.panel==='mark')n.panel=null;}}
+if(s.mt>0){n.mt=s.mt-1;if(n.mt===0)n.mood=null;}
+if(s.on&&n.pos>=3585){n.on=false;if(!s.done){n.done=true;n.auto=true;n.count=s.brk?0:10;n.panel=null;}}
+if(s.count>0){n.count=s.count-1;if(n.count===0){this.go(1);return;}}
+this.setState(n);}
+go(d){this.setState(s=>({lec:s.lec+d,pos:0,on:true,act:0,panel:null,toast:'',tt:0,done:false,auto:false,count:0,skip:false,mood:null}));}
+say(t,mood){this.setState({panel:null,menu:false,toast:t,tt:4,mood:mood||null,mt:mood?4:0});}
+seekTo(v){const s=this.state;const p=Math.max(0,Math.min(3585,+v));const end=p>=3580;if(end&&s.done){this.setState({pos:3585,on:false});return;}this.setState({pos:end?3585:p,on:end?false:s.on,done:s.done||end,auto:end&&!s.done,count:end&&!s.done&&!s.brk?10:0,panel:null,toast:'',skip:false});}
+open(k,extra){this.setState(s=>s.panel===k?{panel:null,tt:0}:{panel:k,at:s.pos,toast:'',tag:null,tt:k==='mark'?8:0,mood:k==='mark'?'wink':null,mt:k==='mark'?4:0,...(k==='ask'?{on:false}:{})});}
+base(){
+const s=this.state,rem=Math.max(0,3585-s.pos),p2=n=>String(n).padStart(2,'0'),mmss=x=>Math.floor(x/60)+':'+p2(Math.floor(x%60));
+const vid=Math.floor(rem/2.25/60),st=rem/2.25*1.5/60,study=Math.round(st),t=18*60+19+s.el/60+st,hm=x=>Math.floor(x/60)%24+':'+p2(Math.floor(x%60));
+const near=rem<=300&&!s.done&&!s.skip,quiet=!s.panel&&!s.toast,pct=Math.min(100,Math.floor(s.pos/3585*100));
+const mode=s.panel||(s.toast?'toast':s.done?'done':near?'near':null);
+const mood=s.mood||(s.panel==='conf'?'conf':s.panel==='note'?'note':s.panel==='ask'?'note':s.done?'happy':near?'near':s.on?'awake':'asleep');
+const TAGS=['Definition','Theorem','Proof','Example','Difficult','Unclear'],ASK=['What should I write down?','Explain this slide','Explain this step'];
+return {s,rem,pct,near,mode,mood,lec:s.lec,pos:Math.floor(s.pos),posPct:(s.pos/3585*100)+'%',clock:mmss(s.pos),at:mmss(s.at),on:s.on,off:!s.on,playLabel:s.on?'Pause':'Play',
+videoLine:rem<=0?'':(vid<1?'<1':vid)+' min left @ 2.25x'+(s.on?'':' · paused'),
+study:study<1?'<1':String(study),studyMin:(study<1?'<1':study)+' min',doneAt:hm(t),big:s.done?'Done':(study<1?'<1':study)+' min',small:s.done?'in '+Math.max(1,Math.floor(s.act/60))+' min':'done '+hm(t),pctText:pct+'%',
+title:'Analysis 3, Lecture '+s.lec,watched:pct+'% watched, '+Math.floor(s.act/60)+' min active',took:'Took you '+Math.max(1,Math.floor(s.act/60))+' min.',
+play:()=>this.setState({on:rem<=0?false:!s.on}),seek:e=>this.seekTo(e.target.value),
+panelOpen:!!mode,isNote:mode==='note',isConf:mode==='conf',isAsk:mode==='ask',isMark:mode==='mark',isMore:mode==='more',isToast:mode==='toast',isNear:mode==='near',isDone:mode==='done',
+toast:s.toast,tags:TAGS.map(t=>({t,on:s.tag===t?'true':'false',sel:s.tag===t,pick:()=>this.setState({tag:t,tt:2,toast:''})})),asks:ASK.map((t,i)=>({t,on:s.ask===i?'true':'false',sel:s.ask===i,pick:()=>this.setState({ask:i})})),
+markLine:'Bookmarked at '+mmss(s.at)+(s.tag?' as '+s.tag.toLowerCase():'')+'.',
+note:()=>this.open('note'),conf:()=>this.open('conf'),mark:()=>this.open('mark'),askIt:()=>this.open('ask'),more:()=>this.open('more'),close:()=>this.setState({panel:null}),
+saveNote:()=>this.say('Note saved at '+mmss(s.at)+'.','note'),saveConf:()=>this.say('Flagged as confusing at '+mmss(s.at)+'.','conf'),copyAsk:()=>this.say('Copied. Paste it into ChatGPT.','near'),
+complete:()=>this.setState({done:true,auto:false,count:0,menu:false,panel:null,toast:'',mood:null}),undo:()=>this.setState({done:false,auto:false,count:0,skip:true,toast:'Marked not complete.',tt:4}),notYet:()=>this.setState({skip:true}),
+counting:s.count>0,countLine:'Lecture '+(s.lec+1)+' starts in '+s.count+' s.',rest:()=>this.setState({count:0,brk:true}),canRest:s.count>0,
+next:()=>this.go(1),prev:()=>this.go(-1),hasPrev:s.lec>1,nextName:'Lecture '+(s.lec+1),notDone:!s.done,isDoneState:s.done,
+min:s.min,full:!s.min,hide:()=>this.setState({min:!s.min,panel:null}),hideLabel:s.min?'Show the buttons':'Hide the buttons',
+back:()=>this.say('This goes back to Catch-up.'),task:()=>this.say('This opens your next planned task.')};}
+
+renderVals(){const v=this.base(),s=this.state;
+v.tags.forEach(c=>c.unsel=!c.sel);v.asks.forEach(c=>c.unsel=!c.sel);
+const vs=v.rem/2.25,vm=Math.floor(vs/60),d2=String(Math.min(99,vm)).padStart(2,'0');v.vid=vm<1?'<1':String(vm);v.d1=d2[0];v.d2=d2[1];v.tiny=vm<1;v.frac=v.rem/3585;
+const e=18*60+19+s.el/60+vs/60;v.ends=Math.floor(e/60)+':'+String(Math.floor(e%60)).padStart(2,'0');
+v.timeLine=v.rem<=0?'Finished':v.vid+' min left, '+(s.on?'ends '+v.ends:'paused');
+const mode=s.panel||(s.toast?'toast':s.done?'done':s.menu?'menu':null);v.m={};for(const k of ['note','conf','mark','ask','more','toast','done','menu'])v.m[k]=mode===k;v.open=!!mode;v.mode=mode;
+v.markLine=v.markLine.replace(/[.]$/,'');v.toast=v.toast.replace(/[.]$/,'');v.nearMenu=v.near&&!s.done;v.farMenu=!v.nearMenu;
+v.enter=()=>this.setState({menu:true,lv:0});v.leave=()=>this.setState({lv:2});v.tap=()=>this.setState(q=>q.menu||q.panel?{menu:false,panel:null,lv:0}:{menu:true,lv:0});
+v.close=()=>this.setState({panel:null,menu:true,lv:3});
+v.restLabel='Catch-up: '+v.timeLine+'. Open the buttons';v.doneLine='Lecture '+s.lec+' complete, '+Math.max(1,Math.floor(s.act/60))+' min';v.nextLine=s.count>0?'Next lecture in '+s.count+' s':'Next lecture';
+v.dotClass='still';v.num=s.done?'':v.vid;v.fill=(s.done?100:v.pct)+'%';
+return v;}
+}
+</script>
+</body>
+</html>

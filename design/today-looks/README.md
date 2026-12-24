@@ -1,10 +1,12 @@
 # Today looks: brief for Claude Code
 
-Catch-up's Today screen gets four looks. The tear-off pad is the default. The user picks another in Settings, Appearance.
+**Read `../FIGURE-IT-OUT.md` first. It wins wherever the two disagree.**
+
+Four more looks for Catch-up's Today screen, picked in Settings, Appearance. This was updated for 0.10.0, which already has a look setting with `band` (the default) and `classic`. The owner first asked for the pad as the default, so ask him which it should be.
 
 | Key | Name | Mock-up | Idea |
 | --- | --- | --- | --- |
-| `pad` (default) | Tear-off pad | `mockups/pad.html` | One big sheet for the current task. The rest of today is the paper underneath, each strip as thick as its minutes. Done tears the sheet off. |
+| `pad` | Tear-off pad | `mockups/pad.html` | One big sheet for the current task. The rest of today is the paper underneath, each strip as thick as its minutes. Done tears the sheet off. |
 | `shelf` | Shelf | `mockups/shelf.html` | Tasks are books, thickness is minutes. The current one is pulled up. Finished ones turn cream. |
 | `proof` | Proof | `mockups/proof.html` | Today set like a LaTeX paper. Done fills the box at the end of the proof. |
 | `minutes` | Big number | `mockups/minutes.html` | The minutes left on the current task, filling the screen. The fill drops as you study. |
@@ -17,7 +19,7 @@ The mock-ups use the demo's made-up data, and their numbers are written into the
 
 The owner wants to follow along and steer. Do one step at a time. After each step: run the tests, show screenshots at 1440 and 390 wide beside the mock-up, say in plain English what changed and what is next, then stop and wait.
 
-1. **The setting, with nothing new to see.** Add the preference and the switch, and move the current layout into its own component.
+1. **Add the four names to the look setting**, each showing `band` until it is built. Do not offer an unfinished look in Settings.
 2. **The pad**, normal day only.
 3. **The pad, every other state** (the list is below).
 4. **Shelf.**
@@ -25,21 +27,22 @@ The owner wants to follow along and steer. Do one step at a time. After each ste
 6. **Big number.**
 7. **Settings previews, docs and licences.**
 
-Read `TodayView.tsx`, `NextUpCard.tsx`, `ResumeCard.tsx` and `model.ts` before step 1. If something here disagrees with the code, say so instead of guessing.
+Read `TodayView.tsx`, `looks/types.ts`, `looks/Band.tsx`, `looks/hero.ts` and `model.ts` before step 1. If something here disagrees with the code, say so instead of guessing.
 
 ## Step 1: where it goes
 
-- `core/src/types.ts`: add `today?: 'pad' | 'shelf' | 'proof' | 'minutes'` to `Preferences.appearance`, beside `palette`.
-- `core/src/migrate.ts`: add `today: 'pad'` to `DEFAULT_PREFS.appearance`. `withDefaultPrefs` fills missing keys, so existing users should move to the pad too. Add a test for that.
-- `web/src/components/shell/appearance.ts`: add a `todayLookOf(state)` next to `paletteOf`, with the same fallback for unknown values.
-- `web/src/views/settings/sections/AppearanceSection.tsx`: a second radio group, "Today screen", saved the same way as the palette.
-- `web/src/views/today/looks/`: one file per look, plus `types.ts` for the props they share.
-- `TodayView.tsx` keeps all the logic it has now: model, session, timer, keyboard (J, K, X, T, Enter), risks, short day, summary. It passes the result to the chosen look. A look only draws. No look reads the store or plans anything.
-- Move today's layout into `looks/Classic.tsx`. Use it while a look is unfinished, and for `skeleton`, `no-modules` and `caught-up`. It is not offered in Settings unless the owner asks for it.
+0.10.0 did most of this already:
 
-The looks have their own top navigation, so on Today `App.tsx` should not draw the sidebar or the header. Build that navigation once, from `NAV` in `components/shell/nav.ts`, and let each look style it. Keep `SampleBanner`, `ConnectionNotice`, `MobileTabBar`, the command palette and the session host working. Other screens keep the current shell and palette.
+- The setting is `prefs.appearance.look`, typed in `core/src/types.ts`. Add `'pad' | 'shelf' | 'proof' | 'minutes'` there, and to `Look` and `LOOKS` in `web/src/components/shell/appearance.ts`. Check `web/public/palette-boot.js`, which applies the look before first paint.
+- `AppearanceSection.tsx` has the "Look" radio group with small previews. Add one for each finished look.
+- `web/src/views/today/looks/types.ts` has `TodayLookProps`: everything a look needs. `TodayView` works it out once. A look only draws, and never reads the store or plans anything.
+- `looks/Band.tsx` is the example to follow. Put each new look beside it.
+
+The mock-ups draw their own menu. `TopNav.tsx` already gives the newer looks a menu along the top: use it and style it for each look. Do not build another.
 
 ## What each piece of the mock-up is in the app
+
+These names are from before 0.10.0. Where `TodayLookProps` or `hero.ts` has a newer one, use that.
 
 | In the mock-up | In the app |
 | --- | --- |
@@ -102,7 +105,7 @@ The resume card goes away as a separate card. If the saved place is a different 
 
 ## Done means
 
-- Each look matches its mock-up at 1440 and 390 wide, with real data from the demo build.
+- Each look keeps its mock-up's idea at 1440 and 390 wide, with real data from the demo build, and fits a 650px high window as `../FIGURE-IT-OUT.md` says.
 - Every state above has been looked at in every look.
 - Switching looks in Settings changes Today at once and is still there after a restart.
 - Keyboard: every control can be reached and has a visible focus ring, and the existing shortcuts still work.
