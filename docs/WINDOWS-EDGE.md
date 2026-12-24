@@ -49,6 +49,7 @@ Warning: if you load the extension from a different folder, Edge creates a new, 
 - Page looks old or a feature is missing: click Reload on `edge://extensions`, then refresh the page.
 - Build error: make sure `node --version` says v22 and re-run `npm run install:all`.
 - Errors button: on the Catch-up card on `edge://extensions`, click Errors (it shows when there are any) to see what failed.
+- Reading the code in DevTools: the normal build is minified. Run `$env:LC_READABLE=1; npm run build` for a readable one, then Reload.
 - Service worker console: on the card click "service worker" (under Inspect views). A DevTools window opens; look at the Console tab. Keep it open while you reproduce the problem.
 - Dashboard or Echo360 page problems: press F12 on that page and look at Console.
 - Settings has "Download diagnostics"; send that file when reporting a problem.

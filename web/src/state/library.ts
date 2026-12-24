@@ -34,6 +34,7 @@ import {
   type LibraryItem,
 } from '@core/library';
 import { canRetryNow, initialStatus, mergeSourceStatus, reduceSource, SYNC_STATUS_LOCK, type MachineStatus, type SourceEvent } from '@core/syncstate';
+import { recoverInterruptedSync } from './interruptedSync';
 import { getState, isExtension, mutate, subscribe as subscribeApp } from './store';
 import { navigate } from '../router';
 import { blobToBytes, idbFileStore, memoryFileStore, requestPersistentStorage, sha256Hex, type FileStore } from '../lib/idb';
@@ -60,6 +61,7 @@ const MB = 1_048_576;
 /** The visible-page importer (extension/src/moodle/content.ts) skips its own sync for 6 h after this. */
 const LEGACY_LAST_SYNC_KEY = 'lc:moodleLastSync';
 const META_KEY = 'lc:libraryMeta';
+const MOODLE_SYNC_LOCK = 'catchup-moodle-sync';
 const DIAG_KEY = 'lc:libraryDiagnostics';
 const PAGES_KEY = 'lc:libraryPages';
 
@@ -261,6 +263,7 @@ function onExternalChange(key: string, value: unknown) {
     // Another window's progress: adopt it unless this window is the one doing the work.
     const wasSignedOut = status.moodle.state === 'signed-out';
     if (!syncPromise && v.moodle) status = { ...status, moodle: { ...initialStatus(), ...(v.moodle as MachineStatus) } };
+    watchForInterruptedSync(); // that window may close before it is done
     // Signed in again (the background tab reached Moodle): sync straight away.
     if (wasSignedOut && !syncPromise && v.moodle && (v.moodle as MachineStatus).state !== 'signed-out') queueMicrotask(() => void runSync());
     if (!autoPromise && v.library) status = { ...status, library: { ...initialStatus(), ...(v.library as MachineStatus) } };
@@ -295,6 +298,7 @@ function unlinkAssignmentPages(lib: LibrarySnapshot): void {
 function ensureLoaded(): Promise<void> {
   if (loading) return loading;
   loading = (async () => {
+    let cutOff = false;
     try {
       const [snap, st, m] = await Promise.all([
         kv.get<LibrarySnapshot>(STORAGE_KEYS.library),
@@ -307,9 +311,14 @@ function ensureLoaded(): Promise<void> {
       }
       const stale = (s: MachineStatus) =>
         s.state === 'syncing' && (!s.at || Date.now() - Date.parse(s.at) > 10 * 60_000) ? { ...s, state: 'idle' as const, progress: undefined } : s;
-      if (st?.moodle) status.moodle = stale({ ...initialStatus(), ...(st.moodle as MachineStatus) });
+      if (st?.moodle) {
+        status.moodle = stale({ ...initialStatus(), ...(st.moodle as MachineStatus) });
+        // A sync that was cut off long ago: do not wait out the usual hours between syncs.
+        if (st.moodle.state === 'syncing' && status.moodle.state === 'idle') cutOff = true;
+      }
       if (st?.library) status.library = stale({ ...initialStatus(), ...(st.library as MachineStatus) });
       if (m && typeof m === 'object') meta = { ...m, failures: m.failures ?? {} };
+      if (cutOff) meta = { ...meta, lastAttemptAt: 0 };
       // A "signed out" saved by an older version must not linger: forget it and sync again at once (the
       // silent renewal decides whether a sign-in is really needed).
       for (const src of ['moodle', 'library'] as const) {
@@ -1041,12 +1050,30 @@ export function syncLibraryNow(): Promise<void> {
 function runSync(): Promise<void> {
   if (!isExtension) return Promise.resolve();
   if (syncPromise) return syncPromise;
-  syncPromise = withLockIfFree('catchup-moodle-sync', doSync).finally(() => {
+  syncPromise = withLockIfFree(MOODLE_SYNC_LOCK, doSync).finally(() => {
     syncPromise = null;
     emit();
   });
   emit();
   return syncPromise;
+}
+
+let watchingSync = false;
+/** While the status says "syncing" but this window is not the one syncing: take over if that window is gone. */
+function watchForInterruptedSync(): void {
+  if (!isExtension || watchingSync || syncPromise || status.moodle.state !== 'syncing') return;
+  if (typeof navigator === 'undefined' || !navigator.locks) return;
+  watchingSync = true;
+  void recoverInterruptedSync({
+    lockFree: () => withLock(MOODLE_SYNC_LOCK, async () => {}),
+    savedState: async () => (await kv.get<SyncStatus>(STORAGE_KEYS.syncStatus))?.moodle?.state,
+    busyHere: () => !!syncPromise,
+    sync: runSync,
+  })
+    .catch(() => undefined)
+    .finally(() => {
+      watchingSync = false;
+    });
 }
 
 async function doSync(): Promise<void> {
@@ -1284,6 +1311,7 @@ export function startLibraryEffects(): () => void {
     void requestPersistentStorage();
     scheduleAutoLink(2500);
     maybeSync('startup');
+    watchForInterruptedSync();
   });
   // Re-run matching when sheets, modules, edits or the library change.
   let lastKey: unknown[] = [];

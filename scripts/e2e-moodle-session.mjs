@@ -38,7 +38,7 @@ const SSO = 'https://websignon.warwick.ac.uk';
 const S3 = 'https://uow-main-mdl-prd-sitedata.s3.eu-west-2.amazonaws.com';
 const EVIL = 'https://files.evil.example';
 const PDF = Buffer.from('%PDF-1.4\n' + 'x'.repeat(1_200_000) + '\n%%EOF');
-const srv = { renews: true, hits: [] };
+const srv = { renews: true, hits: [], waiting: [] };
 const dir = mkdtempSync(join(tmpdir(), 'lc-e2e-tls-'));
 execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1', '-subj', '/CN=moodle.warwick.ac.uk',
   '-addext', 'subjectAltName=DNS:moodle.warwick.ac.uk,DNS:websignon.warwick.ac.uk,DNS:uow-main-mdl-prd-sitedata.s3.eu-west-2.amazonaws.com,DNS:files.evil.example', '-keyout', join(dir, 'k.pem'), '-out', join(dir, 'c.pem')], { stdio: 'ignore' });
@@ -60,6 +60,8 @@ const server = https.createServer(tls, (req, res) => {
     if (!srv.renews) return send(200, '<!doctype html><title>Sign in</title><form><input type="password"></form>');
     return send(302, '', { location: `${MOODLE}/sso-return` });
   }
+  // Moodle that takes its time: nothing answers until the test lets go.
+  if (srv.hold && host === 'moodle.warwick.ac.uk') { srv.held = (srv.held ?? 0) + 1; return void srv.waiting.push(() => send(503, 'late')); }
   if (u.pathname === '/sso-return') return send(302, '', { location: `${MOODLE}/my/`, 'set-cookie': 'MoodleSession=ok; Path=/; Secure; SameSite=None' });
   if (!hasCookie) return send(302, '', { location: `${SSO}/origin/hs?back=1` });
   if (u.pathname === '/pluginfile.php/1/mod_resource/content/1/a.pdf') return send(200, PDF, { 'content-type': 'application/x-forcedownload' });
@@ -152,6 +154,29 @@ try {
   }, RES);
   check('Open on Moodle shows the resource itself in the view window, not the background tab', opened?.ok === true && !!view.tab && view.tab.id === view.original && view.tab.id !== view.helper, JSON.stringify({ opened, view }));
   check('a background session check leaves the opened resource alone', s1b?.state === 'signed-in' && !!view.tab, JSON.stringify({ s1b: s1b?.state, helperUrl: view.helperUrl }));
+
+  // The dashboard closes halfway through a Moodle sync: the next one must start it again, not say "Syncing" for ever.
+  const APP = `chrome-extension://${extId}/app/index.html`;
+  const moodleState = () => dp.evaluate(() => chrome.storage.local.get('lc:syncStatus').then((g) => g['lc:syncStatus']?.moodle?.state));
+  const closeApps = async () => { for (const p of ctx.pages()) if (p.url().startsWith(APP)) await p.close(); };
+  await closeApps();
+  await dp.evaluate(() => chrome.storage.local.remove(['lc:syncStatus', 'lc:libraryMeta']));
+  // Today's once-a-day check is already done (it would start a sync by itself and hide the problem).
+  await dp.evaluate(() => localStorage.setItem('lc:discovery', JSON.stringify({ lastCheckedAt: new Date().toISOString() })));
+  srv.hold = true;
+  await (await ctx.newPage()).goto(APP);
+  const began = await waitFor(async () => (await moodleState()) === 'syncing' && srv.held > 0, 20000);
+  await closeApps();
+  srv.hold = false;
+  for (const go of srv.waiting.splice(0)) go();
+  await sleep(1500);
+  const left = await moodleState();
+  const before = srv.hits.length;
+  await (await ctx.newPage()).goto(APP);
+  const ended = await waitFor(async () => { const s = await moodleState(); return s && s !== 'syncing' ? s : null; }, 30000);
+  const asked = srv.hits.slice(before).filter((h) => h.startsWith('moodle.')).length;
+  check('a Moodle sync cut off by closing the dashboard starts again when it is reopened', !!began && left === 'syncing' && !!ended && asked > 0, JSON.stringify({ began: !!began, left, ended, asked }));
+  await closeApps();
 
   // A cookie that cannot be renewed: the helper tab stays on the sign-on page (>8 s) -> signed-out.
   await dp.evaluate(() => chrome.cookies?.remove?.({ url: 'https://moodle.warwick.ac.uk/', name: 'MoodleSession' }));

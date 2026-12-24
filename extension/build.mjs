@@ -1,4 +1,5 @@
 // Builds the extension into extension/dist. Usage: node build.mjs
+// The code is minified, as in the store copy. LC_READABLE=1 keeps it readable for debugging.
 // Env: LC_OUT=<dir> builds somewhere else; LC_WEB_DIST=<dir> bundles that dashboard build instead of web/dist.
 import { build } from 'esbuild';
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -39,6 +40,7 @@ for (const [out, format] of Object.entries(ENTRIES)) {
     alias: { '@core': join(root, '..', 'core', 'src') },
     logLevel: 'warning',
     legalComments: 'none',
+    minify: !process.env.LC_READABLE,
   });
   built.push(out);
 }

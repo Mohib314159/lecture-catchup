@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.3 (an interrupted sync picks itself up)
+
+- Fixed: closing the dashboard halfway through a Moodle sync could leave it saying "Syncing", with Sync now greyed out, until later that day or the next. The next window now notices nobody is syncing and starts it again.
+- The build is now minified, so the copy you install is the same one a browser store would get. The install and update commands haven't changed, and neither has the folder, so your data stays where it is.
+
 ## 0.9.2 (a way back from the wrong lecture)
 
 - New on the player card: Previous lecture. It takes you back to the lecture you were just on, in the same window, at the place you left it. If you opened this one directly, it goes to the one before it in the module.

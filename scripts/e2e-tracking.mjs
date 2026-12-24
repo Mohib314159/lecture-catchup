@@ -224,6 +224,8 @@ try {
   }
 
   // ---------------------------------------------------------------- 3x playback: coverage and active time
+  await flush(); // save the seconds before this first, so only the ten below are measured
+  await sleep(800);
   const r0 = await record();
   await v('(v.currentTime = 20, true)');
   await sleep(400);
@@ -237,7 +239,7 @@ try {
   const dCov = r1.coveredSec - r0.coveredSec;
   const dAct = r1.activeSec - r0.activeSec;
   check('3x: new coverage ≈ 3 × wall time (fresh region)', dCov > 2.2 * wall && dCov < 3.4 * wall, `+${dCov.toFixed(1)} s covered in ${wall.toFixed(1)} s wall`);
-  check('3x: active time ≈ wall time, not recording time', dAct > 0.6 * wall && dAct < 1.6 * wall, `+${dAct.toFixed(1)} s active`);
+  check('3x: active time ≈ wall time, not recording time', dAct > 0.6 * wall && dAct < 1.3 * wall, `+${dAct.toFixed(1)} s active`);
   check('3x: lastSpeed recorded as 3', r1.lastSpeed === 3, String(r1.lastSpeed));
   check('position follows playback', r1.positionSec > 40 && r1.positionSec < 60, `position=${r1.positionSec}`);
 
