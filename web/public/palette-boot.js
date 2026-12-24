@@ -8,11 +8,12 @@
   var theme = 'sky';
   try {
     var l = localStorage.getItem('lc:look');
-    if (l === 'classic') look = l;
+    if (l === 'pad' || l === 'classic') look = l;
     var p = localStorage.getItem('lc:palette');
     if (p === 'night' || p === 'stone' || p === 'paper') palette = p;
     if (localStorage.getItem('lc:theme') === 'plain') theme = 'plain';
   } catch (e) {}
+  if (look === 'pad') palette = 'paper'; // LIGHT_LOOKS: the saved palette is left alone
   d.setAttribute('data-look', look);
   d.setAttribute('data-palette', palette);
   d.setAttribute('data-theme', theme);

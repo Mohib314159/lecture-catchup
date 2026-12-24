@@ -14,6 +14,8 @@
     "@fontsource-variable/inter": "^5.1.0",
     "@fontsource-variable/jetbrains-mono": "^5.1.0",
     "@fontsource-variable/plus-jakarta-sans": "^5.3.1",
+    "@fontsource/albert-sans": "^5.3.1",
+    "@fontsource/besley": "^5.3.1",
     "dompurify": "^3.5.1",
     "katex": "^0.19.1",
     "lucide-react": "^0.460.0",

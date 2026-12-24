@@ -10,11 +10,13 @@ import { useEffect } from 'react';
 import type { AppState } from '@core';
 import { useAppState } from '../../state/store';
 
-export type Look = 'band' | 'classic';
+export type Look = 'band' | 'pad' | 'classic';
 export type Palette = 'night' | 'stone' | 'paper';
 export type Backdrop = 'sky' | 'plain';
 
-export const LOOKS: Look[] = ['band', 'classic'];
+export const LOOKS: Look[] = ['band', 'pad', 'classic'];
+/** Looks drawn on light paper: while one is on, the whole app shows Paper and the saved palette waits. */
+export const LIGHT_LOOKS: Look[] = ['pad'];
 export const PALETTES: Palette[] = ['night', 'stone', 'paper'];
 const LOOK_KEY = 'lc:look';
 const PALETTE_KEY = 'lc:palette';
@@ -70,14 +72,20 @@ export function storedBackdrop(): Backdrop {
   return read(THEME_KEY) === 'plain' ? 'plain' : 'sky';
 }
 
+/** The palette on screen, which is not the saved one while a light look is on. */
+export function shownPalette(look: Look, saved: Palette): Palette {
+  return LIGHT_LOOKS.includes(look) ? 'paper' : saved;
+}
+
 /** Put the attributes on <html>. The sky only exists on the original look with Night. */
 export function applyAppearance(palette: Palette = storedPalette(), backdrop: Backdrop = storedBackdrop(), look: Look = storedLook()) {
   if (typeof document === 'undefined') return;
+  const shown = shownPalette(look, palette);
   const d = document.documentElement;
   d.dataset.look = look;
-  d.dataset.palette = palette;
+  d.dataset.palette = shown;
   d.dataset.theme = backdrop;
-  d.dataset.backdrop = look === 'classic' && palette === 'night' && backdrop === 'sky' ? 'sky' : 'plain';
+  d.dataset.backdrop = look === 'classic' && shown === 'night' && backdrop === 'sky' ? 'sky' : 'plain';
   const canvas = getComputedStyle(d).getPropertyValue('--c-canvas').trim();
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta && canvas) meta.setAttribute('content', `rgb(${canvas.split(/\s+/).join(',')})`);

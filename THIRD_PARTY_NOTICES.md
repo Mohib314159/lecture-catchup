@@ -12,6 +12,8 @@ Versions are those locked in `web/package-lock.json` at the time of writing. Onl
 | Inter | 5.3.2 (Fontsource) | SIL OFL 1.1 | UI font | font-inter-OFL-1.1.txt |
 | JetBrains Mono | 5.3.1 (Fontsource) | SIL OFL 1.1 | Monospace font | font-jetbrains-mono-OFL-1.1.txt |
 | Plus Jakarta Sans | 5.3.1 (Fontsource) | SIL OFL 1.1 | Heading font | font-plus-jakarta-sans-OFL-1.1.txt |
+| Besley | 5.3.1 (Fontsource) | SIL OFL 1.1 | Titles in the tear-off pad look | font-besley-OFL-1.1.txt |
+| Albert Sans | 5.3.1 (Fontsource) | SIL OFL 1.1 | Text in the tear-off pad look | font-albert-sans-OFL-1.1.txt |
 | PDF.js (pdfjs-dist) | 6.5.438 | Apache-2.0 | PDF viewing and text extraction | pdfjs-dist-Apache-2.0.txt |
 | PDF.js standard fonts | 6.5.438 | Foxit (BSD-style) and Liberation (SIL OFL 1.1) | PDF fallback fonts | pdfjs-standard-fonts-FOXIT.txt, pdfjs-standard-fonts-LIBERATION.txt |
 | PDF.js CMaps | 6.5.438 | Adobe BSD-style | PDF character maps | pdfjs-cmaps-Adobe.txt |

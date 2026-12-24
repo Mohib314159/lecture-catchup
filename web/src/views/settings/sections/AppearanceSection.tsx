@@ -7,7 +7,7 @@ import { Check } from 'lucide-react';
 import { prefsOf } from '@core';
 import { mutate, useAppState } from '../../../state/store';
 import { Segmented } from '../../../components/ui';
-import { paletteOf, setBackdrop, setPaletteLocal, storedBackdrop, useLook, type Backdrop, type Palette } from '../../../components/shell/appearance';
+import { paletteOf, setBackdrop, setPaletteLocal, storedBackdrop, LIGHT_LOOKS, useLook, type Backdrop, type Palette } from '../../../components/shell/appearance';
 import { LookPicker } from '../../../components/shell/LookPicker';
 import { Row, Section } from '../parts';
 
@@ -105,11 +105,15 @@ export default function AppearanceSection() {
   return (
     <Section title="Appearance" hint="How the whole app looks. Saved with your settings.">
       <LookPicker />
+      {LIGHT_LOOKS.includes(look) ? (
+        <p className="mt-4 text-sm text-ink-3">This look is light, so the app uses Paper. Your colour choice comes back with another look.</p>
+      ) : (
       <div role="radiogroup" aria-label="Palette" className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-3">
         {OPTIONS.map((o) => (look === 'classic' ? o : { ...o, ...NEW_LOOK[o.id] })).map((o) => (
           <Swatch key={o.id} o={o} selected={palette === o.id} onPick={() => choose(o.id)} />
         ))}
       </div>
+      )}
       {look === 'classic' && palette === 'night' && (
         <Row label="Night sky backdrop" help="A starry backdrop behind translucent panels. On this device only.">
           <Segmented

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
+import { lazy, useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import { deadlineRisks, type DeadlineRisk } from '@core';
 import { formatHours, formatMin } from '../../lib/format';
 import { FindingModules } from '../../components/status/FindingModules';
@@ -33,8 +33,13 @@ import { caughtUpHero, dayDoneHero, sessionHero, taskHero, type Hero } from './l
 import type { TodayLookProps } from './looks/types';
 import { BandToday } from './looks/Band';
 
+// Lazy, so its fonts and styles stay out of the first load.
+const PadToday = lazy(() => import('./looks/Pad'));
+
 /** The looks other than the original, which is drawn below. All of them get the same data and actions. */
-const LOOK_VIEWS: Record<Exclude<Look, 'classic'>, ComponentType<TodayLookProps>> = { band: BandToday };
+const LOOK_VIEWS: Record<Exclude<Look, 'classic'>, ComponentType<TodayLookProps>> = { band: BandToday, pad: PadToday };
+/** Looks that draw finished tasks after the others, so the keyboard walks the list in the order it is seen. */
+const DONE_LAST: Look[] = ['pad'];
 
 function isTyping(e: KeyboardEvent) {
   const el = e.target as HTMLElement | null;
@@ -99,7 +104,10 @@ export default function TodayView() {
   const sessionRow = sessionLive && snap.current ? all.find((r) => !r.done && r.kind === snap.current!.kind && r.refId === snap.current!.refId) : undefined;
   /** The task shown big at the top; the newer looks leave it out of the list below. */
   const topKey = look === 'classic' ? undefined : (sessionLive ? sessionRow : heroRow)?.key;
-  const flat = useMemo(() => (topKey ? all.filter((r) => r.key !== topKey) : all), [all, topKey]);
+  const flat = useMemo(() => {
+    const rest = topKey ? all.filter((r) => r.key !== topKey) : all;
+    return DONE_LAST.includes(look) ? [...rest.filter((r) => !r.done), ...rest.filter((r) => r.done)] : rest;
+  }, [all, topKey, look]);
 
   const [selected, setSelected] = useState(-1);
   const [flash, setFlash] = useState<string | null>(null);

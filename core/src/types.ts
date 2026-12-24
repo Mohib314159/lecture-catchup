@@ -454,9 +454,9 @@ export interface Preferences {
   appearance?: {
     /**
      * Layout of Today and of the menu: 'band' (default: the next task in its module's colour, menu along the
-     * top) or 'classic' (the first layout, menu down the side).
+     * top), 'pad' (a tear-off pad, always on light paper) or 'classic' (the first layout, menu down the side).
      */
-    look?: 'band' | 'classic';
+    look?: 'band' | 'pad' | 'classic';
     /** Colour palette: 'night' (dark violet, default), 'stone' (warm graphite, teal accent), 'paper' (light). */
     palette?: 'night' | 'stone' | 'paper';
   };

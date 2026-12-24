@@ -6,6 +6,7 @@ import { setLookLocal, useLook, type Look } from './appearance';
 
 const CARDS: { id: Look; name: string; blurb: string }[] = [
   { id: 'band', name: 'Band', blurb: 'One thing to do next, big and purple.' },
+  { id: 'pad', name: 'Tear-off pad', blurb: 'Finish a task, rip off the page.' },
   { id: 'classic', name: 'Original', blurb: 'Quiet and simple, with the menu down the side.' },
 ];
 
@@ -34,6 +35,22 @@ function LookPreview({ id }: { id: Look }) {
           {bar('100%', 4, dim)}
           {bar('100%', 4, dim)}
         </span>
+      </span>
+    );
+  }
+  if (id === 'pad') {
+    const strip = (c: string, h: number, inset: number) => <span style={{ display: 'block', height: h, margin: `1px ${inset}px 0`, background: c }} />;
+    return (
+      <span className="flex h-full flex-col p-2.5" style={{ background: '#f5f3ee' }}>
+        <span style={{ display: 'block', height: 9, background: '#1c1a17' }} />
+        <span className="relative flex flex-1 flex-col justify-end gap-1.5 p-2" style={{ background: '#ffb52e' }}>
+          {bar('66%', 12, '#1c1a17')}
+          {bar('24%', 9, '#1c1a17')}
+          <span className="absolute bottom-0 right-0" style={{ width: 20, height: 20, background: 'linear-gradient(135deg, #fff 50%, #6a94f7 50%)' }} />
+        </span>
+        {strip('#6a94f7', 8, 4)}
+        {strip('#ff7f6b', 6, 8)}
+        {strip('#bb91ff', 11, 12)}
       </span>
     );
   }
