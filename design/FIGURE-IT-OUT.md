@@ -7,7 +7,7 @@ These are designs for Catch-up, made with the owner, a student who uses the app 
 - If two things pull against each other, this is the order: does not get in the way of the lecture or the maths, then obvious what to press, then calm, then charming.
 - Do not add features, streaks, points or numbers that the app does not have.
 
-Written against 0.10.0, as of commit 9a394d7. If this file and the code disagree, trust the code and say so.
+Written against 0.11.0. If this file and the code disagree, trust the code and say so.
 
 ## What is here
 
@@ -24,7 +24,7 @@ The mock-ups open in a browser and the buttons work. The layout is the markup in
 
 | Look | Pop-up | Problem sheet |
 | --- | --- | --- |
-| `band` (the default in 0.10.0) | `dot` | `bar` |
+| `band` (the default) | `dot` | `bar` |
 | `pad` | `pad` | `pad` |
 | `proof` (the LaTeX one) | `proof` | `marked` |
 | `shelf` | `shelf` | your call: probably `bar` in its colours |
@@ -39,19 +39,20 @@ Do not write eight pop-ups. Write one, with one set of behaviour, and let a look
 
 The owner's words, tidied: it takes more space than it needs, it should not be there all the time, and it must not interfere when you are actually watching. He likes the small folded strip because it is not distracting. He wants to try a little avatar you can press, whose eyes show the time left.
 
-0.10.0 already folds the card to a 209 by 34 strip after 4 seconds of playing. Keep that machinery (`panel.ts`, `FOLD_AFTER_MS`, `busy`, drag, saved position, shortcuts, forms, tests). What changes:
+The app already folds the card to a strip of about 200 by 40 after 4 seconds of playing, and 0.11.0 redrew the open card as a small Today. Keep that machinery (`panel.ts`, `FOLD_AFTER_MS`, `busy`, drag, saved position, shortcuts, forms, tests). What changes:
 
 1. **Resting shape: under 60 by 60.** One small thing with the minutes left. For `dot`, the two eyes are the two digits. The ring is how much has been watched.
 2. **Opening is one line, 56px high, along the top edge.** Everything fits in that line: the four actions, a note, the bookmark tags, More, and "lecture complete". It never drops down over the board.
-3. **Pausing does not open it.** In 0.10.0 it does. Students pause to read or copy the board, so that is the worst moment to cover it. Point at it, press it, tab to it or use a shortcut to open it.
+3. **Pausing does not open it.** Today it does, to 324 by 319. Students pause to read or copy the board, so that is the worst moment to cover it. Point at it, press it, tab to it or use a shortcut to open it.
 4. **It only speaks first once**, when the lecture is over and the next one is about to start. In the final minutes the shape may change, but nothing pops open.
-5. **Mark complete is not the bright button** until the final minutes.
+5. **Mark complete is not the bright button** until near the end. 0.11.0 does this already (`NEARLY_DONE`).
 6. Confused saves at once, and the reason is optional. Bookmark saves at once, and the tags are optional.
 
 Measured on the owner's laptop (1533 by 862 CSS px, 125% zoom), in full screen: the video has a black strip on each side about 68px wide, and the wall above the boards is about 75px high. In a window with the Echo360 header, the strips are about 105px. The resting shape sits in the strip and the line sits over the wall, so no board is covered.
 
 **Work these out:**
 
+- The open card in 0.11.0 is good, and shows more than the line does (time with notes, percent watched). Is there a place for it, such as behind More? Or does the line replace it? Show the owner both on a real board before removing anything.
 - No black strip (a wide video, a narrow window, side by side with notes): slide it half off the edge? Fade it? Bottom corner? Pick what hides least and test it.
 - Slides instead of boards: the top edge may be the slide's title. Is the bottom better there? Remember where the student dragged it, either way.
 - Over 99 minutes, under one minute, length unknown, live recordings. Two digits do not cover these.
