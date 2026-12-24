@@ -48,6 +48,11 @@ The service worker manages one app window, one study window and a minimised help
 - Sheets are placed after their lectures.
 - Re-plans from today on every open. The plan that was shown is saved (`AppState.kept`) and `replan.ts` moves only what has to move. A new plan is made when the settings change, or when keeping the old one would cost a deadline.
 
+## Exam priorities
+
+- Past papers are read in the page (`readPdfLines`), split into questions with their marks and matched to lectures by title, transcript, notes and lecture-notes pages (`core/src/exam.ts`). Only each question's number, marks, first 1,000 characters and lecture are saved, in `AppState.exams`.
+- `bestUse` picks the lectures: a 0/1 knapsack over 5-minute steps. Share of past marks times what is left to learn, against the minutes left. Tested in `benchmarks/exam`.
+
 ## Search and answers
 
 - `core/src/search.ts`: an inverted index, built in a worker. Every word first, then the closest matches. Pages are added as PDFs are saved or changed.

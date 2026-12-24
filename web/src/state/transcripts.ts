@@ -37,6 +37,12 @@ export async function reloadTranscripts(): Promise<void> {
   listeners.forEach((l) => l());
 }
 
+/** The transcripts saved right now, read from storage. */
+export async function savedTranscripts(): Promise<ReadonlyMap<string, TranscriptRecord>> {
+  await reloadTranscripts();
+  return records;
+}
+
 /** Test seam. */
 export function _setTranscriptStore(s: TranscriptStore | null): Promise<void> {
   store = s;

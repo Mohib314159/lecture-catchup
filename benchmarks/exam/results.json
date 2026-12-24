@@ -1,0 +1,160 @@
+{
+ "kind": "observed-published-exams",
+ "scoredPapers": 15,
+ "course": {
+  "lectures": 31,
+  "time": 16
+ },
+ "results": [
+  {
+   "name": "In order from lecture 1",
+   "mean": 44.5,
+   "worst": 28
+  },
+  {
+   "name": "Every topic treated the same",
+   "mean": 65.6,
+   "worst": 46.9
+  },
+  {
+   "name": "Last paper only",
+   "mean": 67.6,
+   "worst": 53
+  },
+  {
+   "name": "Past papers, matched by the app: last 3",
+   "mean": 66.6,
+   "worst": 47
+  },
+  {
+   "name": "Past papers, matched by the app: all",
+   "mean": 71.7,
+   "worst": 57
+  },
+  {
+   "name": "Past papers, matched by hand: last 3",
+   "mean": 73,
+   "worst": 59.5
+  },
+  {
+   "name": "Past papers, matched by hand: all",
+   "mean": 75.5,
+   "worst": 58
+  },
+  {
+   "name": "The same, recent papers count more",
+   "mean": 73.9,
+   "worst": 58
+  },
+  {
+   "name": "The same, this lecturer's papers count more",
+   "mean": 75.6,
+   "worst": 59
+  },
+  {
+   "name": "Knowing the paper in advance",
+   "mean": 85.9,
+   "worst": 70.7
+  }
+ ],
+ "lectureResults": [
+  {
+   "name": "In order from lecture 1",
+   "mean": 44.5,
+   "chosen": 16
+  },
+  {
+   "name": "Any half of the lectures, on average",
+   "mean": 51.6,
+   "chosen": 16
+  },
+  {
+   "name": "Listed by the app: last 3 papers",
+   "mean": 62.7,
+   "chosen": 16
+  },
+  {
+   "name": "Listed by the app: all earlier papers",
+   "mean": 68.6,
+   "chosen": 16
+  },
+  {
+   "name": "Knowing the paper in advance",
+   "mean": 87,
+   "chosen": 16
+  }
+ ],
+ "builtUp": [
+  {
+   "lectures": 16,
+   "same": 44.5,
+   "pastPapers": 43.5,
+   "inAdvance": 49.5
+  },
+  {
+   "lectures": 20,
+   "same": 60.7,
+   "pastPapers": 67,
+   "inAdvance": 72.9
+  }
+ ],
+ "differences": [
+  {
+   "a": "Past papers, matched by the app: all",
+   "b": "Every topic treated the same",
+   "points": 6.2,
+   "from": -2.3,
+   "to": 14.6
+  },
+  {
+   "a": "Past papers, matched by hand: all",
+   "b": "Every topic treated the same",
+   "points": 9.9,
+   "from": 1.6,
+   "to": 18.3
+  },
+  {
+   "a": "Past papers, matched by the app: all",
+   "b": "In order from lecture 1",
+   "points": 27.2,
+   "from": 21.5,
+   "to": 32.7
+  },
+  {
+   "a": "The same, recent papers count more",
+   "b": "Past papers, matched by hand: all",
+   "points": -1.6,
+   "from": -4.1,
+   "to": 0.3
+  },
+  {
+   "a": "The same, this lecturer's papers count more",
+   "b": "Past papers, matched by hand: all",
+   "points": 0.1,
+   "from": -4.3,
+   "to": 4.1
+  }
+ ],
+ "matching": [
+  {
+   "name": "app",
+   "right": 82,
+   "all": 110
+  },
+  {
+   "name": "transcripts only",
+   "right": 77,
+   "all": 110
+  },
+  {
+   "name": "titles only",
+   "right": 74,
+   "all": 109
+  }
+ ],
+ "reading": {
+  "papers": 23,
+  "everyQuestionFound": 22,
+  "questions": 190
+ }
+}

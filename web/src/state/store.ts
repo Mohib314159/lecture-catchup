@@ -24,6 +24,7 @@ import {
   today as todayFn,
   withLectureCompletion,
   type AppState,
+  type ExamPrep,
   type ExtensionData,
   type Lecture,
   type Module,
@@ -409,6 +410,9 @@ export const actions = {
       const { kept: _old, ...rest } = s;
       return kept ? { ...rest, kept } : rest;
     });
+  },
+  setExamPrep(moduleId: string, prep: ExamPrep) {
+    update((s) => ({ ...s, exams: { ...s.exams, [moduleId]: prep } }));
   },
   setOverride(date: string, minutes: number | null) {
     update((s) => {

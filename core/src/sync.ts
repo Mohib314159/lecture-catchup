@@ -295,8 +295,10 @@ export function withModuleRemoved(state: AppState, moduleId: string): AppState {
   if (!mod) return state;
   const linked = !isSampleModule(mod) && (mod.moodleCourseId !== undefined || !!mod.echoSectionId);
   if (!linked) {
+    const { [moduleId]: _papers, ...exams } = state.exams ?? {};
     return {
       ...state,
+      ...(state.exams && { exams }),
       modules: state.modules.filter((m) => m.id !== moduleId),
       lectures: state.lectures.filter((l) => l.moduleId !== moduleId),
       sheets: state.sheets.filter((x) => x.moduleId !== moduleId),

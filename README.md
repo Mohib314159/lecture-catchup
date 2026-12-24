@@ -57,6 +57,7 @@ Built by a Warwick mathematics student.
 - Replan around deadlines, daily study capacity and imported calendar commitments. Miss a day and the rest of the plan stays where it was: about 15 of 157 items move in [tests on made-up backlogs](benchmarks/replanning/README.md), down from 136.
 - See today's classes from your timetable file, each with its recording, and switch to working from home.
 - See deadline risk, choose a shorter plan on a busy day and review what you've accomplished.
+- Short of time before an exam? Add past papers and see which lectures were worth the most marks for the time they take, and which past questions to practise. [Tested on 23 real finals](benchmarks/exam/README.md). It shows what was asked before, not what comes next.
 - Search across lectures, sheets, PDF text, transcripts, bookmarks and notes, with a few words or a whole question. [Scored on 82 labelled questions](benchmarks/retrieval/README.md) about open courses.
 - Experimental: get a short answer with the exact line it came from, written on your device by the browser's own model. No key, no account, nothing sent. It is often wrong, and the same page says how often.
 

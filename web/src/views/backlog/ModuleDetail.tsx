@@ -4,6 +4,7 @@ import { MODULE_COLORS, type Module } from '@core';
 import { actions, useAppState } from '../../state/store';
 import { useViewState } from '../../state/viewState';
 import { formatHours } from '../../lib/format';
+import { navigate } from '../../router';
 import { Segmented, hue } from '../../components/ui';
 import { Confirm, Disclosure, InlineText, Swatches, lectureMin, sheetMin } from './shared';
 import { ThroughModal } from './ThroughModal';
@@ -39,6 +40,9 @@ export default function ModuleDetail({ module: m, onDeleted }: { module: Module;
               {formatHours(leftMin)} left at {m.playbackSpeed}×
             </p>
           </div>
+          <button type="button" onClick={() => navigate('exam', m.id)} className="btn-ghost shrink-0">
+            Exam priorities
+          </button>
           <button
             type="button"
             aria-expanded={settingsOpen}

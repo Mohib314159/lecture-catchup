@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.0 (what to study first before an exam)
+
+- New: Exam priorities, on each module's page in Backlog. Add past papers as PDFs and say how many hours you have. Catch-up finds the questions and marks, works out which lecture each came from, and lists the lectures worth the most for the time they take, with the past questions to practise.
+- Mark a lecture new, shaky or solid and the list changes. Any question can be moved to another lecture, or left out if the topic isn't taught any more.
+- Everything is read on your device. The papers themselves are not kept.
+- Tested on 23 real finals of one open course, each judged only from the papers before it. With time for half the lectures, the app's list covered 63% of the marks from three past papers and 69% from all of them. Going in order covered 45%. It does not predict exams, and it helps much less when topics build on each other.
+
 ## 0.8.0 (plans that stay put, whole questions in Search)
 
 - After a missed day, a day off or new work, your plan stays as it was and only what has to move does. In tests on made-up backlogs, a missed day used to move about 136 of 157 items. Now it moves about 15, and you finish on the same day.

@@ -319,3 +319,20 @@ export function detectQuestions(pages: PageLines[]): DetectedQuestion[] {
   });
   return out;
 }
+
+/** A top-level question with every line up to the next one: what a past paper is read from. */
+export interface QuestionBlock {
+  label: string;
+  page: number;
+  lines: string[];
+}
+
+export function questionBlocks(pages: PageLines[]): QuestionBlock[] {
+  const lines = prepare(pages ?? []);
+  const top = topLevelChain(lines);
+  return top.map((t, i) => ({
+    label: t.minor !== undefined ? `${t.major}.${t.minor}` : String(t.major),
+    page: t.line.page,
+    lines: [t.rest, ...lines.slice(t.line.idx + 1, i + 1 < top.length ? top[i + 1].line.idx : lines.length).map((l) => l.text)].filter(Boolean),
+  }));
+}

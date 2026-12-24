@@ -3,6 +3,8 @@
  * the dashboard (web) and the browser extension (extension).
  * Change it only deliberately: every package imports from here.
  */
+import type { ExamPaper, Grasp } from './exam';
+
 
 /** Calendar date in local time, 'YYYY-MM-DD'. */
 export type ISODate = string;
@@ -599,6 +601,8 @@ export interface AppState {
   queue?: { date: ISODate; order: string[]; skipped: string[]; added?: string[] };
   /** The plan the student last saw, so that a missed day moves as little of it as possible (core/replan.ts). */
   kept?: KeptPlan;
+  /** Past papers and how well each lecture is known, by module (core/exam.ts). Only on this device, like everything here. */
+  exams?: Record<ModuleId, ExamPrep>;
   /** True while the state is the built-in sample data and the user has not edited it. */
   isSample?: boolean;
   /** Last time the user changed anything. Used to sync the website and the extension (newest wins). */
@@ -920,4 +924,12 @@ export interface ExtensionData {
   captures?: CaptureEvent[];
   /** See STORAGE_KEYS.echoCourseMap. */
   echoCourseMap?: Record<string, number>;
+}
+
+export interface ExamPrep {
+  papers: ExamPaper[];
+  /** By lecture id. Absent: new until watched, shaky after. */
+  grasp?: Record<string, Grasp>;
+  /** Time left to study this module before the exam. */
+  hours?: number;
 }

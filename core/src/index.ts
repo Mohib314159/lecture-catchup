@@ -1,6 +1,7 @@
 export * from './types';
 export * from './dates';
 export * from './scheduler';
+export * from './exam';
 export * from './replan';
 export * from './velocity';
 export * from './sample';

@@ -47,15 +47,8 @@ export function itemsToLines(items: readonly RawItem[]): PageLines['lines'] {
   });
 }
 
-export async function detectQuestionsForResource(resourceId: string): Promise<DetectedQuestion[] | null> {
-  let blob: Blob | null = null;
-  try {
-    blob = await getResourceBlob(resourceId);
-  } catch {
-    return null;
-  }
-  if (!blob) return null;
-
+/** The text lines of a PDF, page by page; null when it can't be opened. A page that can't be read has no lines. */
+export async function readPdfLines(blob: Blob): Promise<PageLines[] | null> {
   const started = Date.now();
   let opened: Awaited<ReturnType<typeof openPdf>> | undefined;
   try {
@@ -75,10 +68,16 @@ export async function detectQuestionsForResource(resourceId: string): Promise<De
         pages.push({ page: p, lines: [] });
       }
     }
-    return detectQuestions(pages);
+    return pages;
   } catch {
     return null;
   } finally {
     if (opened) void opened.task.destroy();
   }
+}
+
+export async function detectQuestionsForResource(resourceId: string): Promise<DetectedQuestion[] | null> {
+  const blob = await getResourceBlob(resourceId).catch(() => null);
+  const pages = blob && (await readPdfLines(blob));
+  return pages && detectQuestions(pages);
 }

@@ -25,6 +25,7 @@ import InboxView from './views/inbox/InboxView';
 import SearchView from './views/search/SearchView';
 import RevisitView from './views/revisit/RevisitView';
 import SheetWorkspace from './views/workspace/SheetWorkspace';
+import ExamView from './views/exam/ExamView';
 import WelcomeView from './views/welcome/WelcomeView';
 import { AppEffects } from './state/effects';
 import { QuickCapture } from './components/notes/QuickCapture';
@@ -43,6 +44,7 @@ const VIEWS: Record<Route, ComponentType> = {
   search: SearchView,
   sheet: SheetWorkspace,
   revisit: RevisitView,
+  exam: ExamView,
   welcome: WelcomeView,
 };
 
