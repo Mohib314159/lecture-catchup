@@ -7,7 +7,8 @@ import { Check } from 'lucide-react';
 import { prefsOf } from '@core';
 import { mutate, useAppState } from '../../../state/store';
 import { Segmented } from '../../../components/ui';
-import { paletteOf, setBackdrop, setLookLocal, setPaletteLocal, storedBackdrop, useLook, type Backdrop, type Look, type Palette } from '../../../components/shell/appearance';
+import { paletteOf, setBackdrop, setPaletteLocal, storedBackdrop, useLook, type Backdrop, type Palette } from '../../../components/shell/appearance';
+import { LookPicker } from '../../../components/shell/LookPicker';
 import { Row, Section } from '../parts';
 
 /** Swatch colours are literal on purpose: each card previews its own palette whatever is active. */
@@ -35,63 +36,12 @@ const OPTIONS: { id: Palette; name: string; blurb: string; bg: string; surface: 
   },
 ];
 
-/** What each palette becomes in the newer looks (topnav.css): no teal, off-white instead of an accent colour. */
+/** What each palette becomes in the newer looks (topnav.css): one purple for everything, no teal. */
 const NEW_LOOK: Record<Palette, Partial<(typeof OPTIONS)[number]>> = {
-  night: { blurb: 'Near-black and off-white.', bg: '#141517', surface: '#1B1C1F', line: '#2D2F33', ink: '#F2F2F0', muted: '#A2A4A8', accent: '#F2F2F0', dots: ['#8B9CF7', '#FF754A', '#E5B25D'] },
-  stone: { blurb: 'Warm graphite and off-white.', accent: '#EEEBE5', dots: ['#97A6F2', '#F37952', '#E2B467'] },
-  paper: { dots: ['#4A5FD0', '#BF4213', '#9A6410'] },
+  night: { blurb: 'Near-black and purple.', bg: '#141517', surface: '#1B1C1F', line: '#2D2F33', ink: '#F2F2F0', muted: '#A2A4A8', accent: '#BB91FF', dots: ['#8B9CF7', '#FF754A', '#E5B25D'] },
+  stone: { blurb: 'Warm graphite and purple.', accent: '#BB91FF', dots: ['#97A6F2', '#F37952', '#E2B467'] },
+  paper: { blurb: 'Off-white and ink, with purple.', accent: '#6B3FC9', dots: ['#4A5FD0', '#BF4213', '#9A6410'] },
 };
-
-const LOOKS: { id: Look; name: string; blurb: string }[] = [
-  { id: 'band', name: 'Band', blurb: "The next task in its module's colour. Menu along the top." },
-  { id: 'classic', name: 'Original', blurb: 'One calm column. Menu down the side.' },
-];
-
-function chooseLook(l: Look) {
-  setLookLocal(l);
-  mutate((s) => {
-    const prefs = prefsOf(s);
-    if (prefs.appearance?.look === l) return s;
-    return { ...s, prefs: { ...prefs, appearance: { ...prefs.appearance, look: l } } };
-  });
-}
-
-/** A tiny Today in each look, drawn with the colours in use. */
-function LookPreview({ id }: { id: Look }) {
-  const bar = (w: string, h: number, c: string) => <span style={{ display: 'block', width: w, height: h, background: c }} />;
-  const ink = 'rgb(var(--c-ink))';
-  const dim = 'rgb(var(--c-ink-3) / 0.55)';
-  if (id === 'classic') {
-    return (
-      <span className="flex h-full">
-        <span className="h-full w-[24%] border-r border-line bg-surface" />
-        <span className="flex flex-1 flex-col gap-1.5 p-3">
-          {bar('46%', 9, ink)}
-          <span className="my-1 block h-3.5 w-14 rounded-sm bg-accent" />
-          {bar('100%', 4, dim)}
-          {bar('100%', 4, dim)}
-          {bar('100%', 4, dim)}
-        </span>
-      </span>
-    );
-  }
-  return (
-    <span className="flex h-full flex-col">
-      <span className="flex gap-1.5 px-3 py-2">{[14, 10, 12, 10, 12].map((w, i) => <span key={i} className="block h-[3px]" style={{ width: w, background: i ? dim : ink }} />)}</span>
-      <span className="flex h-[42px] flex-col justify-center gap-1.5 px-3" style={{ background: '#ff754a' }}>
-        {bar('52%', 11, '#1c0905')}
-        {bar('18%', 7, '#1c0905')}
-      </span>
-      <span className="flex flex-1 items-center gap-4 px-3">
-        <span className="flex flex-1 flex-col gap-1.5">
-          {bar('100%', 4, dim)}
-          {bar('100%', 4, dim)}
-        </span>
-        {bar('24%', 11, ink)}
-      </span>
-    </span>
-  );
-}
 
 function choose(p: Palette) {
   setPaletteLocal(p);
@@ -154,33 +104,7 @@ export default function AppearanceSection() {
 
   return (
     <Section title="Appearance" hint="How the whole app looks. Saved with your settings.">
-      <div role="radiogroup" aria-label="Look" className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-        {LOOKS.map((l) => (
-          <button
-            key={l.id}
-            type="button"
-            role="radio"
-            aria-checked={look === l.id}
-            onClick={() => chooseLook(l.id)}
-            className={`flex min-w-0 flex-col gap-3 rounded-lg p-2 text-left transition-colors duration-150 ${look === l.id ? 'bg-raised' : 'hover:bg-raised/60'}`}
-          >
-            <span
-              aria-hidden
-              className="block h-[104px] w-full overflow-hidden rounded-md bg-canvas"
-              style={{ boxShadow: look === l.id ? '0 0 0 2px rgb(var(--c-accent))' : '0 0 0 1px rgb(var(--c-line))' }}
-            >
-              <LookPreview id={l.id} />
-            </span>
-            <span className="px-1 pb-1">
-              <span className="flex items-center gap-2 text-sm font-medium text-ink">
-                {l.name}
-                {look === l.id && <Check size={14} strokeWidth={2.5} className="ml-auto text-accent" aria-hidden />}
-              </span>
-              <span className="mt-0.5 block text-xs text-ink-3">{l.blurb}</span>
-            </span>
-          </button>
-        ))}
-      </div>
+      <LookPicker />
       <div role="radiogroup" aria-label="Palette" className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-3">
         {OPTIONS.map((o) => (look === 'classic' ? o : { ...o, ...NEW_LOOK[o.id] })).map((o) => (
           <Swatch key={o.id} o={o} selected={palette === o.id} onPick={() => choose(o.id)} />

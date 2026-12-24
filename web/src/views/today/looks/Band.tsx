@@ -12,7 +12,6 @@ import { hue } from '../../../components/ui';
 import { progressWords, type Row } from '../model';
 import { openResumeTarget, useResumeOffer } from '../ResumeCard';
 import { RowActions } from '../TaskList';
-import { bandColours } from '@core';
 import type { Hero, HeroAction } from './hero';
 import { Rest, Urgent, useClassCount, useRevisitDue } from './parts';
 import type { TodayLookProps } from './types';
@@ -32,14 +31,13 @@ function Go({ a }: { a: HeroAction }) {
 }
 
 function Top({ hero, flash }: { hero: Hero; flash: string | null }) {
-  const c = bandColours(hero.color);
   // Long titles take two lines; the size follows the longer line so the title always fits its space.
   const n = hero.title.length;
   const two = n > 30;
   const longest = Math.max(two ? Math.ceil(n / 2) + 4 : n, ...hero.title.split(/\s+/).map((w) => w.length));
-  const style = { ...(c ? { '--tb-band': c.band, '--tb-ink': c.ink, '--tb-track': c.track } : {}), '--tb-n': Math.max(10, longest) } as CSSProperties;
+  const style = { '--tb-n': Math.max(10, longest) } as CSSProperties;
   return (
-    <section className="tb-top" aria-label="Next up" data-two={two || undefined} data-plain={!c || undefined} style={style}>
+    <section className="tb-top" aria-label="Next up" data-two={two || undefined} style={style}>
       <div className="tb-in tb-grid">
         <div className="min-w-0">
           <p className="tb-place">

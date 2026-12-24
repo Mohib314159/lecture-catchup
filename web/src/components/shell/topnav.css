@@ -3,19 +3,24 @@ html:not([data-look='classic']) { --lc-edge: clamp(16px, 4.4vw, 64px); }
 html:not([data-look='classic']) .lc-main { --lc-gutter: var(--lc-edge); }
 @media (min-width: 768px) { html:not([data-look='classic']) { --lc-head: 64px; } } /* the height above sticky and full-height panels */
 
-/* No teal and no green in the newer looks. The second module is coral, and everything that was an accent or a
-   "good" green is plain ink, so the only strong colour on a page belongs to a module. The original keeps its own. */
+/* The newer looks have one colour of their own, purple: the band, buttons, counts and focus. No teal and no green:
+   the second module's mark is coral, and a "good" green is plain ink. The original keeps its own colours. */
 html:not([data-look='classic']) { --c-mod2: 255 117 74; } /* #ff754a */
 html:not([data-look='classic'])[data-palette='stone'] {
   --c-mod2: 243 121 82; /* #f37952 */
-  --c-accent: var(--c-ink);
-  --c-accent-ink: var(--c-canvas);
+  --c-accent: 187 145 255; /* #bb91ff */
+  --c-accent-ink: 18 12 28;
   --c-good: var(--c-ink);
-  --focus: var(--c-ink);
+  --focus: 187 145 255;
 }
-html:not([data-look='classic'])[data-palette='paper'] { --c-mod2: 191 66 19; --c-good: var(--c-ink); } /* #bf4213 */
+html:not([data-look='classic'])[data-palette='paper'] {
+  --c-mod2: 191 66 19; /* #bf4213 */
+  --c-accent: 107 63 201; /* #6b3fc9, the same purple dark enough to read on paper */
+  --c-good: var(--c-ink);
+  --focus: 107 63 201;
+}
 
-/* The band look on Night: neutral near-black and off-white, instead of blue-black and violet. */
+/* The band look on Night: neutral near-black instead of blue-black. */
 html[data-look='band'][data-palette='night'] {
   --c-canvas: 20 21 23; /* #141517 */
   --c-surface: 27 28 31;
@@ -27,11 +32,11 @@ html[data-look='band'][data-palette='night'] {
   --c-ink-2: 196 198 200;
   --c-ink-3: 162 164 168; /* #a2a4a8 */
   --c-ink-4: 92 95 101;
-  --c-accent: var(--c-ink);
-  --c-accent-ink: var(--c-canvas);
+  --c-accent: 187 145 255; /* #bb91ff */
+  --c-accent-ink: 18 12 28; /* #120c1c */
   --c-good: var(--c-ink);
   --c-bad: 238 147 162; /* #ee93a2 */
-  --focus: var(--c-ink);
+  --focus: 187 145 255;
 }
 
 .tn { position: sticky; top: 0; z-index: 30; display: none; height: 64px; flex-shrink: 0; font-family: theme('fontFamily.display'); font-size: 14px; container-type: inline-size; }

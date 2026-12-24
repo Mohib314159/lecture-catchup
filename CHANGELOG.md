@@ -2,7 +2,7 @@
 
 ## 0.10.0 (a new Today, and a lecture card that gets out of the way)
 
-- Today has a new look. The next task fills the top of the page in its module's colour, with the time left in big numbers, the rest of today underneath and your finish date beside it. There is no teal or green in it: that module is coral, and buttons and counts are plain off-white. The menu runs along the top of every page. On a laptop screen the whole day fits without scrolling.
+- Today has a new look. The next task fills the top of the page in purple, with the time left in big numbers, the rest of today underneath and your finish date beside it. The menu runs along the top of every page. On a laptop screen the whole day fits without scrolling.
 - The old layout is still there: Settings > Appearance > Original.
 - The card on top of a lecture is redrawn to match. The green and purple are gone, everything fits on one row, and it folds down to a small strip with the time left while the video plays, so it stops covering the board. Point at it or pause to open it. The ? button has a switch to keep it open.
 - Echo360's player bar, the Skip intro button, the Ask ChatGPT card, the labels on the class list and the toolbar popup match too.

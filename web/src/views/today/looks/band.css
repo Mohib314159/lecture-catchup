@@ -4,8 +4,8 @@
 .tb-in { margin-inline: auto; max-width: 1720px; padding-inline: var(--tb-gut); }
 .tb button, .tb a { cursor: pointer; }
 
-/* ---- the band ---- */
-.tb-top { --tb-band: rgb(var(--c-ink)); --tb-ink: rgb(var(--c-canvas)); --tb-track: rgb(var(--c-ink-3)); position: relative; background: var(--tb-band); color: var(--tb-ink); --focus: var(--c-canvas); }
+/* ---- the band: always the app's purple, so Today looks the same whichever module is next ---- */
+.tb-top { --tb-band: #bb91ff; --tb-ink: #120c1c; --tb-track: #865ec2; position: relative; background: var(--tb-band); color: var(--tb-ink); --focus: 18 12 28; }
 .tb-top *:focus-visible { outline-color: var(--tb-ink); }
 .tb-grid { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 48px; padding-block: 36px 38px; }
 .tb-place { font-size: 19px; line-height: 26px; font-weight: 600; }
@@ -21,7 +21,6 @@
 .tb-clock + .tb-unit { margin-top: 8px; font-size: 20px; }
 .tb-acts { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 14px 36px; margin-top: 30px; }
 .tb-go { display: inline-flex; min-width: 270px; height: 60px; align-items: center; justify-content: center; gap: 14px; padding-inline: 28px; border-radius: 6px; background: var(--tb-ink); color: #fff; font-size: 19px; font-weight: 700; transition: transform 0.12s; }
-.tb-top[data-plain] .tb-go { color: rgb(var(--c-ink)); }
 .tb-go:hover { filter: brightness(1.35); }
 .tb-go:active { transform: translateY(1px); }
 .tb-link { font-size: 17px; line-height: 32px; font-weight: 700; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 7px; text-decoration-color: color-mix(in srgb, currentColor 35%, transparent); }
@@ -30,7 +29,7 @@
 .tb-flash { margin-left: auto; font-size: 16px; font-weight: 600; }
 .tb-bar { position: absolute; inset: auto 0 0; height: 10px; background: var(--tb-track); }
 .tb-bar i { display: block; height: 100%; background: #f2f2f0; transition: width 0.4s; }
-html[data-palette='paper'] .tb-top:not([data-plain]) .tb-bar i { background: var(--tb-ink); } /* off-white would vanish into the page below */
+html[data-palette='paper'] .tb-top .tb-bar i { background: var(--tb-ink); } /* off-white would vanish into the page below */
 
 /* ---- below it ---- */
 .tb-body { padding-block: 30px 80px; }
