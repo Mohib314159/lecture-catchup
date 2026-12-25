@@ -3,6 +3,7 @@ import { forwardRef, Fragment, useMemo } from 'react';
 import { Check, Moon, RotateCcw } from 'lucide-react';
 import { diffDays, type AppState, type ISODate, type Module, type Plan, type PlanDay, type PlanTask } from '@core';
 import { ModuleDot, ProgressBar, Tooltip } from '../../components/ui';
+import { hue } from '../../components/ui/hue';
 import { formatDate, formatMin, pct, relativeDay } from '../../lib/format';
 import { Pill } from './controls';
 import { partNumbers, plural, TOKENS, type PartInfo } from './simulate';
@@ -15,7 +16,10 @@ interface BoardProps {
   state: AppState;
   today: ISODate;
   preview: boolean;
+  /** Ids of today's tasks that are already finished. */
+  done?: ReadonlySet<string>;
   onOpenTask: (t: PlanTask) => void;
+  /** The round tick on a card: marks it done, or not done if it already was. */
   onQuickDone: (t: PlanTask) => void;
   onToggleDayOff: (date: ISODate, off: boolean) => void;
 }
@@ -23,7 +27,7 @@ interface BoardProps {
 const HATCH = 'repeating-linear-gradient(135deg, var(--hatch) 0 1px, transparent 1px 9px)';
 
 export const Board = forwardRef<HTMLDivElement, BoardProps>(function Board(
-  { plan, state, today, preview, onOpenTask, onQuickDone, onToggleDayOff },
+  { plan, state, today, preview, done, onOpenTask, onQuickDone, onToggleDayOff },
   ref,
 ) {
   const modules = useMemo(() => new Map(state.modules.map((m) => [m.id, m])), [state.modules]);
@@ -68,6 +72,7 @@ export const Board = forwardRef<HTMLDivElement, BoardProps>(function Board(
                 }
                 modules={modules}
                 parts={parts}
+                done={done}
                 onOpenTask={onOpenTask}
                 onQuickDone={onQuickDone}
                 onToggleDayOff={onToggleDayOff}
@@ -126,13 +131,14 @@ interface DayColumnProps {
   weekLabel: string | null;
   modules: Map<string, Module>;
   parts: Map<string, PartInfo>;
+  done?: ReadonlySet<string>;
   override: number | undefined;
   onOpenTask: (t: PlanTask) => void;
   onQuickDone: (t: PlanTask) => void;
   onToggleDayOff: (date: ISODate, off: boolean) => void;
 }
 
-function DayColumn({ day, today, weekLabel, modules, parts, override, onOpenTask, onQuickDone, onToggleDayOff }: DayColumnProps) {
+function DayColumn({ day, today, weekLabel, modules, parts, done, override, onOpenTask, onQuickDone, onToggleDayOff }: DayColumnProps) {
   const isToday = day.date === today;
   const rel = relativeDay(day.date, today);
   const planned = day.lectureMin + day.sheetMin;
@@ -214,7 +220,7 @@ function DayColumn({ day, today, weekLabel, modules, parts, override, onOpenTask
           <div className="mx-1 rounded-md border border-dashed border-line/80 py-6 text-center text-sm text-ink-3">Nothing planned</div>
         ) : (
           day.tasks.map((t) => (
-            <TaskCard key={t.id} task={t} module={modules.get(t.moduleId)} part={parts.get(t.id)} onOpen={onOpenTask} onQuickDone={onQuickDone} />
+            <TaskCard key={t.id} task={t} module={modules.get(t.moduleId)} part={parts.get(t.id)} done={done?.has(t.id)} onOpen={onOpenTask} onQuickDone={onQuickDone} />
           ))
         )}
         {!off && day.tasks.length > 0 && free >= 15 && (
@@ -229,6 +235,7 @@ interface TaskCardProps {
   task: PlanTask;
   module?: Module;
   part?: PartInfo;
+  done?: boolean;
   onOpen: (t: PlanTask) => void;
   onQuickDone: (t: PlanTask) => void;
 }
@@ -239,9 +246,10 @@ export function partLabel(task: PlanTask, part?: PartInfo): string | null {
   return null;
 }
 
-function TaskCard({ task, module, part, onOpen, onQuickDone }: TaskCardProps) {
+function TaskCard({ task, module, part, done, onOpen, onQuickDone }: TaskCardProps) {
   const color = module?.color ?? TOKENS.ink3;
   const pl = partLabel(task, part);
+  const what = task.isPartial ? `this part of ${task.title}` : task.title;
   return (
     <div
       role="button"
@@ -253,20 +261,25 @@ function TaskCard({ task, module, part, onOpen, onQuickDone }: TaskCardProps) {
           onOpen(task);
         }
       }}
-      className="group/card relative cursor-pointer rounded-md bg-raised/60 px-3 py-2.5 transition-colors duration-150 hover:bg-raised"
+      data-done={done || undefined}
+      className={`group/card relative cursor-pointer rounded-md px-3 py-2.5 transition-colors duration-150 hover:bg-raised ${done ? 'bg-raised/25' : 'bg-raised/60'}`}
     >
       <div className="flex items-start gap-2">
-        <div className="min-w-0 flex-1 truncate text-sm font-medium text-ink">{task.title}</div>
+        <div className={`min-w-0 flex-1 truncate text-sm font-medium ${done ? 'text-ink-3 line-through' : 'text-ink'}`}>{task.title}</div>
         <button
           type="button"
-          aria-label={task.isPartial ? `Mark this part of ${task.title} done` : `Mark ${task.title} done`}
+          aria-label={`Mark ${what} ${done ? 'not done' : 'done'}`}
+          title={done ? 'Not done after all' : 'Mark done'}
           onClick={(e) => {
             e.stopPropagation();
             onQuickDone(task);
           }}
-          className="-mr-0.5 mt-px flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border border-ink-3/50 text-transparent transition-colors duration-150 hover:border-good hover:text-good focus-visible:text-good"
+          style={done ? { backgroundColor: hue(color), borderColor: hue(color) } : undefined}
+          className={`-mr-0.5 mt-px flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border transition-colors duration-150 ${
+            done ? 'text-canvas' : 'border-ink-3/50 text-transparent hover:border-good hover:text-good focus-visible:text-good'
+          }`}
         >
-          <Check size={11} strokeWidth={2.25} />
+          <Check size={11} strokeWidth={done ? 3 : 2.25} />
         </button>
       </div>
       <div className="mt-1 flex min-w-0 items-center gap-1.5 text-xs text-ink-3">
@@ -275,8 +288,8 @@ function TaskCard({ task, module, part, onOpen, onQuickDone }: TaskCardProps) {
         {pl && <span className="shrink-0">·</span>}
         {pl && <span className="shrink-0">{pl}</span>}
         <span className="ml-auto flex shrink-0 items-center gap-1.5 pl-1">
-          {task.late && <Pill tone="bad">Late</Pill>}
-          <span className="num text-ink-2">{formatMin(task.minutes)}</span>
+          {task.late && !done && <Pill tone="bad">Late</Pill>}
+          <span className={`num ${done ? 'text-ink-3' : 'text-ink-2'}`}>{formatMin(task.minutes)}</span>
         </span>
       </div>
     </div>

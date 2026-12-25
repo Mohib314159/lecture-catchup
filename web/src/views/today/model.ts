@@ -185,6 +185,8 @@ export function buildTodayModel(
 
   for (const e of entries) {
     const k = `${e.kind}:${e.refId}`;
+    // Ticked here, then unticked somewhere else (Backlog, the lecture): the item is open again, not done and open.
+    if (e.completedItem && (e.kind === 'lecture' ? lectures : sheets).has(e.refId) && !itemDone(e.kind, e.refId)) continue;
     let part: Row['part'];
     if (e.isPartial) {
       const i = (seenPartialIdx.get(k) ?? 0) + 1;

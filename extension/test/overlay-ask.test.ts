@@ -188,6 +188,9 @@ describe('prompt builder', () => {
     expect(lessonFromContext(ctx)).toEqual({ moduleName: 'MA270 Real Analysis', lectureTitle: 'Compactness' });
     expect(lessonFromContext(buildContext(undefined, LESSON, '2026-12-18', 'Lecture 4'))).toEqual({ lectureTitle: 'Lecture 4' });
     expect(lessonFromContext(buildContext(undefined, LESSON, '2026-12-18'))).toEqual({});
+    // the subject comes from the module's code, never assumed
+    expect(buildAskPrompt({ preset: 'write', atSec: 5, moduleName: 'PS111 Memory' })).toContain('a university psychology lecture (');
+    expect(buildAskPrompt({ preset: 'write', atSec: 5, moduleName: 'Statistics' })).toContain('a university lecture (');
   });
 
   it('wraps caption lines and ellipsises what does not fit', () => {

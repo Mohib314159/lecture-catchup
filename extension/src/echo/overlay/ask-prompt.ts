@@ -4,6 +4,7 @@
  * Lesson context comes from Catch-up's own state; nothing that looks like a URL, an email address or a
  * student number is ever put into either.
  */
+import { studyOfCode } from '../../../../core/src/tutor';
 import type { OverlayContext } from './context';
 import { fmtClock } from './format';
 
@@ -99,10 +100,16 @@ export function contextPhrase(i: AskPromptInput): string {
   return [...lessonParts(i), `at ${fmtClock(i.atSec)}`].join(', ');
 }
 
+/** "maths " for MA270, "psychology " for PS111, nothing when the module's code does not say. */
+function subjectOf(i: AskLesson): string {
+  const subject = studyOfCode(i.moduleName?.trim().split(/\s+/)[0])?.subject;
+  return subject ? `${subject === 'mathematics' ? 'maths' : subject} ` : '';
+}
+
 /** The text/plain part of the clipboard: the whole prompt. */
 export function buildAskPrompt(i: AskPromptInput): string {
   const q = cleanQuestion(i.question);
-  const head = `The image is a frame from a university maths lecture (${contextPhrase(i)}). ${presetOf(i.preset).ask}`;
+  const head = `The image is a frame from a university ${subjectOf(i)}lecture (${contextPhrase(i)}). ${presetOf(i.preset).ask}`;
   return q ? `${head}\n\nMy question: ${q}` : head;
 }
 

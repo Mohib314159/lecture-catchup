@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildPrompt, nextUnlockInSec, normalizeUnlockMin, unlockLevel } from '../src/tutor';
+import { buildPrompt, nextUnlockInSec, normalizeUnlockMin, studyLevelOf, unlockLevel } from '../src/tutor';
 
 const ctx = {
   moduleName: 'Algebra 3',
@@ -8,6 +8,7 @@ const ctx = {
   questionText: 'Show that every subgroup of index 2 is normal.',
   attempt: 'Let H have index 2, so G = H u gH.',
   confusion: 'not sure why left cosets equal right cosets',
+  studyLevel: 'second-year mathematics',
 };
 
 describe('unlock maths', () => {
@@ -37,6 +38,30 @@ describe('unlock maths', () => {
   });
 });
 
+describe('what the student is studying', () => {
+  it('comes from the module code, and only when the code is certain', () => {
+    expect(studyLevelOf(['MA270'])).toBe('second-year mathematics');
+    expect(studyLevelOf(['PS111'])).toBe('first-year psychology');
+    expect(studyLevelOf(['ma9m1'])).toBe('mathematics');
+    for (const c of ['', undefined, 'ZZ101', 'Analysis', 'MA2']) expect(studyLevelOf([c])).toBeUndefined();
+    expect(studyLevelOf([])).toBeUndefined();
+  });
+  it('uses what most modules share when there is no single module', () => {
+    expect(studyLevelOf(['MA270', 'MA268', 'ST220'])).toBe('second-year mathematics');
+    expect(studyLevelOf(['MA270', 'MA132'])).toBe('mathematics');
+    expect(studyLevelOf(['MA270', 'PS111'])).toBeUndefined();
+    expect(studyLevelOf(['MA270', undefined, undefined])).toBeUndefined();
+  });
+  it('never says mathematics or Warwick to someone whose modules do not', () => {
+    for (const mode of ['hint-only', 'normal'] as const) {
+      const s = systemInstructions(mode, { moduleName: 'Statistics' });
+      expect(s).toMatch(/^You are a tutor for a university student\./);
+      expect(s).not.toMatch(/second-year|Warwick/);
+    }
+    expect(buildPrompt(1, { questionText: 'Q', attempt: '' })).toMatch(/^I am a university student, working/);
+  });
+});
+
 describe('prompts', () => {
   it('includes exactly the supplied context', () => {
     for (const lv of [1, 2, 3] as const) {
@@ -45,7 +70,7 @@ describe('prompts', () => {
       expect(p).toContain('Show that every subgroup of index 2 is normal.');
       expect(p).toContain('G = H u gH');
       expect(p).toContain('left cosets equal right cosets');
-      expect(p).toContain('second-year undergraduate mathematics at Warwick');
+      expect(p).toContain('a university student of second-year mathematics');
       expect(p).toMatch(/no more than I asked/);
     }
   });

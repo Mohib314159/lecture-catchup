@@ -14,7 +14,44 @@ export type UnlockLevel = 0 | 1 | 2 | 3;
 export type UnlockMin = [number, number, number];
 
 export const DEFAULT_UNLOCK_MIN: UnlockMin = [10, 20, 40];
-export const STUDY_LEVEL = 'second-year undergraduate mathematics at Warwick';
+
+/** Warwick department letters whose subject is unambiguous. Anything else is left out of the prompt. */
+const SUBJECTS: Record<string, string> = {
+  MA: 'mathematics', ST: 'statistics', CS: 'computer science', PX: 'physics', CH: 'chemistry', LF: 'life sciences', ES: 'engineering',
+  PS: 'psychology', EC: 'economics', IB: 'business', LA: 'law', PH: 'philosophy', PO: 'politics', SO: 'sociology', HI: 'history', EN: 'English literature',
+};
+const YEARS = ['', 'first-year', 'second-year', 'third-year', 'fourth-year'];
+
+/** What a module code says: 'MA270' is second-year mathematics. Undefined when it says nothing certain. */
+export function studyOfCode(code: string | undefined): { subject: string; level: string } | undefined {
+  const m = /^([A-Z]{2})(\d)[0-9A-Z]{2}$/.exec((code ?? '').trim().toUpperCase());
+  const subject = m && SUBJECTS[m[1]];
+  return subject ? { subject, level: YEARS[Number(m[2])] ?? '' } : undefined;
+}
+
+/**
+ * What the student is studying, for the opening line of a prompt: the module's own code when there is one,
+ * else what most of their modules share, else nothing. Never a guess from a name.
+ */
+export function studyLevelOf(codes: readonly (string | undefined)[]): string | undefined {
+  const known = codes.map(studyOfCode).filter((x): x is NonNullable<typeof x> => !!x);
+  const most = (xs: string[]) => {
+    const n = new Map<string, number>();
+    for (const x of xs) n.set(x, (n.get(x) ?? 0) + 1);
+    const [top] = [...n].sort((a, b) => b[1] - a[1]);
+    return top && top[1] * 2 > xs.length ? top[0] : undefined;
+  };
+  const subject = most(known.map((k) => k.subject));
+  if (!subject || known.length * 2 <= codes.length) return undefined;
+  const level = most(known.filter((k) => k.subject === subject).map((k) => k.level));
+  return [level, subject].filter(Boolean).join(' ');
+}
+
+/** "a university student of second-year mathematics", or just "a university student" when that is all we know. */
+function student(studyLevel: string | undefined): string {
+  const s = studyLevel?.trim();
+  return s ? `a university student of ${s}` : 'a university student';
+}
 
 /** Make the thresholds finite, non-negative and non-decreasing. */
 export function normalizeUnlockMin(m: readonly number[] | undefined): UnlockMin {
@@ -74,7 +111,6 @@ export const LEVEL_NAME: Record<HelpLevel, string> = { 1: 'Small nudge', 2: 'Spe
  * Only the fields in `ctx` are included, so notes, PDFs and transcripts are never added implicitly.
  */
 export function buildPrompt(level: HelpLevel, ctx: PromptContext): string {
-  const study = ctx.studyLevel?.trim() || STUDY_LEVEL;
   const where = [ctx.moduleName && `Module: ${ctx.moduleName}`, ctx.sheetTitle && `Problem sheet: ${ctx.sheetTitle}`, ctx.questionLabel && `Question: ${ctx.questionLabel}`]
     .filter(Boolean)
     .join('\n');
@@ -82,7 +118,7 @@ export function buildPrompt(level: HelpLevel, ctx: PromptContext): string {
   const confusion = field(ctx.confusion);
 
   const lines: string[] = [];
-  lines.push(`I am a student of ${study}, working on an exercise myself. I want to be helped without being told more than I ask for.`);
+  lines.push(`I am ${student(ctx.studyLevel)}, working on an exercise myself. I want to be helped without being told more than I ask for.`);
   if (where) lines.push('', where);
   lines.push('', 'The question:', '"""', field(ctx.questionText) || '(I have not pasted the statement.)', '"""');
   lines.push('', 'What I have tried so far:', '"""', attempt || '(Nothing written down yet.)', '"""');
@@ -197,8 +233,8 @@ function clip(s: string | undefined, max: number): string {
 export const HINT_ONLY_RULES: readonly string[] = [
   'HINT-ONLY MODE. These rules apply to every reply until I write "Mode: normal" or "Mode: full solution":',
   '- Give only the next small step, or one guiding question that points at it.',
-  '- Never reveal the decisive construction, the key trick, the crucial choice (of function, sequence, subgroup, epsilon, ...), the final answer or a full solution.',
-  '- Never write out a complete proof, and never finish a calculation beyond the next step.',
+  '- Never reveal the decisive construction, the key trick, the crucial choice (of method, test, function, sequence, subgroup, epsilon, ...), the final answer or a full solution.',
+  '- Never write out a complete proof or answer, and never finish a calculation beyond the next step.',
   '- If I ask for the solution in this mode, say in one line that hint-only mode is on and give a hint instead.',
   '- When checking my work, say what is correct and point to the first real error or gap and why it fails, but do not supply the fix.',
   '- Keep replies short: a few sentences.',
@@ -208,12 +244,11 @@ const LATEX_RULE = 'Use LaTeX for mathematics: \\( ... \\) inline and \\[ ... \\
 
 /** Standing instructions for a conversation in this mode (the direct provider's `instructions`; the opening of a handoff prompt). */
 export function systemInstructions(mode: AssistantMode, ctx: AssistantContext = {}): string {
-  const study = ctx.studyLevel?.trim() || STUDY_LEVEL;
   const lines: string[] = [];
   if (mode === 'hint-only') {
-    lines.push(`You are a mathematics tutor for a student of ${study}. I am working on this exercise myself and want to keep doing the thinking.`, '', ...HINT_ONLY_RULES);
+    lines.push(`You are a tutor for ${student(ctx.studyLevel)}. I am working on this exercise myself and want to keep doing the thinking.`, '', ...HINT_ONLY_RULES);
   } else {
-    lines.push(`You are a mathematics tutor for a student of ${study}. Be clear, rigorous and concise, and answer what I ask.`);
+    lines.push(`You are a tutor for ${student(ctx.studyLevel)}. Be clear, rigorous and concise, and answer what I ask.`);
   }
   lines.push(`- ${LATEX_RULE}`);
   return lines.join('\n');

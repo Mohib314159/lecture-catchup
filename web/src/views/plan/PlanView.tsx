@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
 import { CalendarPlus, CalendarX2, ChevronDown, ChevronLeft, ChevronRight, Moon, RefreshCw, SlidersHorizontal } from 'lucide-react';
 import { diffDays, targetDateOf, today as todayFn, type ISODate, type PlanTask } from '@core';
-import { actions, useAppState, usePlan } from '../../state/store';
+import { actions, useAppState, useExtensionData, usePlan } from '../../state/store';
 import { FindingModules } from '../../components/status/FindingModules';
 import { Disclosure, EmptyState, Menu, Modal } from '../../components/ui';
 import { formatDate, formatMin } from '../../lib/format';
@@ -15,7 +15,9 @@ import { FixCallout } from './FixCallout';
 import { PlanNotes } from './PlanNotes';
 import { ForecastSummary, ModuleForecastTable, PlanHeadline } from './Forecast';
 import { TaskModal } from './TaskModal';
-import { undoLecturePartial } from '../today/complete';
+import { toggleRow, undoLecturePartial } from '../today/complete';
+import { ledger, useLedger } from '../today/ledger';
+import { buildTodayModel } from '../today/model';
 import { WhatIfPanel } from './WhatIfPanel';
 import {
   computeFixes,
@@ -25,6 +27,7 @@ import {
   formatWeeks,
   partNumbers,
   plural,
+  withDoneToday,
   type DraftEdits,
 } from './simulate';
 
@@ -82,7 +85,12 @@ export default function PlanView() {
   const shown = preview ? sim : current;
 
   const fixes = useMemo(() => computeFixes(state, today, current), [state, today, current]);
-  const parts = useMemo(() => partNumbers(shown), [shown]);
+  // Today's column shows the same finished work, with the same minutes, as the Today page.
+  const entries = useLedger(today);
+  const ext = useExtensionData();
+  const board = useMemo(() => withDoneToday(shown, buildTodayModel(state, shown, entries, ext).rows, today), [shown, state, entries, ext, today]);
+  const doneIds = useMemo(() => new Set(board.done.keys()), [board]);
+  const parts = useMemo(() => partNumbers(board.plan), [board]);
 
   const [openTask, setOpenTask] = useState<PlanTask | null>(null);
   const [dayOffOpen, setDayOffOpen] = useState(false);
@@ -192,6 +200,34 @@ export default function PlanView() {
     notify(off ? `${formatDate(date, 'short')} is now a day off` : `${formatDate(date, 'short')} restored`, andPlan(() => actions.setOverride(date, prev ?? null)));
   };
 
+  /** Remember what was ticked and how long it had left, as Today does. Returns how to take it back. */
+  const record = (t: PlanTask, whole: boolean, completedItem: boolean, prev: number) => {
+    const at = Date.now();
+    const blocks = whole && t.isPartial ? shown.days.flatMap((d) => d.tasks).filter((x) => x.kind === t.kind && x.refId === t.refId) : [t];
+    ledger.add(today, {
+      kind: t.kind,
+      refId: t.refId,
+      moduleId: t.moduleId,
+      title: t.title,
+      minutes: blocks.reduce((a, x) => a + x.minutes, 0),
+      fraction: whole ? 1 : t.fraction,
+      isPartial: !whole && t.isPartial,
+      completedItem,
+      prev,
+      late: t.late,
+      url: t.url,
+      at,
+    });
+    return () => ledger.remove(today, at);
+  };
+  const markNotDone = (t: PlanTask) => {
+    setOpenTask(null);
+    const row = board.done.get(t.id);
+    if (!row) return;
+    toggleRow(row, today);
+    notify(`${t.title} is back on the list`);
+  };
+
   const markDone = (t: PlanTask, whole: boolean) => {
     setOpenTask(null);
     if (t.kind === 'lecture') {
@@ -201,26 +237,36 @@ export default function PlanView() {
       if (next >= 0.995) {
         // Completion rules (provenance, completionChangedAt); measured coverage is never written on tick or undo.
         const wasDone = l.done;
+        const forget = record(t, whole, true, l.manualFraction ?? 0);
         actions.setLectureDone(l.id, true);
         notify(`${t.title} done`, () => {
+          forget();
           if (!wasDone) actions.setLectureDone(l.id, false);
         });
       } else {
         const before = l.manualFraction ?? 0;
+        const forget = record(t, whole, false, before);
         actions.updateLecture(l.id, { manualFraction: next });
-        notify(`${t.title}: part done`, () => undoLecturePartial(l.id, next, before));
+        notify(`${t.title}: part done`, () => {
+          forget();
+          undoLecturePartial(l.id, next, before);
+        });
       }
     } else {
       const s = state.sheets.find((x) => x.id === t.refId);
       if (!s) return;
       const prev = { done: s.done, progress: s.progress, doneAt: s.doneAt };
       const next = whole ? 1 : Math.min(1, s.progress + t.fraction);
+      const forget = record(t, whole, next >= 0.995, s.progress);
       if (next >= 0.995) actions.setSheetDone(s.id, true);
       else actions.updateSheet(s.id, { progress: next });
-      notify(next >= 0.995 ? `${t.title} done` : `${t.title}: part done`, () => actions.updateSheet(s.id, prev));
+      notify(next >= 0.995 ? `${t.title} done` : `${t.title}: part done`, () => {
+        forget();
+        actions.updateSheet(s.id, prev);
+      });
     }
   };
-  const quickDone = (t: PlanTask) => markDone(t, !t.isPartial);
+  const quickDone = (t: PlanTask) => (board.done.has(t.id) ? markNotDone(t) : markDone(t, !t.isPartial));
 
   const applyMoreTime = () => {
     const f = fixes.moreTime;
@@ -393,10 +439,11 @@ export default function PlanView() {
               ) : (
                 <Board
                   ref={boardRef}
-                  plan={shown}
+                  plan={board.plan}
                   state={state}
                   today={today}
                   preview={preview}
+                  done={doneIds}
                   onOpenTask={setOpenTask}
                   onQuickDone={quickDone}
                   onToggleDayOff={toggleDayOff}
@@ -432,8 +479,10 @@ export default function PlanView() {
         part={openTask ? parts.get(openTask.id) : undefined}
         state={state}
         today={today}
+        done={!!openTask && doneIds.has(openTask.id)}
         onClose={() => setOpenTask(null)}
         onDone={markDone}
+        onUndo={markNotDone}
       />
 
       <DayOffModal open={dayOffOpen} onClose={() => setDayOffOpen(false)} today={today} overrides={state.availability.overrides} onAdd={(d) => toggleDayOff(d, true)} />

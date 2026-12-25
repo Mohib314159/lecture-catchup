@@ -5,7 +5,7 @@
  * here attaches or sends anything.
  */
 import { useMemo } from 'react';
-import type { LibraryItem, ProblemSheet, SheetQuestion } from '@core';
+import { studyLevelOf, type LibraryItem, type Module, type ProblemSheet, type SheetQuestion } from '@core';
 import { useRoute, useRouteParam } from '../../router';
 import { useAppState } from '../store';
 import { useLibrary, useResourceForSheet } from '../library';
@@ -20,6 +20,8 @@ export interface AssistantScope {
   sheet?: ProblemSheet;
   question?: SheetQuestion;
   moduleName?: string;
+  /** "second-year mathematics", read from module codes; undefined when they don't say. */
+  studyLevel?: string;
   /** Question statement: PDF selection pushed by the workspace, else the detected text. */
   questionText?: string;
   /** Active seconds on the question so far (drives the timed help gate). */
@@ -45,12 +47,22 @@ export function scopeKey(sheet: ProblemSheet | undefined, question: SheetQuestio
   return { key: GENERAL_THREAD, title: 'General' };
 }
 
+/** The module's own code, else one written in its name ("MA270 Analysis 3"). */
+const codeOf = (m: Module) => m.code || /\b[A-Z]{2}\d[0-9A-Z]{2}\b/.exec(m.name)?.[0];
+
+/** Pure: what is being studied. This module's code decides; without one, what most of the student's modules share. */
+export function studyLevelFor(modules: readonly Module[], moduleId?: string): string | undefined {
+  const own = modules.find((m) => m.id === moduleId);
+  return (own && studyLevelOf([codeOf(own)])) || studyLevelOf(modules.filter((m) => !m.archived).map(codeOf));
+}
+
 export function useAssistantScope(): AssistantScope {
   const route = useRoute();
   const param = useRouteParam();
   const sheetId = route === 'sheet' ? param : undefined;
   const sheet = useAppState((s) => (sheetId ? s.sheets.find((x) => x.id === sheetId) : undefined));
   const moduleName = useAppState((s) => (sheet ? s.modules.find((m) => m.id === sheet.moduleId)?.name : undefined));
+  const studyLevel = useAppState((s) => studyLevelFor(s.modules, sheet?.moduleId));
   const lap = useLapTimer();
   const asked = useAssistantPanel().questionId;
   const selectedId = sheet
@@ -78,6 +90,7 @@ export function useAssistantScope(): AssistantScope {
     sheet,
     question,
     moduleName,
+    studyLevel,
     questionText: pushed || detectedText(question),
     activeSec,
     sheetPdf,

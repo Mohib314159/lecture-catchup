@@ -1,6 +1,6 @@
 /** Details for one planned block, with Mark done and Open recording. */
 import { openTask } from '../../state/workspace';
-import { Check, ExternalLink } from 'lucide-react';
+import { Check, ExternalLink, RotateCcw } from 'lucide-react';
 import { lectureProgress, type AppState, type ISODate, type PlanTask } from '@core';
 import { Modal, ModuleDot, ProgressBar } from '../../components/ui';
 import { hue } from '../../components/ui/hue';
@@ -14,11 +14,14 @@ interface Props {
   part?: PartInfo;
   state: AppState;
   today: ISODate;
+  /** Already finished today. */
+  done?: boolean;
   onClose: () => void;
   onDone: (t: PlanTask, whole: boolean) => void;
+  onUndo: (t: PlanTask) => void;
 }
 
-export function TaskModal({ task, part, state, today, onClose, onDone }: Props) {
+export function TaskModal({ task, part, state, today, done, onClose, onDone, onUndo }: Props) {
   if (!task) return <Modal open={false} onClose={onClose}>{null}</Modal>;
   const module = state.modules.find((m) => m.id === task.moduleId);
   const lecture = task.kind === 'lecture' ? state.lectures.find((l) => l.id === task.refId) : undefined;
@@ -51,7 +54,8 @@ export function TaskModal({ task, part, state, today, onClose, onDone }: Props) 
           <div className="mt-0.5 flex items-center gap-2 text-sm text-ink-3">
             {module && <ModuleDot color={module.color} />}
             <span className="truncate">{module?.name ?? 'Unknown module'}</span>
-            {task.late && <Pill tone="bad">Late</Pill>}
+            {task.late && !done && <Pill tone="bad">Late</Pill>}
+            {done && <span className="shrink-0 text-ink-2">Done today</span>}
           </div>
         </div>
       </div>
@@ -74,7 +78,7 @@ export function TaskModal({ task, part, state, today, onClose, onDone }: Props) 
       </div>
 
       <div className="mt-6 flex flex-wrap items-center justify-end gap-2">
-        {task.isPartial && (
+        {task.isPartial && !done && (
           <button type="button" className="btn-ghost" onClick={() => onDone(task, false)}>
             Mark this part done
           </button>
@@ -95,10 +99,17 @@ export function TaskModal({ task, part, state, today, onClose, onDone }: Props) 
             Open recording
           </button>
         )}
-        <button type="button" className="btn-primary" onClick={() => onDone(task, true)} autoFocus>
-          <Check size={14} strokeWidth={2} />
-          Mark done
-        </button>
+        {done ? (
+          <button type="button" className="btn" onClick={() => onUndo(task)} autoFocus>
+            <RotateCcw size={14} strokeWidth={1.75} />
+            Mark not done
+          </button>
+        ) : (
+          <button type="button" className="btn-primary" onClick={() => onDone(task, true)} autoFocus>
+            <Check size={14} strokeWidth={2} />
+            Mark done
+          </button>
+        )}
       </div>
     </Modal>
   );

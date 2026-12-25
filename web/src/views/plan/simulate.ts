@@ -1,4 +1,5 @@
 /** Pure helpers for the Plan view: what-if drafts, fixes for an infeasible plan, task part numbers. */
+import type { Row } from '../today/model';
 import {
   buildPlan,
   diffDays,
@@ -9,6 +10,7 @@ import {
   type Plan,
   type PlanOptions,
   type PlanSettings,
+  type PlanTask,
   type WeeklyMinutes,
 } from '@core';
 
@@ -231,6 +233,39 @@ export interface PartInfo {
 }
 
 /** For split items, which block of how many each task is ('part 2/3'). */
+/**
+ * The plan as the board draws it: today's column holds what Today shows as done (with the time it really
+ * had left) and then what is still open, so the two pages always agree. Other days are untouched.
+ */
+export function withDoneToday(plan: Plan, rows: Row[], today: ISODate): { plan: Plan; done: Map<string, Row> } {
+  const done = new Map<string, Row>();
+  const i = plan.days.findIndex((d) => d.date === today);
+  const doneRows = rows.filter((r) => r.done);
+  if (i < 0 || !doneRows.length) return { plan, done };
+  const finished = doneRows.map((r): PlanTask => {
+    const t: PlanTask = r.task ?? {
+      id: r.key,
+      date: today,
+      kind: r.kind,
+      refId: r.refId,
+      moduleId: r.moduleId,
+      title: r.title,
+      minutes: r.minutes,
+      fraction: r.fraction,
+      isPartial: r.isPartial,
+      url: r.url,
+      late: r.late,
+    };
+    done.set(t.id, r);
+    return t;
+  });
+  const open = rows.filter((r) => !r.done && r.task).map((r) => r.task!);
+  const tasks = [...finished, ...open];
+  const minutes = (kind: PlanTask['kind']) => tasks.reduce((a, t) => a + (t.kind === kind ? t.minutes : 0), 0);
+  const day = { ...plan.days[i], tasks, lectureMin: minutes('lecture'), sheetMin: minutes('sheet') };
+  return { plan: { ...plan, days: plan.days.map((d, k) => (k === i ? day : d)) }, done };
+}
+
 export function partNumbers(plan: Plan): Map<string, PartInfo> {
   const groups = new Map<string, string[]>();
   for (const d of plan.days) {

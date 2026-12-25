@@ -29,6 +29,7 @@ export interface SendScope {
   sheet?: ProblemSheet;
   question?: SheetQuestion;
   moduleName?: string;
+  studyLevel?: string;
   questionText?: string;
 }
 
@@ -76,6 +77,7 @@ export function preparePrompt(input: SendInput, thread: Thread | undefined, seen
   const { scope } = input;
   const ctx: AssistantContext = {
     moduleName: scope.sheet ? scope.moduleName : undefined,
+    studyLevel: scope.studyLevel,
     sheetTitle: scope.sheet?.title,
     questionLabel: input.includeQuestion ? scope.question?.label : undefined,
     questionText: input.includeQuestion ? scope.questionText : undefined,

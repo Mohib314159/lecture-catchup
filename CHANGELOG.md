@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.13.1 (Plan and Today agree)
+
+- Work you finish today now shows as done on Plan, with a tick and the time it really had left. Before, it still looked untouched there.
+- Untick it from Plan too, with the tick or from the card. Ticking something on Plan now counts the same way as ticking it on Today.
+- A lecture ticked on Today and then unticked in Backlog no longer shows twice.
+- Prompts for ChatGPT no longer assume you study second-year mathematics. They read your subject and year from the module code, and leave it out when the code does not say.
+
 ## 0.13.0 (the problem sheet, marked as you go)
 
 - Problem sheets have a full-size view with one bar on top. Your question numbers, the timer, Solved, Attempted and Skip are all in it, and everything else is under the three dots.
