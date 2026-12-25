@@ -21,13 +21,26 @@ export function QuestionList({ sheet, currentId, running, liveSec, onRevisit }: 
   const qs = sheet.questions ?? [];
   const [label, setLabel] = useState('');
   const curRef = useRef<HTMLButtonElement>(null);
+  const listRef = useRef<HTMLElement>(null);
+  const before = useRef(currentId);
 
+  // The timer sits above this list: following the current question must never push it off the screen.
   useEffect(() => {
+    const was = before.current;
+    before.current = currentId;
+    const panel = listRef.current?.closest<HTMLElement>('[data-sheet-panel]');
+    // Finishing the sheet (the summary) or starting on a question again (the timer): both are at the top.
+    if (panel && !was !== !currentId) {
+      panel.scrollTop = 0;
+      return;
+    }
+    const card = panel?.querySelector('[data-lapcard]');
+    if (card && card.getBoundingClientRect().bottom > panel!.getBoundingClientRect().top) return;
     curRef.current?.scrollIntoView({ block: 'nearest' });
   }, [currentId]);
 
   return (
-    <section aria-label="Questions">
+    <section ref={listRef} aria-label="Questions">
       <ul role="list" className="space-y-px">
         {qs.map((q) => {
           const cur = q.id === currentId;

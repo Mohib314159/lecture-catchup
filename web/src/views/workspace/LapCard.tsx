@@ -42,7 +42,7 @@ export function LapCard({ sheet, run, question, running, lapSec, onPause, onResu
   const slept = run?.slept;
 
   return (
-    <section aria-label="Question timer" className="[container-type:inline-size]">
+    <section data-lapcard aria-label="Question timer" className="[container-type:inline-size]">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex items-baseline gap-2 text-sm text-ink-3">

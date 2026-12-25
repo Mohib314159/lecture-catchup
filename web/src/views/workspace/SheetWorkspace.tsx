@@ -280,7 +280,7 @@ function Workspace({ sheet }: { sheet: ProblemSheet }) {
   );
 
   const panel = (
-    <div className="h-full overflow-y-auto">
+    <div data-sheet-panel className="h-full overflow-y-auto">
       <div className="mx-auto max-w-[620px] space-y-6 px-6 py-6">
         <SheetHeader sheet={sheet} module={module} today={today} liveSec={totalSec} />
 
