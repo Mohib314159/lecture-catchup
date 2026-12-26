@@ -79,6 +79,7 @@ function setup(state: AppState, viewOver: Partial<TrackedWatchRecord> = {}, less
     lessonId,
     getVideo: () => v,
     getView: () => ({ ...view, events: [...events] }),
+    setEdges: (edges) => (view.edges = edges),
     addEvent: (ev, opts) => {
       events.push(ev);
       if (opts?.coverage) view.completed = true;
@@ -969,5 +970,47 @@ describe('Previous lecture', () => {
     one.ctl.tick();
     expect(button(one).title).toBe('Go back to: Lecture 3');
     one.ctl.destroy();
+  });
+});
+
+describe('a half-written note', () => {
+  it('is saved when the lecture page goes away', async () => {
+    const h = setup(linkedState());
+    h.st.currentTime = 700;
+    h.ctl.tick();
+    (q(h, '[data-act="note"]') as HTMLButtonElement).click();
+    (q(h, '.form textarea') as HTMLTextAreaElement).value = 'why is it compact';
+    h.ctl.destroy();
+    await flush();
+    expect(h.store['lc:captures']).toMatchObject([{ kind: 'note', sec: 700, text: 'why is it compact' }]);
+  });
+});
+
+describe('a lecture with its own start', () => {
+  const press = (h: Harness, act: string) => (q(h, `[data-act="${act}"]`) as HTMLButtonElement).click();
+
+  it('"Starts here" is saved after the Undo window, and Undo leaves nothing', async () => {
+    vi.useFakeTimers();
+    const h = setup(linkedState());
+    h.st.currentTime = 700;
+    h.ctl.tick();
+    press(h, 'edge');
+    clickText(h, '.banner', 'Undo');
+    vi.advanceTimersByTime(20_000);
+    expect(h.view.edges).toBeUndefined();
+    press(h, 'edge');
+    expect(q(h, '.banner')!.textContent).toContain('This lecture starts at 11:40');
+    expect(h.view.edges).toBeUndefined();
+    vi.advanceTimersByTime(9000);
+    expect(h.view.edges).toMatchObject({ startSec: 700 });
+  });
+
+  it('a fresh start later jumps to the marked place, whatever the module intro is', () => {
+    const h = setup(linkedState(), { edges: { startSec: 700, at: 1 } });
+    const s = linkedState((x) => (x.prefs!.tracking.introMode = 'auto'));
+    h.ctl.destroy();
+    const again = setup(s, { edges: { startSec: 700, at: 1 } });
+    again.ctl.tick();
+    expect(again.st.currentTime).toBe(700);
   });
 });

@@ -327,9 +327,11 @@ export class WatchTracker {
   private initialPos: number | undefined;
   private positionKnown = false;
   private readonly _events: WatchEvent[] = [];
+  private _edges: EchoWatchRecord['edges'];
 
   private prev: WatchSample | undefined;
   private pausedSince: number | undefined;
+  private stalledSince: number | undefined;
   private firstSeenMs: number | undefined;
 
   constructor(opts: WatchTrackerOptions) {
@@ -358,8 +360,11 @@ export class WatchTracker {
       const dtMs = s.now - p.now;
       const dPos = s.currentTime - p.currentTime;
       const pRate = Math.max(rateOf(p), rate);
+      // "Playing" but stuck on one frame: a little buffering counts, a dead connection stops counting like a pause.
+      this.stalledSince = !p.paused && !s.paused && Math.abs(dPos) < 0.01 ? (this.stalledSince ?? p.now) : undefined;
+      const dead = this.stalledSince !== undefined && s.now - this.stalledSince > PAUSE_ACTIVE_LIMIT_MS;
       // Playing at either end of the interval: covers play/pause happening between samples.
-      const wasPlaying = !p.paused || !s.paused;
+      const wasPlaying = !dead && (!p.paused || !s.paused);
       const validAdvance = wasPlaying && dPos > 0 && dPos <= (dtMs / 1000) * pRate * 1.5 + 1;
 
       if (validAdvance && !live) {
@@ -378,7 +383,7 @@ export class WatchTracker {
           const provenMs = Math.min(dtMs, ((dPos / pRate) * 1.1 + 2) * 1000);
           this.accrue(s.now - provenMs, s.now);
         }
-      } else if (p.visible && dtMs <= MAX_SAMPLE_GAP_MS && this.pausedSince !== undefined) {
+      } else if (!dead && p.visible && dtMs <= MAX_SAMPLE_GAP_MS && this.pausedSince !== undefined) {
         const end = Math.min(s.now, this.pausedSince + PAUSE_ACTIVE_LIMIT_MS);
         if (end > p.now) this.accrue(p.now, end);
       }
@@ -459,6 +464,10 @@ export class WatchTracker {
     if (!this._events.some((e) => e.id === ev.id)) this._events.push({ ...ev });
     if (this._events.length > MAX_EVENTS) this._events.splice(0, this._events.length - MAX_EVENTS);
   }
+  /** This lecture's own start / end, as just marked on the player. */
+  setEdges(edges: NonNullable<EchoWatchRecord['edges']>): void {
+    this._edges = { ...edges };
+  }
   get events(): WatchEvent[] {
     return this._events.map((e) => ({ ...e }));
   }
@@ -477,7 +486,7 @@ export class WatchTracker {
   }
   /** True once there is anything worth persisting. */
   get hasData(): boolean {
-    return this._intervals.length > 0 || this.activeSec > 0 || this._events.length > 0 || this._positionSec !== undefined;
+    return this._intervals.length > 0 || this.activeSec > 0 || this._events.length > 0 || this._positionSec !== undefined || !!this._edges;
   }
 
   /** Snapshot of this page's observations as a record, ready for mergeWatchRecords. */
@@ -516,6 +525,7 @@ export class WatchTracker {
       rec.positionSec = round1(this._positionSec);
       rec.positionAt = this._positionAt ?? nowMs;
     }
+    if (this._edges) rec.edges = { ...this._edges };
     if (this._events.length) rec.events = mergeEvents(this._events, []);
     return rec;
   }
@@ -577,6 +587,12 @@ function maxFinite(...xs: (number | undefined)[]): number | undefined {
   let m: number | undefined;
   for (const x of xs) if (isNum(x) && x > 0 && (m === undefined || x > m)) m = x;
   return m;
+}
+
+function newerEdges(a: EchoWatchRecord['edges'], b: EchoWatchRecord['edges']): EchoWatchRecord['edges'] {
+  const at = (e: EchoWatchRecord['edges']) => (e && isNum(e.at) ? e.at : -1);
+  const best = at(b) >= at(a) ? b : a;
+  return at(best) < 0 ? undefined : best;
 }
 
 /**
@@ -663,5 +679,7 @@ export function mergeWatchRecords(
     out.positionAt = pos.at;
   }
   if (events.length) out.events = events;
+  const edges = newerEdges(base?.edges, incoming.edges);
+  if (edges) out.edges = edges;
   return out;
 }

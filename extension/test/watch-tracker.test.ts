@@ -4,6 +4,7 @@ import {
   SESSION_PRUNE_MS,
   SESSION_ROTATE_MS,
   MAX_EVENTS,
+  PAUSE_ACTIVE_LIMIT_MS,
   WatchTracker,
   addInterval,
   coverageReached,
@@ -374,6 +375,32 @@ describe('active time', () => {
       ['2027-01-01', 0.5],
     ]);
     expect(localDate(new Date(2027, 0, 1, 0, 0, 0).getTime())).toBe('2027-01-01');
+  });
+});
+
+describe('a stalled player', () => {
+  it('stops counting time when "playing" never moves (network down)', () => {
+    const sim = newSim();
+    sim.play();
+    sim.run(60);
+    for (let i = 0; i < 3600; i++) {
+      sim.now += 1000;
+      sim.sample(); // still "playing", same frame
+    }
+    expect(sim.t.activeSec).toBeLessThan(60 + PAUSE_ACTIVE_LIMIT_MS / 1000 + 5);
+    expect(sim.t.coveredSec).toBeCloseTo(60, 0);
+  });
+});
+
+describe('a lecture\'s own start and end', () => {
+  it('survives a merge, and the newest choice wins', () => {
+    const a = newSim('a');
+    a.t.setEdges({ startSec: 600, at: 10 });
+    const stored = mergeWatchRecords(undefined, a.t.toRecord(META, T0), T0);
+    const b = newSim('b');
+    expect(mergeWatchRecords(stored, b.t.toRecord(META, T0), T0).edges).toEqual({ startSec: 600, at: 10 });
+    b.t.setEdges({ at: 20 });
+    expect(mergeWatchRecords(stored, b.t.toRecord(META, T0), T0).edges).toEqual({ at: 20 });
   });
 });
 

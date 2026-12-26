@@ -3,7 +3,7 @@ import { STORAGE_KEYS, type AppState, type EchoSectionSnapshot, type EchoWatchRe
 import { contentFraction, coveragePct, coverageText, coverageThresholdOf } from '../../../core/src/coverage';
 import { effectiveCompletion } from '../../../core/src/sync';
 import { explicitlyUndone } from './completion-rules';
-import { findRows, iconState, isFutureRow, isLoadedSection, parseSection, type IconTone } from './section-parser';
+import { findRows, iconState, isFutureRow, isLoadedSection, parseSection, readViewed, rowScope, type IconTone } from './section-parser';
 import { classifyColor, parseCssColor } from './icon-tone';
 import { onRouteChange } from './route';
 import { MSG_SECTION_SEEN } from './seen';
@@ -125,20 +125,52 @@ function iconSamples(rows: Element[]): Array<{ state: string; html: string }> {
 /** The app's state, read only, for the intro/outro settings. */
 let app: Pick<AppState, 'lectures' | 'prefs'> | undefined;
 
-function pillText(rec: EchoWatchRecord | undefined): string | null {
-  if (!rec) return null;
+type PillState = 'done' | 'part' | 'new';
+interface Pill {
+  state: PillState;
+  text: string;
+}
+
+function pillFor(lessonId: string, rec: EchoWatchRecord | undefined): Pill | null {
+  const lec = app?.lectures?.find((l) => l.echoLessonId === lessonId);
   // Completion (your ticks and the player's events) and coverage are shown separately.
   // Coverage leaves the configured intro and outro out, like the player and the dashboard.
-  const lec = app?.lectures?.find((l) => l.echoLessonId === rec.lessonId);
-  const fraction = contentFraction(rec, app?.prefs?.tracking, lec?.moduleId) ?? 0;
+  const fraction = rec ? (contentFraction(rec, app?.prefs?.tracking, lec?.moduleId) ?? 0) : 0;
   const { done } = effectiveCompletion(lec, rec);
   if (done) {
     const pct = coveragePct(fraction);
-    return pct > 0 && pct < 90 ? `Done ✓ · ${pct}% watched` : 'Done ✓';
+    return { state: 'done', text: pct > 0 && pct < 90 ? `Done ✓ · ${pct}% watched` : 'Done ✓' };
   }
   // Unticked: the same words as the app, never a bare 100%.
   const unticked = explicitlyUndone(done, lec, rec) ? 'unticked' : '';
-  return coverageText({ done, completionChangedAt: unticked }, fraction, coverageThresholdOf(app?.prefs?.tracking))?.text ?? null;
+  const text = rec ? coverageText({ done, completionChangedAt: unticked }, fraction, coverageThresholdOf(app?.prefs?.tracking))?.text : undefined;
+  if (text) return { state: 'part', text };
+  // Only for lectures Catch-up knows about, with nothing anywhere saying any of it has been seen.
+  if (!lec || lec.watchedFraction > 0 || (rec?.coveredSec ?? 0) > 0) return null;
+  return { state: 'new', text: 'Not started' };
+}
+
+/** Dark on purple when done, white on near-black part way, outlined when not started: told apart without reading. */
+const PILL_COLOURS: Record<PillState, string> = {
+  done: 'background:#BB91FF;color:#120C1C;border-color:#BB91FF;',
+  part: 'background:#120C1C;color:#FFFFFF;border-color:#BB91FF;',
+  new: 'background:#FFFFFF;color:#120C1C;border-color:#120C1C;',
+};
+
+function pillCss(state: PillState): string {
+  const look = app?.prefs?.appearance?.look;
+  const radius = look === 'proof' ? 0 : look === 'pad' ? 3 : 999;
+  return (
+    'display:inline-block;margin-left:10px;padding:1px 10px;font-size:13px;font-weight:700;line-height:18px;white-space:nowrap;' +
+    `border:2px solid;border-radius:${radius}px;pointer-events:none;vertical-align:middle;${PILL_COLOURS[state]}`
+  );
+}
+
+/** Echo360 already counts this class as opened, or it has no recording: "Not started" would be wrong. */
+function seenOrEmpty(row: Element, rows: Element[]): boolean {
+  const icon = (r: Element) => rowScope(r).querySelector('.courseMediaIndicator');
+  if (!icon(row) && rows.some(icon)) return true;
+  return readViewed(row, paintedTone).viewed === true;
 }
 
 function decorate(rows: Element[]): void {
@@ -147,18 +179,21 @@ function decorate(rows: Element[]): void {
       if (isFutureRow(row)) continue;
       const id = row.getAttribute('data-test-lessonid');
       if (!id) continue;
-      const text = pillText(watch[id]);
+      let shownAs = pillFor(id, watch[id]);
+      if (shownAs?.state === 'new' && seenOrEmpty(row, rows)) shownAs = null;
       let pill = row.querySelector<HTMLElement>(':scope > .lc-pill, .lc-pill');
-      if (!text) { pill?.remove(); continue; }
+      if (!shownAs) { pill?.remove(); continue; }
       if (!pill) {
         pill = document.createElement('span');
         pill.className = 'lc-pill';
-        pill.style.cssText =
-          'display:inline-block;margin-left:8px;padding:1px 7px;font-size:11px;font-weight:600;line-height:17px;border-radius:4px;' +
-          'background:#141517;color:#F2F2F0;pointer-events:none;vertical-align:middle;';
         row.appendChild(pill);
       }
-      if (pill.textContent !== text) pill.textContent = text;
+      const key = `${shownAs.state} ${app?.prefs?.appearance?.look ?? ''}`;
+      if (pill.dataset.lc !== key) {
+        pill.dataset.lc = key;
+        pill.style.cssText = pillCss(shownAs.state);
+      }
+      if (pill.textContent !== shownAs.text) pill.textContent = shownAs.text;
     } catch { /* ignore */ }
   }
 }
@@ -178,8 +213,9 @@ let observer: MutationObserver | null = null;
 let active = false;
 
 function onStorage(changes: Record<string, chrome.storage.StorageChange>, area: string): void {
-  if (area !== 'local' || !changes[STORAGE_KEYS.watch]) return;
-  watch = changes[STORAGE_KEYS.watch].newValue ?? {};
+  if (area !== 'local' || (!changes[STORAGE_KEYS.watch] && !changes[STORAGE_KEYS.state])) return;
+  if (changes[STORAGE_KEYS.watch]) watch = changes[STORAGE_KEYS.watch].newValue ?? {};
+  if (changes[STORAGE_KEYS.state]) app = changes[STORAGE_KEYS.state].newValue;
   decorate(findRows(document));
 }
 

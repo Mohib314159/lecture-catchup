@@ -568,7 +568,7 @@ const round1 = (x: number) => Math.round(x * 10) / 10;
  * (`completionChangedAt`), including an explicit untick, wins, and so does "not watched" on an Echo360
  * suggestion. Stamps completionChangedAt, so it applies once. Same reference when nothing changes.
  */
-export function reconcileCoverage(l: Lecture, rec: Pick<EchoWatchRecord, 'intervals' | 'coveredSec' | 'durationSec' | 'updatedAt' | 'firstSeenAt'>, t: Partial<Preferences['tracking']> | undefined): Lecture {
+export function reconcileCoverage(l: Lecture, rec: Pick<EchoWatchRecord, 'intervals' | 'coveredSec' | 'durationSec' | 'updatedAt' | 'firstSeenAt' | 'edges'>, t: Partial<Preferences['tracking']> | undefined): Lecture {
   if (l.done || timeOf(l.completionChangedAt) !== undefined || l.history?.confirmed === 'not-done') return l;
   if (!coverageFractionReached(contentFraction(rec, t, l.moduleId), coverageThresholdOf(t))) return l;
   const at = timeOf(rec.updatedAt) !== undefined ? rec.updatedAt : timeOf(rec.firstSeenAt) !== undefined ? rec.firstSeenAt : new Date(0).toISOString();

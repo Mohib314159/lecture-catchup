@@ -34,6 +34,10 @@ export interface PanelVM {
   done: boolean;
   /** In the final minutes and not marked yet: Mark complete moves to the front. */
   nearEnd?: boolean;
+  /** Which of "Starts here" / "Ends here" fits where playback is. */
+  edge?: 'start' | 'end';
+  /** This lecture has its own start or end. */
+  ownTimes?: boolean;
   /** How it was completed; only when done. */
   completionText?: string;
   previousLectureTitle?: string;
@@ -53,6 +57,7 @@ export interface PanelHandlers {
   currentSec(): number;
   /** "Ask ChatGPT about this frame" (ask.ts). The button is shown only when this is set. */
   ask?(): void;
+  edge?(which: 'start' | 'end' | 'usual'): void;
 }
 
 export interface LineAction {
@@ -188,6 +193,8 @@ export class OverlayPanel {
     eta: HTMLSpanElement;
     watched: HTMLSpanElement;
     complete: HTMLButtonElement;
+    edge: HTMLButtonElement;
+    usual: HTMLButtonElement;
     previousLecture: HTMLButtonElement;
     nextLecture: HTMLButtonElement;
     nextTask: HTMLButtonElement;
@@ -243,12 +250,17 @@ export class OverlayPanel {
       btn('more', 'More', 'Mark complete, other lectures, Catch-up'),
     ]);
     const watched = h('span', { class: 'say watched' });
+    const edge = btn('edge', 'Starts here', '');
+    const usual = btn('usual', 'Usual times', 'Go back to the usual intro and outro for this lecture');
+    edge.hidden = usual.hidden = true;
     const previousLecture = btn('previous-lecture', 'Previous lecture', '');
     const nextLecture = btn('next-lecture', 'Next lecture', '');
     const nextTask = btn('next-task', 'Next task', '');
     const more = h('div', { class: 'view more' }, [
       watched,
       complete,
+      edge,
+      usual,
       previousLecture,
       nextLecture,
       nextTask,
@@ -268,7 +280,7 @@ export class OverlayPanel {
     const live = h('div', { class: 'live', role: 'status', 'aria-live': 'polite' });
     this.wrap = h('div', { class: 'wrap', role: 'region', 'aria-label': 'Catch-up lecture controls', 'data-side': 'right', 'data-look': 'dot' }, [rest, line, keys, live]);
     this.root.append(style, this.wrap);
-    this.els = { rest, line, menu, more, form, banner, card, keys, eta, watched, complete, previousLecture, nextLecture, nextTask, live };
+    this.els = { rest, line, menu, more, form, banner, card, keys, eta, watched, complete, edge, usual, previousLecture, nextLecture, nextTask, live };
     this.paint();
 
     this.wrap.addEventListener('click', (e) => this.onClick(e));
@@ -350,6 +362,17 @@ export class OverlayPanel {
     const front = !vm.done && !!(vm.nearEnd || vm.ended);
     e.complete.className = front ? 'b primary' : 'b';
     if (front !== (e.complete.parentElement === e.menu)) (front ? e.eta : e.watched).after(e.complete);
+    e.edge.hidden = !vm.edge;
+    e.usual.hidden = !vm.ownTimes;
+    if (vm.edge && e.edge.dataset.edge !== vm.edge) {
+      e.edge.dataset.edge = vm.edge;
+      const start = vm.edge === 'start';
+      e.edge.replaceChildren(h('span', { text: start ? 'Starts here' : 'Ends here' }));
+      e.edge.setAttribute('aria-label', start ? 'Starts here' : 'Ends here');
+      e.edge.title = start
+        ? 'This lecture really starts here: begin here next time, and leave what is before out of the watched %'
+        : 'This lecture really ends here: leave what is after out of the watched %';
+    }
     link(e.previousLecture, 'Go back to', vm.previousLectureTitle);
     link(e.nextLecture, 'Next lecture', vm.nextLectureTitle);
     link(e.nextTask, 'Next planned task', vm.nextTaskTitle);
@@ -703,6 +726,12 @@ export class OverlayPanel {
     this.paint();
   }
 
+  /** Save whatever is half written and close the field: the page or the lecture is going away. */
+  keepDraft(): void {
+    this.form?.keep();
+    this.endForm();
+  }
+
   get openFormKind(): FormKind | null {
     return this.form?.kind ?? null;
   }
@@ -803,6 +832,12 @@ export class OverlayPanel {
         break;
       case 'complete':
         this.handlers.toggleComplete();
+        break;
+      case 'edge':
+        this.handlers.edge?.(btn.dataset.edge as 'start' | 'end');
+        break;
+      case 'usual':
+        this.handlers.edge?.('usual');
         break;
       case 'note':
       case 'bookmark':

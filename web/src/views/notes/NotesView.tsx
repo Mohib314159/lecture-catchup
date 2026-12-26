@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { today, type AppState, type BookmarkTag, type NoteTarget } from '@core';
-import { dueReviews } from '@core/captures';
+import { dueReviews, sameSpots } from '@core/captures';
 import { Bookmark as BookmarkIcon, Plus, Search } from 'lucide-react';
 import { EmptyState, ModuleDot, Segmented } from '../../components/ui';
 import { BookmarkRow, ConfusionRow, NoteRow, TAGS } from '../../components/notes/Rows';
@@ -56,6 +56,7 @@ export default function NotesView() {
     [confusions, mod, status, needle, state.lectures, state.sheets],
   );
 
+  const spots = sameSpots(state);
   const total = bookmarks.length + notes.length + confusions.length;
   const openCount = confusions.filter((c) => !c.resolved).length;
 
@@ -147,13 +148,13 @@ export default function NotesView() {
       )}
 
       {total > 0 && tab === 'bookmarks' && (
-        <Groups state={state} items={fb} targetOf={(b) => ({ kind: 'lecture', id: b.lectureId })} empty="No bookmarks match." none={bookmarks.length === 0 ? 'No bookmarks yet. Use the bookmark button on the lecture player to mark a moment.' : undefined} render={(b) => <BookmarkRow key={b.id} b={b} />} />
+        <Groups state={state} items={fb} targetOf={(b) => ({ kind: 'lecture', id: b.lectureId })} empty="No bookmarks match." none={bookmarks.length === 0 ? 'No bookmarks yet. Use the bookmark button on the lecture player to mark a moment.' : undefined} render={(b) => <BookmarkRow key={b.id} b={b} confused={spots.ofBookmark.get(b.id)} />} />
       )}
       {total > 0 && tab === 'notes' && (
         <Groups state={state} items={fn} targetOf={(n) => n.target} empty="No notes match." none={notes.length === 0 ? 'No notes yet. Shift N starts one.' : undefined} render={(n) => <NoteRow key={n.id} n={n} state={state} />} />
       )}
       {total > 0 && tab === 'confusion' && (
-        <Groups state={state} items={fc} targetOf={(c) => c.target} empty={status === 'open' ? 'Nothing unresolved matches.' : 'No confusion entries match.'} none={confusions.length === 0 ? 'No confusion entries yet. Shift C logs one.' : undefined} render={(c) => <ConfusionRow key={c.id} c={c} state={state} />} />
+        <Groups state={state} items={fc} targetOf={(c) => c.target} empty={status === 'open' ? 'Nothing unresolved matches.' : 'No confusion entries match.'} none={confusions.length === 0 ? 'No confusion entries yet. Shift C logs one.' : undefined} render={(c) => <ConfusionRow key={c.id} c={c} state={state} mark={spots.ofConfusion.get(c.id)} />} />
       )}
       {total > 0 && tab === 'weak' && (
         <Groups state={state} items={fw} targetOf={(n) => n.target} empty="No weak topics match." none={notes.every((n) => !n.weak) ? 'Flag a note as a weak topic with the flag icon on the Notes tab, or tick the box in quick capture.' : undefined} render={(n) => <NoteRow key={n.id} n={n} state={state} />} />

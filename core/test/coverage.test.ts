@@ -79,3 +79,12 @@ describe('sync: a watched lecture is never left unticked by accident', () => {
     expect(lec(s, 'L1').watchedFraction).toBeCloseTo(0.5, 5);
   });
 });
+
+describe("one lecture's own start and end", () => {
+  const rec = { intervals: [[600, 2700]] as [number, number][], coveredSec: 2100, durationSec: 3000 };
+  it('replaces the module lengths for that recording only', () => {
+    expect(contentFraction(rec, {})).toBeCloseTo(2100 / 2400 + 0, 2);
+    expect(contentFraction({ ...rec, edges: { startSec: 600, endSec: 2700, at: 1 } }, {})).toBe(1);
+    expect(contentRange(3000, {}, undefined, { startSec: 2900, at: 1 })).toEqual({ start: 1500, end: 2700 });
+  });
+});
