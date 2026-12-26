@@ -312,6 +312,7 @@ export function purgeLegacySample(s: AppState): AppState {
     delete next.queue;
     delete next.mvd;
     delete next.kept;
+    delete next.doneParts;
   }
   return next;
 }

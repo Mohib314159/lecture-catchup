@@ -78,7 +78,7 @@ describe('Today: unticking never resets measured coverage', () => {
   });
 
   it('a partial tick and its undo change only manualFraction, never measured coverage', () => {
-    ledger.removeRef(TODAY, 'lecture', 'l1'); // entries from earlier tests share storage
+    for (const e of ledger.entries(TODAY)) ledger.remove(TODAY, e.at); // entries from earlier tests share storage
     // A 5h recording at 1x splits into blocks over several days.
     mutate(() => base({ modules: [{ id: 'm1', name: 'Analysis', color: '#8B9CF7', priority: 2, playbackSpeed: 1, overhead: 0.5 }], lectures: [lec(1, { durationMin: 300, watchedFraction: 0.1 })] }));
     const s = getState();
@@ -87,7 +87,9 @@ describe('Today: unticking never resets measured coverage', () => {
     toggleRow(partial, TODAY);
     const ticked = getState().lectures.find((l) => l.id === 'l1')!;
     expect(ticked.watchedFraction).toBe(0.1);
-    expect(ticked.manualFraction).toBeCloseTo(partial.fraction, 3);
+    // The block is a share of what was left (90%), so ticking it leaves exactly the rest of the plan to do.
+    expect(ticked.manualFraction).toBeCloseTo(0.1 + partial.fraction * 0.9, 3);
+    expect(450 * (1 - ticked.manualFraction!)).toBeCloseTo(450 * 0.9 - partial.minutes, 0);
     const s2 = getState();
     const doneRow = buildTodayModel(s2, buildPlan(s2, TODAY), ledgerEntries(), null).rows.find((r) => r.refId === 'l1' && r.done)!;
     toggleRow(doneRow, TODAY);
@@ -97,7 +99,7 @@ describe('Today: unticking never resets measured coverage', () => {
   });
 
   it('undoing a partial block leaves newer measured coverage alone', () => {
-    ledger.removeRef(TODAY, 'lecture', 'l1');
+    for (const e of ledger.entries(TODAY)) ledger.remove(TODAY, e.at);
     mutate(() => base({ modules: [{ id: 'm1', name: 'Analysis', color: '#8B9CF7', priority: 2, playbackSpeed: 1, overhead: 0.5 }], lectures: [lec(1, { durationMin: 300 })] }));
     const s = getState();
     const partial = buildTodayModel(s, buildPlan(s, TODAY), [], null).rows.find((r) => r.refId === 'l1' && r.isPartial)!;

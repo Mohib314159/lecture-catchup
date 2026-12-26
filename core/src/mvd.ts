@@ -13,7 +13,7 @@
  * then packing stops, so small easy tasks are never picked over the important ones.
  */
 import type { AppState, ISODate, ModuleId, MoodleEvent, Plan, PlanTask, TaskKind } from './types';
-import { buildPlan } from './scheduler';
+import { buildPlan, partsDoneMin } from './scheduler';
 import { deadlineRisks, shortDay, shortMinutes, type DeadlineRisk } from './risk';
 import { diffDays, toISODate } from './dates';
 import { computeVelocity, lectureProgress, lectureRemainingMin, sheetRemainingMin } from './velocity';
@@ -203,9 +203,10 @@ export function minimumViableDay(
 
   /* ---------------- pack with the scheduler ---------------- */
 
+  const partsMin = partsDoneMin(base, today);
   const doneTodayMin = (day0?.tasks ?? [])
     .filter((t) => (t.kind === 'lecture' ? lectureById.get(t.refId)?.done : sheetById.get(t.refId)?.done))
-    .reduce((a, t) => a + t.minutes, 0);
+    .reduce((a, t) => a + t.minutes, partsMin.lecture + partsMin.sheet);
   const overrideMin = left + doneTodayMin;
   const pinIds = cands.map((c) => `${c.kind}:${c.refId}:${today}`);
   const preview: AppState = {

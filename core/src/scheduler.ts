@@ -127,6 +127,12 @@ export function parsePlanTaskId(id: string): { kind: TaskKind; refId: string; da
   return m ? { kind: m[1] as TaskKind, refId: m[2], date: m[3] } : null;
 }
 
+/** Minutes of today that went on parts of things ticked off (whole ones are in the plan's first day). */
+export function partsDoneMin(state: Pick<AppState, 'doneParts'>, today: ISODate): Record<TaskKind, number> {
+  const p = state.doneParts?.date === today ? state.doneParts : undefined;
+  return { lecture: validMinutes(p?.lecture) ? p!.lecture : 0, sheet: validMinutes(p?.sheet) ? p!.sheet : 0 };
+}
+
 /** The local calendar date of a full timestamp (doneAt). */
 export function isoDateOf(dt?: string): ISODate | undefined {
   if (!dt) return undefined;
@@ -313,6 +319,8 @@ function layOut(state: AppState, today: ISODate, opts: PlanOptions, keep: boolea
     day0Done.push(task(today, 'sheet', s.id, m.id, s.title, sheetDoneMin(s, vOf(m.id).sheet), 1, false, s.url));
   }
 
+  const parts = partsDoneMin(state, today);
+
   /* ---------------- pinned tasks (minimum viable day) ---------------- */
 
   const pins = (mvd?.taskIds ?? []).map(parsePlanTaskId).filter((p): p is NonNullable<typeof p> => !!p);
@@ -341,8 +349,8 @@ function layOut(state: AppState, today: ISODate, opts: PlanOptions, keep: boolea
     const day: PlanDay = { date, tasks: [], lectureMin: 0, sheetMin: 0, capacityMin: cap, overTarget };
     if (busyMins[i] > 0) day.busyMin = round(busyMins[i]);
 
-    let usedL = 0;
-    let usedS = 0;
+    let usedL = i === 0 ? parts.lecture : 0;
+    let usedS = i === 0 ? parts.sheet : 0;
     if (i === 0) {
       for (const t of day0Done) {
         day.tasks.push(t);
@@ -558,7 +566,7 @@ function layOut(state: AppState, today: ISODate, opts: PlanOptions, keep: boolea
       })),
     ];
     const free = [...caps];
-    free[0] = Math.max(0, free[0] - day0Done.reduce((n, t) => n + t.minutes, 0));
+    free[0] = Math.max(0, free[0] - parts.lecture - parts.sheet - day0Done.reduce((n, t) => n + t.minutes, 0));
     let kept = state.kept!.items.map(([key, date, min]) => ({ key, day: diffDays(today, date), min })).filter((b) => Number.isInteger(b.day) && b.min > 0);
     if (mvd) {
       // Today is what was chosen for the short day; the rest of today's work has to find another one.

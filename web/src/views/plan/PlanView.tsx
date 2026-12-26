@@ -15,8 +15,8 @@ import { FixCallout } from './FixCallout';
 import { PlanNotes } from './PlanNotes';
 import { ForecastSummary, ModuleForecastTable, PlanHeadline } from './Forecast';
 import { TaskModal } from './TaskModal';
-import { toggleRow, undoLecturePartial } from '../today/complete';
-import { ledger, useLedger } from '../today/ledger';
+import { tickBlock, toggleRow } from '../today/complete';
+import { useLedger } from '../today/ledger';
 import { buildTodayModel } from '../today/model';
 import { WhatIfPanel } from './WhatIfPanel';
 import {
@@ -200,26 +200,6 @@ export default function PlanView() {
     notify(off ? `${formatDate(date, 'short')} is now a day off` : `${formatDate(date, 'short')} restored`, andPlan(() => actions.setOverride(date, prev ?? null)));
   };
 
-  /** Remember what was ticked and how long it had left, as Today does. Returns how to take it back. */
-  const record = (t: PlanTask, whole: boolean, completedItem: boolean, prev: number) => {
-    const at = Date.now();
-    const blocks = whole && t.isPartial ? shown.days.flatMap((d) => d.tasks).filter((x) => x.kind === t.kind && x.refId === t.refId) : [t];
-    ledger.add(today, {
-      kind: t.kind,
-      refId: t.refId,
-      moduleId: t.moduleId,
-      title: t.title,
-      minutes: blocks.reduce((a, x) => a + x.minutes, 0),
-      fraction: whole ? 1 : t.fraction,
-      isPartial: !whole && t.isPartial,
-      completedItem,
-      prev,
-      late: t.late,
-      url: t.url,
-      at,
-    });
-    return () => ledger.remove(today, at);
-  };
   const markNotDone = (t: PlanTask) => {
     setOpenTask(null);
     const row = board.done.get(t.id);
@@ -230,41 +210,9 @@ export default function PlanView() {
 
   const markDone = (t: PlanTask, whole: boolean) => {
     setOpenTask(null);
-    if (t.kind === 'lecture') {
-      const l = state.lectures.find((x) => x.id === t.refId);
-      if (!l) return;
-      const next = whole ? 1 : Math.min(1, (l.manualFraction ?? 0) + t.fraction);
-      if (next >= 0.995) {
-        // Completion rules (provenance, completionChangedAt); measured coverage is never written on tick or undo.
-        const wasDone = l.done;
-        const forget = record(t, whole, true, l.manualFraction ?? 0);
-        actions.setLectureDone(l.id, true);
-        notify(`${t.title} done`, () => {
-          forget();
-          if (!wasDone) actions.setLectureDone(l.id, false);
-        });
-      } else {
-        const before = l.manualFraction ?? 0;
-        const forget = record(t, whole, false, before);
-        actions.updateLecture(l.id, { manualFraction: next });
-        notify(`${t.title}: part done`, () => {
-          forget();
-          undoLecturePartial(l.id, next, before);
-        });
-      }
-    } else {
-      const s = state.sheets.find((x) => x.id === t.refId);
-      if (!s) return;
-      const prev = { done: s.done, progress: s.progress, doneAt: s.doneAt };
-      const next = whole ? 1 : Math.min(1, s.progress + t.fraction);
-      const forget = record(t, whole, next >= 0.995, s.progress);
-      if (next >= 0.995) actions.setSheetDone(s.id, true);
-      else actions.updateSheet(s.id, { progress: next });
-      notify(next >= 0.995 ? `${t.title} done` : `${t.title}: part done`, () => {
-        forget();
-        actions.updateSheet(s.id, prev);
-      });
-    }
+    const blocks = whole && t.isPartial ? shown.days.flatMap((d) => d.tasks).filter((x) => x.kind === t.kind && x.refId === t.refId) : [t];
+    const { finished, undo } = tickBlock({ ...t, minutes: blocks.reduce((a, x) => a + x.minutes, 0), isPartial: !whole && t.isPartial, fraction: whole ? 1 : t.fraction }, today);
+    notify(finished ? `${t.title} done` : `${t.title}: part done`, undo);
   };
   const quickDone = (t: PlanTask) => (board.done.has(t.id) ? markNotDone(t) : markDone(t, !t.isPartial));
 

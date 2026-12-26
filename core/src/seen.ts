@@ -7,7 +7,7 @@
  * the change came from. Pure: the dashboard keeps the list (web/src/state/store.ts), on this device and for one day.
  */
 import type { AppState, ISODate, KeptPlan, Plan } from './types';
-import { isoDateOf } from './scheduler';
+import { isoDateOf, partsDoneMin } from './scheduler';
 import { keepPlan, keptPlanKey, sameKeptPlan } from './replan';
 import { computeVelocity, lectureDoneMin, lectureRemainingMin, sheetDoneMin, sheetRemainingMin } from './velocity';
 
@@ -26,7 +26,7 @@ export function planFacts(state: AppState, today: ISODate): string {
   const min = (x: number) => Math.round(x * 100);
   const ahead = (days?: Record<ISODate, number>) => Object.entries(days ?? {}).filter(([d]) => d >= today).sort();
   const doneToday = (x: { done: boolean; doneAt?: string }) => isoDateOf(x.doneAt) === today;
-  const facts: unknown[] = [today, keptPlanKey(state), ahead(state.availability.overrides), ahead(state.availability.busy), state.mvd?.date === today ? state.mvd : 0];
+  const facts: unknown[] = [today, keptPlanKey(state), ahead(state.availability.overrides), ahead(state.availability.busy), state.mvd?.date === today ? state.mvd : 0, partsDoneMin(state, today)];
   for (const l of state.lectures) {
     const m = modules.get(l.moduleId);
     if (!m) continue;
@@ -63,7 +63,7 @@ export function showPlan(seen: SeenPlans | null, state: AppState, plan: Plan): {
 /** `after`, with the plan it had when these same facts were last on screen today. */
 export function recallPlan(seen: SeenPlans | null, before: AppState, after: AppState, today: ISODate): AppState {
   if (seen?.day !== today || !seen.plans.length) return after;
-  const same = (['modules', 'lectures', 'sheets', 'availability', 'settings', 'mvd'] as const).every((k) => before[k] === after[k]);
+  const same = (['modules', 'lectures', 'sheets', 'availability', 'settings', 'mvd', 'doneParts'] as const).every((k) => before[k] === after[k]);
   if (same) return after;
   const facts = planFacts(after, today);
   if (facts === planFacts(before, today)) return after;

@@ -614,6 +614,8 @@ export interface AppState {
   isSample?: boolean;
   /** Last time the user changed anything. Used to sync the website and the extension (newest wins). */
   updatedAt?: ISODateTime;
+  /** Minutes of part-done blocks ticked off on `date`: they used some of that day's time, though nothing is finished. */
+  doneParts?: { date: ISODate; lecture: number; sheet: number };
 }
 
 /* ------------------------------------------------------------------ */

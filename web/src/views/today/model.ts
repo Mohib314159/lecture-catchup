@@ -8,7 +8,9 @@ import {
   contentFraction,
   coverageText,
   coverageThresholdOf,
-  lectureBaseMin,
+  computeVelocity,
+  lectureDoneMin as timeOfLecture,
+  sheetDoneMin as timeOfSheet,
   toISODate,
   type AppState,
   type ExtensionData,
@@ -214,17 +216,20 @@ export function buildTodayModel(
   /* items finished today elsewhere (Backlog, extension auto-complete) */
   const plannedRefs = new Set(day?.tasks.map((t) => `${t.kind}:${t.refId}`) ?? []);
   const external: Row[] = [];
+  const pace = computeVelocity(state);
   for (const l of state.lectures) {
     const k = `lecture:${l.id}`;
     if (!l.done || finishedRefs.has(k) || plannedRefs.has(k) || localDateOf(l.doneAt) !== today) continue;
     const m = modules.get(l.moduleId);
-    if (m?.archived) continue;
+    const minutes = m && !m.archived ? timeOfLecture(l, m, pace[m.id]?.lecture) : null;
+    // "Done through lecture 20" and imports say what was finished before, not today.
+    if (minutes === null) continue;
     finishedRefs.add(k);
     external.push({
       ...base('lecture', l.id, l.moduleId),
       key: `ext:${k}`,
       title: l.title,
-      minutes: m ? Math.round(lectureBaseMin(l, m)) : l.durationMin,
+      minutes: Math.max(1, Math.round(minutes)),
       done: true,
       isPartial: false,
       fraction: 1,
@@ -240,7 +245,7 @@ export function buildTodayModel(
       ...base('sheet', s.id, s.moduleId),
       key: `ext:${k}`,
       title: s.title,
-      minutes: Math.round(s.estMin),
+      minutes: Math.max(1, Math.round(timeOfSheet(s, pace[s.moduleId]?.sheet))),
       done: true,
       isPartial: false,
       fraction: 1,

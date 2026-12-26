@@ -23,6 +23,9 @@ export interface LedgerEntry {
   completedItem: boolean;
   /** Progress / watched fraction of the item before this block was ticked. */
   prev: number;
+  /** Progress this block set it to, and how much of the whole item that added (absent on entries from before). */
+  set?: number;
+  share?: number;
   late?: boolean;
   url?: string;
   at: number;
@@ -73,11 +76,6 @@ export const ledger = {
   remove(date: ISODate, at: number) {
     if (store.date !== date) return;
     store = { date, entries: store.entries.filter((e) => e.at !== at) };
-    save();
-  },
-  removeRef(date: ISODate, kind: TaskKind, refId: string) {
-    if (store.date !== date) return;
-    store = { date, entries: store.entries.filter((e) => !(e.kind === kind && e.refId === refId)) };
     save();
   },
 };
