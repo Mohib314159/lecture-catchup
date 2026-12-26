@@ -13,6 +13,7 @@ import {
   type SheetQuestion,
 } from './types';
 
+/** Written when the caller does not know the real version. */
 export const APP_VERSION = '0.2.0';
 export const BACKUP_FORMAT = 'catch-up-backup';
 
@@ -81,12 +82,14 @@ export interface BackupEntry {
 }
 
 export const MAX_BACKUPS = 10;
-/** Budget for all backups together. chrome.storage.local allows about 10 MB without unlimitedStorage. */
-export const MAX_BACKUP_BYTES_EXTENSION = 3_000_000;
+/** Budget for all backups together. The extension has unlimitedStorage; this is room for ten large ones. */
+export const MAX_BACKUP_BYTES_EXTENSION = 25_000_000;
 /** localStorage is about 5M characters shared with the live state. */
 export const MAX_BACKUP_BYTES_WEBSITE = 1_500_000;
 
 const ROUTINE: ReadonlySet<string> = new Set(['start', 'interval']);
+/** For this long, the copy made before the last destructive action is not dropped to fit a routine one. */
+const PROTECTED_DAYS = 14;
 
 export function utf8Length(s: string): number {
   let n = 0;
@@ -102,14 +105,14 @@ export function utf8Length(s: string): number {
   return n;
 }
 
-export function makeBackupEntry(state: AppState, reason: BackupReason, now = new Date()): BackupEntry {
+export function makeBackupEntry(state: AppState, reason: BackupReason, now = new Date(), appVersion = APP_VERSION): BackupEntry {
   const at = now.toISOString();
   return {
     id: `bk-${at.replace(/\D/g, '')}-${hashString(at + reason).slice(0, 4)}`,
     at,
     reason,
     schema: state.version ?? SCHEMA_VERSION,
-    appVersion: APP_VERSION,
+    appVersion,
     bytes: utf8Length(JSON.stringify(state)),
     hash: stateHash(state),
     state,
@@ -124,9 +127,25 @@ export interface AddBackupResult {
 }
 
 /**
+ * Which backup to drop to make room for `entry` in a newest-first list: the oldest routine one, else the oldest.
+ * Never `entry` itself, nor (for a routine entry) the copy made before the last destructive action. -1 if none.
+ */
+export function backupToDrop(list: BackupEntry[], entry: BackupEntry): number {
+  const oldest = (ok: (b: BackupEntry) => boolean) => {
+    for (let i = list.length - 1; i >= 0; i--) if (list[i].id !== entry.id && ok(list[i])) return i;
+    return -1;
+  };
+  const routine = oldest((b) => ROUTINE.has(b.reason));
+  if (routine >= 0) return routine;
+  const keep = ROUTINE.has(entry.reason) ? list.find((b) => b.id !== entry.id) : undefined;
+  const recent = !!keep && Date.parse(entry.at) - Date.parse(keep.at) < PROTECTED_DAYS * 86_400_000;
+  return oldest((b) => !recent || b !== keep);
+}
+
+/**
  * Add an entry to a newest-first list. Skipped when an entry with identical content exists. Keeps at most
  * `max` entries and `maxBytes` in total, dropping routine (start/interval) backups before the ones made around
- * a destructive action, oldest first.
+ * a destructive action, oldest first. A routine entry that only fits by dropping the newest of those is not added.
  */
 export function addBackup(
   list: BackupEntry[],
@@ -140,11 +159,8 @@ export function addBackup(
   const evicted: string[] = [];
   const total = () => next.reduce((n, b) => n + b.bytes, 0);
   while (next.length > 1 && (next.length > max || total() > maxBytes)) {
-    // oldest routine backup that is not the new one, else the oldest of anything but the new one
-    let idx = -1;
-    for (let i = next.length - 1; i >= 0; i--) if (next[i].id !== entry.id && ROUTINE.has(next[i].reason)) { idx = i; break; }
-    if (idx < 0) for (let i = next.length - 1; i >= 0; i--) if (next[i].id !== entry.id) { idx = i; break; }
-    if (idx < 0) break;
+    const idx = backupToDrop(next, entry);
+    if (idx < 0) return { list, added: false, evicted: [] };
     evicted.push(next[idx].id);
     next.splice(idx, 1);
   }
@@ -159,6 +175,7 @@ export function sanitizeBackupList(raw: unknown): BackupEntry[] {
     if (!e || typeof e !== 'object') continue;
     const b = e as Partial<BackupEntry>;
     if (typeof b.id !== 'string' || typeof b.at !== 'string' || !b.state || typeof b.state !== 'object') continue;
+    if (!Array.isArray(b.state.modules) || !Array.isArray(b.state.lectures) || !Array.isArray(b.state.sheets)) continue;
     out.push({
       id: b.id,
       at: b.at,
@@ -220,7 +237,15 @@ export function stripSecretParams(u: string): string {
   if (q < 0) return u;
   const hash = u.indexOf('#', q);
   const query = u.slice(q + 1, hash < 0 ? undefined : hash);
-  const kept = query.split('&').filter((p) => p && !SECRET_PARAMS.test(decodeURIComponent(p.split('=')[0] || '')));
+  const nameOf = (p: string) => {
+    const name = p.split('=')[0];
+    try {
+      return decodeURIComponent(name);
+    } catch {
+      return name; // a stray % in a link must not stop an export
+    }
+  };
+  const kept = query.split('&').filter((p) => p && !SECRET_PARAMS.test(nameOf(p)));
   return u.slice(0, q) + (kept.length ? '?' + kept.join('&') : '') + (hash < 0 ? '' : u.slice(hash));
 }
 
@@ -236,7 +261,7 @@ export function sanitizeLibrary(lib: LibrarySnapshot): LibrarySnapshot {
 
 export function buildExport(
   state: AppState,
-  opts: { now?: Date; library?: LibrarySnapshot | null; redact?: boolean } = {},
+  opts: { now?: Date; library?: LibrarySnapshot | null; redact?: boolean; appVersion?: string } = {},
 ): BackupFile {
   const redact = opts.redact !== false;
   let st = state;
@@ -249,7 +274,7 @@ export function buildExport(
   const file: BackupFile = {
     format: BACKUP_FORMAT,
     schema: SCHEMA_VERSION,
-    appVersion: APP_VERSION,
+    appVersion: opts.appVersion ?? APP_VERSION,
     exportedAt: (opts.now ?? new Date()).toISOString(),
     state: st,
   };

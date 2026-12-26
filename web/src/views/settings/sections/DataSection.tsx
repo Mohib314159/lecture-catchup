@@ -25,7 +25,6 @@ import {
   downloadBackupFile,
   downloadCsv,
   missingLocalPdfs,
-  restoreBackup,
   saveBlob,
   useBackups,
   withBackup,
@@ -83,6 +82,23 @@ function DiffTable({ diff, mode }: { diff: StateDiff; mode: 'merge' | 'replace' 
   );
 }
 
+/**
+ * Runs something that replaces or removes data, once a backup of it is stored. With no room for that backup
+ * nothing happens the first time; asking again goes on without one.
+ */
+function useWithBackup() {
+  const [noRoom, setNoRoom] = useState(false);
+  const run = async (reason: string, fn: () => void): Promise<boolean> => {
+    if (!noRoom) return withBackup(reason, fn, () => setNoRoom(true));
+    fn();
+    return true;
+  };
+  const warning = noRoom ? (
+    <p className="text-sm text-warn mt-3">There is no room to save a backup of your data as it is now, so nothing has changed. Export a backup file first, or go on without one.</p>
+  ) : null;
+  return { run, warning, label: (usual: string) => (noRoom ? 'Go on without a backup' : usual), reset: () => setNoRoom(false) };
+}
+
 /* ---------------- import backup ---------------- */
 
 function MissingPdfs({ titles }: { titles: string[] }) {
@@ -106,18 +122,18 @@ function ImportModal({ parsed, name, onClose }: { parsed: ParsedImport; name: st
   const [done, setDone] = useState(false);
   const library = useLibrary({ includeHidden: true });
   const missing = missingLocalPdfs(parsed.library, parsed.state, new Set(library.map((r) => r.id)));
+  const safely = useWithBackup();
   const local = getState();
   const diff = diffStates(local, parsed.state);
 
-  const run = () => {
+  const run = async () => {
     try {
-      if (mode === 'merge') {
-        withBackup('before-import', () => mutate(() => mergeStates(getState(), parsed.state)));
-        toast('Merged. A backup of your previous data was saved.');
-      } else {
-        withBackup('before-import', () => actions.importJSON(JSON.stringify(parsed.state)));
-        toast('Replaced. A backup of your previous data was saved.');
-      }
+      const ok = await safely.run('before-import', () => {
+        if (mode === 'merge') mutate(() => mergeStates(getState(), parsed.state));
+        else actions.importJSON(JSON.stringify(parsed.state));
+      });
+      if (!ok) return;
+      toast(`${mode === 'merge' ? 'Merged' : 'Replaced'}.${safely.warning ? '' : ' A backup of your previous data was saved.'}`);
       if (missing.length) setDone(true);
       else onClose();
     } catch (e) {
@@ -174,13 +190,14 @@ function ImportModal({ parsed, name, onClose }: { parsed: ParsedImport; name: st
       {mode === 'replace' && confirming && !diff.identical && (
         <p className="text-sm text-warn mt-3">This replaces everything in this browser with the file. Your current data is backed up first and can be restored below.</p>
       )}
+      {safely.warning}
       {error && <p className="text-sm text-bad mt-3">{error}</p>}
       <div className="flex justify-end gap-2 mt-5">
         <button className="btn" onClick={onClose}>Cancel</button>
         {diff.identical ? null : mode === 'merge' ? (
-          <button className="btn-primary" onClick={run}>Merge into my data</button>
+          <button className="btn-primary" onClick={() => void run()}>{safely.label('Merge into my data')}</button>
         ) : confirming ? (
-          <button className="btn-primary" onClick={run}>Back up and replace</button>
+          <button className="btn-primary" onClick={() => void run()}>{safely.label('Back up and replace')}</button>
         ) : (
           <button className="btn-primary" onClick={() => setConfirming(true)}>Replace my data...</button>
         )}
@@ -193,6 +210,17 @@ function ImportModal({ parsed, name, onClose }: { parsed: ParsedImport; name: st
 
 function RestoreModal({ entry, onClose }: { entry: BackupEntry; onClose: () => void }) {
   const diff = diffStates(getState(), entry.state);
+  const safely = useWithBackup();
+  const [error, setError] = useState('');
+  const run = async () => {
+    try {
+      if (!(await safely.run('before-restore', () => actions.importJSON(JSON.stringify(entry.state))))) return;
+      toast('Backup restored.');
+      onClose();
+    } catch (e) {
+      setError(errText(e));
+    }
+  };
   return (
     <Modal open onClose={onClose} title="Restore this backup?" width={620}>
       <p className="text-sm text-ink-2 mb-3">
@@ -200,18 +228,16 @@ function RestoreModal({ entry, onClose }: { entry: BackupEntry; onClose: () => v
         Your current data is backed up first.
       </p>
       {diff.identical ? <p className="text-sm text-good">Same as your current data.</p> : <DiffTable diff={diff} mode="replace" />}
+      {safely.warning}
+      {error && <p className="text-sm text-bad mt-3">{error}</p>}
       <div className="flex justify-end gap-2 mt-5">
         <button className="btn" onClick={onClose}>Cancel</button>
         <button
           className="btn-primary"
           disabled={diff.identical}
-          onClick={() => {
-            restoreBackup(entry);
-            toast('Backup restored.');
-            onClose();
-          }}
+          onClick={() => void run()}
         >
-          Back up current and restore
+          {safely.label('Back up current and restore')}
         </button>
       </div>
     </Modal>
@@ -234,6 +260,7 @@ function ProgressModal({ preview, name, onClose }: { preview: ProgressPreview; n
   const c = preview.counts;
   const issues = preview.matches.filter((m) => m.outcome !== 'same');
   const unknown = c['unknown-module'] + c['unknown-lecture'] + c.ambiguous;
+  const safely = useWithBackup();
   return (
     <Modal open onClose={onClose} title="Import prior progress" width={680}>
       <p className="text-sm text-ink-2 mb-3">
@@ -259,18 +286,19 @@ function ProgressModal({ preview, name, onClose }: { preview: ProgressPreview; n
         </table>
       </div>
       {issues.length > 200 && <p className="text-xs text-ink-3 mt-1">Showing the first 200 of {issues.length}.</p>}
+      {safely.warning}
       <div className="flex justify-end gap-2 mt-5">
         <button className="btn" onClick={onClose}>Cancel</button>
         <button
           className="btn-primary"
           disabled={c.apply === 0}
-          onClick={() => {
-            withBackup('before-import', () => mutate((s: AppState) => applyProgressImport(s, preview)));
+          onClick={async () => {
+            if (!(await safely.run('before-import', () => mutate((s: AppState) => applyProgressImport(s, preview))))) return;
             toast(`Updated ${c.apply} lecture${c.apply === 1 ? '' : 's'}.`);
             onClose();
           }}
         >
-          Apply {c.apply} change{c.apply === 1 ? '' : 's'}
+          {safely.label(`Apply ${c.apply} change${c.apply === 1 ? '' : 's'}`)}
         </button>
       </div>
     </Modal>
@@ -352,6 +380,11 @@ export default function DataSection() {
   const [prog, setProg] = useState<{ preview: ProgressPreview; name: string } | null>(null);
   const [restore, setRestore] = useState<BackupEntry | null>(null);
   const [danger, setDanger] = useState<null | 'reset' | 'clear'>(null);
+  const safely = useWithBackup();
+  const endDanger = () => {
+    safely.reset();
+    setDanger(null);
+  };
   const date = today();
   const total = backups.reduce((n, b) => n + b.bytes, 0);
 
@@ -446,26 +479,28 @@ export default function DataSection() {
       {imp && <ImportModal parsed={imp.parsed} name={imp.name} onClose={() => setImp(null)} />}
       {prog && <ProgressModal preview={prog.preview} name={prog.name} onClose={() => setProg(null)} />}
       {restore && <RestoreModal entry={restore} onClose={() => setRestore(null)} />}
-      <Modal open={danger !== null} onClose={() => setDanger(null)} title={danger === 'reset' ? 'Reset to sample data?' : 'Clear everything?'}>
-        <p className="text-sm text-ink-2 mb-5">
+      <Modal open={danger !== null} onClose={endDanger} title={danger === 'reset' ? 'Reset to sample data?' : 'Clear everything?'}>
+        <p className="text-sm text-ink-2">
           {danger === 'reset' ? 'This replaces your data with the sample data.' : 'This deletes all modules, lectures, sheets and history.'} A backup is saved first, and you can restore it from
           the list above.
         </p>
-        <div className="flex justify-end gap-2">
-          <button className="btn" onClick={() => setDanger(null)}>Cancel</button>
+        {safely.warning}
+        <div className="flex justify-end gap-2 mt-5">
+          <button className="btn" onClick={endDanger}>Cancel</button>
           <button
             className="btn-primary"
-            onClick={() => {
-              if (danger === 'reset') withBackup('before-reset', () => actions.resetToSample());
-              else
-                withBackup('before-clear', () => {
-                  actions.clearAll();
-                  void deleteAllTranscripts().catch(() => undefined);
-                });
-              setDanger(null);
+            onClick={async () => {
+              const ok =
+                danger === 'reset'
+                  ? await safely.run('before-reset', () => actions.resetToSample())
+                  : await safely.run('before-clear', () => {
+                      actions.clearAll();
+                      void deleteAllTranscripts().catch(() => undefined);
+                    });
+              if (ok) endDanger();
             }}
           >
-            {danger === 'reset' ? 'Back up and reset' : 'Back up and clear'}
+            {safely.label(danger === 'reset' ? 'Back up and reset' : 'Back up and clear')}
           </button>
         </div>
       </Modal>
