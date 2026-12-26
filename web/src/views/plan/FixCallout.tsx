@@ -31,7 +31,7 @@ export function FixCallout({ plan, fixes, onApplyMoreTime, onApplyTarget, onOpen
         {moreTime && (
           <FixOption
             title={`Add ${formatMin(moreTime.extraMin)} a day`}
-            body={`On the days you already study${moreTime.lectureBand ? ', with wider daily bands' : ''}. Finish ${moreTime.finishDate ? formatDate(moreTime.finishDate, 'short') : 'on time'}.`}
+            body={`${moreTime.weekly.every((m) => m === moreTime.extraMin) ? 'Every day' : 'On the days you already study'}${moreTime.lectureBand ? ', with wider daily bands' : ''}. Finish ${moreTime.finishDate ? formatDate(moreTime.finishDate, 'short') : 'on time'}.`}
             onApply={onApplyMoreTime}
           />
         )}
