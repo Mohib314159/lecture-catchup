@@ -61,4 +61,10 @@ describe('class list pill', () => {
   it('shows Done for a lecture ticked in the app', async () => {
     expect(await pill({ done: true })).toBe('Done ✓');
   });
+  it('says when a lecture Catch-up knows has not been started', async () => {
+    expect(await pill({ done: false, watchedFraction: 0 }, { coveredSec: 0 })).toBe('Not started');
+  });
+  it('says nothing about a lecture it does not know', async () => {
+    expect(await pill(undefined, { coveredSec: 0 })).toBeUndefined();
+  });
 });
