@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { Check, Copy, CornerDownLeft, Download, ExternalLink, FileText } from 'lucide-react';
-import { ACTION_LABEL } from '@core/tutor';
+import { actionLabel } from '@core/tutor';
 import { renderAssistantMarkdown } from './markdown';
 import { attachmentUrl, copyText, openChatWindow, saveAttachment } from '../../state/assistant/handoff';
 import { describeError, type ProviderErrorCode } from '../../state/assistant/provider';
@@ -185,8 +185,8 @@ function HandoffCue({ m, last, onPaste }: { m: ChatMessage; last: boolean; onPas
   );
 }
 
-function UserMessage({ m, last, onPaste }: { m: ChatMessage; last: boolean; onPaste: (t: string) => void }) {
-  const label = m.action && m.action !== 'chat' ? ACTION_LABEL[m.action] : null;
+function UserMessage({ m, last, studyLevel, onPaste }: { m: ChatMessage; last: boolean; studyLevel?: string; onPaste: (t: string) => void }) {
+  const label = m.action && m.action !== 'chat' ? actionLabel(m.action, studyLevel) : null;
   return (
     <div className="space-y-1">
       <div className="flex items-center gap-2 text-2xs text-ink-3">
@@ -230,7 +230,7 @@ function AssistantMessage({ m }: { m: ChatMessage }) {
   );
 }
 
-export function MessageList({ thread, onPaste }: { thread: Thread | undefined; onPaste: (t: string) => void }) {
+export function MessageList({ thread, studyLevel, onPaste }: { thread: Thread | undefined; studyLevel?: string; onPaste: (t: string) => void }) {
   const end = useRef<HTMLDivElement>(null);
   const msgs = thread?.messages ?? [];
   const lastText = msgs[msgs.length - 1]?.text.length ?? 0;
@@ -242,7 +242,7 @@ export function MessageList({ thread, onPaste }: { thread: Thread | undefined; o
     <div className="space-y-6">
       {msgs.map((m) =>
         m.role === 'user' ? (
-          <UserMessage key={m.id} m={m} last={m.id === lastUser?.id && msgs[msgs.length - 1]?.id === m.id} onPaste={onPaste} />
+          <UserMessage key={m.id} m={m} last={m.id === lastUser?.id && msgs[msgs.length - 1]?.id === m.id} studyLevel={studyLevel} onPaste={onPaste} />
         ) : (
           <AssistantMessage key={m.id} m={m} />
         ),

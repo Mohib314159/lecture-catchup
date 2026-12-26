@@ -9,7 +9,7 @@ import '../notes/markdown.css';
 import './assistant.css';
 import { MoreHorizontal, X } from 'lucide-react';
 import { prefsOf } from '@core';
-import { ACTION_LABEL, defaultMode, type AssistantAction, type AssistantMode } from '@core/tutor';
+import { defaultMode, type AssistantAction, type AssistantMode } from '@core/tutor';
 import { useAppState } from '../../state/store';
 import { navigate } from '../../router';
 import { isTypingTarget } from '../../lib/keys';
@@ -35,13 +35,6 @@ function getProvider(): AssistantProvider {
 
 /** Chosen mode per thread for this app session. */
 const modes = new Map<string, AssistantMode>();
-
-const EMPTY_ACTIONS: { action: AssistantAction; blurb: string }[] = [
-  { action: 'hint', blurb: 'The next small step, nothing more' },
-  { action: 'check', blurb: 'Find the first gap in your argument' },
-  { action: 'concept', blurb: 'Definition, intuition, an example' },
-  { action: 'proof', blurb: 'Why each step of a proof is there' },
-];
 
 function Panel() {
   const scope = useAssistantScope();
@@ -69,7 +62,7 @@ function Panel() {
 
   const general = view === 'general' || scope.threadKey === GENERAL_THREAD;
   const sendScope: SendScope & { activeSec: number; sheetPdf?: typeof scope.sheetPdf; notes: typeof scope.notes } = general
-    ? { threadKey: GENERAL_THREAD, title: 'General', activeSec: 0, notes: [] }
+    ? { threadKey: GENERAL_THREAD, title: 'General', studyLevel: scope.studyLevel, activeSec: 0, notes: [] }
     : scope;
   const key = sendScope.threadKey;
   const thread = useThread(key);
@@ -171,7 +164,7 @@ function Panel() {
 
       <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
         {thread?.messages.length ? (
-          <MessageList thread={thread} onPaste={(t) => addPastedReply(sendScope, t)} />
+          <MessageList thread={thread} studyLevel={sendScope.studyLevel} onPaste={(t) => addPastedReply(sendScope, t)} />
         ) : (
           <div className="space-y-5 pt-2">
             <p className="text-[15px] leading-6 text-ink-2">

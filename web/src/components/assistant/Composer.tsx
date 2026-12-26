@@ -2,8 +2,8 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { ArrowUp, Check, FileText, ImageIcon, Paperclip, Square, X } from 'lucide-react';
 import type { LibraryItem } from '@core';
 import {
-  ACTION_LABEL,
-  ACTION_PLACEHOLDER,
+  actionLabel,
+  actionPlaceholder,
   actionUnlockLevel,
   actionUnlocked,
   nextUnlockInSec,
@@ -130,7 +130,9 @@ export function Composer({ scope, thread, mode, settings, unlockMin, busy, strea
     pageImage,
   };
   const prepared = preview ? preparePrompt(input, thread) : null;
-  const canSend = !busy && (text.trim().length > 0 || action !== 'chat') && (action !== 'solution' || confirmSolution);
+  // With nothing typed there has to be something to ask about: a question, a file, or reasoning to paste next.
+  const about = hasQuestion || attachments.length > 0 || action === 'check';
+  const canSend = !busy && (text.trim().length > 0 || (action !== 'chat' && about)) && (action !== 'solution' || confirmSolution);
 
   function choose(a: AssistantAction) {
     if (a === 'solution') {
@@ -180,7 +182,7 @@ export function Composer({ scope, thread, mode, settings, unlockMin, busy, strea
                 on ? 'border-accent bg-accent text-accent-ink' : 'border-line text-ink-2 hover:border-line-strong hover:text-ink'
               }`}
             >
-              {ACTION_LABEL[a]}
+              {actionLabel(a, scope.studyLevel)}
             </button>
           );
         })}
@@ -299,7 +301,7 @@ export function Composer({ scope, thread, mode, settings, unlockMin, busy, strea
         }}
         onKeyDown={onKey}
         rows={3}
-        placeholder={ACTION_PLACEHOLDER[action]}
+        placeholder={actionPlaceholder(action, scope.studyLevel)}
         aria-label="Message"
         className="block max-h-56 min-h-[84px] w-full resize-y rounded-lg border border-line bg-raised px-3.5 py-3 text-[15px] leading-6 text-ink placeholder:text-ink-3 focus:border-accent focus:outline-none"
       />

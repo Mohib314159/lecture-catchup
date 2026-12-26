@@ -114,4 +114,18 @@ describe('AssistantPanel', () => {
     act(() => openAssistant());
     expect(screen.queryByLabelText('ChatGPT')).toBeNull();
   });
+
+  it('speaks a history student\'s language, also in the General conversation', () => {
+    setup(0);
+    mutate((s) => ({ ...s, modules: s.modules.map((m) => ({ ...m, code: 'HI153' })) }));
+    render(<AssistantHost />);
+    act(() => openAssistant());
+    fireEvent.click(screen.getByRole('tab', { name: 'General' }));
+    expect(screen.queryByText('Explain a proof')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Explain an argument' }));
+    // Nothing typed and no question in context: there is nothing to ask about.
+    expect((screen.getByRole('button', { name: /Copy & open ChatGPT/ }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByText('Preview'));
+    expect(document.querySelector('pre')!.textContent).toContain('a university student of first-year history');
+  });
 });
