@@ -5,6 +5,7 @@ import { formatDate } from '../../lib/format';
 import { Segmented } from '../../components/ui';
 import { Section, Row } from './parts';
 import { ExtraSettings } from './sections';
+import VersionLine from './sections/VersionLine';
 import { downloadDiagnostics } from '../../state/diagnostics';
 import { openExternal } from '../../state/workspace';
 
@@ -300,6 +301,7 @@ export default function SettingsView() {
     <div className="max-w-4xl mx-auto px-4 sm:px-8 pb-16">
       <header className="pt-8 pb-2">
         <h1 className="text-xl text-ink">Settings</h1>
+        <VersionLine />
       </header>
       <PlanSection />
       <AvailabilitySection />
