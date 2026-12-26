@@ -23,3 +23,23 @@ export function connectionProblem(online: boolean, status: SyncStatus): Connecti
   if (overall.state === 'error') return { kind: 'error', sources, text: `${names} didn't sync last time. Your saved data is safe.` };
   return null;
 }
+
+/** What the empty first screen says while nothing has been found: progress, or the one thing to press. */
+export type Finding = { text: string } & ({ kind: 'busy' | 'offline' | 'stopped' | 'choose' } | { kind: 'signed-out'; source: 'moodle' | 'echo' });
+
+export function findingState(online: boolean, status: SyncStatus, reading: boolean, courses: number): Finding {
+  if (!online) return { kind: 'offline', text: "You're offline. This carries on when you reconnect." };
+  const { moodle, echo } = status;
+  if (moodle?.state === 'signed-out') return { kind: 'signed-out', source: 'moodle', text: 'Moodle needs you to sign in first.' };
+  const busy = moodle?.state === 'syncing' ? moodle : echo?.state === 'syncing' ? echo : undefined;
+  if (busy) {
+    const p = busy.progress;
+    return { kind: 'busy', text: `Reading ${busy === moodle ? 'Moodle' : 'Echo360'}${p && p.total > 0 ? `, ${p.done} of ${p.total}` : ''}. This can take a few minutes the first time.` };
+  }
+  if (reading || !moodle) return { kind: 'busy', text: 'Looking on Moodle. This can take a few minutes the first time.' };
+  if (moodle.state === 'offline') return { kind: 'stopped', text: "Moodle can't be reached right now." };
+  if (moodle.state === 'error') return { kind: 'stopped', text: "Moodle couldn't be read that time." };
+  if (echo?.state === 'signed-out') return { kind: 'signed-out', source: 'echo', text: 'Echo360 needs you to sign in too.' };
+  if (courses > 0) return { kind: 'choose', text: 'Moodle has been read, but none of your courses look like a module this year.' };
+  return { kind: 'stopped', text: 'Nothing found yet.' };
+}

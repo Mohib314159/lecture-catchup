@@ -1,12 +1,15 @@
 /**
  * Calm onboarding panel shown by Today, Backlog and Plan while there are no modules yet.
  * Modules, recordings and sheets are discovered in the background from Moodle and Echo360, so this
- * only reports progress. "Sign in to Moodle" appears only when the sync status says signed-out.
+ * reports progress, and says what to press when something is in the way.
  */
 import { LoaderCircle } from 'lucide-react';
 import { actions, isExtension, useExtensionData } from '../../state/store';
 import { useLibraryStatus } from '../../state/library';
-import { signIn } from './SyncStatusPill';
+import { findingState, type Finding } from './connection';
+import { retrySources } from './retry';
+import { finishSignIn, LABEL, signIn, useSigningIn, type Source } from './signin';
+import { useOnline } from './useOnline';
 import { useSyncStatus } from './useSyncStatus';
 import { navigate } from '../../router';
 
@@ -19,8 +22,45 @@ function Count({ n, label }: { n: number; label: string }) {
   );
 }
 
+/** The line under the counts: what is happening, or what to press. */
+function Now({ now, signingIn }: { now: Finding; signingIn: Source[] }) {
+  if (signingIn.length > 0) {
+    return (
+      <>
+        <span className="max-w-xl">{finishSignIn(signingIn)}</span>
+        <button type="button" className="btn shrink-0" onClick={() => retrySources(signingIn)}>
+          Check again
+        </button>
+      </>
+    );
+  }
+  return (
+    <>
+      {now.kind === 'busy' && <LoaderCircle size={14} strokeWidth={1.75} className="shrink-0 animate-spin text-accent" aria-hidden />}
+      <span>{now.text}</span>
+      {now.kind === 'signed-out' && (
+        <button type="button" className="btn-primary shrink-0" onClick={() => signIn(now.source)}>
+          Sign in to {LABEL[now.source]}
+        </button>
+      )}
+      {now.kind === 'stopped' && (
+        <button type="button" className="btn shrink-0" onClick={() => retrySources(['moodle', 'echo'])}>
+          Try again
+        </button>
+      )}
+      {now.kind === 'choose' && (
+        <button type="button" className="btn shrink-0" onClick={() => navigate('settings')}>
+          Choose in Settings
+        </button>
+      )}
+    </>
+  );
+}
+
 export function FindingModules() {
+  const online = useOnline();
   const status = useSyncStatus();
+  const signingIn = useSigningIn();
   const ext = useExtensionData();
   const lib = useLibraryStatus();
   const courses = ext?.moodle?.courses ?? [];
@@ -28,9 +68,6 @@ export function FindingModules() {
   const otherYears = courses.filter((c) => c.unfetched === 'other-year').length;
   const echoCourses = ext ? Object.keys(ext.echoSections ?? {}).length : 0;
   const pdfs = lib.usage.count;
-  const signedOut = status.moodle?.state === 'signed-out';
-  const busy = !signedOut && (!isExtension || status.moodle?.state === 'syncing' || status.echo?.state === 'syncing' || lib.syncing || status.moodle === undefined);
-  const note = status.moodle?.message && !signedOut ? status.moodle.message : undefined;
 
   return (
     <div className="lc-find card mx-auto max-w-xl px-6 py-10 text-center">
@@ -48,22 +85,8 @@ export function FindingModules() {
             <Count n={echoCourses} label="Echo360 courses checked" />
             <Count n={pdfs} label="PDFs downloaded" />
           </div>
-          <div className="lc-find-now mt-4 flex min-h-[28px] items-center justify-center gap-2 text-sm text-ink-3">
-            {signedOut ? (
-              <>
-                <span>Moodle needs you to sign in.</span>
-                <button type="button" className="btn-primary" onClick={() => signIn('moodle')}>
-                  Sign in to Moodle
-                </button>
-              </>
-            ) : busy ? (
-              <>
-                <LoaderCircle size={14} strokeWidth={1.75} className="animate-spin text-accent" aria-hidden />
-                <span>{note ?? 'Looking…'}</span>
-              </>
-            ) : (
-              <span>{note ?? 'Waiting for the next sync.'}</span>
-            )}
+          <div className="lc-find-now mt-4 flex min-h-[40px] flex-wrap items-center justify-center gap-2 text-sm text-ink-3">
+            <Now now={findingState(online, status, lib.syncing, courses.length)} signingIn={signingIn} />
           </div>
           {otherYears > 0 && (
             <p className="mt-3 text-xs text-ink-3">

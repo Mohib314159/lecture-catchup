@@ -7,7 +7,8 @@ import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { prefsOf, targetDateOf, today, withCourseDiscovery, type Module, type WeeklyMinutes } from '@core';
 import { LookPicker } from '../../components/shell/LookPicker';
 import { retrySources } from '../../components/status/retry';
-import { signIn, stateText } from '../../components/status/SyncStatusPill';
+import { finishSignIn, signIn, useSigningIn } from '../../components/status/signin';
+import { stateText } from '../../components/status/SyncStatusPill';
 import { useSyncStatus } from '../../components/status/useSyncStatus';
 import { startTour } from '../../components/tour/tourState';
 import { hue } from '../../components/ui/hue';
@@ -30,11 +31,14 @@ const quiet = 'wl-quiet';
 
 /* ---------------- connect ---------------- */
 
-function Source({ label, ok, text, action }: { label: string; ok: boolean; text: string; action?: ReactNode }) {
+function Source({ label, help, ok, text, action }: { label: string; help: string; ok: boolean; text: string; action?: ReactNode }) {
   return (
     <li>
       <span className="wl-mark" data-on={ok || undefined} aria-hidden />
-      <span className="wl-name">{label}</span>
+      <span className="wl-name wl-source">
+        {label}
+        <small>{help}</small>
+      </span>
       <span className="wl-text">{text}</span>
       {action}
     </li>
@@ -44,18 +48,20 @@ function Source({ label, ok, text, action }: { label: string; ok: boolean; text:
 function ConnectStep() {
   const bridge = useBridgeStatus();
   const status = useSyncStatus();
+  const signingIn = useSigningIn();
   const ext = useExtensionData();
   const connected = isExtension || bridge === 'connected';
   const courses = ext?.moodle?.courses.filter((c) => !c.unfetched).length ?? 0;
   const sections = Object.keys(ext?.echoSections ?? {}).length;
 
-  const row = (key: 'moodle' | 'echo', label: string, found: string) => {
+  const row = (key: 'moodle' | 'echo', label: string, help: string, found: string) => {
     const s = status[key];
     const ok = s?.state === 'ok' || (!!found && s?.state !== 'signed-out');
-    const text = !connected ? 'Needs the extension' : s && s.state !== 'ok' && s.state !== 'idle' ? stateText(s) : found || 'Not read yet';
+    const text = !connected ? 'Needs the extension' : signingIn.includes(key) ? 'Waiting for you to sign in' : s && s.state !== 'ok' && s.state !== 'idle' ? stateText(s) : found || 'Not read yet';
     return (
       <Source
         label={label}
+        help={help}
         ok={connected && ok}
         text={text}
         action={
@@ -72,10 +78,13 @@ function ConnectStep() {
   return (
     <>
       <ul className="wl-list">
-        <Source label="Extension" ok={connected} text={connected ? 'Connected' : 'Not found. Install the Catch-up extension, then reload this page.'} />
-        {row('moodle', 'Moodle', courses ? `${courses} ${courses === 1 ? 'course' : 'courses'} found` : '')}
-        {row('echo', 'Echo360', sections ? `${sections} ${sections === 1 ? 'course' : 'courses'} found` : '')}
+        <Source label="Extension" help="Does the reading for you" ok={connected} text={connected ? 'Connected' : 'Not found. Install the Catch-up extension, then reload this page.'} />
+        {row('moodle', 'Moodle', 'Modules, worksheets, deadlines', courses ? `${courses} ${courses === 1 ? 'course' : 'courses'} found` : '')}
+        {row('echo', 'Echo360', 'Lecture recordings', sections ? `${sections} ${sections === 1 ? 'course' : 'courses'} found` : '')}
       </ul>
+      <p className="wl-finish" role="status">
+        {signingIn.length > 0 && finishSignIn(signingIn)}
+      </p>
       {isExtension && (
         <button type="button" className={quiet} onClick={() => retrySources(['moodle', 'echo'])}>
           Check again
@@ -137,7 +146,7 @@ function ModulesStep() {
     <>
       {sample && canConnect() && <p className="wl-warn">These are sample modules. Yours replace them when they arrive.</p>}
       {shown.length === 0 ? (
-        <p className="wl-text">Nothing here yet. Modules turn up on their own once Moodle and Echo360 have been read, so you can carry on.</p>
+        <p className="wl-text">Nothing here yet. They turn up once Moodle has been read, which can take a few minutes, so you can carry on without them.</p>
       ) : (
         <ul className="wl-list">
           {shown.map((m) => (
@@ -282,7 +291,7 @@ export default function WelcomeView() {
   const heads: Record<StepId, Head> = {
     look: { title: 'Pick your look', detail: 'The same day, drawn your way. Swap whenever you like in Settings.', next: 'Looks good' },
     connect: { title: 'Connect your uni', detail: 'Catch-up reads the pages you are already signed in to. It never sees your password.', next: 'Next' },
-    modules: { title: mine ? 'Are these yours?' : 'Your modules', detail: 'Click a name to change it, and take out anything you do not study.', next: mine ? 'All mine' : 'Next' },
+    modules: { title: mine ? 'Are these yours?' : 'Your modules', detail: mine ? 'Click a name to change it, and take out anything you do not study.' : 'They come from Moodle on their own. There is nothing to type in.', next: mine ? 'All mine' : 'Next' },
     hours,
   };
   const { next, ...head } = heads[id];

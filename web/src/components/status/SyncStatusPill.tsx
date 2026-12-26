@@ -5,18 +5,11 @@
  */
 import { type SourceStatus, type SyncState } from '@core';
 import { isExtension } from '../../state/store';
-import { signInMoodle } from '../../state/library';
 import { retrySources } from './retry';
-import { openExternal } from '../../state/workspace';
+import { finishSignIn, LABEL, signIn, useSigningIn, type Source } from './signin';
 import { useSyncStatus } from './useSyncStatus';
 
-type Source = 'moodle' | 'echo';
-
-const LABEL: Record<Source, string> = { moodle: 'Moodle', echo: 'Echo360' };
-const SIGN_IN_URL: Record<Source, string> = {
-  moodle: 'https://moodle.warwick.ac.uk/my/',
-  echo: 'https://echo360.org.uk/',
-};
+export { signIn };
 
 const DOT: Record<SyncState, string> = {
   ok: 'bg-good',
@@ -34,7 +27,7 @@ export function stateText(s: SourceStatus): string {
     case 'signed-out':
       return 'Sign-in needed';
     case 'offline':
-      return 'Offline';
+      return "Can't be reached";
     case 'error':
       return 'Retrying soon';
     case 'ok':
@@ -47,19 +40,9 @@ export function stateText(s: SourceStatus): string {
 /** Hover text: plain wording for failures (the raw detail stays in Diagnostics). */
 const hover = (s: SourceStatus) => (s.state === 'error' || s.state === 'offline' || !s.message ? stateText(s) : s.message);
 
-/** Moodle: show the managed Moodle tab and sync once it reaches a signed-in page (credentials are never read). */
-export function signIn(source: Source) {
-  if (source === 'moodle') {
-    void signInMoodle().then((state) => {
-      if (state === 'unavailable') openExternal(SIGN_IN_URL.moodle, 'moodle');
-    });
-    return;
-  }
-  openExternal(SIGN_IN_URL[source], source);
-}
-
 export function SyncStatusPill({ compact = false }: { compact?: boolean }) {
   const status = useSyncStatus();
+  const signingIn = useSigningIn();
   if (!isExtension) return null;
   const rows = (['moodle', 'echo'] as Source[]).filter((k) => status[k]).map((k) => ({ key: k, s: status[k]! }));
   if (!rows.length) return null;
@@ -67,7 +50,7 @@ export function SyncStatusPill({ compact = false }: { compact?: boolean }) {
   if (compact) {
     const needs = rows.find((r) => r.s.state === 'signed-out');
     const worst = needs ?? rows.find((r) => r.s.state === 'error') ?? rows.find((r) => r.s.state === 'syncing') ?? rows[0];
-    const title = rows.map((r) => `${LABEL[r.key]}: ${hover(r.s)}`).join('\n') + (needs ? '\nClick to sign in.' : '');
+    const title = rows.map((r) => `${LABEL[r.key]}: ${hover(r.s)}`).join('\n') + (!needs ? '' : signingIn.includes(needs.key) ? `\n${finishSignIn([needs.key])}` : '\nClick to sign in.');
     return (
       <button
         type="button"
@@ -100,6 +83,7 @@ export function SyncStatusPill({ compact = false }: { compact?: boolean }) {
           )}
         </div>
       ))}
+      {signingIn.length > 0 && <p className="px-1.5 pb-1 text-xs text-ink-2">{finishSignIn(signingIn)}</p>}
     </div>
   );
 }

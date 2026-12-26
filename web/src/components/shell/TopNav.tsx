@@ -11,7 +11,7 @@ import { navigate, type Route } from '../../router';
 import { isExtension, useAppState, useExtensionData } from '../../state/store';
 import { useRevisitDue } from '../../views/today/looks/parts';
 import { AssistantButton } from '../assistant/AssistantButton';
-import { signIn } from '../status/SyncStatusPill';
+import { finishSignIn, LABEL, signIn, useSigningIn } from '../status/signin';
 import { useSyncStatus } from '../status/useSyncStatus';
 import { NAV, TITLES } from './nav';
 import { useInboxBadge } from './optional';
@@ -19,18 +19,18 @@ import { TimerChip } from './TimerChip';
 import { useLook } from './appearance';
 import './topnav.css';
 
-const LABEL = { moodle: 'Moodle', echo: 'Echo360' } as const;
 const TROUBLE: SyncState[] = ['error', 'offline'];
 
 /** Where the data comes from: silent dot when all is well, words when you have to do something. */
 function Sources() {
   const status = useSyncStatus();
+  const signingIn = useSigningIn();
   const ext = useExtensionData();
   const rows = (['moodle', 'echo'] as const).filter((k) => status[k]).map((k) => ({ key: k, s: status[k]! }));
   const out = rows.find((r) => r.s.state === 'signed-out');
   if (out) {
     return (
-      <button type="button" className="tn-item text-warn" onClick={() => signIn(out.key)}>
+      <button type="button" className="tn-item text-warn" onClick={() => signIn(out.key)} title={signingIn.includes(out.key) ? finishSignIn([out.key]) : undefined}>
         Sign in to {LABEL[out.key]}
       </button>
     );
