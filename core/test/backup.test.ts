@@ -108,7 +108,7 @@ describe('rolling backups', () => {
   });
 
   it('keeps ten backups of a large state in the extension', () => {
-    const big = { ...base(), notes: [{ id: 'n', target: { kind: 'none' as const }, body: 'x'.repeat(2_000_000), createdAt: D, updatedAt: D }] };
+    const big = { ...base(), notes: [{ id: 'n', target: { kind: 'general' as const }, body: 'x'.repeat(2_000_000), createdAt: D, updatedAt: D }] };
     let list: BackupEntry[] = [];
     for (let i = 0; i < 12; i++) list = addBackup(list, entryAt({ ...big, settings: { ...big.settings, targetWeeks: i + 1 } }, 'interval', i)).list;
     expect(list).toHaveLength(MAX_BACKUPS);
@@ -187,7 +187,7 @@ describe('export file', () => {
   });
 
   it('gives readable errors', () => {
-    expect(() => parseImport('{nope')).toThrow(/not valid JSON/);
+    expect(() => parseImport('{nope')).toThrow(/damaged or was cut off/);
     expect(() => parseImport('[1]')).toThrow(MigrationError);
     expect(() => parseImport('{"format":"other"}')).toThrow(/Not a Catch-up backup/);
     expect(() => parseImport(JSON.stringify({ format: 'catch-up-backup', schema: 99, state: base() }))).toThrow(/newer version/);

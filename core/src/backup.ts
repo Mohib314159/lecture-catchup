@@ -4,11 +4,15 @@
  * OWNER: data agent.
  */
 import { MigrationError, migrateState } from './migrate';
+import { withSameIds } from './backup-match';
+import { withoutSample } from './sample';
 import {
   SCHEMA_VERSION,
   type AppState,
+  type ExamPrep,
   type Lecture,
   type LibrarySnapshot,
+  type Module,
   type ProblemSheet,
   type SheetQuestion,
 } from './types';
@@ -295,6 +299,46 @@ export interface ParsedImport {
   fromSchema: number;
   appVersion?: string;
   exportedAt?: string;
+  /** Damaged entries that were left out, by what they are ("3 notes"). Empty when the file is whole. */
+  damaged: string[];
+  /** What the export left out on purpose (BackupFile.redacted). */
+  redacted: string[];
+}
+
+const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);
+const str = (x: unknown): x is string => typeof x === 'string';
+
+/** Leaves out entries that would break a page, and says what they were. Everything else is kept as it is. */
+function withoutDamage(state: AppState): { state: AppState; damaged: string[] } {
+  const damaged: string[] = [];
+  const keep = <T,>(list: T[] | undefined, one: string, ok: (x: Record<string, unknown>) => boolean): T[] => {
+    if (!Array.isArray(list)) {
+      if (list !== undefined) damaged.push(`the ${one}s`);
+      return [];
+    }
+    const good = list.filter((x) => isObj(x) && ok(x));
+    const n = list.length - good.length;
+    if (n) damaged.push(`${n} ${one}${n === 1 ? '' : 's'}`);
+    return good;
+  };
+  const id = (x: Record<string, unknown>) => str(x.id);
+  const next: AppState = {
+    ...state,
+    lectures: keep(state.lectures, 'lecture', (x) => id(x) && str(x.moduleId) && str(x.title)),
+    sheets: keep(state.sheets, 'sheet', (x) => id(x) && str(x.moduleId) && str(x.title)),
+    sessions: keep(state.sessions, 'study session', (x) => id(x) && str(x.date) && typeof x.minutes === 'number'),
+    bookmarks: keep(state.bookmarks, 'bookmark', (x) => id(x) && str(x.lectureId) && typeof x.sec === 'number'),
+    notes: keep(state.notes, 'note', (x) => id(x) && str(x.body) && isObj(x.target)),
+    confusions: keep(state.confusions, 'confusion', (x) => id(x) && str(x.text) && isObj(x.target)),
+  };
+  return damaged.length ? { state: next, damaged } : { state, damaged };
+}
+
+/** A file list whose every entry can be shown, or undefined. */
+function readLibrary(raw: unknown): LibrarySnapshot | undefined {
+  if (!isObj(raw) || !isObj(raw.resources)) return undefined;
+  const good = Object.entries(raw.resources).filter(([id, r]) => isObj(r) && r.id === id && str(r.title) && str(r.url) && str(r.kind));
+  return { ...(raw as unknown as LibrarySnapshot), resources: Object.fromEntries(good) as LibrarySnapshot['resources'] };
 }
 
 /** Parse the text of an imported file. Throws MigrationError with a readable message on any problem. */
@@ -303,7 +347,7 @@ export function parseImport(text: string): ParsedImport {
   try {
     raw = JSON.parse(text.replace(/^\uFEFF/, ''));
   } catch {
-    throw new MigrationError('That file is not valid JSON.');
+    throw new MigrationError('This file is damaged or was cut off, so it cannot be read. Nothing has changed.');
   }
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new MigrationError('Not a Catch-up backup.');
   const o = raw as Record<string, unknown>;
@@ -313,19 +357,17 @@ export function parseImport(text: string): ParsedImport {
       throw new MigrationError(`This backup is from a newer version of Catch-up (schema ${o.schema}). Update the extension first.`);
     }
     const st = o.state as { version?: number } | undefined;
-    const state = migrateState(st);
-    const lib = o.library as LibrarySnapshot | undefined;
     return {
       kind: 'backup',
-      state,
-      library: lib && typeof lib === 'object' && lib.resources ? lib : undefined,
+      ...withoutDamage(migrateState(st)),
+      library: readLibrary(o.library),
+      redacted: Array.isArray(o.redacted) ? o.redacted.filter(str) : [],
       fromSchema: typeof st?.version === 'number' ? st.version : 1,
       appVersion: typeof o.appVersion === 'string' ? o.appVersion : undefined,
       exportedAt: typeof o.exportedAt === 'string' ? o.exportedAt : undefined,
     };
   }
-  const state = migrateState(raw);
-  return { kind: 'legacy', state, fromSchema: typeof o.version === 'number' ? o.version : 1 };
+  return { kind: 'legacy', ...withoutDamage(migrateState(raw)), redacted: [], fromSchema: typeof o.version === 'number' ? o.version : 1 };
 }
 
 /* ------------------------------------------------------------------ */
@@ -361,9 +403,22 @@ export interface StateDiff {
   collections: CollectionDiff[];
   /** Settings, availability or preferences differ. */
   settingsDiffer: boolean;
-  /** Anything differs at all. */
+  /** Other things that differ, in words: past papers, calendars, renamed files. */
+  other: string[];
+  /** Nothing differs at all. */
   identical: boolean;
 }
+
+/** Everything else a state holds. What is not named here still counts as a difference. */
+const OTHER: [label: string, keys: (keyof AppState)[]][] = [
+  ['past papers and exam ratings', ['exams']],
+  ['calendars', ['calendars', 'calendarWindow']],
+  ['files you renamed, moved or hid', ['resourceEdits']],
+  ["today's order", ['queue', 'mvd']],
+  ['what you dismissed', ['inbox', 'deletedCaptureIds']],
+];
+/** Worked out again by itself, or only about when it was saved. */
+const DERIVED: ReadonlySet<string> = new Set(['version', 'updatedAt', 'kept', 'summary', 'isSample']);
 
 interface WithId {
   id: string;
@@ -403,8 +458,16 @@ export function diffStates(local: AppState, incoming: AppState): StateDiff {
   });
   const pick = (s: AppState) => stableStringify({ settings: s.settings, availability: s.availability, prefs: s.prefs });
   const settingsDiffer = pick(local) !== pick(incoming);
-  const identical = !settingsDiffer && collections.every((c) => !c.added && !c.changed && !c.removed);
-  return { collections, settingsDiffer, identical };
+  const full = (v: unknown) => (isObj(v) ? Object.values(v).some((x) => x !== undefined) : Array.isArray(v) ? v.length > 0 : v !== undefined);
+  const differs = (k: string) => {
+    const [x, y] = [local, incoming].map((s) => (s as unknown as Record<string, unknown>)[k]);
+    return (full(x) || full(y)) && stableStringify(x) !== stableStringify(y);
+  };
+  const other = OTHER.filter(([, keys]) => keys.some(differs)).map(([label]) => label);
+  const known = new Set<string>([...COLLECTIONS, ...DERIVED, ...OTHER.flatMap(([, keys]) => keys), 'settings', 'availability', 'prefs']);
+  if ([...new Set([...Object.keys(local), ...Object.keys(incoming)])].some((k) => !known.has(k) && differs(k))) other.push('other details');
+  const identical = !settingsDiffer && !other.length && collections.every((c) => !c.added && !c.changed && !c.removed);
+  return { collections, settingsDiffer, other, identical };
 }
 
 /* ------------------------------------------------------------------ */
@@ -469,12 +532,50 @@ function mergeLecture(a: Lecture, b: Lecture): Lecture {
   return out;
 }
 
+/** All of `a`, and what only `b` has. */
+function unionBy<T>(a: readonly T[], b: readonly T[], key: (x: T) => string): T[] {
+  const seen = new Set(a.map(key));
+  return [...a, ...b.filter((x) => !seen.has(key(x)))];
+}
+
+/** Past papers from both sides (the same paper added twice has the same name), and your own ratings first. */
+function mergeExams(a: AppState['exams'], b: AppState['exams']): AppState['exams'] {
+  if (!a || !b) return a ?? b;
+  const out: Record<string, ExamPrep> = { ...b, ...a };
+  for (const id of Object.keys(a)) {
+    if (!b[id]) continue;
+    const ids = new Set(a[id].papers.map((p) => p.id));
+    out[id] = {
+      ...b[id],
+      ...a[id],
+      papers: unionBy(a[id].papers, b[id].papers.filter((p) => !ids.has(p.id)), (p) => p.name),
+      ...(a[id].grasp || b[id].grasp ? { grasp: { ...b[id].grasp, ...a[id].grasp } } : {}),
+    };
+  }
+  return out;
+}
+
+/** A module you can see is never put away because the file had it archived. */
+function mergeModule(a: Module, b: Module): Module {
+  const out = fillMissing({ ...a }, b);
+  for (const k of ['archived', 'autoArchived'] as const) if (a[k] === undefined) delete out[k];
+  return out;
+}
+
 function mergeQuestion(a: SheetQuestion, b: SheetQuestion): SheetQuestion {
   const tb = ts(b.updatedAt);
   const ta = ts(a.updatedAt);
-  const incomingWins = !Number.isNaN(tb) && (Number.isNaN(ta) || tb > ta);
+  const untouched = Number.isNaN(ta) && a.status === 'not-started' && b.status !== 'not-started';
+  const incomingWins = untouched || (!Number.isNaN(tb) && (Number.isNaN(ta) || tb > ta));
   const out = fillMissing(incomingWins ? { ...b } : { ...a }, incomingWins ? a : b);
   out.activeSec = Math.max(a.activeSec ?? 0, b.activeSec ?? 0);
+  if (a.laps && b.laps) {
+    // Work done on two computers is worth its sum: the laps say which of it is the same.
+    out.laps = unionBy(a.laps, b.laps, (l) => l.startedAt).sort((x, y) => (x.startedAt < y.startedAt ? -1 : 1));
+    const sum = out.laps.reduce((n, l) => n + (l.sec || 0), 0);
+    out.activeSec = Math.max(out.activeSec, Math.round(sum));
+  }
+  if (a.hints && b.hints) out.hints = unionBy(a.hints, b.hints, (h) => `${h.at}|${h.level}`);
   return out;
 }
 
@@ -506,16 +607,15 @@ export function mergeStates(local: AppState, incoming: AppState, now = new Date(
     return o;
   };
   const merged: AppState = {
-    ...b,
-    ...a,
+    ...fillMissing(a, b),
     version: SCHEMA_VERSION,
-    modules: unionById(a.modules, b.modules, (x, y) => fillMissing({ ...x }, y)),
+    modules: unionById(a.modules, b.modules, mergeModule),
     lectures: unionById(a.lectures, b.lectures, mergeLecture),
     sheets: unionById(a.sheets, b.sheets, mergeSheet),
     sessions: unionById(a.sessions, b.sessions, (x) => x),
-    bookmarks: unionById(a.bookmarks, b.bookmarks, (x) => x),
+    bookmarks: unionById(a.bookmarks, b.bookmarks, fillMissing),
     notes: unionById(a.notes, b.notes, (x, y) => (ts(y.updatedAt) > ts(x.updatedAt) ? y : x)),
-    confusions: unionById(a.confusions, b.confusions, (x) => x),
+    confusions: unionById(a.confusions, b.confusions, fillMissing),
     availability: {
       ...b.availability,
       ...a.availability,
@@ -531,7 +631,39 @@ export function mergeStates(local: AppState, incoming: AppState, now = new Date(
     updatedAt: now.toISOString(),
   };
   if (a.calendars || b.calendars) merged.calendars = unionById(a.calendars, b.calendars, (x) => x);
+  if (a.exams || b.exams) merged.exams = mergeExams(a.exams, b.exams);
+  if (a.deletedCaptureIds || b.deletedCaptureIds) merged.deletedCaptureIds = unionBy(a.deletedCaptureIds ?? [], b.deletedCaptureIds ?? [], (x) => x);
   return merged;
+}
+
+/**
+ * Merge as the Data screen does it: sample data never mixes with real data, and a module that this app found
+ * again by itself is the one in the file, not a second one.
+ */
+export function mergeImport(local: AppState, incoming: AppState, now = new Date()): AppState {
+  const mine = withoutSample(migrateState(local));
+  return mergeStates(mine, withSameIds(mine, withoutSample(migrateState(incoming))), now);
+}
+
+/** The file with the calendar links this browser still has: exports leave them out, as they are private. */
+export function withCalendarLinks(incoming: AppState, local: AppState): AppState {
+  const urls = new Map((local.calendars ?? []).filter((c) => c.url).map((c) => [c.id, c.url]));
+  if (!incoming.calendars?.some((c) => !c.url && urls.has(c.id))) return incoming;
+  return { ...incoming, calendars: incoming.calendars.map((c) => (c.url || !urls.has(c.id) ? c : { ...c, url: urls.get(c.id) })) };
+}
+
+/**
+ * True while the app holds nothing the student made: a new install, or one that has only found the modules by
+ * itself so far. A backup then simply takes its place.
+ */
+export function nothingOwn(s: AppState): boolean {
+  const real = withoutSample(s);
+  return (
+    ![real.sessions, real.notes, real.bookmarks, real.confusions, real.calendars, Object.keys(real.exams ?? {}), Object.keys(real.resourceEdits ?? {})].some((x) => x?.length) &&
+    !real.modules.some((m) => m.origin === 'manual' || m.origin === undefined) &&
+    !real.lectures.some((l) => l.done || l.manualFraction !== undefined || l.source === 'manual') &&
+    !real.sheets.some((x) => x.done || x.source === 'manual' || x.progress > 0 || x.questions?.some((q) => q.activeSec > 0 || q.status !== 'not-started'))
+  );
 }
 
 /** What Replace would do, as a state ready to save. Incoming is migrated; the sample flag is cleared. */
@@ -730,7 +862,7 @@ export function parseProgressFile(text: string): ProgressRow[] {
     try {
       j = JSON.parse(t);
     } catch {
-      throw new MigrationError('That file is not valid JSON.');
+      throw new MigrationError('This file is damaged or was cut off, so it cannot be read. Nothing has changed.');
     }
     const arr = Array.isArray(j) ? j : ((j as Record<string, unknown>).rows ?? (j as Record<string, unknown>).lectures ?? (j as Record<string, unknown>).progress);
     if (!Array.isArray(arr)) throw new MigrationError('Expected a JSON list of rows with module and lecture fields.');
