@@ -330,6 +330,7 @@ export class WatchTracker {
 
   private prev: WatchSample | undefined;
   private pausedSince: number | undefined;
+  private stalledSince: number | undefined;
   private firstSeenMs: number | undefined;
 
   constructor(opts: WatchTrackerOptions) {
@@ -358,8 +359,11 @@ export class WatchTracker {
       const dtMs = s.now - p.now;
       const dPos = s.currentTime - p.currentTime;
       const pRate = Math.max(rateOf(p), rate);
+      // "Playing" but stuck on one frame: a little buffering counts, a dead connection stops counting like a pause.
+      this.stalledSince = !p.paused && !s.paused && Math.abs(dPos) < 0.01 ? (this.stalledSince ?? p.now) : undefined;
+      const dead = this.stalledSince !== undefined && s.now - this.stalledSince > PAUSE_ACTIVE_LIMIT_MS;
       // Playing at either end of the interval: covers play/pause happening between samples.
-      const wasPlaying = !p.paused || !s.paused;
+      const wasPlaying = !dead && (!p.paused || !s.paused);
       const validAdvance = wasPlaying && dPos > 0 && dPos <= (dtMs / 1000) * pRate * 1.5 + 1;
 
       if (validAdvance && !live) {
@@ -378,7 +382,7 @@ export class WatchTracker {
           const provenMs = Math.min(dtMs, ((dPos / pRate) * 1.1 + 2) * 1000);
           this.accrue(s.now - provenMs, s.now);
         }
-      } else if (p.visible && dtMs <= MAX_SAMPLE_GAP_MS && this.pausedSince !== undefined) {
+      } else if (!dead && p.visible && dtMs <= MAX_SAMPLE_GAP_MS && this.pausedSince !== undefined) {
         const end = Math.min(s.now, this.pausedSince + PAUSE_ACTIVE_LIMIT_MS);
         if (end > p.now) this.accrue(p.now, end);
       }

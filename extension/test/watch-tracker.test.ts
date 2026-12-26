@@ -4,6 +4,7 @@ import {
   SESSION_PRUNE_MS,
   SESSION_ROTATE_MS,
   MAX_EVENTS,
+  PAUSE_ACTIVE_LIMIT_MS,
   WatchTracker,
   addInterval,
   coverageReached,
@@ -374,6 +375,20 @@ describe('active time', () => {
       ['2027-01-01', 0.5],
     ]);
     expect(localDate(new Date(2027, 0, 1, 0, 0, 0).getTime())).toBe('2027-01-01');
+  });
+});
+
+describe('a stalled player', () => {
+  it('stops counting time when "playing" never moves (network down)', () => {
+    const sim = newSim();
+    sim.play();
+    sim.run(60);
+    for (let i = 0; i < 3600; i++) {
+      sim.now += 1000;
+      sim.sample(); // still "playing", same frame
+    }
+    expect(sim.t.activeSec).toBeLessThan(60 + PAUSE_ACTIVE_LIMIT_MS / 1000 + 5);
+    expect(sim.t.coveredSec).toBeCloseTo(60, 0);
   });
 });
 
