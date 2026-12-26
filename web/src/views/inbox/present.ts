@@ -143,3 +143,9 @@ export function sourceText(s: SourceStatus | undefined, readAt: string | undefin
       return syncedText(readAt, now);
   }
 }
+
+/** Moodle calls a deadline "Essay 1 is due"; the date beside it already says so. */
+export function shortTitle(i: InboxItem): string {
+  if (i.kind !== 'deadline' && i.kind !== 'risk') return i.title;
+  return i.title.replace(/\s+(?:is due|closes)$/i, '') || i.title;
+}

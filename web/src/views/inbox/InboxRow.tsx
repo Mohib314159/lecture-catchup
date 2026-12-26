@@ -2,7 +2,7 @@ import { AlertTriangle, CalendarClock, Check, ExternalLink, FileText, FileX, Lis
 import type { LucideIcon } from 'lucide-react';
 import type { InboxItem, InboxKind } from '@core/inbox';
 import { ModuleDot } from '../../components/ui';
-import { chipsFor, dateText, KIND_LABEL, SOURCE_LABEL } from './present';
+import { shortTitle, chipsFor, dateText, KIND_LABEL, SOURCE_LABEL } from './present';
 
 const ICON: Record<InboxKind, LucideIcon> = {
   recording: Video,
@@ -60,10 +60,11 @@ export function InboxRow({ item, color, moduleName, now, onOpen, onSeen, onDismi
           <button
             type="button"
             disabled={!openable}
+            title={item.title}
             onClick={() => onOpen(item)}
             className={`min-w-0 truncate text-left text-base ${unread ? 'font-semibold text-ink' : 'text-ink-2'} ${openable ? 'hover:text-ink hover:underline decoration-line-strong underline-offset-2' : 'cursor-default'}`}
           >
-            {item.title}
+            {shortTitle(item)}
           </button>
           {chips.map((c) => (
             <span key={c.label} className="pill shrink-0" style={{ ['--tint' as string]: c.tint }}>

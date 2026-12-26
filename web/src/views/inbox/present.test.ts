@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { InboxItem } from '@core/inbox';
-import { chipsFor, fromNow, matchesFilter, sourceText, syncedText } from './present';
+import { chipsFor, fromNow, matchesFilter, shortTitle, sourceText, syncedText } from './present';
 
 const item = (o: Partial<InboxItem>): InboxItem => ({
   id: 'x', stateKey: 'x', aliases: [], kind: 'recording', source: 'echo', title: 't', detail: '', urgent: false,
@@ -29,5 +29,9 @@ describe('inbox presentation', () => {
     expect(sourceText({ state: 'offline', at, message: 'TypeError: Failed to fetch' }, undefined, now)).toBe("Can't be reached");
     expect(sourceText({ state: 'idle', at }, undefined, now)).toBe('Not synced yet');
     expect(sourceText({ state: 'idle', at }, '2026-12-17T12:00:00Z', now)).toBe('Synced 2 days ago');
+  });
+  it('drops "is due" from a deadline, never from anything else', () => {
+    expect(shortTitle(item({ kind: 'deadline', title: 'Essay 1 is due' }))).toBe('Essay 1');
+    expect(shortTitle(item({ kind: 'recording', title: 'What is due' }))).toBe('What is due');
   });
 });

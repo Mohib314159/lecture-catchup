@@ -303,7 +303,7 @@ function ExtensionSection() {
             </div>
           ))}
           <div className="col-span-3 text-xs text-ink-3">
-            Last Moodle sync: {moodle ? new Date(moodle.scrapedAt).toLocaleString() : 'never'}
+            Last Moodle sync: {moodle ? new Date(moodle.scrapedAt).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'never'}
           </div>
         </dl>
       )}
