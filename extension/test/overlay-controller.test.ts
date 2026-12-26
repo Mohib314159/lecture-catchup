@@ -971,3 +971,16 @@ describe('Previous lecture', () => {
     one.ctl.destroy();
   });
 });
+
+describe('a half-written note', () => {
+  it('is saved when the lecture page goes away', async () => {
+    const h = setup(linkedState());
+    h.st.currentTime = 700;
+    h.ctl.tick();
+    (q(h, '[data-act="note"]') as HTMLButtonElement).click();
+    (q(h, '.form textarea') as HTMLTextAreaElement).value = 'why is it compact';
+    h.ctl.destroy();
+    await flush();
+    expect(h.store['lc:captures']).toMatchObject([{ kind: 'note', sec: 700, text: 'why is it compact' }]);
+  });
+});

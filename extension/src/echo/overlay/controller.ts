@@ -51,6 +51,8 @@ export interface ControllerDeps {
   assign(url: string): void;
   /** True once lc:watch and lc:state have been read, so the resume decision sees the stored position. */
   storageReady?(): boolean;
+  /** lc:captures as last seen, so a note can be written while the page is closing (no time to read first). */
+  storedCaptures?(): unknown;
   /** Position saved by an EARLIER visit (storage only). The merged view can already hold this page's own position 0. */
   storedPositionSec?(): number | undefined;
 }
@@ -102,6 +104,7 @@ export class LessonOverlayController {
   private capturesChain: Promise<void> = Promise.resolve();
   private boundVideo: HTMLVideoElement | null = null;
   private destroyed = false;
+  private leaving = false;
   private lastEventStep = 0;
   private readonly onVideoEvent = (e?: Event) => {
     const t = Date.now();
@@ -156,7 +159,15 @@ export class LessonOverlayController {
     this.renderNow();
   }
 
+  /** A note being typed is saved, not thrown away, when the tab closes or the lecture is swapped. */
+  keepDraft(): void {
+    this.leaving = true;
+    this.panel.keepDraft();
+    this.leaving = false;
+  }
+
   destroy(): void {
+    this.keepDraft();
     this.destroyed = true;
     this.bindVideo(null);
     window.removeEventListener('keydown', this.onKey, true);
@@ -539,11 +550,20 @@ export class LessonOverlayController {
   /** One write after another, so a quick second change never works on an old list. */
   private updateCaptures(change: (stored: unknown) => CaptureEvent[], said?: string): void {
     const key = STORAGE_KEYS.captures;
+    if (this.leaving && this.deps.storedCaptures) {
+      // Write at once: a closing page doesn't live long enough to read the list first.
+      try {
+        void chrome.storage.local.set({ [key]: change(this.deps.storedCaptures()) }).catch(() => undefined);
+      } catch {
+        /* context invalidated */
+      }
+      return;
+    }
     this.capturesChain = this.capturesChain
       .then(async () => {
         const got = await chrome.storage.local.get(key);
         await chrome.storage.local.set({ [key]: change(got[key]) });
-        if (said) this.panel.showBanner({ id: 'captured', text: said, timeoutMs: 2500 });
+        if (said && !this.destroyed) this.panel.showBanner({ id: 'captured', text: said, timeoutMs: 2500 });
       })
       .catch(() => {
         this.panel.endForm();

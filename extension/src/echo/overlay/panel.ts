@@ -703,6 +703,12 @@ export class OverlayPanel {
     this.paint();
   }
 
+  /** Save whatever is half written and close the field: the page or the lecture is going away. */
+  keepDraft(): void {
+    this.form?.keep();
+    this.endForm();
+  }
+
   get openFormKind(): FormKind | null {
     return this.form?.kind ?? null;
   }
