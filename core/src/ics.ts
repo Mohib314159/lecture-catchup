@@ -626,6 +626,9 @@ function classTypeOf(text: string, suffix: string | undefined): TimetableClass['
   if (/\b(?:seminars?|tutorials?|supervisions?|support class(?:es)?|problems? class(?:es)?)\b/i.test(text)) return 'seminar';
   if (/\b(?:practicals?|labs?|laborator(?:y|ies)|workshops?|computer class(?:es)?)\b/i.test(text)) return 'practical';
   if (/\blectures?\b/i.test(text)) return 'lecture';
+  // The short forms timetables print, in capitals: "LEC/02", "(SEM)".
+  if (/\bLEC\d*\b/.test(text)) return 'lecture';
+  if (/\b(?:SEM|TUT)\d*\b/.test(text)) return 'seminar';
   return suffix === 'L' ? 'lecture' : suffix === 'S' || suffix === 'T' ? 'seminar' : suffix === 'P' ? 'practical' : 'class';
 }
 

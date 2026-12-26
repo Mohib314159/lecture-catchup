@@ -263,6 +263,15 @@ describe('timetabled classes', () => {
   );
   const { feed } = calendarFromIcs(TT, { id: 't', name: 'Timetable', today: '2027-01-11', importedAt: 'x', zone: 'Europe/London' });
 
+  it('knows the short forms LEC, SEM and TUT', () => {
+    const one = (summary: string) =>
+      calendarFromIcs(`BEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:1\nSUMMARY:${summary}\nDTSTART:20270111T100000Z\nDTEND:20270111T110000Z\nEND:VEVENT\nEND:VCALENDAR`, {
+        id: 'a', name: 'a', today: '2027-01-11', zone: 'Europe/London',
+      }).feed.classes?.[0].type;
+    expect(one('IB133 Accounting LEC/02')).toBe('lecture');
+    expect(one('PS111-30/SEM/14 Group B2')).toBe('seminar');
+    expect(one('PS111 Week 3')).toBe('class');
+  });
   it('finds the module, type, time and place of each class, and keeps nothing about other events', () => {
     expect(feed.classes?.map((c) => [c.date, c.start, c.end, c.code, c.type, c.place])).toEqual([
       ['2027-01-11', 600, 660, 'MA270', 'lecture', 'MS.01'],
