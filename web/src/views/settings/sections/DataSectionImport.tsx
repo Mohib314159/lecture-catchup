@@ -3,7 +3,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { MigrationError, prefsOf, withoutSample, type AppState } from '@core';
 import { diffStates, mergeImport, nothingOwn, parseImport, stateHash, withCalendarLinks, type ParsedImport } from '@core/backup';
 import { sameModules, withSameIds } from '@core/backup-match';
-import { actions, getState } from '../../../state/store';
+import { actions, getState, isExtension } from '../../../state/store';
 import { isSaveBlocked } from '../../../state/upgradeSafety';
 import { bringBackPdfs, isZip, openArchive, type OpenArchive, type Progress } from '../../../state/backupArchive';
 import { withCalendars } from '../../../state/calendars';
@@ -37,7 +37,7 @@ function Titles({ label, titles, children }: { label: string; titles: string[]; 
   return (
     <div className="mt-4 first:mt-0">
       <p className="max-w-xl text-sm text-ink">{children}</p>
-      <ul className="mt-2 max-h-40 divide-y divide-line overflow-y-auto rounded-md border border-line" aria-label={label}>
+      <ul className="mt-2 max-h-[182px] divide-y divide-line-strong overflow-y-auto rounded-md border border-line-strong" aria-label={label}>
         {titles.map((t, i) => (
           <li key={i} className="truncate px-3 py-1.5 text-sm text-ink-2" title={t}>{t}</li>
         ))}
@@ -52,13 +52,13 @@ function NotBack({ files, more }: { files: FilesNotBack; more: string[] }) {
   return (
     <>
       <Titles label="PDFs to add again" titles={files.add}>
-        You added these PDFs yourself, so only you have them. They are listed in Library: add each file again there and everything linked to it works as before.
+        {count(files.add.length, 'PDF')} you added yourself did not come back, as only you have the {files.add.length === 1 ? 'file. It is listed in Library: add the same file' : 'files. They are listed in Library: add each file'} again there, and everything linked to it works as before.
       </Titles>
       <Titles label="PDFs to download again" titles={files.download}>
-        These PDFs are on Moodle and need downloading again. {auto ? 'That happens by itself the next time Catch-up reads Moodle, or you can do it now in Library.' : 'You can do that in Library.'}
+        {count(files.download.length, 'PDF')} from Moodle {files.download.length === 1 ? 'needs' : 'need'} downloading again. {!isExtension ? 'That works in the Catch-up extension app.' : auto ? 'That happens by itself the next time Catch-up reads Moodle, or you can do it now in Library.' : 'You can do that in Library.'}
       </Titles>
       <Titles label="PDFs no longer on Moodle" titles={files.gone}>
-        Moodle no longer has these PDFs, so they cannot be downloaded again. They are listed in Library without a copy.
+        {files.gone.length === 1 ? '1 PDF is no longer on Moodle, so it' : `${files.gone.length} PDFs are no longer on Moodle, so they`} cannot be downloaded again. {files.gone.length === 1 ? 'It is' : 'They are'} listed in Library without a copy.
       </Titles>
       {more.map((text) => (
         <p key={text} className="mt-4 max-w-xl text-sm text-ink first:mt-0">{text}</p>
@@ -118,7 +118,7 @@ export function ImportModal({ name, parsed, archive, onClose }: OpenedBackup & {
     setError('');
     setBusy(true);
     try {
-      if (!withData) return await bringBack(false, 'Files added.');
+      if (!withData) return await bringBack(false, archive ? 'Files added.' : 'List of files brought back.');
       const next: AppState = mode === 'replace' ? withCalendarLinks(parsed.state, local) : merged.calendars?.every((c) => c.blocks) ? withCalendars(merged, merged.calendars) : merged;
       const ok = await safely.run('before-import', () => actions.importJSON(JSON.stringify(next)));
       if (!ok) return;
