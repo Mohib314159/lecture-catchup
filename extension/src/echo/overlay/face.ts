@@ -81,6 +81,8 @@ function minutes(s: FaceState): string {
 
 export interface FaceState {
   look: RestLook;
+  /** The pad and the box in the app's dark colours. */
+  dark?: boolean;
   /** The module's colour: the pad's sheet. */
   color: string;
   mood: Mood;
@@ -98,25 +100,28 @@ const text = (value: string, attrs: Record<string, string | number>): SVGElement
   return t;
 };
 
-const PAPER = '#F5F3EE';
-const PAD_INK = '#1C1A17';
+const PAD = { top: '#F5F3EE', ink: '#1C1A17', fold: WHITE };
+const PAD_DARK = { top: '#55453F', ink: '#EFE6DB', fold: '#D9CDBE' };
+const BOX = { ground: '#000000', edge: WHITE, fill: '#B80000' };
+const BOX_DARK = { ground: '#0D0D0D', edge: '#E5E1D8', fill: '#9C433F' };
 
 /** A sheet on its pad; the corner peels further as you watch and the sheet is ticked when the lecture is done. */
 function drawPad(s: FaceState): SVGElement[] {
+  const c = s.dark ? PAD_DARK : PAD;
   const done = s.mood === 'happy';
   const curl = Math.round(9 + 15 * share(s));
   const left = minutes(s);
   return [
-    build(['path', { d: 'M0 3a3 3 0 0 1 3-3h44a3 3 0 0 1 3 3v7H0z', fill: PAPER }]),
-    build(['path', { d: 'M0 10h50', stroke: PAD_INK, 'stroke-width': 2, 'stroke-dasharray': '2 2' }]),
+    build(['path', { d: 'M0 3a3 3 0 0 1 3-3h44a3 3 0 0 1 3 3v7H0z', fill: c.top }]),
+    build(['path', { d: 'M0 10h50', stroke: c.ink, 'stroke-width': 2, 'stroke-dasharray': '2 2' }]),
     build(['rect', { y: 11, width: 50, height: 47, fill: s.color }]),
     ...(done
-      ? [build(['path', { d: 'M14 35l8 8 15-17', fill: 'none', stroke: PAD_INK, 'stroke-width': 5 }])]
+      ? [build(['path', { d: 'M14 35l8 8 15-17', fill: 'none', stroke: c.ink, 'stroke-width': 5 }])]
       : [
-          text(left, { x: 5, y: left === '<1' ? 33 : 37, 'font-family': PAD_FONT, 'font-weight': 900, 'font-size': left === '<1' ? 21 : 26, 'letter-spacing': '-0.04em', fill: PAD_INK }),
+          text(left, { x: 5, y: left === '<1' ? 33 : 37, 'font-family': PAD_FONT, 'font-weight': 900, 'font-size': left === '<1' ? 21 : 26, 'letter-spacing': '-0.04em', fill: c.ink }),
           build(['svg', { x: 50 - curl, y: 58 - curl, width: curl, height: curl, viewBox: '0 0 176 176' }, [
             ['path', { d: 'M176 0V176H0z', fill: '#000000' }],
-            ['path', { d: 'M176 0L0 176C16 120 26 70 22 22C70 26 120 16 176 0z', fill: '#FFFFFF' }],
+            ['path', { d: 'M176 0L0 176C16 120 26 70 22 22C70 26 120 16 176 0z', fill: c.fold }],
           ]]),
         ]),
   ];
@@ -124,11 +129,12 @@ function drawPad(s: FaceState): SVGElement[] {
 
 /** The box at the end of a proof, filling up. */
 function drawProof(s: FaceState): SVGElement[] {
+  const c = s.dark ? BOX_DARK : BOX;
   const full = Math.round(42 * (s.mood === 'happy' ? 1 : share(s)));
   return [
-    build(['rect', { x: 1, y: 1, width: 44, height: 44, fill: '#000000', stroke: WHITE, 'stroke-width': 2 }]),
-    build(['rect', { x: 2, y: 44 - full, width: 42, height: full, fill: '#B80000' }]),
-    text(s.mood === 'happy' ? '' : minutes(s), { x: 23, y: 31, 'text-anchor': 'middle', 'font-family': PROOF_FONT, 'font-size': 24, fill: WHITE }),
+    build(['rect', { x: 1, y: 1, width: 44, height: 44, fill: c.ground, stroke: c.edge, 'stroke-width': 2 }]),
+    build(['rect', { x: 2, y: 44 - full, width: 42, height: full, fill: c.fill }]),
+    text(s.mood === 'happy' ? '' : minutes(s), { x: 23, y: 31, 'text-anchor': 'middle', 'font-family': PROOF_FONT, 'font-size': 24, fill: c.edge }),
   ];
 }
 
@@ -158,7 +164,7 @@ export class Face {
       this.ring.setAttribute('stroke-dasharray', `${(share(s) * RING).toFixed(1)} ${RING.toFixed(1)}`);
       this.ring.setAttribute('stroke-opacity', share(s) > 0 ? '1' : '0'); // a round cap draws a speck at nothing
     }
-    const key = [s.look, ...(s.look === 'dot' ? [mood === 'awake' ? `${s.digits!.join('')}${s.paused}` : mood] : [s.color, minutes(s), mood === 'happy', share(s).toFixed(2)])].join();
+    const key = [s.look, ...(s.look === 'dot' ? [mood === 'awake' ? `${s.digits!.join('')}${s.paused}` : mood] : [!!s.dark, s.color, minutes(s), mood === 'happy', share(s).toFixed(2)])].join();
     if (key === this.drawn) return;
     this.drawn = key;
     if (s.look === 'dot') {
