@@ -10,7 +10,8 @@
  * The same frame shows the study overlay (overlay/controller.ts). It reads
  * lc:state for context but never writes it.
  */
-import { STORAGE_KEYS } from '@core';
+// Relative core import (not @core) so vitest resolves it.
+import { STORAGE_KEYS } from '../../../core/src/types';
 import type { AppState, EchoWatchRecord, WatchEvent } from '@core';
 import { getTabUrl, send } from '../lib/messages';
 import {
@@ -61,6 +62,12 @@ let video: HTMLVideoElement | null = null;
 let videoDirty = true;
 let lastResolve = 0;
 let wasPaused: boolean | undefined;
+/**
+ * The page was swapped to another lecture without a reload, and the player may still hold the last one for a
+ * moment. Its seconds must not count for the new lecture, so nothing is read until it loads something else.
+ */
+let stale: { lessonId: string; video: HTMLVideoElement; src: string; until: number } | null = null;
+const STALE_VIDEO_MS = 15_000;
 
 let storedMap: WatchMap = {};
 let lastFlush = 0;
@@ -193,7 +200,9 @@ const META_TTL_MS = 5000;
 function meta(): WatchMeta | null {
   if (!ctx) return null;
   const now = Date.now();
-  if (metaCache && metaCache.m.lessonId === ctx.lessonId && now - metaCache.at < META_TTL_MS) return metaCache.m;
+  // Once the address has moved on, the page's title and section belong to the next lecture.
+  const left = ctx.fromOwnLocation && lessonIdFromUrl(location.href) !== ctx.lessonId;
+  if (metaCache && metaCache.m.lessonId === ctx.lessonId && (left || now - metaCache.at < META_TTL_MS)) return metaCache.m;
   const m: WatchMeta = { lessonId: ctx.lessonId, url: ctx.url };
   const title = pageTitle();
   if (title) m.title = title;
@@ -312,15 +321,32 @@ function startTracker(next: LessonCtx): void {
   lastFlush = Date.now();
 }
 
+/** The address no longer names the tracked lecture: save it and let go of it. */
+function leaveLesson(): void {
+  if (!ctx) return;
+  flush();
+  if (video && video.currentSrc) stale = { lessonId: ctx.lessonId, video, src: video.currentSrc, until: Date.now() + STALE_VIDEO_MS };
+  ctx = null;
+  tracker = null;
+  metaCache = null;
+  wasPaused = undefined;
+}
+
+/** True while the player still holds the lecture that was just left. */
+function stillOldVideo(now: number): boolean {
+  if (!stale) return false;
+  if (now < stale.until && video === stale.video && video.currentSrc === stale.src && lessonIdFromUrl(location.href) !== stale.lessonId) return true;
+  stale = null;
+  return false;
+}
+
 function checkLesson(now: number): void {
   if (resolving) return;
   const own = lessonIdFromUrl(location.href);
   if (ctx?.fromOwnLocation && own === ctx.lessonId) return;
   if (ctx?.fromOwnLocation) {
     // SPA navigation to another lesson (or away): flush the old one first.
-    flush();
-    ctx = null;
-    tracker = null;
+    leaveLesson();
   }
   if (own) {
     // Synchronous path, so the very first tick already samples.
@@ -385,6 +411,7 @@ function tick(): void {
   if (!video) return;
 
   checkLesson(now);
+  if (stillOldVideo(now)) return;
   if (!tracker || !ctx) {
     dropOverlay();
     return;
@@ -417,7 +444,7 @@ function onStorageChanged(changes: Record<string, chrome.storage.StorageChange>,
 /** Sample once more before persisting, so a pause or seek just before hiding/closing keeps its exact position. */
 function sampleBeforeFlush(): void {
   try {
-    if (video?.isConnected) sampleVideo(Date.now());
+    if (video?.isConnected && !stillOldVideo(Date.now())) sampleVideo(Date.now());
   } catch {
     /* ignore */
   }
@@ -494,11 +521,7 @@ function init(): void {
     const lessonId = route.kind === 'lesson' ? route.lessonId : undefined;
     if (lessonId !== lastLesson) {
       if (ctx?.fromOwnLocation && ctx.lessonId !== lessonId) {
-        flush();
-        ctx = null;
-        tracker = null;
-        metaCache = null;
-        wasPaused = undefined;
+        leaveLesson();
         dropOverlay();
       }
       lastLesson = lessonId;

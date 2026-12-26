@@ -1,6 +1,6 @@
 /** Runtime message helpers for the extension. The message contract itself lives in core/src/messages.ts. */
-import { MSG_TAB_URL, type RuntimeMsg } from '@core';
-export * from '@core/messages';
+import { MSG_TAB_URL, type RuntimeMsg } from '../../../core/src/messages';
+export * from '../../../core/src/messages';
 
 /** Promise wrapper around chrome.runtime.sendMessage that never throws (resolves undefined on error). */
 export function send<T = unknown>(msg: RuntimeMsg): Promise<T | undefined> {
