@@ -29,10 +29,7 @@ export function NoteEditor({ value, onChange, draftKey, placeholder, autoFocus, 
     return d !== null && d !== value;
   });
   const [mode, setMode] = useState<Mode>(defaultMode);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const latest = useRef(text);
-  const keyRef = useRef(draftKey);
-  keyRef.current = draftKey;
 
   // A restored draft is reported upward once so the parent holds the same text.
   useEffect(() => {
@@ -49,28 +46,13 @@ export function NoteEditor({ value, onChange, draftKey, placeholder, autoFocus, 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value]);
 
-  useEffect(
-    () => () => {
-      if (timer.current) {
-        clearTimeout(timer.current);
-        if (keyRef.current) saveDraft(keyRef.current, latest.current);
-      }
-    },
-    [],
-  );
-
   const edit = (t: string) => {
     latest.current = t;
     setText(t);
     setRestored(false);
+    // At once and first: saved later, it would bring back a note that has been saved and cleared meanwhile.
+    if (draftKey) saveDraft(draftKey, t);
     onChange(t);
-    if (draftKey) {
-      if (timer.current) clearTimeout(timer.current);
-      timer.current = setTimeout(() => {
-        timer.current = null;
-        saveDraft(draftKey, t);
-      }, 400);
-    }
   };
 
   const area = (
