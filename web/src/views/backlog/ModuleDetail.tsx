@@ -128,7 +128,7 @@ export default function ModuleDetail({ module: m, onDeleted }: { module: Module;
             <Trash2 size={14} strokeWidth={1.75} /> Delete module
           </button>
         </div>
-        <Disclosure label="Manual tools" hint="optional fallback">
+        <Disclosure label="Manual tools" hint="add or paste lectures and sheets yourself">
           <ManualTools moduleId={m.id} />
         </Disclosure>
         </div>
