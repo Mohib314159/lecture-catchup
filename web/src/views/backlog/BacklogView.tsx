@@ -76,7 +76,7 @@ export default function BacklogView() {
 
       <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:gap-5">
         <aside className="lg:w-[208px] 2xl:w-[248px] shrink-0">
-          <div className="flex gap-2 overflow-x-auto pb-1 lg:sticky lg:top-[72px] lg:max-h-[calc(100vh-88px)] lg:flex-col lg:gap-1 lg:overflow-y-auto lg:overflow-x-visible lg:pb-0">
+          <div className="flex gap-2 overflow-x-auto pb-1 lg:sticky lg:top-[72px] lg:max-h-[calc(100vh-88px)] lg:-m-1 lg:flex-col lg:gap-0.5 lg:overflow-y-auto lg:p-1">
             {stats.map(({ m, lecDone, lecTotal, shDone, shTotal, min, frac }) => {
               const active = selected?.id === m.id;
               return (
@@ -86,7 +86,7 @@ export default function BacklogView() {
                   aria-pressed={active}
                   title={min > 0 ? `${m.name}: ${formatHours(min)} left` : m.name}
                   onClick={() => setSel(m.id)}
-                  className={`text-left shrink-0 rounded-lg border px-3 py-2 min-w-[230px] lg:min-w-0 transition-colors duration-150 ${
+                  className={`text-left shrink-0 rounded-lg border px-3 py-1.5 min-w-[230px] lg:min-w-0 transition-colors duration-150 ${
                     active ? 'bg-raised border-line-strong' : 'bg-transparent border-transparent hover:bg-raised/50'
                   }`}
                 >
