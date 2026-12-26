@@ -4,7 +4,7 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { MiniWindow } from './MiniWindow';
-import { placeCard, STOPS, type Box, type TourStop } from './steps';
+import { pageReady, placeCard, STOPS, type Box, type TourStop } from './steps';
 import { endTour, useTourOpen } from './tourState';
 import './tour.css';
 
@@ -28,7 +28,7 @@ function Tour() {
     const t0 = Date.now();
     let timer: ReturnType<typeof setTimeout>;
     const look = () => {
-      if (STOPS[0].find!() || Date.now() - t0 > WAIT_MS) setStops(STOPS.filter((s) => !s.find || s.find()));
+      if (pageReady() || Date.now() - t0 > WAIT_MS) setStops(STOPS.filter((s) => !s.find || s.find()));
       else timer = setTimeout(look, 100);
     };
     look();

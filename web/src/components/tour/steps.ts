@@ -17,6 +17,12 @@ function shown(selector: string, ok: (el: HTMLElement) => boolean = () => true):
 
 export const STOPS: TourStop[] = [
   {
+    id: 'finding',
+    title: 'Your modules turn up here',
+    body: 'It reads Moodle first, then your recordings, and this page fills in by itself. If it needs you, the button is here.',
+    find: () => shown('.lc-find'),
+  },
+  {
     id: 'next',
     title: 'Start here',
     body: 'This is the one thing to do next. The big button opens it where you stopped.',
@@ -43,7 +49,7 @@ export const STOPS: TourStop[] = [
   {
     id: 'menu',
     title: 'Everything else',
-    body: 'Backlog has every lecture and sheet, Library has your PDFs, and Insights shows how it is going.',
+    body: 'Backlog has every lecture and sheet (worksheets, seminar tasks, coursework). Library has your PDFs, and Insights shows how it is going.',
     find: () => shown('nav[aria-label="Main"]'),
   },
   {
@@ -69,6 +75,9 @@ export interface Box {
 
 const GAP = 18;
 const EDGE = 12;
+
+/** Whether the page has drawn something the tour starts from: the next task, or the first screen with nothing on it. */
+export const pageReady = (): boolean => STOPS.slice(0, 2).some((s) => !!s.find?.());
 
 /** Where the card goes: below the lit part, else beside it, else above, else inside its lower right corner. */
 export function placeCard(t: Box | null, card: { w: number; h: number }, win: { w: number; h: number }): { x: number; y: number } {

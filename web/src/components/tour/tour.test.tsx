@@ -55,4 +55,13 @@ describe('the tour', () => {
     act(() => endTour());
     act(() => root.unmount());
   });
+  it('starts from the empty first screen when nothing has been found yet', async () => {
+    document.body.innerHTML = '<div class="lc-find"></div><nav aria-label="Main"></nav><div id="r"></div>';
+    const root = createRoot(document.getElementById('r')!);
+    act(() => root.render(<TourHost />));
+    await act(async () => startTour());
+    expect(document.querySelector('#tour-title')!.textContent).toBe('Your modules turn up here');
+    act(() => endTour());
+    act(() => root.unmount());
+  });
 });
