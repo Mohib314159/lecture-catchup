@@ -2,7 +2,7 @@
  * Exam priorities for one module: past papers the student adds, read and matched to lectures on this device.
  * The files themselves are not kept, only each question's number, marks, opening words and lecture.
  */
-import { lectureMatcher, lectureBaseMin, lectureRemainingMin, readPaper, transcriptKeyOf, type ExamPaper, type ExamPrep, type Grasp, type Lecture, type LectureText, type Module } from '@core';
+import { hasChoice, lectureMatcher, lectureBaseMin, lectureRemainingMin, readPaper, transcriptKeyOf, type ExamPaper, type ExamPrep, type Grasp, type Lecture, type LectureText, type Module } from '@core';
 import { actions, getState } from './store';
 import { getResource } from './library';
 import { idbTextStore } from './search';
@@ -43,6 +43,8 @@ export interface AddedPaper {
   name: string;
   /** 0 when no questions could be read. */
   questions: number;
+  /** Pictures of pages: there is no text to read. */
+  scan?: boolean;
 }
 
 /** Reads each PDF, one after the other. Adding a paper with the same name replaces it. */
@@ -52,10 +54,13 @@ export async function addPapers(moduleId: string, files: File[]): Promise<AddedP
   const added: AddedPaper[] = [];
   for (const file of files) {
     const name = file.name.replace(/\.pdf$/i, '').replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim() || 'Past paper';
-    const questions = readPaper((await readPdfLines(file)) ?? []);
-    added.push({ name, questions: questions.length });
+    const pages = await readPdfLines(file);
+    const questions = readPaper(pages ?? []);
+    // A scanner may stamp a line or two of its own on each page.
+    const scan = !!pages && pages.flatMap((p) => p.lines).reduce((a, l) => a + l.text.trim().length, 0) < 40 * pages.length;
+    added.push({ name, questions: questions.length, ...(scan && !questions.length ? { scan } : {}) });
     if (!questions.length) continue;
-    const paper: ExamPaper = { id: `paper-${Date.now().toString(36)}-${added.length}`, name, questions: questions.map((q) => ({ ...q, text: q.text.slice(0, KEPT_TEXT), lectures: match(q.text) })) };
+    const paper: ExamPaper = { id: `paper-${Date.now().toString(36)}-${added.length}`, name, questions: questions.map((q) => ({ ...q, text: q.text.slice(0, KEPT_TEXT), lectures: match(q.text) })), ...(hasChoice(pages ?? []) ? { choice: true } : {}) };
     const papers = prepOf(moduleId).papers.filter((p) => p.name !== name);
     change(moduleId, { papers: [...papers, paper].sort((a, b) => b.name.localeCompare(a.name, undefined, { numeric: true })) });
   }

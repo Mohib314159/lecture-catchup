@@ -92,7 +92,9 @@ function StudyFirst({ rows, pick, hours, moduleId, color, papers }: { rows: Row[
     inOrder.push(r);
   }
   const most = Math.max(...rows.map((r) => r.share), 0.01);
-  const line = (r: Row) => <LectureRow key={r.lecture.id} row={r} moduleId={moduleId} color={color} most={most} papers={papers.length} />;
+  const marked = papers.some((p) => p.questions.some((q) => q.marks));
+  const unit = marked ? 'marks' : 'questions';
+  const line = (r: Row) => <LectureRow key={r.lecture.id} row={r} moduleId={moduleId} color={color} most={most} papers={papers.length} unit={unit} />;
   return (
     <section aria-label="Study first" className="pb-10">
       <div className="card px-4 py-4">
@@ -102,11 +104,14 @@ function StudyFirst({ rows, pick, hours, moduleId, color, papers }: { rows: Row[
           <span className="num w-10 text-right text-base font-medium text-ink">{hours}h</span>
         </label>
         <p className="num mt-3 border-t border-line/70 pt-3 text-base text-ink">
-          {first.length ? `${first.length} ${first.length === 1 ? 'lecture covers' : 'lectures cover'} ${pct(gained(first))} of the past marks you have left to gain` : all ? 'Not enough time for a whole lecture' : 'No question has a lecture yet, so there’s nothing to go on'}
+          {first.length ? `${first.length} ${first.length === 1 ? 'lecture covers' : 'lectures cover'} ${pct(gained(first))} of the past ${unit} you have left to gain` : all ? 'Not enough time for a whole lecture' : 'No question has a lecture yet, so there’s nothing to go on'}
         </p>
         <p className="num mt-1 text-xs leading-relaxed text-ink-3">
           {first.length > 0 && inOrder.length > 0 && gained(first) - gained(inOrder) > 0.02 ? `Working in order from the first lecture you haven’t done would cover ${pct(gained(inOrder))}. ` : ''}
           Based on what {papers.length === 1 ? 'your past paper' : `your ${papers.length} past papers`} asked. It doesn’t predict the next one.
+          {papers.length === 1 ? ' One paper is not much to go on.' : ''}
+          {marked ? '' : ' No marks are printed, so every question counts the same.'}
+          {papers.some((p) => p.choice) ? ' You only have to answer some of the questions, so you may not need every lecture here.' : ''}
         </p>
       </div>
       {first.length > 0 && <ul className="card mt-3 divide-y divide-line/70 px-4">{first.map(line)}</ul>}
@@ -118,13 +123,13 @@ function StudyFirst({ rows, pick, hours, moduleId, color, papers }: { rows: Row[
         </div>
       )}
       <p className="mt-3 text-xs leading-relaxed text-ink-3">
-        This list doesn’t know which lectures build on others, so add any you’d need first. A shaky lecture counts for half its marks and a solid one for a tenth. Going over a watched lecture is counted as a third of its time. Time for past questions isn’t included.
+        This list doesn’t know which lectures build on others, so add any you’d need first. A shaky lecture counts for half its {unit} and a solid one for a tenth. Going over a watched lecture is counted as a third of its time. Time for past questions isn’t included.
       </p>
     </section>
   );
 }
 
-function LectureRow({ row: r, moduleId, color, most, papers }: { row: Row; moduleId: string; color: string; most: number; papers: number }) {
+function LectureRow({ row: r, moduleId, color, most, papers, unit }: { row: Row; moduleId: string; color: string; most: number; papers: number; unit: string }) {
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
       <div className="min-w-[200px] flex-1">
@@ -136,7 +141,7 @@ function LectureRow({ row: r, moduleId, color, most, papers }: { row: Row; modul
           <span className="hidden h-1 w-24 overflow-hidden sm:block rounded-full bg-raised" aria-hidden>
             <span className="block h-full rounded-full" style={{ width: `${(100 * r.share) / most}%`, background: color }} />
           </span>
-          <span className="num text-xs text-ink-3">{r.share ? `${pct(r.share)} of marks · ${r.papers} of ${papers} ${papers === 1 ? 'paper' : 'papers'}` : 'Not in your past papers'}</span>
+          <span className="num text-xs text-ink-3">{r.share ? `${pct(r.share)} of ${unit} · ${r.papers} of ${papers} ${papers === 1 ? 'paper' : 'papers'}` : 'Not in your past papers'}</span>
         </div>
         {r.asked.length > 0 && (
           <p className="num mt-1 truncate text-xs text-ink-3" title={r.asked.join(', ')}>
@@ -155,7 +160,7 @@ function LectureRow({ row: r, moduleId, color, most, papers }: { row: Row; modul
 function Papers({ moduleId, papers, lectures }: { moduleId: string; papers: ExamPaper[]; lectures: Lecture[] }) {
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
-  const [unread, setUnread] = useState<string[]>([]);
+  const [unread, setUnread] = useState<{ name: string; scan?: boolean }[]>([]);
   const work = async (run: () => Promise<void>) => {
     setBusy(true);
     await run().finally(() => setBusy(false));
@@ -163,7 +168,7 @@ function Papers({ moduleId, papers, lectures }: { moduleId: string; papers: Exam
   const add = (files: FileList | null) =>
     void work(async () => {
       const got = files?.length ? await addPapers(moduleId, [...files]) : [];
-      setUnread(got.filter((p) => !p.questions).map((p) => p.name));
+      setUnread(got.filter((p) => !p.questions));
     });
   const questions = papers.flatMap((p) => p.questions);
   const all = questions.length;
@@ -189,7 +194,7 @@ function Papers({ moduleId, papers, lectures }: { moduleId: string; papers: Exam
         }}
       />
       {papers.length === 0 ? (
-        <EmptyState title="Start with past papers" body="Add them as PDFs. Catch-up finds the questions and their marks, works out which lecture each came from, and shows what to study first. Two or three papers already help. Nothing leaves this device." action={addButton} />
+        <EmptyState title="Start with past papers" body="Add them as PDFs. Catch-up finds the questions and their marks, works out which lecture each is about, and shows what to study first. Two or three papers already help. Nothing leaves this device." action={addButton} />
       ) : (
         <>
           <div className="flex flex-wrap items-center gap-3">
@@ -199,7 +204,7 @@ function Papers({ moduleId, papers, lectures }: { moduleId: string; papers: Exam
             </button>
             {addButton}
           </div>
-          <p className="mt-1 text-xs leading-relaxed text-ink-3">Check the lecture beside each question. In our test on real exams, 2 in 3 landed on the right topic from titles alone, and 3 in 4 with transcripts. If a topic isn’t taught any more, choose “Not in my lectures” and its marks stop counting.</p>
+          <p className="mt-1 text-xs leading-relaxed text-ink-3">Check the lecture beside each question. In our test on real maths exams, 2 in 3 landed on the right topic from titles alone, and 3 in 4 with transcripts. If a topic isn’t taught any more, choose “Not in my lectures” and its marks stop counting.</p>
           {lost > 0 && (
             <p className="num mt-2 text-xs leading-relaxed text-warn">
               {lost} of {all} questions have no lecture yet, so their marks aren’t counted. Choose one beside each, or give Catch-up more to go on (lecture titles, notes, or saved transcripts, which you can turn on in Settings) and press Match again.
@@ -214,7 +219,7 @@ function Papers({ moduleId, papers, lectures }: { moduleId: string; papers: Exam
       )}
       {unread.length > 0 && (
         <p role="status" className="mt-3 text-sm text-warn">
-          No questions found in {unread.join(', ')}. {unread.length === 1 ? 'It may be a scan' : 'They may be scans'}, which has no text to read.
+          {unread.map((p) => (p.scan ? `${p.name} is a scan, so there is no text to read in it.` : `No numbered questions found in ${p.name}.`)).join(' ')}
         </p>
       )}
     </section>
