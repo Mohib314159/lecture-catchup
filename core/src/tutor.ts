@@ -190,15 +190,17 @@ export const ACTION_PLACEHOLDER: Record<AssistantAction, string> = {
   solution: 'Your attempt, to compare against (optional)',
 };
 
-/** The label for an action in this subject: only mathematical subjects have proofs to explain. */
+/** The label for an action in this subject. Without a subject it names both, so a proof is never missing. */
 export function actionLabel(action: AssistantAction, studyLevel?: string): string {
-  return action === 'proof' && studyKind(studyLevel) !== 'maths' ? 'Explain an argument' : ACTION_LABEL[action];
+  if (action !== 'proof') return ACTION_LABEL[action];
+  const kind = studyKind(studyLevel);
+  return kind === 'maths' ? ACTION_LABEL.proof : kind === 'other' ? 'Explain an argument' : 'Explain a proof or argument';
 }
 
 export function actionPlaceholder(action: AssistantAction, studyLevel?: string): string {
   if (studyKind(studyLevel) !== 'maths') {
     if (action === 'concept') return 'Which concept or term?';
-    if (action === 'proof') return 'Which argument? Paste it or name it';
+    if (action === 'proof') return `Which ${studyKind(studyLevel) === 'other' ? 'argument' : 'proof or argument'}? Paste it or name it`;
   }
   return ACTION_PLACEHOLDER[action];
 }
@@ -325,7 +327,9 @@ export function actionRequest(action: AssistantAction, text: string, opts: Actio
   const quoted = (label: string) => (t ? [``, label, '"""', t, '"""'] : []);
   const hintOnly = opts.mode === 'hint-only';
   const lines: string[] = [];
-  const maths = studyKind(opts.studyLevel) === 'maths';
+  const kind = studyKind(opts.studyLevel);
+  const maths = kind === 'maths';
+  const argument = kind === 'other' ? 'argument' : 'proof or argument';
   switch (action) {
     case 'hint':
       if (opts.hintDepth === 2) {
@@ -359,9 +363,9 @@ export function actionRequest(action: AssistantAction, text: string, opts: Actio
         lines.push('Give the overall strategy first, then each step and why it is needed.');
         if (hintOnly && opts.hasQuestion) lines.push('If this is the proof my exercise asks me to write, do not write it: describe only what kind of argument is needed.');
       } else {
-        lines.push(t ? `Explain this argument: ${t}` : 'Explain the argument I am looking at.');
+        lines.push(t ? `Explain this ${argument}: ${t}` : `Explain the ${argument} I am looking at.`);
         lines.push('Give the main claim first, then each step of the reasoning, what supports it and where it could be challenged.');
-        if (hintOnly && opts.hasQuestion) lines.push('If this is the argument my exercise asks me to write, do not write it: describe only what kind of argument is needed.');
+        if (hintOnly && opts.hasQuestion) lines.push(`If this is the ${argument} my exercise asks me to write, do not write it: describe only what kind of argument is needed.`);
       }
       break;
     case 'solution':

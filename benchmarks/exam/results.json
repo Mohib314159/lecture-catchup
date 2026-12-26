@@ -143,7 +143,7 @@
   },
   {
    "name": "transcripts only",
-   "right": 77,
+   "right": 75,
    "all": 110
   },
   {
@@ -167,11 +167,11 @@
   },
   {
    "lecturesWithTranscript": 0.3,
-   "right": 67.2
+   "right": 67.3
   },
   {
    "lecturesWithTranscript": 0.6,
-   "right": 66.5
+   "right": 66.4
   },
   {
    "lecturesWithTranscript": 1,

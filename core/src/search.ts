@@ -630,7 +630,7 @@ export function buildDocs(state: AppState, resources: LibraryResource[] = []): S
       moduleId: l.moduleId,
       title: l.title,
       // "l18" and "week 4" are how students name a lecture.
-      body: [`Lecture ${l.index} L${l.index}`, week && `Week ${week}`, m?.name, m?.code].filter(Boolean).join(' '),
+      body: [`Lecture ${l.index}`, week && `Week ${week}`, m?.name, m?.code, `L${l.index}`].filter(Boolean).join(' '),
       source: `${m?.name ?? 'Module'} · Lecture ${l.index}`,
       target: { kind: 'lecture', lectureId: l.id },
     });

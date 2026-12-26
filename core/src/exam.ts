@@ -71,7 +71,8 @@ function onePerPage(pages: PageLines[]): { label: string; lines: string[] }[] {
 
 /** The next section's heading and instructions are not part of the question above them. */
 function toQuestion(b: { label: string; lines: string[] }): PaperQuestion {
-  const next = b.lines.findIndex((l, i) => i > 0 && HEADING.test(l.trim()));
+  // "Part A: ..." can be a part of this question, so only "Section" ends it here.
+  const next = b.lines.findIndex((l, i) => i > 0 && /^\s*section\b/i.test(l) && HEADING.test(l.trim()));
   const lines = next > 0 ? b.lines.slice(0, next) : b.lines;
   return { label: b.label, marks: marksOf(lines), text: lines.join(' ').slice(0, 4000) };
 }

@@ -113,6 +113,11 @@ describe('essay papers', () => {
     expect(got.map((q) => q.label)).toEqual(['1', '2', '3']);
     expect(got[1].text).not.toContain('Section');
   });
+  it('keeps "Part A" inside the question it is a part of, with its marks', () => {
+    const got = readPaper([page(1, '1. Let G be a finite group.', 'Part A: state the theorem of Lagrange. [4]', 'Part B: use it to find the orders. [6]', '2. Let H be a subgroup of G. [10]')]);
+    expect(got.map((q) => [q.label, q.marks])).toEqual([['1', 10], ['2', 10]]);
+  });
+
   it('notices when a paper lets you choose', () => {
     expect(hasChoice(economics)).toBe(true);
     expect(hasChoice([page(1, 'Answer TWO questions. All questions carry equal marks.')])).toBe(true);

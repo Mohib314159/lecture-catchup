@@ -219,7 +219,8 @@ describe('words that fit the subject', () => {
   });
 
   it('uses words that suit anyone when the subject is not known', () => {
-    expect(actionLabel('proof', undefined)).toBe('Explain an argument');
+    expect(actionLabel('proof', undefined)).toBe('Explain a proof or argument');
+    expect(actionLabel('proof', 'second-year mathematics')).toBe('Explain a proof');
     expect(hintOnlyRules(undefined).join(' ')).toMatch(/proof, essay or answer/);
   });
 
