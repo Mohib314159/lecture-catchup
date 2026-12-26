@@ -3,6 +3,7 @@
  * Modules, recordings and sheets are discovered in the background from Moodle and Echo360, so this
  * only reports progress. "Sign in to Moodle" appears only when the sync status says signed-out.
  */
+import { withBackup } from '../../state/backup';
 import { LoaderCircle } from 'lucide-react';
 import { actions, isExtension, useExtensionData } from '../../state/store';
 import { useLibraryStatus } from '../../state/library';
@@ -79,7 +80,7 @@ export function FindingModules() {
       <button
         type="button"
         className="mt-6 text-xs text-ink-3 underline-offset-2 transition-colors duration-150 hover:text-ink-2 hover:underline"
-        onClick={() => actions.resetToSample()}
+        onClick={() => void withBackup('before-reset', () => actions.resetToSample())}
       >
         Try with sample data
       </button>
