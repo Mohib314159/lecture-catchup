@@ -40,6 +40,8 @@ import { APP_WINDOW_TYPES } from './registry';
 import { closeOrphanRefreshTabs, ensureApp, installRegistryCleanup, openApp, openManaged, openStudy, readState, withRegistry } from './workspace';
 import { echoRefresh, ensureMoodleSession, installSignInWatcher, onSectionSeen, prepareSites } from './sites';
 import { MSG_SECTION_SEEN } from '../echo/seen';
+import { OPEN_LIMIT_MS } from '../../../core/src/limit';
+import { RESTART_KEY, reopenAt, type RestartNote } from '../../../core/src/updates';
 import { allowedForPurpose, classifySender, isAppHash, isId, isLectureUrl, isPurpose, isResumeSec, type SenderKind } from './validate';
 
 type Sender = chrome.runtime.MessageSender;
@@ -81,10 +83,14 @@ async function onOpenApp(msg: Msg): Promise<unknown> {
   return openApp(msg.hash as string | undefined);
 }
 
+/** The app has opened a plain tab by now, so opening the page as well would show it twice. */
+const tooLate = (asked: number) => Date.now() - asked > OPEN_LIMIT_MS;
+
 async function onOpenLecture(msg: Msg): Promise<unknown> {
   if (!isId(msg.lectureId) || !isLectureUrl(msg.url) || (msg.resumeSec !== undefined && !isResumeSec(msg.resumeSec))) return bad('bad-payload');
   const url = msg.url as string;
-  const opened = await withRegistry((reg) => openStudy(reg, url, msg.lectureId as string));
+  const asked = Date.now();
+  const opened = await withRegistry(async (reg) => (tooLate(asked) ? bad('too-late') : openStudy(reg, url, msg.lectureId as string)));
   // Not awaited: the page may take a while to load, and the app already has its answer.
   if (opened.ok && isResumeSec(msg.seekSec)) void seekStudy(url, msg.seekSec).catch(() => undefined);
   return opened;
@@ -92,7 +98,8 @@ async function onOpenLecture(msg: Msg): Promise<unknown> {
 
 async function onOpenManaged(msg: Msg): Promise<unknown> {
   if (!isPurpose(msg.purpose) || !allowedForPurpose(msg.url, msg.purpose)) return bad('not-allowed');
-  return openManaged(msg.purpose, msg.url as string);
+  const asked = Date.now();
+  return openManaged(msg.purpose, msg.url as string, () => tooLate(asked));
 }
 
 async function onWindowState(msg: Msg, sender: Sender): Promise<unknown> {
@@ -208,6 +215,16 @@ function onMessage(msg: unknown, sender: Sender, sendResponse: (r: unknown) => v
   return true;
 }
 
+/** The app restarted the extension (to use new files, or because this part had stopped answering): open it again. */
+async function reopenAfterRestart(): Promise<void> {
+  const note = (await chrome.storage.local.get(RESTART_KEY))[RESTART_KEY];
+  const hash = reopenAt(note, Date.now());
+  if (!hash) return;
+  // `version` stays, so that the same new version is not restarted for over and over.
+  await chrome.storage.local.set({ [RESTART_KEY]: { version: (note as RestartNote).version } });
+  await openApp(isAppHash(hash) ? hash : undefined);
+}
+
 /** Register everything at the top level of the service worker (MV3 needs listeners on the first turn). */
 export function installWorkspace(): void {
   chrome.runtime.onMessage.addListener(onMessage);
@@ -230,6 +247,8 @@ export function installWorkspace(): void {
   chrome.commands?.onCommand.addListener((command) => {
     if (command === 'open-catch-up') void openApp().catch(() => undefined);
   });
+
+  void reopenAfterRestart().catch(() => undefined);
 
   // A worker that stopped mid-refresh leaves its temporary tabs behind; they are ours, so close them.
   void closeOrphanRefreshTabs().catch(() => undefined);

@@ -21,7 +21,7 @@
  * Never stores cookies, tokens or the sesskey.
  */
 import { useSyncExternalStore } from 'react';
-import { courseRelevance, MSG_MOODLE_SESSION, prefsOf, STORAGE_KEYS, type MoodleSessionReply, type LibraryCourse, type LibrarySnapshot, type MoodleSnapshot, type ModuleId, type Preferences, type ProblemSheet, type ResourceEdit, type SyncStatus } from '@core';
+import { courseRelevance, MSG_MOODLE_SESSION, prefsOf, STORAGE_KEYS, within, type MoodleSessionReply, type LibraryCourse, type LibrarySnapshot, type MoodleSnapshot, type ModuleId, type Preferences, type ProblemSheet, type ResourceEdit, type SyncStatus } from '@core';
 import {
   applyAutoLinks,
   autoCacheCandidates,
@@ -40,6 +40,7 @@ import { navigate } from '../router';
 import { blobToBytes, idbFileStore, memoryFileStore, requestPersistentStorage, sha256Hex, type FileStore } from '../lib/idb';
 import { MoodleClient, MoodleError, SIGNED_OUT_MESSAGE, type RequestLog } from '../integrations/moodle/client';
 import { moodleAccess } from '../integrations/moodle/access';
+import { SIGN_IN_LIMIT_MS } from '../integrations/moodle/tab-transport';
 import { syncMoodle, type SyncDiagnostics } from '../integrations/moodle/sync';
 import { downloadPdf, DownloadError, failureDetail, FAILURE_TEXT, isTrustedFileUrl, resourceDownloadUrl, type DownloadFailure, type DownloadReport } from '../integrations/moodle/download';
 import { importPdfBytes, markChecked, orphanHashes, referencedHashes, releaseHashes, saveVersion, withoutCopy, type CacheDeps } from '../integrations/moodle/cache';
@@ -1413,7 +1414,7 @@ export async function copyDownloadReport(): Promise<string> {
  */
 export async function signInMoodle(): Promise<MoodleSessionReply['state'] | 'unavailable'> {
   if (!isExtension) return 'unavailable';
-  const reply = await new Promise<MoodleSessionReply | undefined>((resolve) => {
+  const asked = new Promise<MoodleSessionReply | undefined>((resolve) => {
     try {
       chrome.runtime.sendMessage({ type: MSG_MOODLE_SESSION, interactive: true }, (r: MoodleSessionReply | undefined) => {
         void chrome.runtime.lastError;
@@ -1423,6 +1424,7 @@ export async function signInMoodle(): Promise<MoodleSessionReply['state'] | 'una
       resolve(undefined);
     }
   });
+  const reply = await within(asked, SIGN_IN_LIMIT_MS, undefined);
   if (reply?.state === 'signed-in') {
     moodleAccess().reset();
     void runSync();

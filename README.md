@@ -106,7 +106,11 @@ If a course is missing, use the sync controls in Settings or Backlog. You can al
 
 See the [Windows and Edge guide](docs/WINDOWS-EDGE.md) for detailed setup and troubleshooting.
 
-### Updating without losing data
+### Automatic updates on Windows
+
+Double-click **`windows\Set up updates.cmd`** once. From then on Catch-up checks the [releases](https://github.com/Mohib314159/lecture-catchup/releases) every hour, downloads a new version that passed every check, verifies it, and puts it in while no browser window is open. If anything fails, the old version is put back and Catch-up tells you. The version you have is at the top of **Settings**. **Update Catch-up** on the desktop checks straight away, and **`windows\Turn off updates.cmd`** removes all of it.
+
+### Updating by hand
 
 Export a backup from **Settings → Data** first. Then, from the same source folder:
 

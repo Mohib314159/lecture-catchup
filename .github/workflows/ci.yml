@@ -75,6 +75,12 @@ jobs:
       - name: Problem sheet end-to-end test
         run: node scripts/e2e-sheet.mjs
 
+      - name: Restart and new files end-to-end test
+        run: node scripts/e2e-restart.mjs
+
+      - name: Updater test
+        run: node scripts/test-updater.mjs
+
       - uses: actions/upload-artifact@v4
         with:
           name: catch-up-extension
@@ -114,3 +120,31 @@ jobs:
           (cd extension && npx tsc --noEmit -p .)
       - name: Test
         run: npm test
+      # With Windows PowerShell, the real shortcuts and hourly task, and the real Edge.
+      - name: Updater test
+        run: node scripts/test-updater.mjs
+
+  # A new version number on the main branch becomes a release, made from the very build that passed above. The Windows
+  # updater (windows/updater) installs from it, and the zip is also what a store takes.
+  release:
+    needs: [build, windows]
+    if: github.event_name == 'push' && github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    concurrency: release
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: catch-up-extension
+          path: tested
+      - name: Release this version, unless it is out already
+        run: |
+          V=$(node -p "require('./extension/manifest.json').version")
+          if gh release view "v$V" >/dev/null 2>&1; then echo "$V is out already"; exit 0; fi
+          node scripts/make-release.mjs tested out
+          gh release create "v$V" --target "$GITHUB_SHA" --title "Catch-up $V" --notes-file out/notes.md "out/catch-up-$V.zip" out/latest.json out/catch-up-update.ps1

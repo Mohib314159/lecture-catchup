@@ -66,6 +66,8 @@ if (bridgeOrigins.length && built.includes('bridge/content.js')) {
   console.log(`  bridge : ${matches.join(', ')}`);
 }
 writeFileSync(join(dist, 'manifest.json'), JSON.stringify(manifest, null, 2));
+// The Windows updater writes its news here. Empty until then, so that looking for it is not an error in the console.
+writeFileSync(join(dist, 'update.json'), 'null\n');
 
 // Static files.
 for (const f of ['popup.html', 'popup.css']) cpSync(src('popup', f), join(dist, 'popup', f));

@@ -68,6 +68,7 @@ export default defineConfig({
   publicDir: path('public'),
   plugins: [react(), pdfjsAssets(), demoFiles()],
   define: {
+    __APP_VERSION__: JSON.stringify(JSON.parse(readFileSync(path('../extension/manifest.json'), 'utf8')).version),
     __DEMO_PDFS__: JSON.stringify(
       PDFS.map((file) => {
         const bytes = readFileSync(fixture(file));
