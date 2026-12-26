@@ -16,6 +16,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: File names are safe on Windows
+        run: node scripts/check-filenames.mjs
+
       # One setup-node per package so each npm cache is keyed by that package's own lockfile.
       - uses: actions/setup-node@v4
         with:
@@ -84,3 +87,30 @@ jobs:
           name: smoke-screenshots
           path: ${{ runner.temp }}/lc-shots
           if-no-files-found: ignore
+
+  # The app is used on Windows, where file names ignore case: a build that passes on Linux can still fail there.
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            core/package-lock.json
+            web/package-lock.json
+            extension/package-lock.json
+      # The same commands as in the README.
+      - name: Install
+        run: npm run install:all
+      - name: Build
+        run: npm run build
+      - name: Typecheck
+        shell: bash
+        run: |
+          (cd core && npx tsc --noEmit -p .)
+          (cd extension && npx tsc --noEmit -p .)
+      - name: Test
+        run: npm test

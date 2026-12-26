@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MODULE_COLORS } from '@core';
-import { PAD_INK, PAPERS, paperOf, stripStack } from './pad';
+import { PAD_INK, PAPERS, paperOf, stripStack } from './padModel';
 
 const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 const luminance = (hex: string) => {

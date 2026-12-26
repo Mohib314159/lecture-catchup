@@ -13,7 +13,7 @@ import { openResumeTarget, useResumeOffer } from '../ResumeCard';
 import { RowActions } from '../TaskList';
 import type { HeroAction } from './hero';
 import { Rest, Urgent, useClassCount, useRevisitDue } from './parts';
-import { sections, statementOf, type Numbered } from './proof';
+import { sections, statementOf, type Numbered } from './proofModel';
 import type { TodayLookProps } from './types';
 import { finishWords, lastDone, overWords, rowNote, totalsWords, yesterdayWords } from './words';
 import './proofNav';
