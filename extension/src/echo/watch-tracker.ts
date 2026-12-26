@@ -327,6 +327,7 @@ export class WatchTracker {
   private initialPos: number | undefined;
   private positionKnown = false;
   private readonly _events: WatchEvent[] = [];
+  private _edges: EchoWatchRecord['edges'];
 
   private prev: WatchSample | undefined;
   private pausedSince: number | undefined;
@@ -463,6 +464,10 @@ export class WatchTracker {
     if (!this._events.some((e) => e.id === ev.id)) this._events.push({ ...ev });
     if (this._events.length > MAX_EVENTS) this._events.splice(0, this._events.length - MAX_EVENTS);
   }
+  /** This lecture's own start / end, as just marked on the player. */
+  setEdges(edges: NonNullable<EchoWatchRecord['edges']>): void {
+    this._edges = { ...edges };
+  }
   get events(): WatchEvent[] {
     return this._events.map((e) => ({ ...e }));
   }
@@ -481,7 +486,7 @@ export class WatchTracker {
   }
   /** True once there is anything worth persisting. */
   get hasData(): boolean {
-    return this._intervals.length > 0 || this.activeSec > 0 || this._events.length > 0 || this._positionSec !== undefined;
+    return this._intervals.length > 0 || this.activeSec > 0 || this._events.length > 0 || this._positionSec !== undefined || !!this._edges;
   }
 
   /** Snapshot of this page's observations as a record, ready for mergeWatchRecords. */
@@ -520,6 +525,7 @@ export class WatchTracker {
       rec.positionSec = round1(this._positionSec);
       rec.positionAt = this._positionAt ?? nowMs;
     }
+    if (this._edges) rec.edges = { ...this._edges };
     if (this._events.length) rec.events = mergeEvents(this._events, []);
     return rec;
   }
@@ -581,6 +587,12 @@ function maxFinite(...xs: (number | undefined)[]): number | undefined {
   let m: number | undefined;
   for (const x of xs) if (isNum(x) && x > 0 && (m === undefined || x > m)) m = x;
   return m;
+}
+
+function newerEdges(a: EchoWatchRecord['edges'], b: EchoWatchRecord['edges']): EchoWatchRecord['edges'] {
+  const at = (e: EchoWatchRecord['edges']) => (e && isNum(e.at) ? e.at : -1);
+  const best = at(b) >= at(a) ? b : a;
+  return at(best) < 0 ? undefined : best;
 }
 
 /**
@@ -667,5 +679,7 @@ export function mergeWatchRecords(
     out.positionAt = pos.at;
   }
   if (events.length) out.events = events;
+  const edges = newerEdges(base?.edges, incoming.edges);
+  if (edges) out.edges = edges;
   return out;
 }

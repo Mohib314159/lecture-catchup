@@ -10,7 +10,7 @@
  * (except the one-time resume, the fresh-start intro skip and the Skip intro button) or closes the video.
  * Intro / outro minutes come from trackingFor (per-module overrides); coverage is content coverage.
  */
-import { STORAGE_KEYS, type AppState, type CaptureEvent, type Lecture, type WatchEvent } from '../../../../core/src/types';
+import { STORAGE_KEYS, type AppState, type CaptureEvent, type EchoWatchRecord, type Lecture, type WatchEvent } from '../../../../core/src/types';
 import type { NavAction } from '../../../../core/src/messages';
 import { lectureForLesson, previousLectureInModule } from '../../../../core/src/next';
 import { effectiveCompletion } from '../../../../core/src/sync';
@@ -36,6 +36,10 @@ import { lessonFromContext } from './ask-prompt';
 export const RESUME_MIN_SEC = 5;
 export const RESUME_TAIL_SEC = 30;
 
+type Edges = NonNullable<EchoWatchRecord['edges']>;
+/** A marked start or end is saved after this long, so Undo leaves nothing behind (no tick, no watched %). */
+export const EDGE_UNDO_MS = 8000;
+
 export interface ControllerDeps {
   lessonId: string;
   getVideo(): HTMLVideoElement | null;
@@ -51,6 +55,9 @@ export interface ControllerDeps {
   assign(url: string): void;
   /** True once lc:watch and lc:state have been read, so the resume decision sees the stored position. */
   storageReady?(): boolean;
+  /** Save this lecture's own start / end. */
+  setEdges?(edges: Edges): void;
+  storedEdges?(): Edges | undefined;
   /** lc:captures as last seen, so a note can be written while the page is closing (no time to read first). */
   storedCaptures?(): unknown;
   /** Position saved by an EARLIER visit (storage only). The merged view can already hold this page's own position 0. */
@@ -105,6 +112,7 @@ export class LessonOverlayController {
   private boundVideo: HTMLVideoElement | null = null;
   private destroyed = false;
   private leaving = false;
+  private pendingEdges: { edges: Edges; timer: ReturnType<typeof setTimeout> } | null = null;
   private lastEventStep = 0;
   private readonly onVideoEvent = (e?: Event) => {
     const t = Date.now();
@@ -130,6 +138,7 @@ export class LessonOverlayController {
       nav: (a) => void this.nav(a),
       currentSec: () => this.deps.getVideo()?.currentTime ?? 0,
       ask: () => this.ask.toggle(),
+      edge: (which) => this.markEdge(which),
     });
     this.ask = new AskController({
       getVideo: () => this.deps.getVideo(),
@@ -163,6 +172,7 @@ export class LessonOverlayController {
   keepDraft(): void {
     this.leaving = true;
     this.panel.keepDraft();
+    this.commitEdges();
     this.leaving = false;
   }
 
@@ -222,7 +232,7 @@ export class LessonOverlayController {
     if (Number.isFinite(video.duration) && video.duration > 0) this.maybeResume(video, duration, view);
     if (this.resumeChecked) this.panel.hello();
     const status = effectiveCompletion(this.ctx.lecture, view ?? undefined);
-    const tracking = this.tracking();
+    const tracking = this.tracking(duration);
     this.updateIntroButton(video, duration, tracking);
     const actions = this.rules.step({
       now,
@@ -230,7 +240,7 @@ export class LessonOverlayController {
       durationSec: duration,
       coveredSec: view?.coveredSec ?? 0,
       // Content coverage: the configured intro and outro are left out (core/src/coverage.ts).
-      ...(view ? { coverageFraction: contentFraction(view, tracking, this.ctx.module?.id, duration) } : {}),
+      ...(view ? { coverageFraction: contentFraction({ ...view, edges: this.edges() }, tracking, this.ctx.module?.id, duration) } : {}),
       // An explicit undo of this lecture (here, earlier, or in the app) is never overridden by auto-tick.
       autoTickBlocked: explicitlyUndone(status.done, this.ctx.lecture, view),
       coverageCompleted: !!view?.completed,
@@ -270,8 +280,57 @@ export class LessonOverlayController {
   }
 
   /** Tracking prefs with this lecture's module overrides (intro / outro minutes) applied. */
-  private tracking(): OverlayContext['prefs']['tracking'] {
-    return trackingFor(this.ctx.prefs.tracking, this.ctx.module?.id);
+  private tracking(durationSec?: number): OverlayContext['prefs']['tracking'] {
+    const t = trackingFor(this.ctx.prefs.tracking, this.ctx.module?.id);
+    const end = this.edges()?.endSec;
+    // A marked end moves the final minutes with it.
+    return end !== undefined && durationSec !== undefined && end < durationSec ? { ...t, finalWindowMin: (durationSec - end) / 60 } : t;
+  }
+
+  /** This lecture's own start / end, if it has one. */
+  private edges(): Edges | undefined {
+    const seen = this.deps.getView()?.edges;
+    const stored = this.deps.storedEdges?.();
+    return (stored?.at ?? -1) > (seen?.at ?? -1) ? stored : seen;
+  }
+
+  /** "Starts here" / "Ends here" at the current moment, or back to the usual lengths. */
+  private markEdge(which: 'start' | 'end' | 'usual'): void {
+    const video = this.deps.getVideo();
+    if (!video) return;
+    this.commitEdges();
+    const sec = Math.round(video.currentTime);
+    const edges: Edges = { at: Date.now() };
+    if (which !== 'usual') {
+      const { startSec, endSec } = this.edges() ?? {};
+      if (startSec !== undefined) edges.startSec = startSec;
+      if (endSec !== undefined) edges.endSec = endSec;
+      edges[which === 'start' ? 'startSec' : 'endSec'] = sec;
+    }
+    this.pendingEdges = { edges, timer: setTimeout(() => this.commitEdges(), EDGE_UNDO_MS) };
+    this.panel.showBanner({
+      id: 'edge',
+      text: which === 'usual' ? 'Back to the usual intro and outro' : `This lecture ${which === 'start' ? 'starts' : 'ends'} at ${fmtClock(sec)}`,
+      actions: [
+        {
+          label: 'Undo',
+          run: () => {
+            clearTimeout(this.pendingEdges?.timer);
+            this.pendingEdges = null;
+            this.panel.hideBanner('edge');
+          },
+        },
+      ],
+      timeoutMs: EDGE_UNDO_MS,
+    });
+  }
+
+  private commitEdges(): void {
+    if (!this.pendingEdges) return;
+    clearTimeout(this.pendingEdges.timer);
+    const { edges } = this.pendingEdges;
+    this.pendingEdges = null;
+    this.deps.setEdges?.(edges);
   }
 
   /**
@@ -279,10 +338,11 @@ export class LessonOverlayController {
    * is made (so it never flashes before a resume seek), until playback has been past the intro on this page.
    */
   private updateIntroButton(video: HTMLVideoElement, duration: number, tracking: OverlayContext['prefs']['tracking']): void {
-    const skip = introSkipSec(duration, tracking);
+    const own = this.edges()?.startSec;
+    const skip = introSkipSec(duration, tracking, false, own);
     if (skip > 0 && Number.isFinite(video.currentTime) && video.currentTime >= skip) this.introPassed = true;
     const target = this.resumeChecked
-      ? introButtonTarget({ durationSec: duration, positionSec: video.currentTime, prefs: tracking, passed: this.introPassed, dismissed: this.introDismissed })
+      ? introButtonTarget({ durationSec: duration, positionSec: video.currentTime, prefs: tracking, passed: this.introPassed, dismissed: this.introDismissed, ownSec: own })
       : undefined;
     this.introButton.setVisible(target !== undefined);
   }
@@ -292,7 +352,7 @@ export class LessonOverlayController {
     const video = this.deps.getVideo();
     this.introButton.setVisible(false);
     if (!video) return;
-    const to = introSkipSec(this.durationNow(video, this.deps.getView()), this.tracking());
+    const to = introSkipSec(this.durationNow(video, this.deps.getView()), this.tracking(), false, this.edges()?.startSec);
     this.introPassed = true;
     if (to > 0 && video.currentTime < to) this.seekAll(to);
   }
@@ -335,7 +395,8 @@ export class LessonOverlayController {
       paused: !video || video.paused || video.ended,
     };
     // Content coverage (intro and outro left out), the same number the dashboard shows.
-    const frac = view ? contentFraction(view, this.tracking(), this.ctx.module?.id, playback.durationSec) : undefined;
+    const own = this.edges();
+    const frac = view ? contentFraction({ ...view, edges: own }, this.tracking(), this.ctx.module?.id, playback.durationSec) : undefined;
     const previous = this.previousLecture();
     const vm: PanelVM = {
       title: this.ctx.title,
@@ -349,6 +410,8 @@ export class LessonOverlayController {
       active: `${formatActive(view?.activeSec ?? 0)} active`,
       done: status.done,
       nearEnd: this.nearEnd,
+      ...(this.deps.setEdges && playback.durationSec ? { edge: playback.positionSec < playback.durationSec / 2 ? ('start' as const) : ('end' as const) } : {}),
+      ownTimes: own?.startSec !== undefined || own?.endSec !== undefined,
       ...(status.done ? { completionText: completionLabel(true, status.completion?.source, frac) } : {}),
       ...(previous ? { previousLectureTitle: previous.title } : {}),
       ...(this.ctx.next.lecture ? { nextLectureTitle: this.ctx.next.lecture.title } : {}),
@@ -431,6 +494,7 @@ export class LessonOverlayController {
       positionSec: video.currentTime,
       ...(stored !== undefined ? { storedPositionSec: stored } : {}),
       suppressed: introSuppressed(this.deps.lessonId),
+      ownSec: this.edges()?.startSec,
       prefs: this.tracking(),
     });
     if (to === undefined) return;

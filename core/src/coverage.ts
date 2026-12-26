@@ -21,6 +21,8 @@ export const DEFAULT_COVERAGE_THRESHOLD_FRAC = 0.9;
 export const DEFAULT_SHORT_RECORDING_MIN = 15;
 /** The intro and the outro may each take at most this share of a recording. */
 export const MAX_EDGE_SHARE = 0.25;
+/** A start or end the student marked on one lecture may take up to half of it. */
+export const MAX_OWN_EDGE_SHARE = 0.5;
 
 export type IntroMode = 'auto' | 'button' | 'off';
 
@@ -66,15 +68,24 @@ export function isShortRecording(durationSec: number | undefined, t: Partial<Tra
  * The part of a recording that counts as content, in seconds: [start, end). The whole recording when
  * content coverage is off, the length is unknown or the recording is short.
  */
-export function contentRange(durationSec: number | undefined, t: Partial<Tracking> | undefined, moduleId?: ModuleId): { start: number; end: number } | undefined {
+export function contentRange(
+  durationSec: number | undefined,
+  t: Partial<Tracking> | undefined,
+  moduleId?: ModuleId,
+  own?: EchoWatchRecord['edges'],
+): { start: number; end: number } | undefined {
   if (!(num(durationSec) && durationSec > 0)) return undefined;
   const full = { start: 0, end: durationSec };
-  if (t?.contentCoverage === false || isShortRecording(durationSec, t)) return full;
+  if (t?.contentCoverage === false) return full;
+  const short = isShortRecording(durationSec, t);
   const { introMin, outroMin } = edgeMinutes(t, moduleId);
   const cap = durationSec * MAX_EDGE_SHARE;
-  const intro = introModeOf(t) === 'off' ? 0 : Math.min(introMin * 60, cap);
-  const outro = Math.min(outroMin * 60, cap);
-  return { start: intro, end: durationSec - outro };
+  const ownCap = durationSec * MAX_OWN_EDGE_SHARE;
+  let start = short || introModeOf(t) === 'off' ? 0 : Math.min(introMin * 60, cap);
+  let end = short ? durationSec : durationSec - Math.min(outroMin * 60, cap);
+  if (num(own?.startSec)) start = Math.max(0, Math.min(own.startSec, ownCap));
+  if (num(own?.endSec)) end = Math.min(durationSec, Math.max(own.endSec, durationSec - ownCap));
+  return { start, end };
 }
 
 /** Seconds of [start, end) covered by `intervals` (sorted or not, overlapping or not). */
@@ -108,13 +119,13 @@ export function coveredWithin(intervals: unknown, start: number, end: number): n
  * intervals (written by something else) falls back to its plain coveredSec / duration.
  */
 export function contentFraction(
-  rec: Pick<EchoWatchRecord, 'intervals' | 'coveredSec' | 'durationSec'> | undefined | null,
+  rec: Pick<EchoWatchRecord, 'intervals' | 'coveredSec' | 'durationSec' | 'edges'> | undefined | null,
   t: Partial<Tracking> | undefined,
   moduleId?: ModuleId,
   durationSec: number | undefined = rec?.durationSec,
 ): number | undefined {
   if (!rec) return undefined;
-  const range = contentRange(durationSec, t, moduleId);
+  const range = contentRange(durationSec, t, moduleId, rec.edges);
   if (!range) return undefined;
   const clamp = (x: number) => Math.max(0, Math.min(1, x));
   const raw = clamp((num(rec.coveredSec) ? rec.coveredSec : 0) / (durationSec as number));

@@ -3,7 +3,7 @@
  * No DOM, no chrome: the overlay controller feeds it numbers and acts on the answer.
  */
 import type { Preferences } from '../../../core/src/types';
-import { introModeOf, type IntroMode } from '../../../core/src/coverage';
+import { MAX_OWN_EDGE_SHARE, introModeOf, type IntroMode } from '../../../core/src/coverage';
 import { addInterval, coveredSeconds, type Interval } from './watch-tracker';
 
 type TrackingPrefs = Preferences['tracking'];
@@ -28,8 +28,10 @@ export function skipSettings(t: Partial<TrackingPrefs> | undefined) {
 }
 
 /** Intro length in seconds that applies to this recording (0 when off, unknown duration or too short). */
-export function introSkipSec(durationSec: number | undefined, t: Partial<TrackingPrefs> | undefined, suppressed = false): number {
+export function introSkipSec(durationSec: number | undefined, t: Partial<TrackingPrefs> | undefined, suppressed = false, ownSec?: number): number {
   const s = skipSettings(t);
+  // Where the student said this lecture starts counts however long it is and whatever the module's intro is.
+  if (ownSec !== undefined) return suppressed || !(durationSec! > 0) ? 0 : Math.max(0, Math.min(ownSec, durationSec! * MAX_OWN_EDGE_SHARE));
   if (suppressed || s.introMin <= 0) return 0;
   if (!(typeof durationSec === 'number' && Number.isFinite(durationSec) && durationSec > s.minDurationMin * 60)) return 0;
   return Math.min(s.introMin * 60, durationSec * 0.25);
@@ -41,13 +43,15 @@ export interface IntroInput {
   /** Stored resume position from an earlier visit, if any. */
   storedPositionSec?: number;
   suppressed?: boolean;
+  /** Where this lecture was marked as starting (replaces the intro length). */
+  ownSec?: number;
   prefs: Partial<TrackingPrefs> | undefined;
 }
 
 /** Where to seek to skip the intro, or undefined: auto mode only, on a fresh start, never when resuming. */
 export function decideIntroSkip(i: IntroInput): number | undefined {
   if (introModeOf(i.prefs) !== 'auto') return undefined;
-  const skip = introSkipSec(i.durationSec, i.prefs, i.suppressed);
+  const skip = introSkipSec(i.durationSec, i.prefs, i.suppressed, i.ownSec);
   if (skip <= 0) return undefined;
   if (!(Number.isFinite(i.positionSec) && i.positionSec < FRESH_START_SEC)) return undefined;
   if (typeof i.storedPositionSec === 'number' && i.storedPositionSec >= FRESH_START_SEC) return undefined;
@@ -65,6 +69,7 @@ export interface IntroButtonInput {
   passed: boolean;
   /** The user closed the button on this page. */
   dismissed: boolean;
+  ownSec?: number;
 }
 
 /**
@@ -73,8 +78,10 @@ export interface IntroButtonInput {
  * playback has been past the intro once on this page, so seeking back to rewatch the intro is left alone.
  */
 export function introButtonTarget(i: IntroButtonInput): number | undefined {
-  if (introModeOf(i.prefs) !== 'button' || i.passed || i.dismissed) return undefined;
-  const skip = introSkipSec(i.durationSec, i.prefs);
+  // With the intro off, a marked start still offers the button: it never moves the video by itself.
+  const mode = introModeOf(i.prefs);
+  if ((mode !== 'button' && !(mode === 'off' && i.ownSec !== undefined)) || i.passed || i.dismissed) return undefined;
+  const skip = introSkipSec(i.durationSec, i.prefs, false, i.ownSec);
   if (skip <= 0 || !Number.isFinite(i.positionSec)) return undefined;
   return i.positionSec < skip - INTRO_BUTTON_TAIL_SEC ? skip : undefined;
 }

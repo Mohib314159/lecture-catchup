@@ -392,6 +392,18 @@ describe('a stalled player', () => {
   });
 });
 
+describe('a lecture\'s own start and end', () => {
+  it('survives a merge, and the newest choice wins', () => {
+    const a = newSim('a');
+    a.t.setEdges({ startSec: 600, at: 10 });
+    const stored = mergeWatchRecords(undefined, a.t.toRecord(META, T0), T0);
+    const b = newSim('b');
+    expect(mergeWatchRecords(stored, b.t.toRecord(META, T0), T0).edges).toEqual({ startSec: 600, at: 10 });
+    b.t.setEdges({ at: 20 });
+    expect(mergeWatchRecords(stored, b.t.toRecord(META, T0), T0).edges).toEqual({ at: 20 });
+  });
+});
+
 describe('completion', () => {
   it('rules: 90% covered, or final 60 s reached with 75% covered', () => {
     expect(isCompleted(3240, 3240, 3600)).toBe(true); // 90%

@@ -282,6 +282,15 @@ function addEvent(ev: WatchEvent, opts?: { coverage?: boolean }): void {
   flush();
 }
 
+/** The student marked where this lecture starts or ends (or went back to the usual lengths). */
+function setEdges(edges: NonNullable<EchoWatchRecord['edges']>): void {
+  if (!tracker) return;
+  tracker.setEdges(edges);
+  const m = meta();
+  if (m) currentView = mergeWatchRecords(storedMap[m.lessonId], tracker.toRecord(m, Date.now()), Date.now());
+  flush();
+}
+
 function ensureOverlay(): void {
   if (!ctx || !tracker) return;
   if (overlay && overlayLesson === ctx.lessonId) return;
@@ -297,6 +306,8 @@ function ensureOverlay(): void {
     newId,
     send: (msg) => send(msg),
     assign: (url) => location.assign(url),
+    setEdges,
+    storedEdges: () => (ctx ? storedMap[ctx.lessonId]?.edges : undefined),
     storageReady: () => storageLoaded,
     storedCaptures: () => storedCaptures,
     storedPositionSec: () => (ctx ? storedMap[ctx.lessonId]?.positionSec : undefined),
@@ -327,6 +338,7 @@ function startTracker(next: LessonCtx): void {
 /** The address no longer names the tracked lecture: save it and let go of it. */
 function leaveLesson(): void {
   if (!ctx) return;
+  overlay?.keepDraft();
   flush();
   if (video && video.currentSrc) stale = { lessonId: ctx.lessonId, video, src: video.currentSrc, until: Date.now() + STALE_VIDEO_MS };
   ctx = null;

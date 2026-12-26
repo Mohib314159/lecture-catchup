@@ -851,6 +851,11 @@ export interface EchoWatchRecord {
   activeByDate: Record<ISODate, number>;
   firstSeenAt: ISODateTime;
   updatedAt: ISODateTime;
+  /**
+   * Where the student said this one lecture starts and ends (recording seconds), instead of the module's intro and
+   * outro lengths. `at` is when; the newest wins a merge, and one with neither time means "back to usual".
+   */
+  edges?: { startSec?: number; endSec?: number; at: number };
 }
 
 export interface MoodleItem {
