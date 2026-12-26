@@ -250,7 +250,7 @@ export class OverlayPanel {
       btn('more', 'More', 'Mark complete, other lectures, Catch-up'),
     ]);
     const watched = h('span', { class: 'say watched' });
-    const edge = btn('edge', 'Starts here', '');
+    const edge = btn('edge', 'Lecture starts here', '');
     const usual = btn('usual', 'Usual times', 'Go back to the usual intro and outro for this lecture');
     edge.hidden = usual.hidden = true;
     const previousLecture = btn('previous-lecture', 'Previous lecture', '');
@@ -367,8 +367,8 @@ export class OverlayPanel {
     if (vm.edge && e.edge.dataset.edge !== vm.edge) {
       e.edge.dataset.edge = vm.edge;
       const start = vm.edge === 'start';
-      e.edge.replaceChildren(h('span', { text: start ? 'Starts here' : 'Ends here' }));
-      e.edge.setAttribute('aria-label', start ? 'Starts here' : 'Ends here');
+      e.edge.replaceChildren(h('span', { text: start ? 'Lecture starts here' : 'Lecture ends here' }));
+      e.edge.setAttribute('aria-label', start ? 'Lecture starts here' : 'Lecture ends here');
       e.edge.title = start
         ? 'This lecture really starts here: begin here next time, and leave what is before out of the watched %'
         : 'This lecture really ends here: leave what is after out of the watched %';

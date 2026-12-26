@@ -129,7 +129,7 @@ export default function TrackingSection() {
           onChange={(v) => setTracking({ introMode: v as IntroMode, ...(v !== 'off' && !t.skipIntroMin ? { skipIntroMin: 5 } : {}) })}
         />
       </Row>
-      <Row label="Intro length" help="Only for recordings longer than 15 minutes. One lecture can have its own: press Starts here or Ends here under More on the player.">
+      <Row label="Intro length" help="Only for recordings longer than 15 minutes. One lecture can have its own: press Lecture starts here (or Lecture ends here, later on) under More on the player.">
         <div className={introMode === 'off' ? 'opacity-50 pointer-events-none' : ''} aria-disabled={introMode === 'off'}>
           <Segmented
             size="sm"

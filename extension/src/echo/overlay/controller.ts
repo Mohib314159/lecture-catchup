@@ -58,8 +58,11 @@ export interface ControllerDeps {
   /** Save this lecture's own start / end. */
   setEdges?(edges: Edges): void;
   storedEdges?(): Edges | undefined;
-  /** lc:captures as last seen, so a note can be written while the page is closing (no time to read first). */
-  storedCaptures?(): unknown;
+  /**
+   * lc:captures as last seen, so a note can be written while the page is closing (no time to read first).
+   * Undefined when it was never read.
+   */
+  storedCaptures?(): { list: unknown } | undefined;
   /** Position saved by an EARLIER visit (storage only). The merged view can already hold this page's own position 0. */
   storedPositionSec?(): number | undefined;
 }
@@ -112,6 +115,8 @@ export class LessonOverlayController {
   private boundVideo: HTMLVideoElement | null = null;
   private destroyed = false;
   private leaving = false;
+  /** Changes to the captures still being written, in order. */
+  private unsaved: ((stored: unknown) => CaptureEvent[])[] = [];
   private pendingEdges: { edges: Edges; timer: ReturnType<typeof setTimeout> } | null = null;
   private lastEventStep = 0;
   private readonly onVideoEvent = (e?: Event) => {
@@ -614,19 +619,26 @@ export class LessonOverlayController {
   /** One write after another, so a quick second change never works on an old list. */
   private updateCaptures(change: (stored: unknown) => CaptureEvent[], said?: string): void {
     const key = STORAGE_KEYS.captures;
-    if (this.leaving && this.deps.storedCaptures) {
-      // Write at once: a closing page doesn't live long enough to read the list first.
+    const seen = this.leaving ? this.deps.storedCaptures?.() : undefined;
+    if (seen) {
+      // Write at once: a closing page doesn't live long enough to read the list first. Whatever was still on its
+      // way goes in too, and is dropped from the queue so that it can't write an older list over this one.
+      const list = [...this.unsaved, change].reduce<unknown>((stored, c) => c(stored), seen.list);
+      this.unsaved = [];
       try {
-        void chrome.storage.local.set({ [key]: change(this.deps.storedCaptures()) }).catch(() => undefined);
+        void chrome.storage.local.set({ [key]: list }).catch(() => undefined);
       } catch {
         /* context invalidated */
       }
       return;
     }
+    this.unsaved.push(change);
     this.capturesChain = this.capturesChain
       .then(async () => {
         const got = await chrome.storage.local.get(key);
+        if (!this.unsaved.includes(change)) return;
         await chrome.storage.local.set({ [key]: change(got[key]) });
+        this.unsaved = this.unsaved.filter((c) => c !== change);
         if (said && !this.destroyed) this.panel.showBanner({ id: 'captured', text: said, timeoutMs: 2500 });
       })
       .catch(() => {

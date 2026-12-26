@@ -70,7 +70,8 @@ let stale: { lessonId: string; video: HTMLVideoElement; src: string; until: numb
 const STALE_VIDEO_MS = 15_000;
 
 let storedMap: WatchMap = {};
-let storedCaptures: unknown;
+/** lc:captures as last read. Unset until it really was: writing over a list never seen would wipe it. */
+let storedCaptures: { list: unknown } | undefined;
 let lastFlush = 0;
 let flushChain: Promise<void> = Promise.resolve();
 
@@ -220,7 +221,7 @@ function meta(): WatchMeta | null {
 async function loadStored(): Promise<void> {
   try {
     const got = await chrome.storage.local.get([STORAGE_KEYS.watch, STORAGE_KEYS.state, STORAGE_KEYS.captures]);
-    storedCaptures = got[STORAGE_KEYS.captures];
+    storedCaptures = { list: got[STORAGE_KEYS.captures] };
     storedMap = (got[STORAGE_KEYS.watch] as WatchMap | undefined) ?? {};
     appState = readState(got[STORAGE_KEYS.state]) ?? appState;
     overlay?.refreshContext();
@@ -443,7 +444,7 @@ function tick(): void {
 
 function onStorageChanged(changes: Record<string, chrome.storage.StorageChange>, area: string): void {
   if (area !== 'local') return;
-  if (changes[STORAGE_KEYS.captures]) storedCaptures = changes[STORAGE_KEYS.captures].newValue;
+  if (changes[STORAGE_KEYS.captures]) storedCaptures = { list: changes[STORAGE_KEYS.captures].newValue };
   if (changes[STORAGE_KEYS.watch]) storedMap = (changes[STORAGE_KEYS.watch].newValue as WatchMap | undefined) ?? {};
   if (changes[STORAGE_KEYS.state]) {
     const raw = changes[STORAGE_KEYS.state].newValue;

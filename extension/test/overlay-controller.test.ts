@@ -46,7 +46,7 @@ interface Harness {
   st: { duration: number; currentTime: number; paused: boolean; ended: boolean; playbackRate: number };
 }
 
-function setup(state: AppState, viewOver: Partial<TrackedWatchRecord> = {}, lessonId = LESSON): Harness {
+function setup(state: AppState, viewOver: Partial<TrackedWatchRecord> = {}, lessonId = LESSON, more: Partial<ControllerDeps> = {}): Harness {
   const store: Record<string, unknown> = {};
   (globalThis as unknown as { chrome: unknown }).chrome = {
     storage: {
@@ -89,6 +89,7 @@ function setup(state: AppState, viewOver: Partial<TrackedWatchRecord> = {}, less
     newId: () => `id${++n}`,
     send,
     assign: vi.fn(),
+    ...more,
   };
   const ctl = new LessonOverlayController(deps);
   const host = document.querySelector('[data-lc-overlay]') as HTMLElement;
@@ -984,12 +985,42 @@ describe('a half-written note', () => {
     await flush();
     expect(h.store['lc:captures']).toMatchObject([{ kind: 'note', sec: 700, text: 'why is it compact' }]);
   });
+
+  const write = (h: Harness, text: string) => {
+    h.st.currentTime = 700;
+    h.ctl.tick();
+    (q(h, '[data-act="note"]') as HTMLButtonElement).click();
+    (q(h, '.form textarea') as HTMLTextAreaElement).value = text;
+  };
+  const saved = (h: Harness) => (h.store['lc:captures'] as { kind: string; text?: string }[]).map((c) => c.text ?? c.kind);
+
+  it('never replaces notes this page has not read', async () => {
+    const h = setup(linkedState(), {}, LESSON, { storedCaptures: () => undefined });
+    h.store['lc:captures'] = [{ kind: 'note', id: 'old', lessonId: 'L0', sec: 5, at: '2026-12-11T10:00:00.000Z', text: 'from last week' }];
+    write(h, 'new one');
+    h.ctl.keepDraft();
+    await flush();
+    expect(saved(h)).toEqual(['from last week', 'new one']);
+  });
+
+  it('keeps a bookmark that was still being saved when the page closed', async () => {
+    const old = [{ kind: 'note', id: 'old', lessonId: 'L0', sec: 5, at: '2026-12-11T10:00:00.000Z', text: 'from last week' }];
+    const h = setup(linkedState(), {}, LESSON, { storedCaptures: () => ({ list: old }) });
+    h.store['lc:captures'] = old;
+    h.st.currentTime = 650;
+    h.ctl.tick();
+    (q(h, '[data-act="bookmark"]') as HTMLButtonElement).click();
+    write(h, 'new one');
+    h.ctl.keepDraft();
+    await flush();
+    expect(saved(h)).toEqual(['from last week', 'bookmark', 'new one']);
+  });
 });
 
 describe('a lecture with its own start', () => {
   const press = (h: Harness, act: string) => (q(h, `[data-act="${act}"]`) as HTMLButtonElement).click();
 
-  it('"Starts here" is saved after the Undo window, and Undo leaves nothing', async () => {
+  it('"Lecture starts here" is saved after the Undo window, and Undo leaves nothing', async () => {
     vi.useFakeTimers();
     const h = setup(linkedState());
     h.st.currentTime = 700;
