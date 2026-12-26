@@ -9,8 +9,9 @@ import { formatDate } from '../../lib/format';
 import { dialogOpen, isTypingTarget } from '../../lib/keys';
 import { navigate, useRouteParam } from '../../router';
 import { loadFonts } from '../../share/fonts';
-import { PictureMaker, usePicture } from '../../share/PictureMaker';
-import type { DamageFacts } from '../../share/types';
+import { PictureMaker, usePicture, type Drawing } from '../../share/PictureMaker';
+import { renderPicture } from '../../share/render';
+import type { DamageFacts, Look } from '../../share/types';
 import { hours, plural } from '../../share/words';
 import { useAppState, usePlan } from '../../state/store';
 import { closeToPrevious } from '../../state/viewState';
@@ -94,10 +95,15 @@ function Head({ look, hero, date }: { look: string; hero: Hero; date: string }) 
 
 const altOf = (f: Omit<DamageFacts, 'details'>) => `${plural(f.lectures, 'lecture')} behind. About ${hours(f.studyMin)} of work.${f.caughtUp ? ` Caught up ${f.caughtUp}, in theory.` : ''}`;
 
+const drawingOf = (look: Look, facts: Omit<DamageFacts, 'details'>): Drawing => ({
+  key: JSON.stringify([look, facts]),
+  png: (size, details) => renderPicture('damage', look, size, { ...facts, details }),
+});
+
 /** The picture as it would come out now, small. It is the way in to making one. */
 function Thumb({ facts }: { facts: Omit<DamageFacts, 'details'> }) {
   const look = useLook();
-  const { picture } = usePicture('damage', look, 'chat', { ...facts, details: {} });
+  const { picture } = usePicture(drawingOf(look, facts), 'chat', {});
   return (
     <button type="button" className="dm-thumb" onClick={() => navigate('damage', 'picture')}>
       <span className="dm-paper">{picture && <img src={picture.url} alt="" />}</span>
@@ -141,7 +147,7 @@ export default function DamageView() {
               Back
             </button>
           </div>
-          <PictureMaker kind="damage" look={look} facts={facts} extras={extras} alt={altOf(facts)} fileName="lectures-behind" />
+          <PictureMaker drawing={drawingOf(look, facts)} extras={extras} alt={altOf(facts)} fileName="lectures-behind" />
         </div>
       </div>
     );

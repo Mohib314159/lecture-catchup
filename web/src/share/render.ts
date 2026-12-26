@@ -3,8 +3,9 @@ import * as band from './cards/band';
 import * as classic from './cards/classic';
 import * as pad from './cards/pad';
 import * as proof from './cards/proof';
-import { SIZES, type Ctx, type Size, type SizeId } from './draw';
+import type { Ctx, Size, SizeId } from './draw';
 import { loadFonts } from './fonts';
+import { toPng } from './png';
 import type { DamageFacts, Look } from './types';
 
 export interface Pictures {
@@ -17,12 +18,5 @@ const CARDS: Record<Look, Record<PictureKind, Draw>> = { band, pad, proof, class
 
 export async function renderPicture<K extends PictureKind>(kind: K, look: Look, size: SizeId, facts: Pictures[K]): Promise<Blob> {
   await loadFonts(look);
-  const s = SIZES[size];
-  const canvas = document.createElement('canvas');
-  canvas.width = s.w;
-  canvas.height = s.h;
-  const c = canvas.getContext('2d');
-  if (!c) throw new Error('No canvas');
-  CARDS[look][kind](c, s, facts as never);
-  return new Promise((ok, no) => canvas.toBlob((b) => (b ? ok(b) : no(new Error('No picture'))), 'image/png'));
+  return toPng(size, (c, s) => CARDS[look][kind](c, s, facts as never));
 }

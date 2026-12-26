@@ -4,22 +4,24 @@
  */
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { SizeId } from './draw';
-import { renderPicture, type PictureKind, type Pictures } from './render';
-import type { Details, Look } from './types';
+import type { Details } from './types';
 import './picture.css';
 
 /** What there is to switch on, besides the student's name and university, which are typed in. */
 export interface Extras {
   modules?: { name: string; code?: string; left: number }[];
   deadlines?: string[];
+  deadlinesLabel?: string;
 }
 
-type FactsOf<K extends PictureKind> = Omit<Pictures[K], 'details'>;
+/** Something that can be drawn. `key` changes whenever the picture would. */
+export interface Drawing {
+  key: string;
+  png: (size: SizeId, details: Details) => Promise<Blob>;
+}
 
-interface Props<K extends PictureKind> {
-  kind: K;
-  look: Look;
-  facts: FactsOf<K>;
+interface Props {
+  drawing: Drawing;
   /** The picture in words, for anyone who cannot see it. */
   alt: string;
   /** Without '.png'. */
@@ -49,13 +51,13 @@ export function detailsFrom(on: Partial<Record<SwitchId, boolean>>, typed: { nam
 }
 
 /** The PNG of what is chosen now, and a link to show it. The old one stays up until the new one is ready. */
-export function usePicture<K extends PictureKind>(kind: K, look: Look, size: SizeId, facts: Pictures[K]) {
+export function usePicture(drawing: Drawing, size: SizeId, details: Details) {
   const [picture, setPicture] = useState<{ blob: Blob; url: string } | null>(null);
   const [failed, setFailed] = useState(false);
-  const key = JSON.stringify([kind, look, size, facts]);
+  const key = JSON.stringify([drawing.key, size, details]);
   useEffect(() => {
     let live = true;
-    renderPicture(kind, look, size, facts).then(
+    drawing.png(size, details).then(
       (blob) => live && (setFailed(false), setPicture({ blob, url: URL.createObjectURL(blob) })),
       () => live && setFailed(true),
     );
@@ -66,7 +68,7 @@ export function usePicture<K extends PictureKind>(kind: K, look: Look, size: Siz
   return { picture, failed };
 }
 
-export function PictureMaker<K extends PictureKind>({ kind, look, facts, alt, fileName, extras = {} }: Props<K>) {
+export function PictureMaker({ drawing, alt, fileName, extras = {} }: Props) {
   const [size, setSize] = useState<SizeId>('chat');
   const [on, setOn] = useState<Partial<Record<SwitchId, boolean>>>({});
   const [typed, setTyped] = useState({ name: '', university: '' });
@@ -74,7 +76,7 @@ export function PictureMaker<K extends PictureKind>({ kind, look, facts, alt, fi
   const timer = useRef<ReturnType<typeof setTimeout>>();
   const id = useId();
   const details = useMemo(() => detailsFrom(on, typed, extras), [on, typed, extras]);
-  const { picture, failed } = usePicture(kind, look, size, { ...facts, details } as Pictures[K]);
+  const { picture, failed } = usePicture(drawing, size, details);
 
   const say = (text: string) => {
     setSaid(text);
@@ -108,7 +110,7 @@ export function PictureMaker<K extends PictureKind>({ kind, look, facts, alt, fi
   const switches: { id: SwitchId; label: string }[] = [
     ...(has ? [{ id: 'modules' as const, label: 'Module names' }] : []),
     ...(has && extras.modules!.some((m) => m.code) ? [{ id: 'codes' as const, label: 'Module codes' }] : []),
-    ...(extras.deadlines?.length ? [{ id: 'deadlines' as const, label: 'Next due dates' }] : []),
+    ...(extras.deadlines?.length ? [{ id: 'deadlines' as const, label: extras.deadlinesLabel ?? 'Next due dates' }] : []),
     { id: 'name', label: 'My name' },
     { id: 'university', label: 'My university' },
   ];
@@ -158,7 +160,7 @@ export function PictureMaker<K extends PictureKind>({ kind, look, facts, alt, fi
           </button>
         </div>
         <p className="pm-said" role="status">
-          {said || 'Drawn on this computer. It goes nowhere unless you send it.'}
+          {said || 'Drawn on this device. It goes nowhere unless you send it.'}
         </p>
       </div>
     </div>

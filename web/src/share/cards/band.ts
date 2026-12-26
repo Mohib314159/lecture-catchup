@@ -3,30 +3,31 @@ import { block, clip, DISPLAY, fitPx, setFont, wrap, type Ctx, type Size, type T
 import { ADDRESS, type DamageFacts, type Details } from '../types';
 import { hours, plural } from '../words';
 
-const PURPLE = '#bb91ff';
-const BLACK = '#141517';
-const INK = '#120c1c';
-const SOFT = '#a2a4a8';
-const WHITE = '#f2f2f0';
-const M = 72;
+export const PURPLE = '#bb91ff';
+export const BLACK = '#141517';
+export const INK = '#120c1c';
+export const SOFT = '#a2a4a8';
+export const WHITE = '#f2f2f0';
+export const M = 72;
 
-const heavy: TextStyle = { family: DISPLAY, weight: 800, track: -0.045 };
-const bold: TextStyle = { family: DISPLAY, weight: 700, track: -0.02 };
-const plain: TextStyle = { family: DISPLAY, weight: 500, track: -0.01 };
+export const heavy: TextStyle = { family: DISPLAY, weight: 800, track: -0.045 };
+export const bold: TextStyle = { family: DISPLAY, weight: 700, track: -0.02 };
+export const plain: TextStyle = { family: DISPLAY, weight: 500, track: -0.01 };
 
 /** The purple above, the near-black strip below, and the small print. Returns where the strip starts. */
-function frame(c: Ctx, { w, h }: Size, strip: number): number {
+export function frame(c: Ctx, { w, h }: Size, strip: number, address = ADDRESS): number {
   c.fillStyle = BLACK;
   c.fillRect(0, 0, w, h);
   c.fillStyle = PURPLE;
   c.fillRect(0, 0, w, h - strip);
   c.textBaseline = 'alphabetic';
   c.textAlign = 'left';
-  setFont(c, 29, plain);
   c.fillStyle = SOFT;
-  c.fillText('Estimated by Catch-up', M, h - 58);
+  const by = 'Estimated by Catch-up';
+  setFont(c, fitPx(c, `${by} __ ${address}`, w - 2 * M, plain, 29), plain); // one line, however long the address
+  c.fillText(by, M, h - 58);
   c.textAlign = 'right';
-  c.fillText(ADDRESS, w - M, h - 58);
+  c.fillText(address, w - M, h - 58);
   c.textAlign = 'left';
   return h - strip;
 }
@@ -41,7 +42,7 @@ export function detailLines(d: Details): string[] {
 }
 
 /** Switched-on details in small type, each on at most two lines. Returns the height they need, or draws them. */
-function details(c: Ctx, lines: string[], y: number, width: number, draw = true): number {
+export function details(c: Ctx, lines: string[], y: number, width: number, draw = true): number {
   setFont(c, 31, plain);
   c.fillStyle = SOFT;
   let n = 0;
