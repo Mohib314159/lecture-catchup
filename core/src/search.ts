@@ -11,6 +11,7 @@
  * - find() is what the app shows: documents with every term first, then the closest ones, marked `partial`.
  *   search() alone never invents matches: a document is returned only if every term really occurs in it.
  */
+import { teachingWeek } from './notes-match';
 import type { AppState, LibraryResource, ModuleId, NoteTarget } from './types';
 
 /* ------------------------------------------------------------------ */
@@ -159,6 +160,7 @@ export function parseQuery(q: string): ParsedQuery {
   let prefix: ParsedQuery['prefix'] = null;
   const re = /"([^"]*)("|$)|([^\s"]+)/g;
   const endsOpen = !/\s$/.test(q);
+  q = q.replace(/\b(?:lect?)\.?\s*(?=\d)/gi, 'lecture ').replace(/\bwk\.?\s*(?=\d)/gi, 'week ');
   let m: RegExpExecArray | null;
   const looseSeq: { terms: string[] }[] = [];
   let lastKind: 'word' | 'phrase' | null = null;
@@ -217,6 +219,9 @@ interface Stored {
 
 type Posting = [number, number, number]; // tf per field: title, body, text
 
+/** Words that a number names something after: "week 4" should find week 4 before anything else with a 4 in it. */
+const NUMBERED = new Set(terms('lecture week sheet question chapter'));
+
 const clean = (s: string | undefined) => (s ?? '').replace(/\s+/g, ' ').trim();
 
 /** With fewer hits than this, the closest matches are added: at most CLOSEST_HITS, none scoring under this share of the best. */
@@ -225,7 +230,7 @@ const CLOSEST_HITS = 20;
 const CLOSEST_SHARE = 0.4;
 
 /** Shortest word that is ever matched by a close spelling. */
-const MIN_CLOSE_LEN = 5;
+const MIN_CLOSE_LEN = 4;
 const MAX_CLOSE_TERMS = 5;
 
 /** Letters to change, add, drop or swap to turn a into b; anything over `max` is returned as max + 1. */
@@ -369,6 +374,16 @@ export class SearchIndex {
    * matches. So a whole question finds its page although no page repeats all of its words.
    */
   find(query: string, filters: SearchFilters = {}): SearchHit[] {
+    // One or two letters of the next word say nothing yet: whatever matches them in full goes on top of what was
+    // already there, so the list does not empty and jump while the word is being typed.
+    const started = /^(.*\S\s+)\p{L}{1,2}$/u.exec(query);
+    if (!started) return this.closest(query, filters);
+    const full = this.search(query, filters);
+    const have = new Set(full.map((h) => h.doc.id));
+    return [...full, ...this.closest(started[1], filters).filter((h) => !have.has(h.doc.id))].slice(0, filters.limit ?? 100);
+  }
+
+  private closest(query: string, filters: SearchFilters): SearchHit[] {
     const all = this.search(query, filters);
     if (all.length >= ENOUGH_HITS) return all;
     const have = new Set(all.map((h) => h.doc.id));
@@ -393,7 +408,8 @@ export class SearchIndex {
   private rank(pq: ParsedQuery, filters: SearchFilters, any: boolean): SearchHit[] {
     const groups: { terms: string[]; exact: boolean; word: boolean }[] = []; // each group: alternatives for one required term
     const expand = (term: string, prefix: boolean): string[] => {
-      if (!prefix || term.length < 2) return [term];
+      // A number that exists is meant as it stands: "l1" is not also lectures 10 to 19.
+      if (!prefix || term.length < 2 || (/^l?\d+$/.test(term) && this.post.has(term))) return [term];
       const out: string[] = [];
       for (const k of this.post.keys()) {
         if (k.startsWith(term)) out.push(k);
@@ -474,6 +490,8 @@ export class SearchIndex {
       }
       // A phrase that occurs verbatim in the title is a strong signal.
       if (pq.phrases.length && pq.phrases.every((ph) => findPhrase(tokenize(st.f.title), ph, false).length)) score *= 1.25;
+      const named = pq.words.flatMap((w, i) => (NUMBERED.has(w) && /^\d+$/.test(pq.words[i + 1] ?? '') ? [[w, pq.words[i + 1]]] : []));
+      if (named.some((n) => findPhrase(tokenize(`${st.f.title} . ${st.f.body}`), n, false).length)) score *= 2;
       hits.push({ doc: st.doc, score, titleRanges: [], snippet: undefined, ...(close ? { close: true as const } : {}) });
     }
 
@@ -600,14 +618,19 @@ export function buildDocs(state: AppState, resources: LibraryResource[] = []): S
   const modName = (id?: string) => (id ? mod.get(id)?.name : undefined);
   const out: SearchDoc[] = [];
 
+  const recorded = new Map<string, (string | undefined)[]>();
+  for (const l of state.lectures) recorded.set(l.moduleId, [...(recorded.get(l.moduleId) ?? []), l.recordedAt]);
+
   for (const l of state.lectures) {
     const m = mod.get(l.moduleId);
+    const week = teachingWeek(l.recordedAt, recorded.get(l.moduleId)!);
     out.push({
       id: `lecture:${l.id}`,
       type: 'lecture',
       moduleId: l.moduleId,
       title: l.title,
-      body: [`Lecture ${l.index}`, m?.name, m?.code].filter(Boolean).join(' '),
+      // "l18" and "week 4" are how students name a lecture.
+      body: [`Lecture ${l.index} L${l.index}`, week && `Week ${week}`, m?.name, m?.code].filter(Boolean).join(' '),
       source: `${m?.name ?? 'Module'} · Lecture ${l.index}`,
       target: { kind: 'lecture', lectureId: l.id },
     });
@@ -690,7 +713,7 @@ export function buildDocs(state: AppState, resources: LibraryResource[] = []): S
       type: 'resource',
       moduleId: r.moduleId,
       title: r.title,
-      body: [r.kind, r.section, modName(r.moduleId)].filter(Boolean).join(' '),
+      body: [r.kind, r.section, r.week && `Week ${r.week}`, modName(r.moduleId)].filter(Boolean).join(' '),
       source: `${modName(r.moduleId) ?? 'Library'} · ${r.kind}${r.section ? ` · ${r.section}` : ''}`,
       target: { kind: 'resource', resourceId: r.id },
     });
