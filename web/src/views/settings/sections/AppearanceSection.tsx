@@ -1,6 +1,6 @@
 /**
- * Settings > Appearance: the look and the colour palette (saved in prefs.appearance, so they follow you between
- * the website and the extension) and, on the original look with Night, the night-sky backdrop (this device only).
+ * Settings > Appearance: the look and its colours (a palette, or light and dark on the pad and LaTeX looks; saved in
+ * prefs.appearance, so they follow you between the website and the extension) and, on the original look with Night, the night-sky backdrop (this device only).
  */
 import { useState } from 'react';
 import { Check } from 'lucide-react';
@@ -8,12 +8,25 @@ import { prefsOf } from '@core';
 import { mutate, useAppState } from '../../../state/store';
 import { onArrows } from '../../../components/ui/arrows';
 import { Segmented } from '../../../components/ui';
-import { paletteOf, setBackdrop, setPaletteLocal, storedBackdrop, LIGHT_LOOKS, useLook, type Backdrop, type Palette } from '../../../components/shell/appearance';
-import { LookPicker } from '../../../components/shell/LookPicker';
+import { paletteOf, PAPER_LOOKS, setBackdrop, setPaletteLocal, storedBackdrop, useLook, useShade, type Backdrop, type Look, type Palette, type Shade } from '../../../components/shell/appearance';
+import { chooseShade, LookPicker } from '../../../components/shell/LookPicker';
 import { Row, Section } from '../parts';
 
+interface Colours<Id extends string> {
+  id: Id;
+  name: string;
+  blurb: string;
+  bg: string;
+  surface: string;
+  line: string;
+  ink: string;
+  muted: string;
+  accent: string;
+  dots: string[];
+}
+
 /** Swatch colours are literal on purpose: each card previews its own palette whatever is active. */
-const OPTIONS: { id: Palette; name: string; blurb: string; bg: string; surface: string; line: string; ink: string; muted: string; accent: string; dots: string[] }[] = [
+const OPTIONS: Colours<Palette>[] = [
   {
     id: 'night',
     name: 'Night',
@@ -38,10 +51,22 @@ const OPTIONS: { id: Palette; name: string; blurb: string; bg: string; surface: 
 ];
 
 /** What each palette becomes in the newer looks (topnav.css): one purple for everything, no teal. */
-const NEW_LOOK: Record<Palette, Partial<(typeof OPTIONS)[number]>> = {
+const NEW_LOOK: Record<Palette, Partial<Colours<Palette>>> = {
   night: { blurb: 'Near-black and purple.', bg: '#141517', surface: '#1B1C1F', line: '#2D2F33', ink: '#F2F2F0', muted: '#A2A4A8', accent: '#BB91FF', dots: ['#8B9CF7', '#FF754A', '#E5B25D'] },
   stone: { blurb: 'Warm graphite and purple.', accent: '#BB91FF', dots: ['#97A6F2', '#F37952', '#E2B467'] },
   paper: { blurb: 'Off-white and ink, with purple.', accent: '#6B3FC9', dots: ['#4A5FD0', '#BF4213', '#9A6410'] },
+};
+
+/** The two looks that are light or dark (topnav.css, core/src/looks.ts). */
+const SHADES: Partial<Record<Look, Colours<Shade>[]>> = {
+  pad: [
+    { id: 'light', name: 'Light', blurb: 'Bright paper on cream.', bg: '#F5F3EE', surface: '#FFB52E', line: '#E3DFD6', ink: '#1C1A17', muted: '#69645B', accent: '#1C1A17', dots: ['#6A94F7', '#FF7F6B'] },
+    { id: 'dark', name: 'Dark', blurb: 'Deep paper on a dark desk.', bg: '#130D0B', surface: '#81282F', line: '#3E3230', ink: '#EFE6DB', muted: '#AB9F97', accent: '#EFE6DB', dots: ['#8D5B1C', '#944F63'] },
+  ],
+  proof: [
+    { id: 'light', name: 'Light', blurb: 'Black on white.', bg: '#FFFFFF', surface: '#FFFFFF', line: '#E3DFD6', ink: '#111111', muted: '#454545', accent: '#111111', dots: ['#C40000', '#C40000'] },
+    { id: 'dark', name: 'Dark', blurb: 'Off-white on black, with red.', bg: '#0D0D0D', surface: '#0D0D0D', line: '#303030', ink: '#E5E1D8', muted: '#A19E98', accent: '#E5E1D8', dots: ['#E97871', '#E97871'] },
+  ],
 };
 
 function choose(p: Palette) {
@@ -53,7 +78,7 @@ function choose(p: Palette) {
   });
 }
 
-function Swatch({ o, selected, onPick }: { o: (typeof OPTIONS)[number]; selected: boolean; onPick: () => void }) {
+function Swatch({ o, selected, onPick }: { o: Colours<string>; selected: boolean; onPick: () => void }) {
   return (
     <button
       type="button"
@@ -75,8 +100,8 @@ function Swatch({ o, selected, onPick }: { o: (typeof OPTIONS)[number]; selected
           <div className="h-2.5 w-20 rounded-full" style={{ background: o.ink }} />
           <div className="mt-1 h-3.5 w-14 rounded" style={{ background: o.accent }} />
           <div className="mt-auto flex flex-col gap-1">
-            {o.dots.slice(0, 2).map((d) => (
-              <div key={d} className="flex items-center gap-1.5">
+            {o.dots.slice(0, 2).map((d, i) => (
+              <div key={i} className="flex items-center gap-1.5">
                 <span className="h-1.5 w-1.5 rounded-full" style={{ background: d }} />
                 <span className="h-1 flex-1 rounded-full" style={{ background: o.muted, opacity: 0.45 }} />
               </div>
@@ -102,13 +127,18 @@ function Swatch({ o, selected, onPick }: { o: (typeof OPTIONS)[number]; selected
 export default function AppearanceSection() {
   const look = useLook();
   const palette = useAppState(paletteOf);
+  const shade = useShade();
   const [backdrop, setB] = useState<Backdrop>(storedBackdrop);
 
   return (
     <Section title="Appearance" hint="How the whole app looks. Saved with your settings.">
       <LookPicker />
-      {LIGHT_LOOKS.includes(look) ? (
-        <p className="mt-4 text-sm text-ink-3">This look is light, so the app uses Paper. Your colour choice comes back with another look.</p>
+      {PAPER_LOOKS.includes(look) ? (
+      <div role="radiogroup" aria-label="Light or dark" onKeyDown={onArrows} className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-3">
+        {SHADES[look]?.map((o) => (
+          <Swatch key={o.id} o={o} selected={shade === o.id} onPick={() => chooseShade(o.id)} />
+        ))}
+      </div>
       ) : (
       <div role="radiogroup" aria-label="Palette" onKeyDown={onArrows} className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-3">
         {OPTIONS.map((o) => (look === 'classic' ? o : { ...o, ...NEW_LOOK[o.id] })).map((o) => (

@@ -51,6 +51,31 @@ describe('CommandPalette', () => {
     expect(getState().modules.length).toBeGreaterThan(0);
   });
 
+  it('finds dark and light, only for the looks that have them', () => {
+    const type = (value: string) => {
+      act(() => ui.openPalette());
+      fireEvent.change(screen.getByLabelText('Command'), { target: { value } });
+    };
+    const look = (l: 'band' | 'pad' | 'proof' | 'classic') => act(() => mutate((s) => ({ ...s, prefs: { ...s.prefs!, appearance: { ...s.prefs?.appearance, palette: 'stone', look: l } } })));
+    render(<CommandPalette />);
+    for (const l of ['band', 'classic'] as const) {
+      look(l);
+      type('dark');
+      expect(screen.queryByText('Switch to dark')).toBeNull();
+    }
+    for (const l of ['pad', 'proof'] as const) {
+      look(l);
+      type('dark');
+      expect(screen.getByRole('option', { selected: true }).textContent).toContain('Switch to dark');
+      fireEvent.keyDown(screen.getByLabelText('Command'), { key: 'Enter' });
+      expect(getState().prefs?.appearance).toMatchObject({ look: l, palette: 'stone', shade: 'dark' });
+      type('light');
+      expect(screen.getByRole('option', { selected: true }).textContent).toContain('Switch to light');
+      fireEvent.keyDown(screen.getByLabelText('Command'), { key: 'Enter' });
+      expect(getState().prefs?.appearance?.shade).toBe('light');
+    }
+  });
+
   it('puts the lecture that was typed above commands that only share some letters', async () => {
     mutate((st) => ({ ...st, lectures: st.lectures.map((l, i) => (i === 0 ? { ...l, title: 'Sleep' } : l)) }));
     render(<CommandPalette />);

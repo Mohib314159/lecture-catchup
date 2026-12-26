@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MODULE_COLORS } from '@core';
+import { DARK_PAPERS } from '@core/looks';
 import { PAD_INK, PAPERS, paperOf, stripStack } from './padModel';
 
 const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
@@ -21,6 +22,8 @@ describe('the pad paper', () => {
     expect(paperOf(MODULE_COLORS[1], 0)).toBe(PAPERS[1]);
     expect(paperOf('#123456', 9)).toBe(PAPERS[2]);
     expect(paperOf(undefined, -1)).toBe(PAPERS[0]);
+    expect(paperOf(MODULE_COLORS[1], 0, true)).toBe(DARK_PAPERS[1]);
+    expect(paperOf('#123456', 9, true)).toBe(DARK_PAPERS[2]);
   });
 });
 

@@ -4,6 +4,7 @@
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Check, ExternalLink, Pause, Play } from 'lucide-react';
+import { useShade } from '../../../components/shell/appearance';
 import { useOverallProgress } from '../../../lib/progress';
 import { formatDate, formatMin } from '../../../lib/format';
 import { ui } from '../../../lib/ui';
@@ -12,7 +13,7 @@ import type { Row } from '../model';
 import { openResumeTarget, useResumeOffer } from '../ResumeCard';
 import { RowActions } from '../TaskList';
 import type { Hero, HeroAction } from './hero';
-import { paperOf, stripStack } from './padModel';
+import { BLANK, DARK_BLANK, paperOf, stripStack } from './padModel';
 import { Rest, Urgent, useClassCount, useRevisitDue } from './parts';
 import type { TodayLookProps } from './types';
 import { finishWords, lastDone, overWords, rowNote, totalsWords, yesterdayWords } from './words';
@@ -26,8 +27,9 @@ import './pad.css';
 const ICONS = { play: Play, check: Check, open: ExternalLink } as const;
 
 function usePaper(p: TodayLookProps) {
+  const dark = useShade() === 'dark';
   const order = p.state.modules.filter((m) => !m.archived);
-  return (moduleId?: string, color?: string) => paperOf(color, order.findIndex((m) => m.id === moduleId));
+  return (moduleId?: string, color?: string) => paperOf(color, order.findIndex((m) => m.id === moduleId), dark);
 }
 
 function Go({ a }: { a: HeroAction }) {
@@ -68,6 +70,7 @@ function Sheet({ hero, date, color, under, flash }: { hero: Hero; date: string; 
       data-two={two || undefined}
       data-long={n > 40 || undefined}
       data-corner={done ? true : undefined}
+      data-blank={color === BLANK || color === DARK_BLANK || undefined}
       style={{ background: color, '--pd-n': Math.max(9, longest) } as CSSProperties}
     >
       <p className="pd-place">
@@ -333,10 +336,11 @@ function Foot({ p }: { p: TodayLookProps }) {
 export default function PadToday(p: TodayLookProps) {
   const { model, hero } = p;
   const paper = usePaper(p);
+  const blank = useShade() === 'dark' ? DARK_BLANK : BLANK;
   const row = p.heroRef && (p.state.lectures.find((l) => l.id === p.heroRef!.refId) ?? p.state.sheets.find((s) => s.id === p.heroRef!.refId));
   const module = row ? p.modules.get(row.moduleId) : undefined;
-  // A finished or empty day is a plain white sheet.
-  const color = module && (hero.state === 'next' || hero.state === 'timing' || (hero.state === 'session' && hero.color)) ? paper(module.id, module.color) : '#ffffff';
+  // A finished or empty day is a plain sheet, with no module's colour.
+  const color = module && (hero.state === 'next' || hero.state === 'timing' || (hero.state === 'session' && hero.color)) ? paper(module.id, module.color) : blank;
   const next = p.rows.find((r) => !r.done);
   const torn = useTear(p, color);
   return (

@@ -1,5 +1,5 @@
 /** Pure helpers for the tear-off pad: the paper colour of a module and how thick each strip under the sheet is. */
-import { MODULE_COLORS } from '@core';
+import { DARK_PAPERS, paperSlot } from '@core/looks';
 
 /**
  * One paper colour per core module colour, bright enough for dark ink. The teal slot comes out coral and the
@@ -7,13 +7,13 @@ import { MODULE_COLORS } from '@core';
  */
 export const PAPERS = ['#6A94F7', '#FF7F6B', '#FFB52E', '#F58FBB', '#BB91FF', '#6EC1F2', '#DDB397'];
 export const PAD_INK = '#1c1a17';
-
-const CORE = MODULE_COLORS.map((c) => c.toLowerCase());
+/** The plain sheet of a finished or empty day. */
+export const BLANK = '#ffffff';
+export const DARK_BLANK = '#38302c';
 
 /** By the stored colour when it is one of the core seven, else by the module's place in the list. */
-export function paperOf(color: string | undefined, place: number): string {
-  const i = CORE.indexOf((color ?? '').toLowerCase());
-  return PAPERS[(i >= 0 ? i : Math.max(0, place)) % PAPERS.length];
+export function paperOf(color: string | undefined, place: number, dark = false): string {
+  return (dark ? DARK_PAPERS : PAPERS)[paperSlot(color, place)];
 }
 
 /** Pixels per minute when there is room. */
