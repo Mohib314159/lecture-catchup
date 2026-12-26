@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildPrompt, nextUnlockInSec, normalizeUnlockMin, studyLevelOf, unlockLevel } from '../src/tutor';
+import { HINT_ONLY_RULES, actionLabel, actionPlaceholder, buildHandoffPrompt, buildPrompt, contextBlock, hintOnlyRules, nextUnlockInSec, normalizeUnlockMin, studyKind, studyLevelOf, unlockLevel, type AssistantAction, ACTION_LABEL, actionRequest, actionUnlocked, defaultMode, effectiveMode, recentHistory, systemInstructions } from '../src/tutor';
 
 const ctx = {
   moduleName: 'Algebra 3',
@@ -94,21 +94,8 @@ describe('prompts', () => {
   });
 });
 
-import {
-  ACTION_LABEL,
-  HINT_ONLY_RULES,
-  actionRequest,
-  actionUnlocked,
-  buildHandoffPrompt,
-  contextBlock,
-  defaultMode,
-  effectiveMode,
-  recentHistory,
-  systemInstructions,
-  type AssistantAction,
-} from '../src/tutor';
 
-const actx = { moduleName: 'Analysis 3', sheetTitle: 'Sheet 4', questionLabel: '2(b)', questionText: 'Show that f is uniformly continuous on [0,1].' };
+const actx = { studyLevel: 'second-year mathematics', moduleName: 'Analysis 3', sheetTitle: 'Sheet 4', questionLabel: '2(b)', questionText: 'Show that f is uniformly continuous on [0,1].' };
 const NON_SOLUTION: AssistantAction[] = ['chat', 'hint', 'check', 'concept', 'proof'];
 
 describe('assistant modes and gating', () => {
@@ -205,5 +192,39 @@ describe('assistant prompts', () => {
     const p = buildHandoffPrompt({ action: 'chat', mode: 'normal', text: 'next', ctx: {}, followUp: false, history: [{ role: 'user', text: 'earlier q' }, { role: 'assistant', text: 'earlier a' }] });
     expect(p).toContain('Me: earlier q');
     expect(p).toContain('You: earlier a');
+  });
+});
+
+describe('words that fit the subject', () => {
+  const prompt = (studyLevel: string | undefined, action: AssistantAction = 'proof', text = '') =>
+    buildHandoffPrompt({ action, mode: 'hint-only', text, ctx: { studyLevel, questionLabel: '2', sheetTitle: 'Week 3' }, followUp: false });
+
+  it('keeps proofs for mathematical subjects', () => {
+    for (const s of ['second-year mathematics', 'statistics', 'first-year physics']) {
+      expect(studyKind(s)).toBe('maths');
+      expect(actionLabel('proof', s)).toBe('Explain a proof');
+      expect(prompt(s)).toContain('Explain the proof I am looking at.');
+      expect(hintOnlyRules(s)).toEqual(HINT_ONLY_RULES);
+    }
+  });
+
+  it('says nothing about proofs to a psychology or history student', () => {
+    for (const s of ['first-year psychology', 'history', 'second-year economics']) {
+      expect(actionLabel('proof', s)).toBe('Explain an argument');
+      expect(actionPlaceholder('concept', s)).not.toContain('continuity');
+      for (const a of ['proof', 'check', 'hint', 'concept'] as const) expect(prompt(s, a)).not.toMatch(/proof|theorem|epsilon|subgroup|uniform continuity/i);
+      expect(prompt(s)).toContain('Sheet: Week 3');
+      expect(hintOnlyRules(s)).toHaveLength(HINT_ONLY_RULES.length);
+    }
+  });
+
+  it('uses words that suit anyone when the subject is not known', () => {
+    expect(actionLabel('proof', undefined)).toBe('Explain an argument');
+    expect(hintOnlyRules(undefined).join(' ')).toMatch(/proof, essay or answer/);
+  });
+
+  it('asks for the question when only its number is known', () => {
+    expect(prompt('history', 'hint')).toContain('ask me for it before answering');
+    expect(contextBlock({ questionLabel: '2', questionText: 'Why did Rome fall?' })).not.toContain('ask me for it');
   });
 });

@@ -223,3 +223,26 @@ describe('buildDocs', () => {
     expect(buildDocs(s, [{ ...res, removed: true }]).filter((d) => d.type === 'resource')).toEqual([]);
   });
 });
+
+describe('searching as a student types', () => {
+  const lecture = (id: string, title: string, body: string): SearchDoc => ({ id, type: 'lecture', title, body, source: '', target: { kind: 'notes' } });
+  const ix = new SearchIndex();
+  ix.add(lecture('sleep', 'Sleep', 'Lecture 4 L4 Week 2'));
+  ix.add(lecture('memory4', 'Memory 4', 'Lecture 18 L18 Week 9'));
+  ix.add(lecture('ten', 'Stress', 'Lecture 40 L40 Week 20'));
+  ix.add({ id: 'note', type: 'note', title: '', body: 'Why we forget: we do not forget things at random.', source: '', target: { kind: 'notes' } });
+  const ids = (q: string) => ix.find(q).map((h) => h.doc.id);
+
+  it('does not empty the list while the next word is being typed', () => {
+    for (const q of ['why do w', 'why do we f', 'why do we forget t']) expect(ids(q)[0]).toBe('note');
+  });
+  it('knows a lecture by its number', () => {
+    for (const q of ['l4', 'L4', 'lec 4', 'lecture 4']) expect(ids(q)[0]).toBe('sleep');
+    expect(ids('l4')).toEqual(['sleep']);
+    expect(ids('l18')[0]).toBe('memory4');
+    expect(ids('week 2')[0]).toBe('sleep');
+  });
+  it('forgives a slip in a four letter word', () => {
+    expect(ids('slep')[0]).toBe('sleep');
+  });
+});

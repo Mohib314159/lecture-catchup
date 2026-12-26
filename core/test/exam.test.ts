@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bestUse, lectureMatcher, lectureWorth, marksOf, readPaper, type StudyItem } from '../src/exam';
+import { bestUse, hasChoice, lectureMatcher, lectureWorth, marksOf, readPaper, type StudyItem } from '../src/exam';
 import type { PageLines } from '../src/question-extract';
 
 const page = (n: number, ...lines: (string | [number, string])[]): PageLines => ({ page: n, lines: lines.map((l, i) => (typeof l === 'string' ? { text: l, x: 72, y: 800 - i * 20 } : { x: l[0], text: l[1], y: 800 - i * 20 })) });
@@ -97,5 +97,25 @@ describe('bestUse', () => {
 
   it('takes what costs nothing and leaves what gains nothing', () => {
     expect([...bestUse([{ id: 'free', gain: 1, minutes: 0 }, { id: 'none', gain: 0, minutes: 0 }], 0)]).toEqual(['free']);
+  });
+});
+
+describe('essay papers', () => {
+  const economics = [page(1, 'EC106 Economics', 'Section A', '1. Define elasticity. [5]', '2. Define opportunity cost. [5]', '3. Define a public good. [5]', 'Section B', 'Answer ONE question.', '1. Discuss the effects of a minimum wage. [35]', '2. Are monopolies always bad? Discuss. [35]')];
+
+  it('keeps the sections apart when each starts again at 1', () => {
+    const got = readPaper(economics);
+    expect(got.map((q) => [q.label, q.marks])).toEqual([['A1', 5], ['A2', 5], ['A3', 5], ['B1', 35], ['B2', 35]]);
+    expect(got[2].text).not.toContain('Answer');
+  });
+  it('keeps a heading and its instructions out of the question above, when numbers carry on', () => {
+    const got = readPaper([page(1, '1. Describe working memory. (20 marks)', '2. What is conditioning? (10 marks)', 'Section B', 'Answer ONE question from this section.', '3. Discuss why we sleep. (50 marks)')]);
+    expect(got.map((q) => q.label)).toEqual(['1', '2', '3']);
+    expect(got[1].text).not.toContain('Section');
+  });
+  it('notices when a paper lets you choose', () => {
+    expect(hasChoice(economics)).toBe(true);
+    expect(hasChoice([page(1, 'Answer TWO questions. All questions carry equal marks.')])).toBe(true);
+    expect(hasChoice([page(1, 'Answer ALL questions.', 'Answer each question in the booklet.')])).toBe(false);
   });
 });

@@ -7,7 +7,7 @@
  * done here.
  */
 import { questionBlocks, type PageLines } from './question-extract';
-import { SMALL_WORDS, tokenize } from './search';
+import { SMALL_WORDS, terms, tokenize } from './search';
 
 export interface PaperQuestion {
   label: string;
@@ -69,10 +69,47 @@ function onePerPage(pages: PageLines[]): { label: string; lines: string[] }[] {
   return blocks;
 }
 
-const toQuestion = (b: { label: string; lines: string[] }): PaperQuestion => ({ label: b.label, marks: marksOf(b.lines), text: b.lines.join(' ').slice(0, 4000) });
+/** The next section's heading and instructions are not part of the question above them. */
+function toQuestion(b: { label: string; lines: string[] }): PaperQuestion {
+  const next = b.lines.findIndex((l, i) => i > 0 && HEADING.test(l.trim()));
+  const lines = next > 0 ? b.lines.slice(0, next) : b.lines;
+  return { label: b.label, marks: marksOf(lines), text: lines.join(' ').slice(0, 4000) };
+}
+
+/** "Section B", "Part 2: answer one question": where one set of questions ends and the next begins. */
+const HEADING = /^\s*(?:section|part)\s+([a-h]|[1-9]|i{1,3}|iv)\b\s*(?:[:.\-–—(].{0,60})?$/i;
+const NUMBERED = /^\s*(?:question|q)?\s*(\d{1,2})\s*(?:[.):]|\s(?=[\p{Lu}('"‘“[]))\s*(.*)$/iu;
+
+/** Essay papers often start again at 1 in each section: "A1", "A2", "B1". */
+function bySection(pages: PageLines[]): PaperQuestion[] {
+  const sections = new Map<string, { label: string; lines: string[] }[]>();
+  let name = '';
+  let blocks: { label: string; lines: string[] }[] = [];
+  for (const l of pages.flatMap((p) => p.lines)) {
+    const text = l.text.replace(/\s+/g, ' ').trim();
+    const heading = HEADING.exec(text);
+    if (heading) [name, blocks] = [heading[1].toUpperCase(), []];
+    else if (name && text) {
+      const m = NUMBERED.exec(text);
+      if (m && Number(m[1]) === blocks.length + 1) {
+        blocks.push({ label: `${name}${m[1]}`, lines: [m[2]] });
+        sections.set(name, blocks);
+      } else blocks.at(-1)?.lines.push(text);
+    }
+  }
+  return sections.size > 1 ? [...sections.values()].flat().map(toQuestion) : [];
+}
+
+/** Whether the paper says only some of its questions have to be answered. */
+export function hasChoice(pages: PageLines[]): boolean {
+  const text = pages.flatMap((p) => p.lines.map((l) => l.text)).join(' ').replace(/\s+/g, ' ');
+  return /\b(?:answer|attempt|choose)\s+(?:only\s+|any\s+|exactly\s+|just\s+)?(?:one|two|three|four|five|six|[1-9])\b/i.test(text);
+}
 
 /** The questions of a past paper with their marks, or [] when its numbering can't be followed. */
 export function readPaper(pages: PageLines[]): PaperQuestion[] {
+  const sectioned = bySection(pages);
+  if (sectioned.length) return sectioned;
   const marked = markedQuestions(pages);
   if (marked.length) return marked;
   const whole = questionBlocks(pages);
@@ -98,7 +135,9 @@ export interface LectureText {
 
 /** How much the whole question counts when one of its parts is matched. */
 const CONTEXT = 0.3;
-const subject = (text: string) => tokenize(text).map((w) => w.t).filter((w) => w.length > 1 && !SMALL_WORDS.has(w) && !/^\d+$/.test(w));
+/** How an essay question asks, not what it is about. */
+const ASKING = new Set(terms('discuss critically extent essay outline assess answer section marks following view'));
+const subject = (text: string) => tokenize(text).map((w) => w.t).filter((w) => w.length > 1 && !SMALL_WORDS.has(w) && !ASKING.has(w) && !/^\d+$/.test(w));
 
 function counts(text: string): Map<string, number> {
   const out = new Map<string, number>();
@@ -174,6 +213,8 @@ export interface ExamPaper {
   id: string;
   name: string;
   questions: MatchedQuestion[];
+  /** The paper says only some questions have to be answered. */
+  choice?: boolean;
 }
 
 export interface LectureWorth {

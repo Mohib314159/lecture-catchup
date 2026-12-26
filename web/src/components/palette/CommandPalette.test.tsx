@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, beforeEach } from 'vitest';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { CommandPalette } from './CommandPalette';
 import { ui } from '../../lib/ui';
-import { actions, getState } from '../../state/store';
+import { actions, getState, mutate } from '../../state/store';
 
 describe('CommandPalette', () => {
   afterEach(() => cleanup());
@@ -49,5 +49,14 @@ describe('CommandPalette', () => {
     expect(getState().modules.length).toBe(0);
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(getState().modules.length).toBeGreaterThan(0);
+  });
+
+  it('puts the lecture that was typed above commands that only share some letters', async () => {
+    mutate((st) => ({ ...st, lectures: st.lectures.map((l, i) => (i === 0 ? { ...l, title: 'Sleep' } : l)) }));
+    render(<CommandPalette />);
+    act(() => ui.openPalette());
+    fireEvent.change(screen.getByLabelText('Command'), { target: { value: 'sleep' } });
+    await waitFor(() => expect(screen.getByRole('option', { selected: true }).textContent).toContain('Sleep'));
+    expect(screen.getByRole('option', { selected: true }).textContent).not.toContain('Search everything');
   });
 });

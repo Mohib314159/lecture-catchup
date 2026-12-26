@@ -282,9 +282,19 @@ function PaletteBody() {
       })
       .filter((r) => r.score > -Infinity)
       .sort((x, y) => y.score - x.score);
+    // Letters scattered through a command's name must not beat the lecture or note that was asked for. A command
+    // is meant when every word typed starts one of its words; a module's name alone is not "add lectures to it".
+    const typed = q.toLowerCase().split(/\s+/);
+    const starts = (text: string, w: string) => text.toLowerCase().split(/[^\p{L}\p{N}]+/u).some((x) => x.startsWith(w));
+    const asked = scored.some(
+      ({ item }) =>
+        !item.disabled &&
+        typed.every((w) => starts(`${item.title} ${item.keywords ?? ''}`, w)) &&
+        (item.group !== 'Modules' || typed.some((w) => starts('add new lectures', w))),
+    );
     const out: { group: string; rows: { item: Item; indices: number[] }[] }[] = scored.length ? [{ group: 'Results', rows: scored }] : [];
     const q2 = query.trim();
-    const rows: { item: Item; indices: number[] }[] = [
+    const all: { item: Item; indices: number[] }[] = [
       {
         item: {
           id: 'search-all',
@@ -296,7 +306,8 @@ function PaletteBody() {
         },
         indices: [],
       },
-      ...search.results.slice(0, 5).map((h) => ({
+    ];
+    const hits = search.results.slice(0, 5).map((h) => ({
         item: {
           id: `search-hit-${h.doc.id}`,
           group: 'Search everything',
@@ -306,9 +317,9 @@ function PaletteBody() {
           run: () => openSearchTarget(h.doc.target),
         } as Item,
         indices: [],
-      })),
-    ];
-    out.push({ group: 'Search everything', rows });
+    }));
+    if (hits.length && !asked) out.unshift({ group: 'Search everything', rows: [...hits, ...all] });
+    else out.push({ group: 'Search everything', rows: [...all, ...hits] });
     return out;
   }, [items, query, recent, search.results]);
 

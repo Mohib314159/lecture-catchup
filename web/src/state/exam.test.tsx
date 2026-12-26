@@ -69,7 +69,7 @@ describe('the page', () => {
     render(<ExamView />);
     expect(screen.getByText('Start with past papers')).toBeTruthy();
     fireEvent.change(screen.getByLabelText('Past paper PDFs'), { target: { files: [file('exam_2024.pdf'), file('exam_2025.pdf'), file('scan.pdf')] } });
-    await waitFor(() => screen.getByText(/No questions found in scan/));
+    await waitFor(() => screen.getByText(/No numbered questions found in scan/));
     fireEvent.change(screen.getByLabelText(/Time I have/), { target: { value: '1' } });
     expect(first().getByText('1 lecture covers 75% of the past marks you have left to gain')).toBeTruthy();
     expect(first().getByText('Eigenvalues and eigenvectors')).toBeTruthy();
@@ -100,5 +100,18 @@ describe('the page', () => {
     expect(prepOf('la').papers).toHaveLength(0);
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
     expect(prepOf('la').papers).toHaveLength(1);
+  });
+
+  it('says so when a paper is a scan, and claims no marks that were not printed', async () => {
+    pdf.lines.set('pictures.pdf', ['']);
+    pdf.lines.set('essays.pdf', ['Answer ONE question.', '1. Why are eigenvalues useful? Discuss.', '2. Discuss the determinant.']);
+    render(<ExamView />);
+    fireEvent.change(screen.getByLabelText('Past paper PDFs'), { target: { files: [file('pictures.pdf'), file('essays.pdf')] } });
+    await waitFor(() => screen.getByText(/pictures is a scan/));
+    const page = document.body.textContent!;
+    expect(page).toContain('One paper is not much to go on');
+    expect(page).toContain('No marks are printed');
+    expect(page).toContain('only have to answer some');
+    expect(page).not.toMatch(/\d% of marks|past marks/);
   });
 });

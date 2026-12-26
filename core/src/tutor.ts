@@ -47,6 +47,17 @@ export function studyLevelOf(codes: readonly (string | undefined)[]): string | u
   return [level, subject].filter(Boolean).join(' ');
 }
 
+/**
+ * Which words fit: 'maths' for the subjects where proofs are the work, 'other' for every other known subject,
+ * 'any' when the codes don't say (words that suit anyone).
+ */
+export type StudyKind = 'maths' | 'other' | 'any';
+export function studyKind(studyLevel: string | undefined): StudyKind {
+  const s = studyLevel?.trim();
+  if (!s) return 'any';
+  return /\b(mathematics|statistics|computer science|physics|engineering)$/.test(s) ? 'maths' : 'other';
+}
+
 /** "a university student of second-year mathematics", or just "a university student" when that is all we know. */
 function student(studyLevel: string | undefined): string {
   const s = studyLevel?.trim();
@@ -179,6 +190,19 @@ export const ACTION_PLACEHOLDER: Record<AssistantAction, string> = {
   solution: 'Your attempt, to compare against (optional)',
 };
 
+/** The label for an action in this subject: only mathematical subjects have proofs to explain. */
+export function actionLabel(action: AssistantAction, studyLevel?: string): string {
+  return action === 'proof' && studyKind(studyLevel) !== 'maths' ? 'Explain an argument' : ACTION_LABEL[action];
+}
+
+export function actionPlaceholder(action: AssistantAction, studyLevel?: string): string {
+  if (studyKind(studyLevel) !== 'maths') {
+    if (action === 'concept') return 'Which concept or term?';
+    if (action === 'proof') return 'Which argument? Paste it or name it';
+  }
+  return ACTION_PLACEHOLDER[action];
+}
+
 /**
  * Help level (see unlockLevel) an action needs before it is offered without "Ask anyway".
  * Hints and checks are question-solving help (level 1); a full solution needs level 3.
@@ -240,17 +264,35 @@ export const HINT_ONLY_RULES: readonly string[] = [
   '- Keep replies short: a few sentences.',
 ];
 
-const LATEX_RULE = 'Use LaTeX for mathematics: \\( ... \\) inline and \\[ ... \\] for displayed formulas.';
+/** The same rules in words that fit the subject. Each version forbids at least as much as the one above. */
+export function hintOnlyRules(studyLevel?: string): readonly string[] {
+  const kind = studyKind(studyLevel);
+  if (kind === 'maths') return HINT_ONLY_RULES;
+  const [reveal, write] =
+    kind === 'other'
+      ? [
+          '- Never reveal the decisive point, the key argument, the crucial choice (of thesis, theory, method, study, example, evidence, ...), the final answer or a full solution.',
+          '- Never write out a complete answer, essay or argument, and never finish a calculation beyond the next step.',
+        ]
+      : [
+          '- Never reveal the decisive step or construction, the key idea or trick, the crucial choice (of method, theory, example, evidence, function, ...), the final answer or a full solution.',
+          '- Never write out a complete proof, essay or answer, and never finish a calculation beyond the next step.',
+        ];
+  return HINT_ONLY_RULES.map((r, i) => (i === 2 ? reveal : i === 3 ? write : r));
+}
+
+const latexRule = (studyLevel?: string) =>
+  `Use LaTeX for ${studyKind(studyLevel) === 'maths' ? '' : 'any '}mathematics: \\( ... \\) inline and \\[ ... \\] for displayed formulas.`;
 
 /** Standing instructions for a conversation in this mode (the direct provider's `instructions`; the opening of a handoff prompt). */
 export function systemInstructions(mode: AssistantMode, ctx: AssistantContext = {}): string {
   const lines: string[] = [];
   if (mode === 'hint-only') {
-    lines.push(`You are a tutor for ${student(ctx.studyLevel)}. I am working on this exercise myself and want to keep doing the thinking.`, '', ...HINT_ONLY_RULES);
+    lines.push(`You are a tutor for ${student(ctx.studyLevel)}. I am working on this exercise myself and want to keep doing the thinking.`, '', ...hintOnlyRules(ctx.studyLevel));
   } else {
     lines.push(`You are a tutor for ${student(ctx.studyLevel)}. Be clear, rigorous and concise, and answer what I ask.`);
   }
-  lines.push(`- ${LATEX_RULE}`);
+  lines.push(`- ${latexRule(ctx.studyLevel)}`);
   return lines.join('\n');
 }
 
@@ -258,10 +300,11 @@ export function systemInstructions(mode: AssistantMode, ctx: AssistantContext = 
 export function contextBlock(ctx: AssistantContext): string {
   const lines: string[] = [];
   if (ctx.moduleName) lines.push(`Module: ${ctx.moduleName}`);
-  if (ctx.sheetTitle) lines.push(`Problem sheet: ${ctx.sheetTitle}`);
+  if (ctx.sheetTitle) lines.push(`${studyKind(ctx.studyLevel) === 'other' ? 'Sheet' : 'Problem sheet'}: ${ctx.sheetTitle}`);
   if (ctx.questionLabel) lines.push(`Question: ${ctx.questionLabel}`);
   const qt = clip(ctx.questionText, MAX_FIELD);
   if (qt) lines.push('Question text (read from the PDF, may be incomplete):', '"""', qt, '"""');
+  else if (ctx.questionLabel) lines.push("I have not typed out the question. If you can't see it in an image or file here, ask me for it before answering.");
   if (ctx.attachments?.length) lines.push(`I have attached: ${ctx.attachments.join(', ')}.`);
   return lines.length ? ['Context:', ...lines].join('\n') : '';
 }
@@ -272,6 +315,8 @@ export interface ActionOptions {
   hasQuestion?: boolean;
   /** 2 = the user already had a hint (more specific hint allowed, still no decisive step). */
   hintDepth?: 1 | 2;
+  /** Which subject's words to use. */
+  studyLevel?: string;
 }
 
 /** The message body for an action. `text` is exactly what the user typed (may be empty). */
@@ -280,10 +325,15 @@ export function actionRequest(action: AssistantAction, text: string, opts: Actio
   const quoted = (label: string) => (t ? [``, label, '"""', t, '"""'] : []);
   const hintOnly = opts.mode === 'hint-only';
   const lines: string[] = [];
+  const maths = studyKind(opts.studyLevel) === 'maths';
   switch (action) {
     case 'hint':
       if (opts.hintDepth === 2) {
-        lines.push('I have had a first hint and worked on it longer. Give me a more specific hint: name the technique or result to aim for and how it connects to what I tried. Still do not give the construction, the decisive step or the argument itself.');
+        lines.push(
+          maths
+            ? 'I have had a first hint and worked on it longer. Give me a more specific hint: name the technique or result to aim for and how it connects to what I tried. Still do not give the construction, the decisive step or the argument itself.'
+            : 'I have had a first hint and worked on it longer. Give me a more specific hint: name the idea, method or material to look at and how it connects to what I tried. Still do not give the decisive point, the answer or the argument itself.',
+        );
       } else {
         lines.push('Give me one hint: the next small step, or a guiding question. Nothing more.');
       }
@@ -292,21 +342,27 @@ export function actionRequest(action: AssistantAction, text: string, opts: Actio
     case 'check':
       lines.push(
         hintOnly
-          ? 'Check my reasoning below. Say what is correct, then identify the first error or gap precisely and why it fails. Do not supply the corrected step or the rest of the proof.'
+          ? `Check my reasoning below. Say what is correct, then identify the first error or gap precisely and why it fails. Do not supply the corrected step or the rest of the ${maths ? 'proof' : 'answer'}.`
           : 'Check my reasoning below. Say what is correct, identify the first error or gap precisely and why it fails, then show how to fix it.',
       );
       lines.push(...quoted('My reasoning:'));
       if (!t) lines.push('', '(I will paste my reasoning in my next message.)');
       break;
     case 'concept':
-      lines.push(t ? `Explain this concept: ${t}` : 'Explain the main concept this question relies on.');
+      lines.push(t ? `Explain this concept: ${t}` : `Explain the main concept ${opts.hasQuestion ? 'this question relies on' : 'in what I have attached'}.`);
       lines.push('Give the definition, the intuition, a small example and a common pitfall.');
       if (hintOnly && opts.hasQuestion) lines.push('Do not apply it to my exercise beyond saying why it might be relevant.');
       break;
     case 'proof':
-      lines.push(t ? `Explain this proof: ${t}` : 'Explain the proof I am looking at.');
-      lines.push('Give the overall strategy first, then each step and why it is needed.');
-      if (hintOnly && opts.hasQuestion) lines.push('If this is the proof my exercise asks me to write, do not write it: describe only what kind of argument is needed.');
+      if (maths) {
+        lines.push(t ? `Explain this proof: ${t}` : 'Explain the proof I am looking at.');
+        lines.push('Give the overall strategy first, then each step and why it is needed.');
+        if (hintOnly && opts.hasQuestion) lines.push('If this is the proof my exercise asks me to write, do not write it: describe only what kind of argument is needed.');
+      } else {
+        lines.push(t ? `Explain this argument: ${t}` : 'Explain the argument I am looking at.');
+        lines.push('Give the main claim first, then each step of the reasoning, what supports it and where it could be challenged.');
+        if (hintOnly && opts.hasQuestion) lines.push('If this is the argument my exercise asks me to write, do not write it: describe only what kind of argument is needed.');
+      }
       break;
     case 'solution':
       lines.push(
@@ -364,7 +420,7 @@ export function recentHistory(turns: readonly ChatTurn[], max = MAX_HISTORY): Ch
 export function buildHandoffPrompt(input: HandoffInput): string {
   const mode = effectiveMode(input.action, input.mode);
   const hasQuestion = !!(input.ctx.questionLabel || input.ctx.questionText);
-  const request = actionRequest(input.action, input.text, { mode, hasQuestion, hintDepth: input.hintDepth });
+  const request = actionRequest(input.action, input.text, { mode, hasQuestion, hintDepth: input.hintDepth, studyLevel: input.ctx.studyLevel });
   const parts: string[] = [];
   if (!input.followUp) {
     parts.push(systemInstructions(mode, input.ctx));
@@ -376,7 +432,7 @@ export function buildHandoffPrompt(input: HandoffInput): string {
     }
   } else {
     if (input.action !== 'solution' && mode !== input.previousMode) {
-      parts.push(mode === 'hint-only' ? HINT_ONLY_RULES.join('\n') : 'Mode: normal. You can answer fully from now on.');
+      parts.push(mode === 'hint-only' ? hintOnlyRules(input.ctx.studyLevel).join('\n') : 'Mode: normal. You can answer fully from now on.');
     } else if (mode === 'hint-only') {
       parts.push('(Hint-only mode is still on.)');
     }

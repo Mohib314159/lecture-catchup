@@ -4,7 +4,7 @@
  * thread as they arrive; handoffs record what was copied so the conversation can continue later.
  */
 import {
-  ACTION_LABEL,
+  actionLabel,
   actionRequest,
   buildHandoffPrompt,
   contextBlock,
@@ -64,11 +64,11 @@ export interface PreparedPrompt {
 const desktopSeen = new Set<ThreadKey>();
 
 /** Earlier turns of a thread as plain chat turns (handoffs without a pasted reply still show what was asked). */
-export function threadTurns(t: Thread | undefined): ChatTurn[] {
+export function threadTurns(t: Thread | undefined, studyLevel?: string): ChatTurn[] {
   if (!t) return [];
   return t.messages
     .filter((m) => m.status !== 'error' && m.status !== 'cancelled' && m.status !== 'streaming')
-    .map((m) => ({ role: m.role, text: m.text.trim() || (m.action ? ACTION_LABEL[m.action] : '') }))
+    .map((m) => ({ role: m.role, text: m.text.trim() || (m.action ? actionLabel(m.action, studyLevel) : '') }))
     .filter((m) => m.text);
 }
 
@@ -85,7 +85,7 @@ export function preparePrompt(input: SendInput, thread: Thread | undefined, seen
   };
   const mode = effectiveMode(input.action, input.mode);
   const followUp = !input.fresh && (input.target === 'window' ? !!thread?.chatUrl : seenOnDesktop);
-  const history = threadTurns(thread);
+  const history = threadTurns(thread, scope.studyLevel);
   const handoffText = buildHandoffPrompt({
     action: input.action,
     mode: input.mode,
@@ -97,7 +97,7 @@ export function preparePrompt(input: SendInput, thread: Thread | undefined, seen
     hintDepth: input.hintDepth,
   });
   const hasQuestion = !!(ctx.questionLabel || ctx.questionText);
-  const request = actionRequest(input.action, input.text, { mode, hasQuestion, hintDepth: input.hintDepth });
+  const request = actionRequest(input.action, input.text, { mode, hasQuestion, hintDepth: input.hintDepth, studyLevel: scope.studyLevel });
   const block = contextBlock(ctx);
   return {
     ctx,

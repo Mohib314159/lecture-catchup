@@ -13,7 +13,7 @@ const key = questionThreadKey('s1', 'q2');
 
 function input(over: Partial<SendInput> = {}): SendInput {
   return {
-    scope: { threadKey: key, title: 'Q2(b) · Sheet 4', sheet, question, moduleName: 'Analysis 3', questionText: 'Show f is uniformly continuous.' },
+    scope: { threadKey: key, title: 'Q2(b) · Sheet 4', sheet, question, moduleName: 'Analysis 3', studyLevel: 'mathematics', questionText: 'Show f is uniformly continuous.' },
     includeQuestion: true,
     action: 'hint',
     mode: 'hint-only',
