@@ -103,6 +103,18 @@ export function InlineNum({
   );
 }
 
+/**
+ * Ticking a row moves it to the finished ones, which would leave the keyboard nowhere. Call before the change:
+ * once the row has gone, its neighbour's tick box takes the focus.
+ */
+export function keepPlace(from: Element | null) {
+  const row = from?.closest('li');
+  const near = [row?.nextElementSibling, row?.previousElementSibling].map((x) => x?.querySelector<HTMLElement>('[role="checkbox"]')).find(Boolean);
+  requestAnimationFrame(() => {
+    if (document.activeElement === document.body) near?.focus({ preventScroll: true });
+  });
+}
+
 export function Checkbox({
   checked,
   onChange,
@@ -119,7 +131,7 @@ export function Checkbox({
       role="checkbox"
       aria-checked={checked}
       aria-label={label}
-      title={label}
+      title={checked ? 'Mark not done' : 'Mark done'}
       onClick={onChange}
       className="group/cb flex h-8 w-8 shrink-0 items-center justify-center rounded"
     >

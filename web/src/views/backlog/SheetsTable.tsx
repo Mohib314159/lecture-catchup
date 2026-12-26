@@ -2,7 +2,8 @@ import type { Module, ProblemSheet } from '@core';
 import { actions, useAppState } from '../../state/store';
 import { openSheet } from '../../state/workspace';
 import { formatDate, formatMin } from '../../lib/format';
-import { Checkbox } from './shared';
+import { toast } from '../../lib/toast';
+import { Checkbox, keepPlace } from './shared';
 import { SheetRowMenu } from './RowActions';
 
 function subtitle(s: ProblemSheet): string {
@@ -20,6 +21,15 @@ export default function SheetsTable({ module: m }: { module: Module }) {
   const todo = sheets.filter((s) => !s.done);
   const done = sheets.filter((s) => s.done);
 
+  const toggle = (s: ProblemSheet) => {
+    keepPlace(document.activeElement);
+    actions.setSheetDone(s.id, !s.done);
+    toast(`${s.title} ${s.done ? 'is back on the list' : 'done'}`, {
+      label: 'Undo',
+      run: () => actions.updateSheet(s.id, { done: s.done, doneAt: s.doneAt, progress: s.progress }),
+    });
+  };
+
   const row = (s: ProblemSheet) => (
     <li
       key={s.id}
@@ -27,7 +37,7 @@ export default function SheetsTable({ module: m }: { module: Module }) {
       className="group relative flex min-h-[64px] cursor-pointer items-center gap-3 border-t border-line/70 px-3 py-2 transition-colors duration-150 hover:bg-raised/60 sm:px-4"
     >
       <div onClick={(e) => e.stopPropagation()}>
-        <Checkbox checked={s.done} label={`${s.title} done`} onChange={() => actions.setSheetDone(s.id, !s.done)} />
+        <Checkbox checked={s.done} label={`${s.title} done`} onChange={() => toggle(s)} />
       </div>
       <button
         type="button"
@@ -41,7 +51,7 @@ export default function SheetsTable({ module: m }: { module: Module }) {
         <span className={`block truncate text-[15px] ${s.done ? 'text-ink-3' : 'text-ink'}`}>{s.title}</span>
         <span className="num mt-0.5 block truncate text-xs text-ink-3">{subtitle(s)}</span>
       </button>
-      <SheetRowMenu sheet={s} />
+      <SheetRowMenu sheet={s} onToggle={() => toggle(s)} />
     </li>
   );
 

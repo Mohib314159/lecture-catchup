@@ -1,5 +1,5 @@
 /** Presentation helpers for inbox rows: labels, tints and date text. Pure. */
-import { toISODate, today as todayFn } from '@core';
+import { toISODate, today as todayFn, type SourceStatus } from '@core';
 import type { DueStatus, InboxItem, InboxKind } from '@core/inbox';
 import { formatDate, relativeDay } from '../../lib/format';
 
@@ -124,4 +124,28 @@ export function syncedText(at: string | undefined, now = Date.now()): string {
   if (Number.isNaN(t)) return 'Not synced yet';
   if (now - t < 60_000) return 'Synced just now';
   return `Synced ${fromNow(at, now)}`;
+}
+
+/** One line per source: what state it is in, or when it was last read. A failed try never counts as a sync. */
+export function sourceText(s: SourceStatus | undefined, readAt: string | undefined, now = Date.now()): string {
+  switch (s?.state) {
+    case 'syncing':
+      return 'Syncing now';
+    case 'signed-out':
+      return 'Sign-in needed';
+    case 'offline':
+      return "Can't be reached";
+    case 'error':
+      return "Couldn't be read last time";
+    case 'ok':
+      return syncedText(s.at ?? readAt, now);
+    default:
+      return syncedText(readAt, now);
+  }
+}
+
+/** Moodle calls a deadline "Essay 1 is due"; the date beside it already says so. */
+export function shortTitle(i: InboxItem): string {
+  if (i.kind !== 'deadline' && i.kind !== 'risk') return i.title;
+  return i.title.replace(/\s+(?:is due|closes)$/i, '') || i.title;
 }

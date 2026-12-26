@@ -52,7 +52,7 @@ export default function ModulesSection() {
                 aria-label={`Include ${course.fullname} as a module`}
                 checked={included}
                 onChange={(e) => setIncluded(course.id, e.target.checked)}
-                className="h-4 w-4 shrink-0 accent-[#8B7CF6]"
+                className="h-4 w-4 shrink-0 accent-accent"
               />
             </li>
           ))}

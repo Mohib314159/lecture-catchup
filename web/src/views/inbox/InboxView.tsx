@@ -29,7 +29,8 @@ export default function InboxView() {
   const unread = active.filter((i) => i.status === 'new' || i.status === 'unread').length;
   const urgent = active.filter((i) => i.urgent).length;
   const counts = Object.fromEntries(FILTERS.map((f) => [f.id, scoped.filter((i) => matchesFilter(i, f.id)).length])) as Record<FilterId, number>;
-  const hasSynced = !!(sync.moodle?.at || sync.echo?.at || sync.library?.at);
+  // Only a sync that worked counts: a failed try has a time too.
+  const hasSynced = [sync.moodle, sync.echo, sync.library].some((s) => s?.state === 'ok');
 
   const open = (i: InboxItem) => {
     markSeen(i);
@@ -63,7 +64,7 @@ export default function InboxView() {
           <h1 className="text-xl text-ink">Inbox</h1>
           <p className="mt-0.5 text-sm text-ink-3">
             {active.length === 0
-              ? 'Recordings, resources and deadlines from Echo360 and Moodle appear here.'
+              ? 'New recordings, files and deadlines from Echo360 and Moodle.'
               : `${unread} unread${urgent ? ` · ${urgent} need attention` : ''} · ${active.length} in total`}
           </p>
         </div>
@@ -112,8 +113,8 @@ export default function InboxView() {
                 body={
                   active.length === 0
                     ? hasSynced
-                      ? 'No new recordings, resources or deadlines since your last sync. New items appear here after each sync, and dismissed ones stay hidden.'
-                      : 'Recordings, Moodle resources and deadlines show up here after the Catch-up extension syncs them. Sign in to Moodle and Echo360 in this browser and the extension picks them up on its own. Until then there is nothing to show, and nothing is guessed.'
+                      ? 'No new recordings, files or deadlines since the last sync.'
+                      : 'New recordings, files and deadlines land here once Moodle and Echo360 have been read.'
                     : 'Try another filter or module.'
                 }
                 action={active.length > 0 ? <button className="btn" onClick={() => { setFilter('all'); setModuleId(''); }}>Show everything</button> : undefined}

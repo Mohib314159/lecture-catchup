@@ -132,13 +132,16 @@ export default function App() {
   }
   return (
     <div className="flex min-h-full">
+      <a href="#main" className="lc-skip" onClick={(e) => (e.preventDefault(), document.getElementById('main')?.focus())}>
+        Skip the menu
+      </a>
       {sidebar && <Sidebar route={route} progress={progress} />}
       <div className="flex min-w-0 flex-1 flex-col">
         {!sidebar && <TopNav route={route} />}
         <Header route={route} progress={progress} plan={plan} phoneOnly={!sidebar} />
         <SampleBanner />
         <ConnectionNotice route={route} />
-        <main className="lc-main min-w-0 flex-1 pb-16 md:pb-0" data-wide={wide} key={route}>
+        <main id="main" tabIndex={-1} className="lc-main min-w-0 flex-1 pb-16 md:pb-0" data-wide={wide} key={route}>
           <Suspense fallback={null}>
             <View />
           </Suspense>

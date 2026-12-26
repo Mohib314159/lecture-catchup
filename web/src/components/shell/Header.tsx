@@ -37,7 +37,7 @@ export function Header({ route, progress, plan, phoneOnly = false }: { route: Ro
         className="lc-search hidden h-10 min-w-0 flex-1 max-w-[380px] items-center gap-2.5 rounded-full border border-line bg-raised/40 px-4 [@container(max-width:820px)]:w-10 [@container(max-width:820px)]:flex-none [@container(max-width:820px)]:justify-center [@container(max-width:820px)]:px-0 [@container(max-width:440px)]:!hidden text-sm text-ink-3 transition-colors duration-150 hover:border-line-strong hover:bg-raised/70 hover:text-ink-2 md:flex"
       >
         <Search size={18} strokeWidth={1.75} className="shrink-0" />
-        <span className="min-w-0 flex-1 truncate text-left [@container(max-width:820px)]:hidden">Search lectures, sheets, notes</span>
+        <span className="min-w-0 flex-1 truncate text-left [@container(max-width:820px)]:hidden">Search everything</span>
         <span className="kbd whitespace-nowrap [@container(max-width:820px)]:hidden">{modKey === '⌘' ? '⌘K' : 'Ctrl K'}</span>
       </button>
       <div className="flex shrink-0 items-center justify-end gap-2 md:gap-3">

@@ -4,11 +4,11 @@ export function MiniWindow() {
     <div className="tour-mini" aria-hidden>
       <div>
         <p>
-          Theorem 4.2
+          Why we forget
           <br />
-          Every compact subset of ℝ
+          Most of it goes in the first day,
           <br />
-          is closed and bounded.
+          unless you go over it again.
         </p>
         <ul>
           <li>12 min left</li>
