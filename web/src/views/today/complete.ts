@@ -1,7 +1,7 @@
 /** Ticking rows on and off. Partial blocks bump manual progress (never measured coverage); whole blocks mark the item done (lecture coverage is never reset). */
 import type { ISODate } from '@core';
 import { actions, getState } from '../../state/store';
-import { ledger } from './ledger';
+import { ledger, type LedgerEntry } from './ledger';
 import type { Row } from './model';
 
 const ALMOST = 0.98;
@@ -65,11 +65,21 @@ function undo(row: Row, today: ISODate) {
     const lec = getState().lectures.find((l) => l.id === row.refId);
     const wasCompletion = !e || !e.isPartial || e.completedItem;
     if (lec?.done && wasCompletion) actions.setLectureDone(row.refId, false);
-    if (e?.isPartial && !e.completedItem) undoLecturePartial(row.refId, Math.min(1, e.prev + e.fraction), e.prev);
+    if (e?.isPartial && !e.completedItem) {
+      const now = lec?.manualFraction ?? 0;
+      const back = takeBack(e, now);
+      if (lec && back !== now) actions.updateLecture(row.refId, { manualFraction: back });
+    }
     return;
   }
-  // Sheets: progress is the app's own record. Partial block: take its share back. Whole block: restore what it was.
-  const cur = row.sheet?.progress ?? 1;
-  const back = e ? (e.isPartial ? Math.max(0, cur - e.fraction) : e.prev) : 0;
-  actions.updateSheet(row.refId, { done: false, doneAt: undefined, progress: back });
+  // Sheets: progress is the app's own record.
+  const cur = getState().sheets.find((x) => x.id === row.refId);
+  if (!cur) return;
+  if (cur.done) actions.setSheetDone(row.refId, false);
+  if (e) actions.updateSheet(row.refId, { progress: e.completedItem ? e.prev : takeBack(e, cur.progress) });
+}
+
+/** What a part-done item had before this block was ticked. If other parts were ticked since, only this one's share goes. */
+function takeBack(e: LedgerEntry, now: number): number {
+  return Math.abs(now - Math.min(1, e.prev + e.fraction)) < 1e-6 ? e.prev : Math.max(0, now - e.fraction);
 }

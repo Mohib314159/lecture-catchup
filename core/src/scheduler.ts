@@ -56,7 +56,7 @@ import type {
 } from './types';
 import { addDays, diffDays, targetDateOf, weekday } from './dates';
 import { itemKey, keptPlanKey, replan, type ReplanItem } from './replan';
-import { computeVelocity, lectureBaseMin, lectureRemainingMin, sheetRemainingMin } from './velocity';
+import { computeVelocity, lectureDoneMin, lectureRemainingMin, sheetDoneMin, sheetRemainingMin } from './velocity';
 
 const EPS = 0.5; // minutes
 const PRIORITY_WEIGHT: Record<1 | 2 | 3, number> = { 1: 0.8, 2: 1, 3: 1.3 };
@@ -127,9 +127,9 @@ export function parsePlanTaskId(id: string): { kind: TaskKind; refId: string; da
   return m ? { kind: m[1] as TaskKind, refId: m[2], date: m[3] } : null;
 }
 
-function isoDateOf(dt?: string): ISODate | undefined {
+/** The local calendar date of a full timestamp (doneAt). */
+export function isoDateOf(dt?: string): ISODate | undefined {
   if (!dt) return undefined;
-  // doneAt is a full ISO timestamp; convert to the local calendar date.
   const d = new Date(dt);
   if (Number.isNaN(d.getTime())) return dt.slice(0, 10);
   const y = d.getFullYear();
@@ -304,13 +304,13 @@ function layOut(state: AppState, today: ISODate, opts: PlanOptions, keep: boolea
   for (const l of lectures) {
     const m = moduleById.get(l.moduleId);
     if (!m || !l.done || isoDateOf(l.doneAt) !== today) continue;
-    const base = lectureBaseMin(l, m, speedOf(m));
-    day0Done.push(task(today, 'lecture', l.id, m.id, l.title, Number.isFinite(base) ? base : 0, 1, false, l.url));
+    const min = lectureDoneMin(l, m, vOf(m.id).lecture, speedOf(m));
+    if (min !== null) day0Done.push(task(today, 'lecture', l.id, m.id, l.title, min, 1, false, l.url));
   }
   for (const s of sheets) {
     const m = moduleById.get(s.moduleId);
     if (!m || !s.done || isoDateOf(s.doneAt) !== today) continue;
-    day0Done.push(task(today, 'sheet', s.id, m.id, s.title, validMinutes(s.estMin) ? s.estMin : 0, 1, false, s.url));
+    day0Done.push(task(today, 'sheet', s.id, m.id, s.title, sheetDoneMin(s, vOf(m.id).sheet), 1, false, s.url));
   }
 
   /* ---------------- pinned tasks (minimum viable day) ---------------- */
@@ -353,7 +353,7 @@ function layOut(state: AppState, today: ISODate, opts: PlanOptions, keep: boolea
 
     if (lecLeft + sheetLeft <= EPS) {
       if (day.tasks.length) {
-        finalizeDay(day);
+        finalizeDay(day, isDoneTask, keep);
         days.push(day);
       }
       break;
@@ -433,7 +433,7 @@ function layOut(state: AppState, today: ISODate, opts: PlanOptions, keep: boolea
       if (overTarget) scheduledAfterTarget += newWork;
     }
 
-    finalizeDay(day);
+    finalizeDay(day, isDoneTask, keep);
     days.push(day);
 
     // Stuck: sheets remain but can never unlock and no lectures are left to plan.
@@ -878,18 +878,22 @@ function dayTargets(
   return [L1 + extra * fl, S1 + extra * (1 - fl)];
 }
 
-function finalizeDay(day: PlanDay) {
-  // Read like a real day: lectures first, grouped by module in first-appearance order, then sheets.
+function finalizeDay(day: PlanDay, isDone: (t: PlanTask) => boolean, keep: boolean) {
+  // Read like a real day: lectures first, grouped by module in first-appearance order, then sheets. Finished work goes
+  // ahead of it all. A new day carries on with the module just worked on; a kept one stays in the order it was shown.
+  const done = new Set(day.tasks.filter(isDone));
   const firstSeen = new Map<string, number>();
   day.tasks.forEach((t, i) => {
     const k = `${t.kind}:${t.moduleId}`;
-    if (!firstSeen.has(k)) firstSeen.set(k, i);
+    if (!(keep && done.has(t)) && !firstSeen.has(k)) firstSeen.set(k, i);
   });
   const pos = new Map(day.tasks.map((t, i) => [t, i]));
+  const group = (t: PlanTask) => (done.has(t) ? -1 : firstSeen.get(`${t.kind}:${t.moduleId}`)!);
   day.tasks.sort(
     (a, b) =>
+      Number(done.has(b)) - Number(done.has(a)) ||
       (a.kind === b.kind ? 0 : a.kind === 'lecture' ? -1 : 1) ||
-      firstSeen.get(`${a.kind}:${a.moduleId}`)! - firstSeen.get(`${b.kind}:${b.moduleId}`)! ||
+      group(a) - group(b) ||
       pos.get(a)! - pos.get(b)!,
   );
   const raw = day.tasks.map((t) => t.minutes);

@@ -3,6 +3,7 @@ export * from './dates';
 export * from './scheduler';
 export * from './exam';
 export * from './replan';
+export * from './seen';
 export * from './velocity';
 export * from './sample';
 export * from './sync';

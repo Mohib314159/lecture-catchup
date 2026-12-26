@@ -150,6 +150,8 @@ export interface ProblemSheet {
   solutionRevealedAt?: ISODateTime;
   /** The lecture-notes document (and page) most relevant to this sheet. A manual choice is never replaced. */
   notesLink?: NotesLink;
+  /** `progress` when the sheet was ticked part way through, so that unticking gives it back. */
+  progressBefore?: number;
 }
 
 /** A lecture or sheet's most relevant lecture-notes PDF, found automatically or chosen by the user. */

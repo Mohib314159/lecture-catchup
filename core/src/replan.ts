@@ -58,12 +58,27 @@ export function keptPlanKey(state: AppState): string {
   return JSON.stringify([s.startDate, s.targetWeeks, s.lectureBand, s.sheetBand, s.minChunkMin, s.bufferDays, state.availability.weekly, mods]);
 }
 
-/** The plan in the form it is saved in. Work already done today is left out. */
+/**
+ * The plan in the form it is saved in. Finished work is not in it, except that an item finished since the plan was
+ * last saved holds its place in the day: un-ticking it puts it back there. The planner passes over it until then.
+ */
 export function keepPlan(state: AppState, plan: Plan): KeptPlan {
   const done = new Set([...state.lectures.filter((l) => l.done).map((l) => itemKey('lecture', l.id)), ...state.sheets.filter((s) => s.done).map((s) => itemKey('sheet', s.id))]);
   const items: KeptPlan['items'] = [];
   for (const d of plan.days) for (const t of d.tasks) if (!done.has(itemKey(t.kind, t.refId))) items.push([itemKey(t.kind, t.refId), d.date, t.minutes]);
-  return { key: keptPlanKey(state), items };
+  const key = keptPlanKey(state);
+  const before = Array.isArray(state.kept?.items) && state.kept.key === key ? state.kept.items : [];
+  before.forEach((held, n) => {
+    const [k, date] = held;
+    if (!done.has(k) || date < plan.generatedFor) return;
+    // Behind whatever was just before it that day, else at the front of the day.
+    let at = -1;
+    for (let i = n - 1; i >= 0 && at < 0; i--) if (before[i][1] === date) at = items.findIndex((x) => x[0] === before[i][0] && x[1] === date);
+    if (at < 0) at = items.findIndex((x) => x[1] >= date) - 1;
+    if (at < -1) at = items.length - 1;
+    items.splice(at + 1, 0, held);
+  });
+  return { key, items };
 }
 
 /** Same blocks on the same days (minutes may drift with the estimates). */
