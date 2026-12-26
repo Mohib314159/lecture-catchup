@@ -24,7 +24,8 @@ function Count({ n, label }: { n: number; label: string }) {
 
 /** The line under the counts: what is happening, or what to press. */
 function Now({ now, signingIn }: { now: Finding; signingIn: Source[] }) {
-  if (signingIn.length > 0) {
+  // A site that still needs its button pressed comes before one that is half-way through.
+  if (signingIn.length > 0 && !(now.kind === 'signed-out' && !signingIn.includes(now.source))) {
     return (
       <>
         <span className="max-w-xl">{finishSignIn(signingIn)}</span>
