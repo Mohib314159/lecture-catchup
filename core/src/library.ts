@@ -217,6 +217,21 @@ export function fileSourcePath(url: string | undefined): string | undefined {
   }
 }
 
+/** Two links to different files. The same link written in another way ("%20" or a space) is not a change. */
+export function isOtherFile(a: string | undefined, b: string | undefined): boolean {
+  const plain = (url: string | undefined) => {
+    const path = fileSourcePath(url);
+    if (!path) return undefined;
+    try {
+      return decodeURIComponent(path);
+    } catch {
+      return path;
+    }
+  };
+  const [x, y] = [plain(a), plain(b)];
+  return x !== undefined && y !== undefined && x !== y;
+}
+
 export interface MergeOptions {
   now: string;
   /** Courses whose page was fetched and parsed in this sync. Only their missing resources become `removed`. */
@@ -244,8 +259,8 @@ export function mergeLibrary(prev: LibrarySnapshot | undefined, observed: Observ
     if (!next.mimeType && p?.mimeType) next.mimeType = p.mimeType;
     if (p?.cached) {
       const cached = { ...p.cached };
-      const src = fileSourcePath(o.fileUrl);
-      if (src && cached.sourceUrl && src !== cached.sourceUrl) cached.stale = true;
+      // A copy that does not say where it came from was made from the link known until now.
+      if (isOtherFile(o.fileUrl, cached.sourceUrl ?? p.fileUrl)) cached.stale = true;
       next.cached = cached;
     }
     resources[o.id] = next;
@@ -295,9 +310,7 @@ export function mergeFileList(here: LibrarySnapshot, file: LibrarySnapshot, have
       resources[r.id] = { ...rest, ...(moduleId ? { moduleId: moduleOf(moduleId) } : {}), ...(cached ? { cached } : {}) };
       changed = true;
     } else if (cached && !mine.cached) {
-      const src = fileSourcePath(mine.fileUrl);
-      const older = !!src && !!cached.sourceUrl && src !== cached.sourceUrl;
-      resources[r.id] = { ...mine, cached: older ? { ...cached, stale: true } : cached };
+      resources[r.id] = { ...mine, cached: isOtherFile(mine.fileUrl, cached.sourceUrl) ? { ...cached, stale: true } : cached };
       changed = true;
     } else if (cached && mine.cached) {
       // Older versions kept on the other computer.

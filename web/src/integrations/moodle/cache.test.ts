@@ -80,6 +80,16 @@ describe('saveVersion', () => {
     expect(checked.cached).toMatchObject({ hash: r.cached!.hash, checkedAt: T2, etag: '"e9"' });
     expect(checked.cached?.stale).toBeUndefined();
   });
+
+  it('remembers the link on the course page, so an unchanged file is not called out of date at every sync', async () => {
+    const { d } = deps();
+    const link = (rev: number) => `https://moodle.warwick.ac.uk/pluginfile.php/9/mod_folder/content/${rev}/a.pdf`;
+    const r = { ...resource('moodle:4101:203'), fileUrl: link(1) };
+    const saved = (await saveVersion(r, pdfBytes(), { finalUrl: 'https://moodle.warwick.ac.uk/pluginfile.php/9/elsewhere/a.pdf' }, d)).resource;
+    expect(saved.cached!.sourceUrl).toBe(link(1));
+    const moved = { ...saved, fileUrl: link(2), cached: { ...saved.cached!, stale: true } };
+    expect(markChecked(moved, {}, T2).cached).toMatchObject({ sourceUrl: link(2) });
+  });
 });
 
 describe('removing copies', () => {
