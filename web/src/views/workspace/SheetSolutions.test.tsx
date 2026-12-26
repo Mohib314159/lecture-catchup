@@ -26,6 +26,7 @@ vi.mock('../../state/library', async (original) => {
   };
 });
 
+import { setLibraryPrefs } from '../../state/library';
 import SheetWorkspace from './SheetWorkspace';
 import { actions, getState } from '../../state/store';
 import { lapTimer, parentNumber, solutionPage } from '../../state/questions';
@@ -155,5 +156,42 @@ describe('a replaced sheet PDF', () => {
     await open();
     expect(update()).toBeNull();
     expect(sheet().questions).toHaveLength(3);
+  });
+});
+
+describe('when solutions can be opened without asking', () => {
+  /** Offered with nothing to confirm (the PDF viewer, and so its tabs, is a stand-in here). */
+  const unasked = () => screen.queryByRole('button', { name: 'Show solutions' });
+  const open = async (policy: 'ask' | 'finished' | 'always') => {
+    setLibraryPrefs({ solutionReveal: policy });
+    render(<SheetWorkspace />);
+    await settle();
+    await settle();
+  };
+
+  it('asks by default', async () => {
+    await open('ask');
+    fireEvent.keyDown(window, { key: 's' });
+    await settle();
+    expect(unasked()).toBeNull();
+  });
+
+  it('after a question: nothing until one is finished, and they never open on their own', async () => {
+    await open('finished');
+    expect(unasked()).toBeNull();
+    fireEvent.keyDown(window, { key: 's' });
+    await settle();
+    expect(unasked()).not.toBeNull();
+    expect(screen.queryByText('page 3')).toBeNull();
+    expect(sheet().solutionRevealedAt).toBeUndefined();
+    fireEvent.click(unasked()!);
+    await settle();
+    expect(sheet().solutionRevealedAt).toBeTruthy();
+  });
+
+  it('always: there from the start', async () => {
+    await open('always');
+    expect(unasked()).not.toBeNull();
+    expect(sheet().solutionRevealedAt).toBeUndefined();
   });
 });
