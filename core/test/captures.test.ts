@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { mergeCaptures, dueReviews, withTombstone, bookmarksForLecture, notesFor } from '../src/captures';
+import { mergeCaptures, dueReviews, withTombstone, bookmarksForLecture, notesFor, sameSpots } from '../src/captures';
 import { migrateState, sampleState, type AppState, type CaptureEvent } from '../src';
 
 function base(): AppState {
@@ -82,5 +82,20 @@ describe('selectors', () => {
     expect(bookmarksForLecture(st, 'x').map((b) => b.id)).toEqual(['2', '1']);
     expect(notesFor(st, { kind: 'sheet', id: 's1' })).toHaveLength(1);
     expect(notesFor(st, { kind: 'sheet', id: 's2' })).toHaveLength(0);
+  });
+});
+
+describe('one spot, marked twice', () => {
+  const at = '2026-12-20T10:00:00.000Z';
+  const bookmarks = [
+    { id: 'b1', lectureId: 'l1', sec: 100, createdAt: at },
+    { id: 'b2', lectureId: 'l1', sec: 300, createdAt: at },
+  ];
+  const c = (id: string, lecture: string, sec: number) => ({ id, target: { kind: 'lecture' as const, id: lecture, sec }, text: '', resolved: false, createdAt: at });
+  it('pairs a bookmark with the closest flag a few seconds away on the same lecture, each once', () => {
+    const { ofBookmark, ofConfusion } = sameSpots({ bookmarks, confusions: [c('far', 'l1', 108), c('near', 'l1', 103), c('other', 'l2', 300), c('late', 'l1', 340)] });
+    expect([...ofBookmark].map(([b, x]) => [b, x.id])).toEqual([['b1', 'near']]);
+    expect(ofConfusion.get('near')?.id).toBe('b1');
+    expect(ofConfusion.size).toBe(1);
   });
 });

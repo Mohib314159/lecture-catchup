@@ -113,6 +113,32 @@ export function bookmarksForLecture(state: Pick<AppState, 'bookmarks'>, lectureI
   return (state.bookmarks ?? []).filter((b) => b.lectureId === lectureId).sort((a, b) => a.sec - b.sec);
 }
 
+/** A bookmark and a "confused" flag this close together on one lecture are about the same spot. */
+export const SAME_SPOT_SEC = 10;
+
+/**
+ * Which bookmark and which flag belong together, closest first, each used once. Nothing is stored or changed:
+ * the lists show the pair on one row's worth of information and both records stay.
+ */
+export function sameSpots(state: Pick<AppState, 'bookmarks' | 'confusions'>): { ofBookmark: Map<string, Confusion>; ofConfusion: Map<string, Bookmark> } {
+  const near: { b: Bookmark; c: Confusion; gap: number }[] = [];
+  for (const c of state.confusions ?? []) {
+    if (c.target.kind !== 'lecture' || c.target.sec === undefined) continue;
+    for (const b of state.bookmarks ?? []) {
+      const gap = Math.abs(b.sec - c.target.sec);
+      if (b.lectureId === c.target.id && gap <= SAME_SPOT_SEC) near.push({ b, c, gap });
+    }
+  }
+  const ofBookmark = new Map<string, Confusion>();
+  const ofConfusion = new Map<string, Bookmark>();
+  for (const { b, c } of near.sort((x, y) => x.gap - y.gap)) {
+    if (ofBookmark.has(b.id) || ofConfusion.has(c.id)) continue;
+    ofBookmark.set(b.id, c);
+    ofConfusion.set(c.id, b);
+  }
+  return { ofBookmark, ofConfusion };
+}
+
 /** Module a target belongs to, if it can be worked out. */
 export function moduleOfTarget(state: Pick<AppState, 'lectures' | 'sheets'>, t: NoteTarget): string | undefined {
   if (t.kind === 'module') return t.id;

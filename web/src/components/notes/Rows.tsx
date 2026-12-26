@@ -24,7 +24,7 @@ const iconBtn = 'inline-flex h-7 w-7 items-center justify-center rounded-sm text
 
 /* ------------------------------ bookmark ------------------------------ */
 
-export function BookmarkRow({ b }: { b: Bookmark }) {
+export function BookmarkRow({ b, confused }: { b: Bookmark; confused?: Confusion }) {
   const [label, setLabel] = useState(b.label ?? '');
   useEffect(() => setLabel(b.label ?? ''), [b.label]);
   const tag = tagInfo(b.tag);
@@ -63,6 +63,11 @@ export function BookmarkRow({ b }: { b: Bookmark }) {
         onBlur={() => label !== (b.label ?? '') && updateBookmark(b.id, { label: label.trim() || undefined })}
         onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
       />
+      {confused && (
+        <span className="pill h-6 max-w-[320px] shrink" style={{ ['--tint' as string]: 'rgb(var(--c-warn))' }} title={confused.text || undefined}>
+          <span className="truncate">{confused.resolved ? 'Was confused' : 'Confused'}{confused.text ? `: ${confused.text}` : ''}</span>
+        </span>
+      )}
       <span className="hidden shrink-0 text-2xs text-ink-4 lg:inline">{formatDate(b.createdAt)}</span>
       <button type="button" className={`${iconBtn} opacity-0 focus:opacity-100 group-hover:opacity-100`} onClick={() => removeBookmark(b.id)} aria-label="Delete bookmark" title="Delete">
         <Trash2 size={14} strokeWidth={1.75} />
@@ -143,7 +148,7 @@ export function NoteRow({ n, state }: { n: Note; state: AppState }) {
 
 /* ------------------------------ confusion ------------------------------ */
 
-export function ConfusionRow({ c, state }: { c: Confusion; state: AppState }) {
+export function ConfusionRow({ c, state, mark }: { c: Confusion; state: AppState; mark?: Bookmark }) {
   const [editing, setEditing] = useState(false);
   const t0 = today();
   const due = !c.resolved && !!c.reviewOn && c.reviewOn <= t0;
@@ -156,6 +161,11 @@ export function ConfusionRow({ c, state }: { c: Confusion; state: AppState }) {
         ) : due ? (
           <span className="pill h-5" style={{ ['--tint' as string]: 'rgb(var(--c-warn))' }}>Review due</span>
         ) : null}
+        {mark && (
+          <span className="pill h-5 max-w-[280px]" style={{ ['--tint' as string]: tagInfo(mark.tag)?.tint ?? 'rgb(var(--c-ink-3))' }}>
+            <span className="truncate">{['Bookmarked', tagInfo(mark.tag)?.label, mark.label].filter(Boolean).join(' · ')}</span>
+          </span>
+        )}
         <span className="text-2xs text-ink-4">Raised {formatDate(c.createdAt)}</span>
         <span className="flex-1" />
         <button type="button" className={iconBtn} onClick={() => setEditing((v) => !v)} aria-label="Edit confusion" title="Edit">
