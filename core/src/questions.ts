@@ -204,6 +204,53 @@ export function insertSubparts(
   return [...questions.slice(0, i), ...keep, ...added, ...questions.slice(i + 1)];
 }
 
+/** Furthest from done first: a question made of two is only as far on as its weaker half. */
+const MERGED_ORDER: QuestionStatus[] = ['stuck', 'attempting', 'not-started', 'skipped', 'needs-revision', 'solved-with-help', 'solved'];
+
+function mergedStatus(a: QuestionStatus, b: QuestionStatus): QuestionStatus {
+  if (a === b) return a;
+  const worst = MERGED_ORDER.find((s) => s === a || s === b)!;
+  // Half done and half not started (or left out) is work in progress.
+  return worst === 'not-started' || (worst === 'skipped' && a !== b) ? 'attempting' : worst;
+}
+
+const joinText = (a?: string, b?: string) => [a?.trim(), b?.trim()].filter(Boolean).join('\n\n') || undefined;
+
+/**
+ * Put two questions that sit next to each other back into one, at the first one's place and under its
+ * label. Time, laps, notes, marks and hints of both are kept. Merging the last two parts of a question
+ * gives the question its own number back.
+ */
+export function mergeQuestions(questions: readonly SheetQuestion[], keepId: string, otherId: string): SheetQuestion[] {
+  const i = questions.findIndex((q) => q.id === keepId);
+  const j = questions.findIndex((q) => q.id === otherId);
+  if (i < 0 || j < 0 || i === j) return questions as SheetQuestion[];
+  const [a, b] = i < j ? [questions[i], questions[j]] : [questions[j], questions[i]];
+  const pick = <T,>(x: T | undefined, y: T | undefined, f: (x: T, y: T) => T): T | undefined => (x === undefined ? y : y === undefined ? x : f(x, y));
+  const parent = a.parentLabel && a.parentLabel === b.parentLabel ? a.parentLabel : undefined;
+  const whole = !!parent && !questions.some((q) => q.parentLabel === parent && q.id !== a.id && q.id !== b.id) && !questions.some((q) => q.label === parent);
+  const status = mergedStatus(a.status, b.status);
+  const merged: SheetQuestion = {
+    ...b,
+    ...a,
+    label: whole ? parent : a.label,
+    status,
+    activeSec: (a.activeSec || 0) + (b.activeSec || 0),
+    note: joinText(a.note, b.note),
+    savedHint: joinText(a.savedHint, b.savedHint),
+    difficulty: pick(a.difficulty, b.difficulty, (x, y) => (x > y ? x : y)),
+    confidence: pick(a.confidence, b.confidence, (x, y) => (x < y ? x : y)),
+    hints: pick(a.hints, b.hints, (x, y) => [...x, ...y].sort((p, q) => p.at.localeCompare(q.at))),
+    laps: pick(a.laps, b.laps, (x, y) => [...x, ...y].sort((p, q) => p.endedAt.localeCompare(q.endedAt))),
+    revisitAt: pick(a.revisitAt, b.revisitAt, (x, y) => (x < y ? x : y)),
+    help: status !== 'solved-with-help' ? undefined : a.help === 'solution' || b.help === 'solution' ? 'solution' : (a.help ?? b.help),
+    origin: 'manual',
+  };
+  if (whole) delete merged.parentLabel;
+  for (const k of Object.keys(merged) as (keyof SheetQuestion)[]) if (merged[k] === undefined) delete merged[k];
+  return questions.filter((q) => q.id !== b.id).map((q) => (q.id === a.id ? merged : q));
+}
+
 /** Move a question by `delta` positions (clamped). Returns the same array if nothing moves. */
 export function moveQuestion(questions: readonly SheetQuestion[], id: string, delta: number): SheetQuestion[] {
   const i = questions.findIndex((q) => q.id === id);

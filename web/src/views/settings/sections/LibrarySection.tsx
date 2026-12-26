@@ -121,6 +121,21 @@ export default function LibrarySection() {
         <Switch label="Hide solutions" checked={lib.hideSolutions} onChange={(v) => setLibraryPrefs({ hideSolutions: v })} />
       </Row>
 
+      <Row
+        label="Solutions on a problem sheet"
+        help="When they can be opened beside the sheet without asking first. After a question means once you have pressed Solved or Attempted. They never open on their own, and a file that is only a guess always asks."
+      >
+        <Segmented
+          options={[
+            { value: 'ask', label: 'Ask first' },
+            { value: 'finished', label: 'After a question' },
+            { value: 'always', label: 'Always' },
+          ]}
+          value={lib.solutionReveal ?? 'ask'}
+          onChange={(v) => setLibraryPrefs({ solutionReveal: v as 'ask' | 'finished' | 'always' })}
+        />
+      </Row>
+
       <Row label="Offline storage limit" help={`${formatBytes(status.usage.bytes)} used by ${status.usage.count} file${status.usage.count === 1 ? '' : 's'}. Automatic downloads stop when the limit is reached.`}>
         <input
           className="input w-24 text-right num"

@@ -2,6 +2,7 @@ import { Pause, Play, Undo2, X } from 'lucide-react';
 import type { ProblemSheet, SheetQuestion } from '@core';
 import type { LapOutcome } from '@core/questions';
 import { lapTimer, type SheetRun } from '../../state/questions';
+import { HelpChips } from './HelpChips';
 import { useRating } from './hooks';
 import { clock } from './labels';
 
@@ -130,6 +131,17 @@ export function LapCard({ sheet, run, question, running, lapSec, onPause, onResu
               <span className="kbd h-5">U</span>
             </button>
           )}
+        </div>
+      )}
+
+      {rateOpen && lastQ && last?.outcome === 'solved' && (
+        <div className="mt-2 flex flex-wrap gap-1">
+          <HelpChips
+            sheetId={sheet.id}
+            question={lastQ}
+            pressed={last.outcome}
+            className="h-9 rounded-md bg-canvas/50 px-3 text-sm text-ink-2 transition-colors hover:bg-overlay hover:text-ink aria-pressed:bg-accent aria-pressed:text-accent-ink"
+          />
         </div>
       )}
 

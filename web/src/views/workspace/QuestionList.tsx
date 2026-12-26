@@ -4,7 +4,7 @@ import type { ProblemSheet, SheetQuestion } from '@core';
 import { STATUS_LABEL } from '@core/questions';
 import { questionActions } from '../../state/questions';
 import { openAssistant } from '../../state/assistant';
-import { STATUS_SHORT, STATUS_TINT, shortTime } from './labels';
+import { STATUS_TINT, shortTime, statusShort } from './labels';
 
 interface Props {
   sheet: ProblemSheet;
@@ -66,7 +66,7 @@ export function QuestionList({ sheet, currentId, running, liveSec, onRevisit }: 
                     style={{ backgroundColor: STATUS_TINT[q.status], opacity: q.status === 'not-started' ? 0.45 : 1 }}
                     aria-hidden
                   />
-                  <span className={`truncate text-sm ${q.status === 'not-started' ? 'text-ink-3' : 'text-ink-2'}`}>{STATUS_SHORT[q.status]}</span>
+                  <span className={`truncate text-sm ${q.status === 'not-started' ? 'text-ink-3' : 'text-ink-2'}`}>{statusShort(q)}</span>
                   {laps > 1 && <span className="shrink-0 text-xs text-ink-3">{laps} laps</span>}
                   {q.difficulty && (
                     <span className="num shrink-0 text-xs text-ink-3" title={`Difficulty ${q.difficulty} of 5`}>

@@ -197,6 +197,10 @@ export interface SheetQuestion {
   laps?: QuestionLap[];
   /** Local date (YYYY-MM-DD) to try this attempted/skipped question again; '9999-12-31' means dismissed. Unset: last attempt + N days. */
   revisitAt?: string;
+  /** What a 'solved-with-help' question needed. Unset (older records): not said. */
+  help?: 'hint' | 'solution';
+  /** Notes linked to this question alone; without one the sheet's are used. */
+  notesLink?: NotesLink;
 }
 
 /** One lap of the sheet lap timer: the time spent on a question until Solved / Attempted / Skip. */
@@ -438,6 +442,11 @@ export interface Preferences {
     autoCacheAll?: boolean;
     /** Modules opted out of automatic downloads while `autoCacheAll` is on. */
     autoCacheExcluded?: ModuleId[];
+    /**
+     * When a sheet's solutions can be opened without asking: never ('ask', the default), once a question
+     * on the sheet is finished, or always. A match that is only a guess always asks.
+     */
+    solutionReveal?: 'ask' | 'finished' | 'always';
   };
   tutor: {
     enabled: boolean;

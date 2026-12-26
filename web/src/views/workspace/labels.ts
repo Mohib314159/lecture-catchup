@@ -1,4 +1,4 @@
-import type { QuestionStatus } from '@core';
+import type { QuestionStatus, SheetQuestion } from '@core';
 
 /** Tint per status (palette tokens, so they follow Settings > Appearance). Unresolved ones are the loud ones. */
 export const STATUS_TINT: Record<QuestionStatus, string> = {
@@ -20,6 +20,12 @@ export const STATUS_SHORT: Record<QuestionStatus, string> = {
   skipped: 'Skipped',
   'needs-revision': 'Revise',
 };
+
+/** The status in a word or two, saying which help when the student did. */
+export function statusShort(q: Pick<SheetQuestion, 'status' | 'help'>): string {
+  if (q.status === 'solved-with-help' && q.help) return q.help === 'hint' ? 'With a hint' : 'With solution';
+  return STATUS_SHORT[q.status];
+}
 
 export const SCALE_1_5 = [1, 2, 3, 4, 5] as const;
 

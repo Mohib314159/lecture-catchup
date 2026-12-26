@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, MessageCircle } from 'lucide-react';
 import { today as todayFn } from '@core';
 import type { ProblemSheet, SheetQuestion } from '@core';
-import { isFresh, openLapSec, runSummary } from '@core/questions';
+import { isFinished, isFresh, openLapSec, runSummary } from '@core/questions';
 import { useSessionBarSpace } from '../../components/session';
 import { useBarRoom } from '../../components/session/shared';
 import { EmptyState } from '../../components/ui';
@@ -156,7 +156,11 @@ function Workspace({ sheet }: { sheet: ProblemSheet }) {
   /* ---- solutions ---- */
   const match = useSolutionMatch(sheet);
   const [pdfView, setPdfView] = useViewState<'sheet' | 'solutions'>(`sheet.view:${sheet.id}`, 'sheet');
-  const revealed = !!sheet.solutionRevealedAt && !!match.item;
+  // Settings > Library: open without asking once a question is finished, or always. Never for a guess.
+  const policy = useAppState((s) => s.prefs?.library?.solutionReveal ?? 'ask');
+  const worked = qs.some((q) => isFinished(q.status) || q.status === 'stuck');
+  const unasked = match.confidence === 'high' && (policy === 'always' || (policy === 'finished' && worked));
+  const revealed = !!match.item && (!!sheet.solutionRevealedAt || unasked);
   const [tab, setTab] = useViewState<'pdf' | 'work'>(`sheet.tab:${sheet.id}`, 'work');
   // The question the solutions are positioned at. They never move on their own.
   const [solutionAt, setSolutionAt] = useViewState<string | null>(`sheet.solq:${sheet.id}`, null);
@@ -164,6 +168,16 @@ function Workspace({ sheet }: { sheet: ProblemSheet }) {
   const reveal = () => {
     markSolutionsRevealed(sheet.id);
     setSolutionAt(questionNumber ?? null);
+    setPdfView('solutions');
+    setTab('pdf');
+  };
+  /** Over to the solutions once nothing needs asking. The first look is what counts as revealing them. */
+  const showSolutions = () => {
+    if (!sheet.solutionRevealedAt) {
+      markSolutionsRevealed(sheet.id);
+      const last = policy === 'finished' ? qs.find((q) => q.id === run?.lastPress?.questionId) : undefined;
+      setSolutionAt((last ? parentNumber(last) : questionNumber) ?? null);
+    }
     setPdfView('solutions');
     setTab('pdf');
   };
@@ -275,7 +289,7 @@ function Workspace({ sheet }: { sheet: ProblemSheet }) {
           : undefined
       }
       view={revealed ? pdfView : 'sheet'}
-      onView={setPdfView}
+      onView={(v) => (v === 'solutions' ? showSolutions() : setPdfView('sheet'))}
     />
   );
 
@@ -334,8 +348,8 @@ function Workspace({ sheet }: { sheet: ProblemSheet }) {
             {!done && !revealed && summary.allAttempted && run?.lastPress?.outcome !== 'attempted' && solutionsOffer}
             {!done && !revealed && !summary.allAttempted && run?.lastPress?.outcome !== 'attempted' && match.item && <SolutionsOffer sheet={sheet} match={match} mode="quiet" onReveal={reveal} />}
             {revealed && (
-              <button type="button" className="min-h-9 hover:text-ink-2" onClick={() => (setPdfView('solutions'), setTab('pdf'))}>
-                Solutions are open in the PDF pane
+              <button type="button" className="min-h-9 hover:text-ink-2" onClick={showSolutions}>
+                {sheet.solutionRevealedAt ? 'Solutions are open in the PDF pane' : 'Show solutions'}
               </button>
             )}
             {sheet.resourceId && (
@@ -374,7 +388,7 @@ function Workspace({ sheet }: { sheet: ProblemSheet }) {
     const solutions = !match.item
       ? undefined
       : revealed
-        ? { label: showing ? 'Back to the sheet' : 'Show solutions', go: () => setPdfView(showing ? 'sheet' : 'solutions') }
+        ? { label: showing ? 'Back to the sheet' : 'Show solutions', go: () => (showing ? setPdfView('sheet') : showSolutions()) }
         : {
             label: match.confidence === 'high' ? 'Show solutions' : 'Show solutions (a guess)',
             title: `${match.item.title}. The page may show answers to other questions too.`,

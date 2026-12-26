@@ -7,6 +7,7 @@ import { useRelevantNotes } from '../../components/notes/RelevantNotes';
 import { Menu, type MenuItem } from '../../components/ui/Menu';
 import { openAssistant } from '../../state/assistant';
 import { lapTimer, type SheetRun } from '../../state/questions';
+import { HelpChips } from './HelpChips';
 import { PRESSES } from './LapCard';
 import type { PaneHandle } from './PdfPane';
 import { useRating } from './hooks';
@@ -34,7 +35,8 @@ interface Props {
 export function SheetBar({ sheet, run, current, running, lapSec, pane, back, onPause, onResume, onPick, solutions, onExit }: Props) {
   const qs = sheet.questions ?? [];
   const pressed = qs.filter((q) => !isFresh(q.status)).length;
-  const notes = useRelevantNotes({ kind: 'sheet', id: sheet.id }, sheet.moduleId, sheet.notesLink?.resourceId);
+  const own = current?.notesLink?.resourceId;
+  const notes = useRelevantNotes({ kind: 'sheet', id: sheet.id, ...(own ? { questionId: current.id } : {}) }, sheet.moduleId, own ?? sheet.notesLink?.resourceId);
   const here = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     here.current?.scrollIntoView({ block: 'nearest', inline: 'center' });
@@ -53,7 +55,7 @@ export function SheetBar({ sheet, run, current, running, lapSec, pane, back, onP
             { label: 'Fit to the window', onSelect: () => viewer.fit() },
           ]
         : []),
-      ...(notes.available ? [{ label: 'Open relevant notes', onSelect: () => void notes.open() }] : []),
+      ...(notes.available ? [{ label: own ? `Open the notes for ${current.label}` : 'Open relevant notes', onSelect: () => void notes.open() }] : []),
       ...(current ? [{ label: `Hint for ${current.label}`, onSelect: () => openAssistant({ action: 'hint', questionId: current.id }) }] : []),
       ...(solutions ? [{ label: solutions.label, title: solutions.title, onSelect: solutions.go }] : []),
       ...(pane.current?.files ?? []).map(({ icon: _, ...f }) => f),
@@ -158,6 +160,12 @@ function Said({ sheet, run, solutions }: Pick<Props, 'sheet' | 'run' | 'solution
                 </button>
               ))}
             </div>
+          )}
+          {/* Along the bottom at every width: the bar has no room for three more. */}
+          {last.outcome === 'solved' && (
+            <p className="sb-help">
+              <HelpChips sheetId={sheet.id} question={question} pressed={last.outcome} className="sb-chip" />
+            </p>
           )}
           {last.outcome === 'attempted' && solutions && (
             <p>

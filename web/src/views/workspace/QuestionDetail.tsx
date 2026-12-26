@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, ChevronRight, NotebookPen, Trash2 } from 'lucide-react';
 import type { ProblemSheet, QuestionStatus, SheetQuestion } from '@core';
+import { useRelevantNotes } from '../../components/notes/RelevantNotes';
 import { QUESTION_STATUSES, STATUS_LABEL } from '@core/questions';
 import { toast } from '../../lib/toast';
 import { addNote } from '../../state/notes';
@@ -81,6 +82,10 @@ export function QuestionDetail({ sheet, question, index, total, totalSec }: { sh
   const [subs, setSubs] = useState<{ style: 'alpha' | 'roman'; count: number } | null>(null);
   const [fixing, setFixing] = useState<string | null>(null);
   useEffect(() => setLabel(question.label), [question.id, question.label]);
+  const linked = question.notesLink?.resourceId;
+  const notes = useRelevantNotes({ kind: 'sheet', id: sheet.id, questionId: question.id }, sheet.moduleId, linked);
+  // The one below it, or for the last question the one above.
+  const beside = sheet.questions?.[index + 1] ?? sheet.questions?.[index - 1];
 
   const toggle = () => {
     setOpen((v) => {
@@ -96,6 +101,11 @@ export function QuestionDetail({ sheet, question, index, total, totalSec }: { sh
   const remove = () => {
     const removed = questionActions.remove(sheet.id, question.id);
     if (removed) toast(`Deleted question ${removed.question.label}`, { label: 'Undo', run: () => questionActions.restore(sheet.id, removed) }, 7000);
+  };
+
+  const merge = () => {
+    const done = beside && questionActions.merge(sheet.id, question.id, beside.id);
+    if (done) toast(`Merged ${done.gone} into ${done.label}`, { label: 'Undo', run: done.undo }, 7000);
   };
 
   return (
@@ -132,6 +142,26 @@ export function QuestionDetail({ sheet, question, index, total, totalSec }: { sh
               onSave={(v) => questionActions.update(sheet.id, question.id, { note: v })}
             />
           </div>
+
+          {notes.available && (
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+              {notes.hasLink ? (
+                <>
+                  <button type="button" className="min-h-9 text-ink-2 hover:text-ink disabled:text-ink-3" disabled={notes.busy} onClick={() => void notes.open()}>
+                    Open the notes for {question.label}
+                  </button>
+                  <button type="button" className="min-h-9 text-xs text-ink-3 hover:text-ink" onClick={notes.change}>
+                    Change them
+                  </button>
+                </>
+              ) : (
+                <button type="button" className="min-h-9 text-ink-3 hover:text-ink" onClick={notes.change} title="Without its own, this question uses the sheet's notes">
+                  Link notes to {question.label}
+                </button>
+              )}
+              {notes.modal}
+            </div>
+          )}
 
           {(question.savedHint || (question.hints && question.hints.length > 0)) && (
             <div>
@@ -230,6 +260,11 @@ export function QuestionDetail({ sheet, question, index, total, totalSec }: { sh
             <button type="button" className="btn-ghost h-8" onClick={() => setSubs(subs ? null : { style: 'alpha', count: 4 })}>
               Split into parts
             </button>
+            {beside && (
+              <button type="button" className="btn-ghost h-8" onClick={merge} title="Make the two one question. Time, notes, marks and hints of both are kept.">
+                Merge with {beside.label}
+              </button>
+            )}
             <button type="button" className="btn-ghost h-8 w-8 justify-center px-0" disabled={index === 0} onClick={() => questionActions.move(sheet.id, question.id, -1)} aria-label="Move up">
               <ArrowUp size={14} strokeWidth={1.75} />
             </button>

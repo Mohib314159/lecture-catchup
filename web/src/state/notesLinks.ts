@@ -12,7 +12,12 @@ import { actions, getState } from './store';
 export interface NotesRef {
   kind: 'lecture' | 'sheet';
   id: string;
+  /** A sheet's question: its own link wins; without one the sheet's notes are used. */
+  questionId?: string;
 }
+
+const questionOf = (ref: NotesRef) =>
+  ref.questionId ? getState().sheets.find((x) => x.id === ref.id)?.questions?.find((q) => q.id === ref.questionId) : undefined;
 
 /** Whole-module candidates whose headings are read per request. */
 const MAX_OUTLINES = 4;
@@ -42,7 +47,10 @@ export function setNotesLink(ref: NotesRef, link: { resourceId: string; page?: n
     ? { resourceId: link.resourceId, ...(link.page ? { page: link.page } : {}), source: link.source ?? 'manual', at: new Date().toISOString() }
     : undefined;
   if (ref.kind === 'lecture') actions.updateLecture(ref.id, { notesLink });
-  else actions.updateSheet(ref.id, { notesLink });
+  else if (ref.questionId) {
+    const questions = getState().sheets.find((x) => x.id === ref.id)?.questions;
+    actions.updateSheet(ref.id, { questions: questions?.map((q) => (q.id === ref.questionId ? { ...q, notesLink, updatedAt: new Date().toISOString() } : q)) });
+  } else actions.updateSheet(ref.id, { notesLink });
 }
 
 async function targetOf(ref: NotesRef): Promise<NotesTarget | undefined> {
@@ -71,6 +79,12 @@ export interface RelevantNotes {
 
 export async function relevantNotes(ref: NotesRef): Promise<RelevantNotes> {
   const empty: NotesMatch = { confidence: 'none', candidates: [], reason: 'Nothing to match' };
+  const own = questionOf(ref)?.notesLink;
+  if (own && getResource(own.resourceId)) {
+    return { link: own, match: { confidence: 'high', best: own, candidates: [], reason: 'Saved link' } };
+  }
+  // Nothing of its own: the sheet's, found and remembered for the sheet as always.
+  if (ref.questionId) return relevantNotes({ kind: ref.kind, id: ref.id });
   const stored = itemOf(ref)?.notesLink;
   if (stored && getResource(stored.resourceId)) {
     return { link: stored, match: { confidence: 'high', best: stored, candidates: [], reason: 'Saved link' } };

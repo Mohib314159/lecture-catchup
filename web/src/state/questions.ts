@@ -30,6 +30,7 @@ import {
   insertSubparts,
   makeQuestions,
   mergeDetected,
+  mergeQuestions,
   moveQuestion,
   newQuestion,
   nextFreshId,
@@ -201,6 +202,7 @@ export interface UndoRecord {
   at: number;
   prevStatus: QuestionStatus;
   prevDifficulty?: SheetQuestion['difficulty'];
+  prevHelp?: SheetQuestion['help'];
   prevLapStart?: number;
   nextId?: string;
   nextPrevStatus?: QuestionStatus;
@@ -422,6 +424,7 @@ export class LapTimer {
       at: t,
       prevStatus: q.status,
       prevDifficulty: q.difficulty,
+      prevHelp: q.help,
       prevLapStart: qLapStart,
       nextId,
       nextPrevStatus: next?.status,
@@ -450,7 +453,7 @@ export class LapTimer {
       withQuestions(
         sh,
         (sh.questions ?? []).map((x) => {
-          if (x.id === q.id) return { ...x, status, laps: [...(x.laps ?? []), lap], updatedAt: iso(t) };
+          if (x.id === q.id) return { ...x, status, help: undefined, laps: [...(x.laps ?? []), lap], updatedAt: iso(t) };
           if (x.id === nextId && x.status === 'not-started') return { ...x, status: 'attempting' as const, updatedAt: iso(t) };
           return x;
         }),
@@ -530,7 +533,7 @@ export class LapTimer {
         sh,
         (sh.questions ?? []).map((x) => {
           if (x.id === q.id) {
-            return { ...x, status: u.prevStatus, difficulty: u.prevDifficulty, laps: (x.laps ?? []).slice(0, -1), activeSec: (x.activeSec || 0) + moveSec, updatedAt: iso(t) };
+            return { ...x, status: u.prevStatus, difficulty: u.prevDifficulty, help: u.prevHelp, laps: (x.laps ?? []).slice(0, -1), activeSec: (x.activeSec || 0) + moveSec, updatedAt: iso(t) };
           }
           if (onNext && x.id === u.nextId) {
             return { ...x, status: u.nextPrevStatus ?? x.status, activeSec: Math.max(0, (x.activeSec || 0) - moveSec), updatedAt: iso(t) };
@@ -542,6 +545,21 @@ export class LapTimer {
     );
     this.emit();
     return true;
+  }
+
+  /** Two questions became one (`gone` into `into`): whatever was timing or remembering `gone` moves over. */
+  absorb(sheetId: string, gone: string, into: string) {
+    const t = this.now();
+    const st = this.load();
+    const run = st.sheets[sheetId];
+    if (!run) return;
+    const lapStart = { ...run.lapStart };
+    const starts = [lapStart[into], lapStart[gone]].filter((x): x is number => x !== undefined);
+    if (starts.length) lapStart[into] = Math.min(...starts);
+    delete lapStart[gone];
+    st.sheets[sheetId] = { ...run, questionId: run.questionId === gone ? into : run.questionId, lapStart, undo: undefined, lastPress: undefined, updatedAt: t };
+    this.save(st);
+    this.emit();
   }
 
   /**
@@ -1135,6 +1153,50 @@ export const questionActions = {
     });
     lapTimer.reconcile(sheetId);
   },
+  /**
+   * How a solved question was really solved, said afterwards. Nothing (or the same again) goes back to
+   * what the press said. 'stuck' means not solved after all, which puts it on Revisit.
+   */
+  help(sheetId: string, questionId: string, choice: 'hint' | 'solution' | 'stuck' | undefined, pressed: LapOutcome) {
+    const status: QuestionStatus = !choice ? OUTCOME_STATUS[pressed] : choice === 'stuck' ? 'stuck' : 'solved-with-help';
+    questionActions.update(sheetId, questionId, { status, help: choice === 'hint' || choice === 'solution' ? choice : undefined });
+  },
+  /**
+   * Make two neighbouring questions one (see mergeQuestions). Returns how to take it back, which keeps
+   * any time and presses made on the joined question since.
+   */
+  merge(sheetId: string, id: string, otherId: string): { label: string; gone: string; undo: () => void } | null {
+    lapTimer.bank(sheetId);
+    const before = sheetOf(sheetId)?.questions ?? [];
+    const after = mergeQuestions(before, id, otherId);
+    if (after === before) return null;
+    const kept = after.find((q) => q.id === id || q.id === otherId)!;
+    const goneId = kept.id === id ? otherId : id;
+    const [a, b] = [before.find((q) => q.id === kept.id)!, before.find((q) => q.id === goneId)!];
+    const wasOnGone = lapTimer.run(sheetId)?.questionId === goneId;
+    mapSheet(sheetId, (sh) => withQuestions(sh, after, { selectedQuestionId: sh.selectedQuestionId === goneId ? kept.id : sh.selectedQuestionId }));
+    lapTimer.absorb(sheetId, goneId, kept.id);
+    const undo = () => {
+      lapTimer.bank(sheetId);
+      const now = sheetOf(sheetId)?.questions?.find((q) => q.id === kept.id);
+      if (!now || sheetOf(sheetId)!.questions!.some((q) => q.id === goneId)) return;
+      const since = Math.max(0, (now.activeSec || 0) - kept.activeSec);
+      const laps = (now.laps ?? []).slice(kept.laps?.length ?? 0);
+      const first: SheetQuestion = {
+        ...a,
+        activeSec: a.activeSec + since,
+        ...(laps.length ? { laps: [...(a.laps ?? []), ...laps] } : {}),
+        ...(now.status !== kept.status ? { status: now.status, help: now.help } : {}),
+        ...(now.note !== kept.note ? { note: now.note } : {}),
+      };
+      mapSheet(sheetId, (sh) => {
+        const qs = (sh.questions ?? []).flatMap((q) => (q.id === kept.id ? [first, b] : [q]));
+        return withQuestions(sh, qs);
+      });
+      if (wasOnGone && lapTimer.run(sheetId)?.questionId === kept.id) lapTimer.absorb(sheetId, kept.id, goneId);
+    };
+    return { label: kept.label, gone: b.label, undo };
+  },
   rename(sheetId: string, questionId: string, label: string) {
     const l = label.trim();
     if (!l) return;
@@ -1176,7 +1238,7 @@ export const questionActions = {
   },
   /** Set a status by hand (e.g. solved with help). The lap timer is not moved. */
   setStatus(sheetId: string, questionId: string, status: SheetQuestion['status']) {
-    questionActions.update(sheetId, questionId, { status });
+    questionActions.update(sheetId, questionId, status === 'solved-with-help' ? { status } : { status, help: undefined });
   },
   /**
    * Correct a question's total time (e.g. a forgotten pause). The running segment is banked first.
