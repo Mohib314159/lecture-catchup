@@ -50,11 +50,11 @@ export default function AddModuleModal({
         <div className="grid grid-cols-[1fr_96px] gap-2">
           <label className="block">
             <span className="label">Name</span>
-            <input autoFocus className="input w-full mt-1" value={name} onChange={(e) => setName(e.target.value)} placeholder="Analysis 3" />
+            <input autoFocus className="input w-full mt-1" value={name} onChange={(e) => setName(e.target.value)} placeholder="Social Psychology" />
           </label>
           <label className="block">
             <span className="label">Code</span>
-            <input className="input w-full mt-1" value={code} onChange={(e) => setCode(e.target.value)} placeholder="MA270" />
+            <input className="input w-full mt-1" value={code} onChange={(e) => setCode(e.target.value)} placeholder="PS111" />
           </label>
         </div>
         <div>
@@ -69,7 +69,7 @@ export default function AddModuleModal({
             <input type="number" min={1} max={3} step={0.25} className="input w-full mt-1 num" value={speed} onChange={(e) => setSpeed(Math.min(3, Math.max(1, +e.target.value || 1)))} />
           </label>
           <label className="block">
-            <span className="label">Notes overhead (%)</span>
+            <span className="label">Notes and pausing (%)</span>
             <input type="number" min={0} max={100} className="input w-full mt-1 num" value={overhead} onChange={(e) => setOverhead(Math.min(100, Math.max(0, +e.target.value || 0)))} />
           </label>
         </div>

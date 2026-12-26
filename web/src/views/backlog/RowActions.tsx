@@ -1,71 +1,29 @@
 /** Per-row "…" menu and the small edit dialogs behind it. */
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { MoreHorizontal } from 'lucide-react';
 import type { Lecture, ProblemSheet } from '@core';
 import { actions, useAppState } from '../../state/store';
-import { setLectureComplete } from '../../state/completion';
 import { fetchTranscript, useSaveTranscripts } from '../../state/transcripts';
 import { Modal } from '../../components/ui';
+import { Menu, type MenuItem } from '../../components/ui/Menu';
 import { useRelevantNotes } from '../../components/notes/RelevantNotes';
 import { Confirm } from './shared';
 
-export interface MenuItem {
-  label: string;
-  onSelect: () => void;
-  danger?: boolean;
-}
-
 /** Hidden until the row is hovered or focused (always visible on touch). Stops clicks reaching the row. */
-export function RowMenu({ label, items }: { label: string; items: MenuItem[] }) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const off = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
-    document.addEventListener('mousedown', off);
-    document.addEventListener('keydown', esc);
-    return () => {
-      document.removeEventListener('mousedown', off);
-      document.removeEventListener('keydown', esc);
-    };
-  }, [open]);
+function RowMenu({ label, items }: { label: string; items: MenuItem[] }) {
   return (
-    <div ref={ref} className="relative shrink-0" onClick={(e) => e.stopPropagation()}>
-      <button
-        type="button"
-        aria-label={label}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
-        className={`flex h-9 w-9 items-center justify-center rounded-md text-ink-3 transition-opacity duration-150 hover:bg-raised hover:text-ink focus-visible:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100 ${
-          open ? 'opacity-100' : 'opacity-0'
-        }`}
-      >
-        <MoreHorizontal size={18} strokeWidth={1.75} />
-      </button>
-      {open && (
-        <div role="menu" className="absolute right-0 top-full z-20 mt-1 w-48 rounded-lg border border-line-strong bg-overlay p-1 shadow-pop">
-          {items.map((it) => (
-            <button
-              key={it.label}
-              role="menuitem"
-              onClick={() => {
-                setOpen(false);
-                it.onSelect();
-              }}
-              className={`flex h-9 w-full items-center rounded px-3 text-left text-sm hover:bg-raised ${it.danger ? 'text-bad' : 'text-ink-2 hover:text-ink'}`}
-            >
-              {it.label}
-            </button>
-          ))}
-        </div>
-      )}
+    <div className="shrink-0" onClick={(e) => e.stopPropagation()}>
+      <Menu
+        label={label}
+        items={items}
+        trigger={<MoreHorizontal size={18} strokeWidth={1.75} />}
+        triggerClassName="flex h-9 w-9 items-center justify-center rounded-md text-ink-3 opacity-0 transition-opacity duration-150 hover:bg-raised hover:text-ink focus-visible:opacity-100 aria-expanded:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
+      />
     </div>
   );
 }
 
-export function SheetRowMenu({ sheet: s }: { sheet: ProblemSheet }) {
+export function SheetRowMenu({ sheet: s, onToggle }: { sheet: ProblemSheet; onToggle: () => void }) {
   const [edit, setEdit] = useState(false);
   const [del, setDel] = useState(false);
   return (
@@ -74,7 +32,7 @@ export function SheetRowMenu({ sheet: s }: { sheet: ProblemSheet }) {
         label={`${s.title}: more actions`}
         items={[
           { label: 'Edit…', onSelect: () => setEdit(true) },
-          { label: s.done ? 'Mark not done' : 'Mark done', onSelect: () => actions.setSheetDone(s.id, !s.done) },
+          { label: s.done ? 'Mark not done' : 'Mark done', onSelect: onToggle },
           { label: 'Delete', danger: true, onSelect: () => setDel(true) },
         ]}
       />
@@ -84,10 +42,10 @@ export function SheetRowMenu({ sheet: s }: { sheet: ProblemSheet }) {
   );
 }
 
-export function LectureRowMenu({ lecture: l, title }: { lecture: Lecture; title: string }) {
+export function LectureRowMenu({ lecture: l, title, onToggle }: { lecture: Lecture; title: string; onToggle: () => void }) {
   const [edit, setEdit] = useState(false);
   const [del, setDel] = useState(false);
-  const items: MenuItem[] = [{ label: l.done ? 'Mark not done' : 'Mark done', onSelect: () => setLectureComplete(l.id, !l.done) }];
+  const items: MenuItem[] = [{ label: l.done ? 'Mark not done' : 'Mark done', onSelect: onToggle }];
   const notes = useRelevantNotes({ kind: 'lecture', id: l.id }, l.moduleId, l.notesLink?.resourceId);
   if (notes.hasLink) items.unshift({ label: 'Change notes', onSelect: notes.change });
   if (notes.available) items.unshift({ label: 'Open relevant notes', onSelect: () => void notes.open() });
@@ -147,7 +105,7 @@ function EditSheetModal({ sheet: s, onClose }: { sheet: ProblemSheet; onClose: (
           </label>
           <label className="block">
             <span className="label">Due date</span>
-            <input className="input num mt-1 w-full [color-scheme:dark]" type="date" value={due} onChange={(e) => setDue(e.target.value)} />
+            <input className="input num mt-1 w-full" type="date" value={due} onChange={(e) => setDue(e.target.value)} />
           </label>
           <label className="block">
             <span className="label">After lecture</span>
@@ -155,7 +113,7 @@ function EditSheetModal({ sheet: s, onClose }: { sheet: ProblemSheet; onClose: (
               <option value="">Any</option>
               {Array.from({ length: lecCount }, (_, i) => i + 1).map((n) => (
                 <option key={n} value={n}>
-                  #{n}
+                  Lecture {n}
                 </option>
               ))}
             </select>

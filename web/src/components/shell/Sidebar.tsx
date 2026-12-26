@@ -79,7 +79,7 @@ export function Sidebar({ route, progress }: { route: Route; progress: OverallPr
                 <button
                   key={m.id}
                   type="button"
-                  onClick={() => navigate('backlog')}
+                  onClick={() => navigate('backlog', m.id)}
                   className={`flex items-center rounded text-left text-sm text-ink-2 transition-colors duration-150 hover:bg-ink/[0.04] hover:text-ink ${
                     rail ? 'h-9 w-10 justify-center' : 'h-9 w-full gap-3 px-3'
                   }`}

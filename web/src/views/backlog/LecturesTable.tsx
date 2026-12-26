@@ -5,7 +5,8 @@ import { useAppState } from '../../state/store';
 import { setLectureComplete } from '../../state/completion';
 import { openLecture } from '../../state/workspace';
 import { useViewState } from '../../state/viewState';
-import { Checkbox } from './shared';
+import { toast } from '../../lib/toast';
+import { Checkbox, keepPlace } from './shared';
 import { LectureRowMenu } from './RowActions';
 import { cleanLectureTitle, lectureSubtitle } from './present';
 
@@ -25,11 +26,13 @@ export default function LecturesTable({ module: m, onThrough }: { module: Module
   const expanded = showDone || !!query;
   const firstTodo = rows.find((l) => !l.done);
 
-  const toggle = (l: Lecture, e: React.MouseEvent) => {
-    // Shift-click asks to tick everything up to this lecture (with a confirmation and undo).
-    if (e.shiftKey && !l.done) return onThrough(l.index);
+  const toggle = (l: Lecture) => {
+    keepPlace(document.activeElement);
     setLectureComplete(l.id, !l.done);
+    toast(`${cleanLectureTitle(l, m)} ${l.done ? 'is back on the list' : 'done'}`, { label: 'Undo', run: () => setLectureComplete(l.id, l.done) });
   };
+  // Shift-click asks to tick everything up to this lecture (with a confirmation and undo).
+  const tick = (l: Lecture, e: React.MouseEvent) => (e.shiftKey && !l.done ? onThrough(l.index) : toggle(l));
 
   const row = (l: Lecture) => {
     const playable = !!l.url;
@@ -44,7 +47,7 @@ export default function LecturesTable({ module: m, onThrough }: { module: Module
         }`}
       >
         <div onClick={(e) => e.stopPropagation()}>
-          <Checkbox checked={l.done} label={`Lecture ${l.index} done`} onChange={(e) => toggle(l, e)} />
+          <Checkbox checked={l.done} label={`Lecture ${l.index} done`} onChange={(e) => tick(l, e)} />
         </div>
         <button
           type="button"
@@ -62,7 +65,7 @@ export default function LecturesTable({ module: m, onThrough }: { module: Module
             {!playable && ' · no recording link yet'}
           </span>
         </button>
-        <LectureRowMenu lecture={l} title={cleanLectureTitle(l, m)} />
+        <LectureRowMenu lecture={l} title={cleanLectureTitle(l, m)} onToggle={() => toggle(l)} />
         <button
           type="button"
           disabled={!playable}
@@ -107,7 +110,7 @@ export default function LecturesTable({ module: m, onThrough }: { module: Module
           </div>
         )}
         <div className={rows.length > 6 ? '' : 'ml-auto'}>
-          <ThroughPicker rows={rows} onPick={onThrough} />
+          <ThroughPicker rows={rows} module={m} onPick={onThrough} />
         </div>
       </header>
 
@@ -150,7 +153,7 @@ export default function LecturesTable({ module: m, onThrough }: { module: Module
   );
 }
 
-function ThroughPicker({ rows, onPick }: { rows: Lecture[]; onPick: (n: number) => void }) {
+function ThroughPicker({ rows, module: m, onPick }: { rows: Lecture[]; module: Module; onPick: (n: number) => void }) {
   const todo = rows.filter((l) => !l.done);
   if (todo.length === 0) return null;
   const firstTodo = todo[0].index;
@@ -166,7 +169,7 @@ function ThroughPicker({ rows, onPick }: { rows: Lecture[]; onPick: (n: number) 
         <option value="">Lecture…</option>
         {rows.map((l) => (
           <option key={l.id} value={l.index} disabled={l.index < firstTodo}>
-            #{l.index}
+            {l.index}. {cleanLectureTitle(l, m)}
           </option>
         ))}
       </select>

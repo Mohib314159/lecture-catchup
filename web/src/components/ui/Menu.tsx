@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 
 export interface MenuItem {
   label: string;
@@ -8,6 +8,8 @@ export interface MenuItem {
   disabled?: boolean;
   /** Shown as a tooltip, e.g. why it is disabled. */
   title?: string;
+  /** Deletes something: shown in the warning colour. */
+  danger?: boolean;
 }
 
 /** Small dropdown menu. Closes on outside click, Escape, or after a choice. */
@@ -29,13 +31,28 @@ export function Menu({
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  /** Opens upwards when there is no room for it below. */
+  const [up, setUp] = useState(false);
+  useLayoutEffect(() => {
+    if (!open || !list.current || !button.current) return;
+    const b = button.current.getBoundingClientRect();
+    const h = list.current.offsetHeight + 12;
+    setUp(b.bottom + h > window.innerHeight && b.top - h > 72);
+  }, [open]);
+  // Closing the menu gives the keyboard its place back, so a dialog opened from here returns to it too.
+  const close = () => {
+    if (ref.current?.contains(document.activeElement)) button.current?.focus({ preventScroll: true });
+    setOpen(false);
+  };
   useEffect(() => {
     if (!open) return;
     const off = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
     const esc = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       e.stopPropagation();
-      setOpen(false);
+      close();
     };
     document.addEventListener('mousedown', off);
     document.addEventListener('keydown', esc);
@@ -47,15 +64,17 @@ export function Menu({
   }, [open]);
   return (
     <div ref={ref} className={`relative ${className}`}>
-      <button type="button" aria-label={label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((v) => !v)} className={triggerClassName}>
+      <button ref={button} type="button" aria-label={label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((v) => !v)} className={triggerClassName}>
         {trigger}
       </button>
       {open && (
         <div
+          ref={list}
           role="menu"
           aria-label={label}
-          className={`absolute top-full z-30 mt-1.5 w-max min-w-[220px] max-w-[320px] rounded-lg border border-line bg-overlay p-1 shadow-pop ${align === 'right' ? 'right-0' : 'left-0'}`}
+          className={`absolute z-30 ${up ? 'bottom-full mb-1.5' : 'top-full mt-1.5'} w-max min-w-[220px] max-w-[320px] rounded-lg border border-line bg-overlay p-1 shadow-pop ${align === 'right' ? 'right-0' : 'left-0'}`}
           onKeyDown={(e) => {
+            if (e.key === 'Tab') return close();
             if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
             e.preventDefault();
             const els = Array.from(ref.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not([disabled])') ?? []);
@@ -71,10 +90,10 @@ export function Menu({
               disabled={it.disabled}
               title={it.title}
               onClick={() => {
-                setOpen(false);
+                close();
                 it.onSelect();
               }}
-              className="flex h-9 w-full items-center gap-2.5 rounded-md px-2.5 text-left text-sm text-ink-2 outline-none transition-colors hover:bg-raised hover:text-ink focus-visible:bg-raised focus-visible:text-ink disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
+              className={`flex h-9 w-full items-center gap-2.5 rounded-md px-2.5 text-left text-sm outline-none transition-colors hover:bg-raised focus-visible:bg-raised ${it.danger ? 'text-bad' : 'text-ink-2 hover:text-ink focus-visible:text-ink'} disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent`}
             >
               {it.icon && <span className="flex w-4 shrink-0 justify-center text-ink-3">{it.icon}</span>}
               <span className="min-w-0 flex-1 truncate">{it.label}</span>
