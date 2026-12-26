@@ -231,6 +231,19 @@ export interface BackupFile {
   library?: LibrarySnapshot;
   /** What was left out on purpose. */
   redacted?: string[];
+  /** The PDFs next to this file, in an export that includes them. */
+  files?: BackupPdf[];
+  /** Such an export in more than one file: which one this is. */
+  part?: { n: number; of: number };
+}
+
+export interface BackupPdf {
+  /** Its name in the archive. */
+  path: string;
+  /** SHA-256 of the bytes, as in CachedFileInfo.hash. */
+  hash: string;
+  size: number;
+  name?: string;
 }
 
 const SECRET_PARAMS = /^(token|wstoken|sesskey|key|signature|sig|policy|key-pair-id|x-amz-.*|session|sid|auth|access_token)$/i;
@@ -303,6 +316,8 @@ export interface ParsedImport {
   damaged: string[];
   /** What the export left out on purpose (BackupFile.redacted). */
   redacted: string[];
+  files?: BackupPdf[];
+  part?: { n: number; of: number };
 }
 
 const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);
@@ -362,6 +377,8 @@ export function parseImport(text: string): ParsedImport {
       ...withoutDamage(migrateState(st)),
       library: readLibrary(o.library),
       redacted: Array.isArray(o.redacted) ? o.redacted.filter(str) : [],
+      ...(Array.isArray(o.files) ? { files: o.files.filter((f) => isObj(f) && str(f.path) && str(f.hash)) as unknown as BackupPdf[] } : {}),
+      ...(isObj(o.part) && typeof o.part.n === 'number' && typeof o.part.of === 'number' ? { part: { n: o.part.n, of: o.part.of } } : {}),
       fromSchema: typeof st?.version === 'number' ? st.version : 1,
       appVersion: typeof o.appVersion === 'string' ? o.appVersion : undefined,
       exportedAt: typeof o.exportedAt === 'string' ? o.exportedAt : undefined,
@@ -1095,27 +1112,20 @@ function dosDateTime(d: Date): { time: number; date: number } {
   };
 }
 
-/** Make a ZIP archive with no compression (PDFs are already compressed). UTF-8 names. Up to 65535 files, 4 GB. */
-export function zipStore(entries: ZipEntry[]): Uint8Array {
-  const enc = new TextEncoder();
-  const parts: Uint8Array[] = [];
-  const central: Uint8Array[] = [];
-  let offset = 0;
-  const seen = new Set<string>();
-  for (const e of entries) {
-    let name = e.name.replace(/\\/g, '/').replace(/^\/+/, '');
-    // unique names
-    if (seen.has(name)) {
-      const dot = name.lastIndexOf('.');
-      let i = 2;
-      const mk = (n: number) => (dot > 0 ? `${name.slice(0, dot)} (${n})${name.slice(dot)}` : `${name} (${n})`);
-      while (seen.has(mk(i))) i++;
-      name = mk(i);
-    }
-    seen.add(name);
-    const nameBytes = enc.encode(name);
-    const crc = crc32(e.data);
-    const { time, date } = dosDateTime(e.date ?? new Date());
+/**
+ * Writes a ZIP archive with no compression (PDFs are already compressed) piece by piece, so that a large one never
+ * has to be in memory: put `header(...)`, then that file's bytes, for each file, and `end()` last. UTF-8 names.
+ * Up to 65535 files and 4 GB.
+ */
+export class ZipWriter {
+  /** Bytes written so far. */
+  offset = 0;
+  private central: Uint8Array[] = [];
+  private names = new Set<string>();
+
+  header(wanted: string, crc: number, size: number, when = new Date()): Uint8Array {
+    const nameBytes = new TextEncoder().encode(this.unique(wanted.replace(/\\/g, '/').replace(/^\/+/, '')));
+    const { time, date } = dosDateTime(when);
     const local = new Uint8Array(30 + nameBytes.length);
     const lv = new DataView(local.buffer);
     lv.setUint32(0, 0x04034b50, true);
@@ -1125,40 +1135,63 @@ export function zipStore(entries: ZipEntry[]): Uint8Array {
     lv.setUint16(10, time, true);
     lv.setUint16(12, date, true);
     lv.setUint32(14, crc, true);
-    lv.setUint32(18, e.data.length, true);
-    lv.setUint32(22, e.data.length, true);
+    lv.setUint32(18, size, true);
+    lv.setUint32(22, size, true);
     lv.setUint16(26, nameBytes.length, true);
     lv.setUint16(28, 0, true);
     local.set(nameBytes, 30);
-    parts.push(local, e.data);
 
     const cen = new Uint8Array(46 + nameBytes.length);
     const cv = new DataView(cen.buffer);
     cv.setUint32(0, 0x02014b50, true);
     cv.setUint16(4, 20, true);
-    cv.setUint16(6, 20, true);
-    cv.setUint16(8, 0x0800, true);
-    cv.setUint16(10, 0, true);
-    cv.setUint16(12, time, true);
-    cv.setUint16(14, date, true);
-    cv.setUint32(16, crc, true);
-    cv.setUint32(20, e.data.length, true);
-    cv.setUint32(24, e.data.length, true);
-    cv.setUint16(28, nameBytes.length, true);
-    cv.setUint32(42, offset, true);
+    // The same fields, from "version needed" to the name length.
+    cen.set(local.subarray(4, 28), 6);
+    cv.setUint32(42, this.offset, true);
     cen.set(nameBytes, 46);
-    central.push(cen);
-    offset += local.length + e.data.length;
+    this.central.push(cen);
+    this.offset += local.length + size;
+    return local;
   }
-  const cenSize = central.reduce((n, c) => n + c.length, 0);
-  const end = new Uint8Array(22);
-  const ev = new DataView(end.buffer);
-  ev.setUint32(0, 0x06054b50, true);
-  ev.setUint16(8, entries.length, true);
-  ev.setUint16(10, entries.length, true);
-  ev.setUint32(12, cenSize, true);
-  ev.setUint32(16, offset, true);
-  const all = [...parts, ...central, end];
+
+  end(): Uint8Array[] {
+    const size = this.central.reduce((n, c) => n + c.length, 0);
+    const end = new Uint8Array(22);
+    const ev = new DataView(end.buffer);
+    ev.setUint32(0, 0x06054b50, true);
+    ev.setUint16(8, this.central.length, true);
+    ev.setUint16(10, this.central.length, true);
+    ev.setUint32(12, size, true);
+    ev.setUint32(16, this.offset, true);
+    return [...this.central, end];
+  }
+
+  private unique(name: string): string {
+    const dot = name.lastIndexOf('.');
+    let out = name;
+    for (let i = 2; this.names.has(out.toLowerCase()); i++) out = dot > 0 ? `${name.slice(0, dot)} (${i})${name.slice(dot)}` : `${name} (${i})`;
+    this.names.add(out.toLowerCase());
+    return out;
+  }
+}
+
+/** The header before a file's bytes in an archive that ZipWriter wrote. `size` bytes follow it. Null if it is not one. */
+export function readZipHeader(b: Uint8Array): { name: string; crc: number; size: number; length: number } | null {
+  if (b.length < 30) return null;
+  const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  if (v.getUint32(0, true) !== 0x04034b50 || v.getUint16(8, true) !== 0 || v.getUint16(6, true) & 8) return null;
+  const nameLength = v.getUint16(26, true);
+  const length = 30 + nameLength + v.getUint16(28, true);
+  if (b.length < length) return null;
+  return { name: new TextDecoder().decode(b.subarray(30, 30 + nameLength)), crc: v.getUint32(14, true), size: v.getUint32(18, true), length };
+}
+
+/** A small ZIP archive in one go. */
+export function zipStore(entries: ZipEntry[]): Uint8Array {
+  const zip = new ZipWriter();
+  const all: Uint8Array[] = [];
+  for (const e of entries) all.push(zip.header(e.name, crc32(e.data), e.data.length, e.date), e.data);
+  all.push(...zip.end());
   const out = new Uint8Array(all.reduce((n, p) => n + p.length, 0));
   let o = 0;
   for (const p of all) {

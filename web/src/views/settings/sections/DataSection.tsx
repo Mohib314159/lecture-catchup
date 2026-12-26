@@ -1,20 +1,15 @@
 /** Settings > Data: export, import with preview, automatic backups, prior-progress import, danger zone. OWNER: data agent. */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { migrateState, MigrationError, today, type AppState } from '@core';
+import { migrateState, today, type AppState } from '@core';
 import {
-  COLLECTION_LABEL,
   applyProgressImport,
   diffStates,
   makeBackupEntry,
-  mergeStates,
-  parseImport,
   parseProgressFile,
   previewProgressImport,
   reasonLabel,
   type BackupEntry,
-  type ParsedImport,
   type ProgressPreview,
-  type StateDiff,
 } from '@core/backup';
 import { actions, getState, mutate } from '../../../state/store';
 import { listSnapshots, type Snapshot } from '../../../state/upgradeSafety';
@@ -24,16 +19,17 @@ import {
   downloadAllCsvZip,
   downloadBackupFile,
   downloadCsv,
-  missingLocalPdfs,
   saveBlob,
   useBackups,
-  withBackup,
 } from '../../../state/backup';
-import { useLibrary } from '../../../state/library';
-import { Modal, Segmented } from '../../../components/ui';
+import { buildArchive, type Progress } from '../../../state/backupArchive';
+import { useLibraryStatus } from '../../../state/library';
+import { Modal } from '../../../components/ui';
 import { toast } from '../../../lib/toast';
 import { deleteAllTranscripts } from '../../../state/transcripts';
 import { Section, Row } from '../parts';
+import { DiffTable, errText, fmtBytes, fmtWhen, useWithBackup } from './DataSectionParts';
+import { ImportModal, openBackupFile, type OpenedBackup } from './DataSectionImport';
 
 const CSV_TABLES: [string, string][] = [
   ['lectures', 'Lectures'],
@@ -42,169 +38,6 @@ const CSV_TABLES: [string, string][] = [
   ['questions', 'Questions'],
   ['bookmarks-notes', 'Bookmarks and notes'],
 ];
-
-const fmtBytes = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`);
-const fmtWhen = (iso: string) => {
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? iso : d.toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-};
-const errText = (e: unknown) =>
-  e instanceof MigrationError ? e.message : e instanceof SyntaxError ? 'That file is not valid JSON.' : (e as Error)?.message || 'Something went wrong reading that file.';
-
-function DiffTable({ diff, mode }: { diff: StateDiff; mode: 'merge' | 'replace' }) {
-  const rows = diff.collections.filter((c) => c.added || c.changed || c.removed || c.same);
-  return (
-    <div className="rounded-md border border-line overflow-hidden">
-      <table className="w-full text-sm">
-        <thead>
-          <tr className="text-left label bg-raised">
-            <th className="px-3 py-1.5 font-semibold">Collection</th>
-            <th className="px-2 py-1.5 text-right font-semibold">New</th>
-            <th className="px-2 py-1.5 text-right font-semibold">Changed</th>
-            <th className="px-2 py-1.5 text-right font-semibold">{mode === 'merge' ? 'Only here (kept)' : 'Only here (removed)'}</th>
-            <th className="px-3 py-1.5 text-right font-semibold">Same</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((c) => (
-            <tr key={c.collection} className="border-t border-line">
-              <td className="px-3 py-1.5 text-ink">{COLLECTION_LABEL[c.collection]}</td>
-              <td className={`px-2 py-1.5 text-right num ${c.added ? 'text-good' : 'text-ink-3'}`}>{c.added}</td>
-              <td className={`px-2 py-1.5 text-right num ${c.changed ? 'text-warn' : 'text-ink-3'}`}>{c.changed}</td>
-              <td className={`px-2 py-1.5 text-right num ${c.removed ? (mode === 'replace' ? 'text-bad' : 'text-ink-2') : 'text-ink-3'}`}>{c.removed}</td>
-              <td className="px-3 py-1.5 text-right num text-ink-3">{c.same}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {diff.settingsDiffer && <p className="px-3 py-1.5 border-t border-line text-xs text-ink-3">{mode === 'merge' ? 'Your plan settings, availability and preferences are kept.' : 'Plan settings, availability and preferences come from the file.'}</p>}
-    </div>
-  );
-}
-
-/**
- * Runs something that replaces or removes data, once a backup of it is stored. With no room for that backup
- * nothing happens the first time; asking again goes on without one.
- */
-function useWithBackup() {
-  const [noRoom, setNoRoom] = useState(false);
-  const run = async (reason: string, fn: () => void): Promise<boolean> => {
-    if (!noRoom) return withBackup(reason, fn, () => setNoRoom(true));
-    fn();
-    return true;
-  };
-  const warning = noRoom ? (
-    <p className="text-sm text-warn mt-3">There is no room to save a backup of your data as it is now, so nothing has changed. Export a backup file first, or go on without one.</p>
-  ) : null;
-  return { run, warning, label: (usual: string) => (noRoom ? 'Go on without a backup' : usual), reset: () => setNoRoom(false) };
-}
-
-/* ---------------- import backup ---------------- */
-
-function MissingPdfs({ titles }: { titles: string[] }) {
-  if (!titles.length) return null;
-  return (
-    <div className="mt-4">
-      <p className="text-sm text-ink max-w-xl">These PDFs are not in this browser. Add the same files again in Library and they link back.</p>
-      <ul className="mt-2 max-h-40 overflow-y-auto rounded-md border border-line divide-y divide-line" aria-label="PDFs to add again">
-        {titles.map((t, i) => (
-          <li key={i} className="px-3 py-1.5 text-sm text-ink-2 truncate">{t}</li>
-        ))}
-      </ul>
-    </div>
-  );
-}
-
-function ImportModal({ parsed, name, onClose }: { parsed: ParsedImport; name: string; onClose: () => void }) {
-  const [mode, setMode] = useState<'merge' | 'replace'>('merge');
-  const [confirming, setConfirming] = useState(false);
-  const [error, setError] = useState('');
-  const [done, setDone] = useState(false);
-  const library = useLibrary({ includeHidden: true });
-  const missing = missingLocalPdfs(parsed.library, parsed.state, new Set(library.map((r) => r.id)));
-  const safely = useWithBackup();
-  const local = getState();
-  const diff = diffStates(local, parsed.state);
-
-  const run = async () => {
-    try {
-      const ok = await safely.run('before-import', () => {
-        if (mode === 'merge') mutate(() => mergeStates(getState(), parsed.state));
-        else actions.importJSON(JSON.stringify(parsed.state));
-      });
-      if (!ok) return;
-      toast(`${mode === 'merge' ? 'Merged' : 'Replaced'}.${safely.warning ? '' : ' A backup of your previous data was saved.'}`);
-      if (missing.length) setDone(true);
-      else onClose();
-    } catch (e) {
-      setError(errText(e));
-    }
-  };
-
-  if (done) {
-    return (
-      <Modal open onClose={onClose} title="Backup imported" width={560}>
-        <MissingPdfs titles={missing} />
-        <div className="flex justify-end mt-5">
-          <button className="btn-primary" onClick={onClose}>Done</button>
-        </div>
-      </Modal>
-    );
-  }
-
-  return (
-    <Modal open onClose={onClose} title="Import preview" width={640}>
-      <p className="text-sm text-ink-2 mb-3">
-        <span className="text-ink">{name}</span>
-        {parsed.exportedAt && <> exported {fmtWhen(parsed.exportedAt)}</>}
-        {parsed.appVersion && <> by version {parsed.appVersion}</>}
-        {parsed.kind === 'legacy' && <> (plain data file)</>}
-        {parsed.fromSchema < 2 && <>. Older format, upgraded automatically; nothing is lost.</>}
-      </p>
-      {diff.identical ? (
-        <p className="text-sm text-good mb-4">This file matches your current data. Nothing would change.</p>
-      ) : (
-        <>
-          <div className="mb-3">
-            <Segmented
-              options={[
-                { value: 'merge', label: 'Merge' },
-                { value: 'replace', label: 'Replace' },
-              ]}
-              value={mode}
-              onChange={(v) => {
-                setMode(v as 'merge' | 'replace');
-                setConfirming(false);
-              }}
-            />
-          </div>
-          <p className="text-xs text-ink-3 mb-3 max-w-xl">
-            {mode === 'merge'
-              ? 'Adds what is new and keeps what you have. Where both have an item, the more recent change wins and coverage never goes down.'
-              : 'Your data becomes exactly the file. Anything only you have is removed (a backup is saved first).'}
-          </p>
-          <DiffTable diff={diff} mode={mode} />
-        </>
-      )}
-      {diff.identical && <div className="mb-4"><MissingPdfs titles={missing} /></div>}
-      {mode === 'replace' && confirming && !diff.identical && (
-        <p className="text-sm text-warn mt-3">This replaces everything in this browser with the file. Your current data is backed up first and can be restored below.</p>
-      )}
-      {safely.warning}
-      {error && <p className="text-sm text-bad mt-3">{error}</p>}
-      <div className="flex justify-end gap-2 mt-5">
-        <button className="btn" onClick={onClose}>Cancel</button>
-        {diff.identical ? null : mode === 'merge' ? (
-          <button className="btn-primary" onClick={() => void run()}>{safely.label('Merge into my data')}</button>
-        ) : confirming ? (
-          <button className="btn-primary" onClick={() => void run()}>{safely.label('Back up and replace')}</button>
-        ) : (
-          <button className="btn-primary" onClick={() => setConfirming(true)}>Replace my data...</button>
-        )}
-      </div>
-    </Modal>
-  );
-}
 
 /* ---------------- restore ---------------- */
 
@@ -373,10 +206,44 @@ function Sub({ children }: { children: ReactNode }) {
   return <h3 className="label pt-2">{children}</h3>;
 }
 
+/** The backup and every saved PDF in one file (a few files past 4 GB). */
+function ExportWithPdfs({ onError }: { onError: (text: string) => void }) {
+  const { count, bytes } = useLibraryStatus().usage;
+  const [progress, setProgress] = useState<Progress | null>(null);
+  const run = async () => {
+    onError('');
+    setProgress({ done: 0, total: count });
+    try {
+      const { parts, unread } = await buildArchive(setProgress);
+      for (const p of parts) saveBlob(p.name, p.blob, 'application/zip');
+      if (parts.length > 1) toast(`Saved as ${parts.length} files. Keep them all.`);
+      if (unread.length) onError(`Everything is in the file except these PDFs, whose saved copy could not be read: ${unread.join(', ')}.`);
+    } catch (e) {
+      onError(errText(e));
+    } finally {
+      setProgress(null);
+    }
+  };
+  return (
+    <Row
+      label="Backup with PDFs"
+      help={
+        count
+          ? `The same, with the ${count === 1 ? 'PDF' : `${count} PDFs`} saved on this computer (${fmtBytes(bytes)}). Course files belong to your university: this copy is for your own use, so do not share it.`
+          : 'No PDFs are saved on this computer yet.'
+      }
+    >
+      <button className="btn" disabled={!count || !!progress} onClick={() => void run()}>
+        {progress ? <span className="num">Reading {progress.done} of {progress.total}</span> : 'Export with PDFs'}
+      </button>
+    </Row>
+  );
+}
+
 export default function DataSection() {
   const { backups, loading } = useBackups();
   const [error, setError] = useState('');
-  const [imp, setImp] = useState<{ parsed: ParsedImport; name: string } | null>(null);
+  const [imp, setImp] = useState<OpenedBackup | null>(null);
   const [prog, setProg] = useState<{ preview: ProgressPreview; name: string } | null>(null);
   const [restore, setRestore] = useState<BackupEntry | null>(null);
   const [danger, setDanger] = useState<null | 'reset' | 'clear'>(null);
@@ -391,7 +258,7 @@ export default function DataSection() {
   const onImport = async (f: File) => {
     setError('');
     try {
-      setImp({ parsed: parseImport(await f.text()), name: f.name });
+      setImp(await openBackupFile(f));
     } catch (e) {
       setError(errText(e));
     }
@@ -414,10 +281,11 @@ export default function DataSection() {
       {error && <p className="text-sm text-bad">{error}</p>}
 
       <Sub>Export</Sub>
-      <p className="text-sm text-ink-2 max-w-xl">Backups do not include PDF files. Keep copies of any you added yourself.</p>
-      <Row label="Backup file" help="Everything as readable JSON. Contains no cookies or login details.">
-        <button className="btn" onClick={() => void downloadBackupFile(date)}>Export JSON</button>
+      <p className="text-sm text-ink-2 max-w-xl">A backup file does not include your PDFs or saved transcripts. To keep the PDFs too, export with PDFs.</p>
+      <Row label="Backup file" help="Everything else as readable JSON. Contains no cookies or login details.">
+        <button className="btn" onClick={() => void downloadBackupFile(date).catch((e) => setError(errText(e)))}>Export JSON</button>
       </Row>
+      <ExportWithPdfs onError={setError} />
       <Row label="Spreadsheets" help="CSV files that open in Excel.">
         <div className="flex flex-wrap justify-end gap-1.5 max-w-[420px]">
           {CSV_TABLES.map(([k, label]) => (
@@ -428,8 +296,8 @@ export default function DataSection() {
       </Row>
 
       <Sub>Import</Sub>
-      <Row label="From a backup file" help="Preview first, then merge or replace.">
-        <FilePick accept="application/json,.json" label="Choose file" onFile={onImport} />
+      <Row label="From a backup file" help="With or without PDFs. Preview first, then merge or replace.">
+        <FilePick accept="application/json,.json,application/zip,.zip" label="Choose file" onFile={onImport} />
       </Row>
       <Row label="Prior progress" help="CSV or JSON with module, lecture, done and watched columns.">
         <FilePick accept=".csv,text/csv,application/json,.json" label="Choose file" onFile={onProgress} />
@@ -476,12 +344,12 @@ export default function DataSection() {
         <button className="btn text-bad" onClick={() => setDanger('clear')}>Clear</button>
       </Row>
 
-      {imp && <ImportModal parsed={imp.parsed} name={imp.name} onClose={() => setImp(null)} />}
+      {imp && <ImportModal {...imp} onClose={() => setImp(null)} />}
       {prog && <ProgressModal preview={prog.preview} name={prog.name} onClose={() => setProg(null)} />}
       {restore && <RestoreModal entry={restore} onClose={() => setRestore(null)} />}
       <Modal open={danger !== null} onClose={endDanger} title={danger === 'reset' ? 'Reset to sample data?' : 'Clear everything?'}>
         <p className="text-sm text-ink-2">
-          {danger === 'reset' ? 'This replaces your data with the sample data.' : 'This deletes all modules, lectures, sheets and history.'} A backup is saved first, and you can restore it from
+          {danger === 'reset' ? 'This replaces your data with the sample data.' : 'This deletes all modules, lectures, sheets and history. Saved transcripts are deleted too, and they are not in the backup.'} A backup is saved first, and you can restore it from
           the list above.
         </p>
         {safely.warning}

@@ -27,10 +27,13 @@ import {
   autoCacheCandidates,
   autoCacheModuleIds,
   effectiveResources,
+  filesNotBack,
   isDownloadable,
   matchSheetResources,
+  mergeFileList,
   solutionsForSheet as coreSolutionsForSheet,
   suggestResourcesForSheet,
+  type FilesNotBack,
   type LibraryItem,
 } from '@core/library';
 import { canRetryNow, initialStatus, mergeSourceStatus, reduceSource, SYNC_STATUS_LOCK, type MachineStatus, type SourceEvent } from '@core/syncstate';
@@ -46,7 +49,7 @@ import { importPdfBytes, markChecked, orphanHashes, referencedHashes, releaseHas
 import { downloadReportJSON, libraryDiagnosticsJSON } from '../integrations/moodle/diagnostics';
 import { AbortedError, mapPool, sleep, withIdleTimeout, withRetry } from '../integrations/moodle/pool';
 
-export type { LibraryItem } from '@core/library';
+export type { FilesNotBack, LibraryItem } from '@core/library';
 
 export const MOODLE_ORIGIN = 'https://moodle.warwick.ac.uk';
 const SYNC_INTERVAL_MS = 6 * 3_600_000;
@@ -106,7 +109,8 @@ const localKV: KV = {
       try {
         localStorage.setItem(k, JSON.stringify(v));
       } catch {
-        /* quota: keep in memory */
+        // The list of files must not only seem saved. Anything else is worked out again.
+        if (k === STORAGE_KEYS.library) throw new Error("The browser's storage is full, so this could not be saved.");
       }
     }
   },
@@ -898,6 +902,39 @@ export async function importLocalPdf(file: File | Blob, opts: { moduleId?: Modul
   if (!out.existed) await updateSnapshot((s) => ({ ...s, resources: { ...s.resources, [out.resource.id]: out.resource } }));
   void refreshUsage();
   return getResource(out.resource.id) ?? { ...out.resource, original: { title: out.resource.title, kind: out.resource.kind } };
+}
+
+/** The list of files as it is stored, for a backup. */
+export async function storedFileList(): Promise<LibrarySnapshot> {
+  await ensureLoaded();
+  return snapshot;
+}
+
+/**
+ * Bring back the list of files from a backup, with a saved copy for every file whose bytes are here. Nothing
+ * already in the Library changes. Safe to call again as more files arrive. Tells which files did not come back.
+ */
+export async function bringBackFiles(list: LibrarySnapshot | undefined, moduleOf?: (id: string) => string): Promise<FilesNotBack> {
+  await ensureLoaded();
+  if (list) {
+    const have = new Set(await files.keys());
+    await updateSnapshot((s) => mergeFileList(s, list, have, moduleOf));
+    void refreshUsage();
+  }
+  return filesNotBack(list, snapshot, getState().resourceEdits);
+}
+
+/**
+ * Store a PDF that came with a backup. The student chose to bring it back, so the storage limit (which only
+ * stops new downloads) does not apply. False if the bytes are not the ones the backup lists.
+ */
+export async function storeBackupFile(blob: Blob, hash: string, name?: string): Promise<boolean> {
+  if (await files.has(hash)) return true;
+  const bytes = await blobToBytes(blob);
+  if ((await sha256Hex(bytes)) !== hash) return false;
+  const mimeType = 'application/pdf';
+  await files.put({ hash, blob: new Blob([bytes as unknown as ArrayBuffer], { type: mimeType }), mimeType, size: bytes.length, storedAt: new Date().toISOString(), ...(name ? { name } : {}) });
+  return true;
 }
 
 /** Save a cached copy to the computer (the browser's normal download). */

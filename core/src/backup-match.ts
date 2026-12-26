@@ -57,14 +57,20 @@ function pair<T extends { id: string }>(
   return out;
 }
 
+/** Module ids in `theirs` that are another id here. */
+export function sameModules(mine: Pick<AppState, 'modules'>, theirs: Pick<AppState, 'modules'>): Map<string, string> {
+  return pair<Module>(
+    mine.modules,
+    theirs.modules,
+    [(m) => (m.moodleCourseId !== undefined ? String(m.moodleCourseId) : ''), (m) => m.echoSectionId ?? '', (m) => codeKey(m.code) || words(m.name)],
+    // The same module in another year is another Moodle course.
+    (x, y) => clash(x.moodleCourseId, y.moodleCourseId) || clash(x.echoSectionId, y.echoSectionId),
+  );
+}
+
 /** `theirs` with the ids of `mine` wherever both hold the same module, lecture, sheet or question. */
 export function withSameIds(mine: AppState, theirs: AppState): AppState {
-  const modules = pair<Module>(mine.modules, theirs.modules, [
-    (m) => (m.moodleCourseId !== undefined ? String(m.moodleCourseId) : ''),
-    (m) => m.echoSectionId ?? '',
-    (m) => codeKey(m.code) || words(m.name),
-    // The same module in another year is another Moodle course.
-  ], (x, y) => clash(x.moodleCourseId, y.moodleCourseId) || clash(x.echoSectionId, y.echoSectionId));
+  const modules = sameModules(mine, theirs);
   const mod = (id: string) => modules.get(id) ?? id;
   const modOf = (x: { moduleId: string }, theirSide: boolean) => (theirSide ? mod(x.moduleId) : x.moduleId);
   const lectures = pair<Lecture>(mine.lectures, theirs.lectures, [

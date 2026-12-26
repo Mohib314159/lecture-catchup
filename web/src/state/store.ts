@@ -491,7 +491,9 @@ export const actions = {
   },
   importJSON(json: string) {
     // Throws a readable MigrationError for files that are not Catch-up backups or are from a newer version.
-    replaceAll(migrateState(JSON.parse(json)));
+    const next = migrateState(JSON.parse(json));
+    // Anything found on Echo360 or Moodle since then is back at once, not only after the next reload.
+    replaceAll(extensionData ? withExtensionData(next, extensionData) : next);
   },
   /** Explicit "Try with sample data" only. Real extension data replaces it again (dropSampleForRealData). */
   resetToSample() {

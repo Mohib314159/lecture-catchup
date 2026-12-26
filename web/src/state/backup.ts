@@ -8,7 +8,7 @@
  *  - startBackupEffects()    on app start (after a short delay) and every 6 h while open
  */
 import { useEffect, useState } from 'react';
-import { STORAGE_KEYS, type AppState, type LibrarySnapshot } from '@core';
+import { STORAGE_KEYS, type AppState } from '@core';
 import {
   MAX_BACKUP_BYTES_EXTENSION,
   MAX_BACKUP_BYTES_WEBSITE,
@@ -22,9 +22,11 @@ import {
   toCsv,
   zipStore,
   type BackupEntry,
+  type BackupFile,
   type BackupReason,
 } from '@core/backup';
 import { toast } from '../lib/toast';
+import { storedFileList } from './library';
 import { actions, getState, isExtension } from './store';
 
 const KEY = STORAGE_KEYS.backups;
@@ -202,30 +204,6 @@ export function restoreBackup(entry: BackupEntry, onFail?: () => void): Promise<
 
 /* ---------------- export / download ---------------- */
 
-/** Library metadata from the extension, if any (file bytes are never read). */
-export async function readLibrarySnapshot(): Promise<LibrarySnapshot | null> {
-  try {
-    if (isExtension) {
-      const r = await chrome.storage.local.get(STORAGE_KEYS.library);
-      return (r[STORAGE_KEYS.library] as LibrarySnapshot | undefined) ?? null;
-    }
-  } catch {
-    /* no library */
-  }
-  return null;
-}
-
-/**
- * Titles of PDFs a backup lists as added by hand (`local:<hash>`) that this browser does not have.
- * Backups hold no file bytes, so nothing is restored for them; adding the same file again gives the same id.
- */
-export function missingLocalPdfs(library: LibrarySnapshot | undefined, state: AppState, have: ReadonlySet<string>): string[] {
-  return Object.values(library?.resources ?? {})
-    .filter((r) => r.id.startsWith('local:') && !r.removed && !have.has(r.id) && !state.resourceEdits?.[r.id]?.hidden)
-    .map((r) => state.resourceEdits?.[r.id]?.title ?? r.title)
-    .sort((a, b) => a.localeCompare(b));
-}
-
 export function saveBlob(name: string, data: BlobPart, type: string): void {
   const url = URL.createObjectURL(new Blob([data], { type }));
   const a = document.createElement('a');
@@ -234,12 +212,17 @@ export function saveBlob(name: string, data: BlobPart, type: string): void {
   document.body.appendChild(a);
   a.click();
   a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 2000);
+  setTimeout(() => URL.revokeObjectURL(url), 60_000); // a large file takes a while to start
+}
+
+/** Everything a backup file holds: the student's data and the list of files (never their contents). */
+export async function backupFile(): Promise<BackupFile> {
+  return buildExport(getState(), { library: await storedFileList(), appVersion: appVersion() });
 }
 
 /** Download the versioned JSON backup (catch-up-backup-YYYY-MM-DD.json). */
 export async function downloadBackupFile(date: string): Promise<void> {
-  const file = buildExport(getState(), { library: await readLibrarySnapshot(), appVersion: appVersion() });
+  const file = await backupFile();
   saveBlob(exportFileName(date), JSON.stringify(file, null, 2), 'application/json');
 }
 

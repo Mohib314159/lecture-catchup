@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { describe, expect, it } from 'vitest';
-import { migrateState, sampleState, type LibraryResource, type LibrarySnapshot } from '@core';
+import { describe, expect, it, vi } from 'vitest';
+import { emptyState, STORAGE_KEYS, type AppState, type LibraryResource, type LibrarySnapshot } from '@core';
 import { buildExport } from '@core/backup';
 import DataSection from './DataSection';
 import { getState } from '../../../state/store';
@@ -24,40 +24,97 @@ const pdf = (id: string, title: string): LibraryResource => ({
   lastSeenAt: '',
 });
 
+const choose = async (el: HTMLElement, content: string, name = 'backup.json') => {
+  const input = el.querySelector<HTMLInputElement>('input[type="file"]')!;
+  Object.defineProperty(input, 'files', { value: [new File([content], name)], configurable: true });
+  await act(async () => void input.dispatchEvent(new Event('change', { bubbles: true })));
+  await tick();
+};
+const press = async (label: string) => {
+  const b = [...document.querySelectorAll('button')].find((x) => x.textContent === label);
+  await act(async () => b!.click());
+  await tick();
+};
+const listed = (label: string) => [...(document.querySelector(`[aria-label="${label}"]`)?.children ?? [])].map((x) => x.textContent);
+
+async function open() {
+  const el = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(el);
+  act(() => root.render(<DataSection />));
+  await tick();
+  return { el, close: () => act(() => (root.unmount(), el.remove())) };
+}
+
+/** The student's own data: one module, a sheet linked to a PDF they added. */
+const mine = (): AppState => ({
+  ...emptyState('2026-12-18'),
+  modules: [{ id: 'm1', name: 'Analysis', color: '#888', priority: 2, playbackSpeed: 2, overhead: 1 }],
+  sheets: [{ id: 's1', moduleId: 'm1', title: 'Sheet 1', estMin: 60, progress: 0, done: false, source: 'manual', resourceId: 'local:abc' }],
+  settings: { ...emptyState().settings, targetWeeks: 7 },
+});
+const cached = { hash: 'h', size: 1, mimeType: 'application/pdf', cachedAt: '' };
+const library = {
+  resources: {
+    'local:abc': { ...pdf('local:abc', 'My sheet.pdf'), moduleId: 'm1' },
+    'moodle:1:1': { ...pdf('moodle:1:1', 'On Moodle'), modType: 'resource', url: 'https://moodle.warwick.ac.uk/x', cached },
+    'moodle:1:2': { ...pdf('moodle:1:2', 'Gone from Moodle'), modType: 'resource', url: 'https://moodle.warwick.ac.uk/y', cached, removed: true },
+    'moodle:1:3': { ...pdf('moodle:1:3', 'Never saved'), modType: 'resource', url: 'https://moodle.warwick.ac.uk/z' },
+  },
+} as unknown as LibrarySnapshot;
+
 describe('DataSection backups', () => {
-  it('says PDFs are not included, and lists the ones to add again after an import', async () => {
-    const sample = migrateState(sampleState('2026-12-18'));
-    const state = { ...sample, sheets: sample.sheets.map((s, i) => (i === 0 ? { ...s, resourceId: 'local:abc' } : s)) };
-    const library = {
-      resources: { 'local:abc': pdf('local:abc', 'My sheet.pdf'), 'moodle:1': pdf('moodle:1', 'On Moodle.pdf') },
-    } as unknown as LibrarySnapshot;
-    const file = new File(['x'], 'backup.json', { type: 'application/json' });
-    Object.defineProperty(file, 'text', { value: async () => JSON.stringify(buildExport(state, { library })) });
-
-    const el = document.body.appendChild(document.createElement('div'));
-    const root = createRoot(el);
-    act(() => root.render(<DataSection />));
-    await tick();
-    expect(el.textContent).toContain('Backups do not include PDF files. Keep copies of any you added yourself.');
-
-    const input = el.querySelector<HTMLInputElement>('input[type="file"]')!;
-    Object.defineProperty(input, 'files', { value: [file], configurable: true });
-    await act(async () => void input.dispatchEvent(new Event('change', { bubbles: true })));
-    await tick();
-    const press = async (label: string) => {
-      const b = [...document.querySelectorAll('button')].find((x) => x.textContent === label);
-      act(() => b!.click());
-      await tick();
-    };
-    await press('Merge into my data');
-
-    const list = document.querySelector('[aria-label="PDFs to add again"]')!;
-    expect(list.textContent).toBe('My sheet.pdf');
-    // The sheet keeps its link for the re-added file; no record is restored for a file that is not here.
+  it('brings back the list of files and says which PDFs to add or download again', async () => {
+    const { el, close } = await open();
+    expect(el.textContent).toContain('A backup file does not include your PDFs or saved transcripts.');
+    await choose(el, JSON.stringify(buildExport(mine(), { library })));
+    // Nothing of the student's own is here yet: everything comes from the file, settings too.
+    await press('Import everything');
+    expect(getState().settings.targetWeeks).toBe(7);
+    expect(listed('PDFs to add again')).toEqual(['My sheet.pdf']);
+    expect(listed('PDFs to download again')).toEqual(['On Moodle']);
+    expect(listed('PDFs no longer on Moodle')).toEqual(['Gone from Moodle']);
     expect(getState().sheets[0].resourceId).toBe('local:abc');
-    expect(getLibrary({ includeHidden: true }).some((r) => r.id === 'local:abc')).toBe(false);
+    // Listed in Library, without claiming a copy.
+    const files = getLibrary({ includeHidden: true });
+    expect(files).toHaveLength(4);
+    expect(files.some((r) => r.cached)).toBe(false);
     await press('Done');
     expect(document.querySelector('[aria-label="PDFs to add again"]')).toBeNull();
-    act(() => root.unmount());
+
+    // The same file again: nothing to do.
+    await choose(el, JSON.stringify(buildExport(mine(), { library })));
+    expect(document.body.textContent).toContain('This file matches your current data. Nothing would change.');
+    await press('Cancel');
+    close();
+  });
+
+  it('names what was damaged, and refuses a file that was cut off', async () => {
+    const { el, close } = await open();
+    const text = JSON.stringify(buildExport({ ...mine(), notes: [{ id: 'n1' } as never] }));
+    await choose(el, text.slice(0, -20));
+    expect(el.textContent).toContain('This file is damaged or was cut off, so it cannot be read. Nothing has changed.');
+    await choose(el, text);
+    expect(document.body.textContent).toContain('not 1 note.');
+    await press('Cancel');
+    close();
+  });
+
+  it('changes nothing when there is no room for a backup, until asked again', async () => {
+    const { el, close } = await open();
+    const orig = Storage.prototype.setItem;
+    const spy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, k: string, v: string) {
+      if (k === STORAGE_KEYS.backups) throw new DOMException('full', 'QuotaExceededError');
+      return orig.call(this, k, v);
+    });
+    const before = getState().modules;
+    expect(before).toHaveLength(1);
+    await press('Clear');
+    await press('Back up and clear');
+    expect(getState().modules).toBe(before);
+    expect(document.body.textContent).toContain('There is no room to save a backup');
+    await press('Go on without a backup');
+    expect(getState().modules).toEqual([]);
+    spy.mockRestore();
+    close();
   });
 });

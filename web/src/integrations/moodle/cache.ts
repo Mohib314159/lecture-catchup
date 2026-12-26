@@ -123,8 +123,10 @@ export async function importPdfBytes(
   if (!hasPdfSignature(bytes)) throw new DownloadError('not-pdf', 'That file is not a PDF.');
   const { hash, blob } = await putBytes(bytes, 'application/pdf', deps, name);
   const id = `local:${hash}`;
-  if (existing && existing.id === id) return { resource: existing, blob, existed: true };
   const now = deps.now();
+  const cached: CachedFileInfo = { hash, size: bytes.length, mimeType: 'application/pdf', cachedAt: now, checkedAt: now };
+  // Added before: it keeps its name and module, and gets its copy back if that was lost.
+  if (existing && existing.id === id) return existing.cached ? { resource: existing, blob, existed: true } : { resource: { ...existing, cached }, blob, existed: false };
   const title = opts.title?.trim() || name.replace(/\.pdf$/i, '').replace(/_+/g, ' ').trim() || 'Imported PDF';
   const resource: LibraryResource = {
     id,
@@ -137,7 +139,7 @@ export async function importPdfBytes(
     mimeType: 'application/pdf',
     firstSeenAt: now,
     lastSeenAt: now,
-    cached: { hash, size: bytes.length, mimeType: 'application/pdf', cachedAt: now, checkedAt: now },
+    cached,
   };
   if (opts.moduleId) resource.moduleId = opts.moduleId;
   return { resource, blob, existed: false };
