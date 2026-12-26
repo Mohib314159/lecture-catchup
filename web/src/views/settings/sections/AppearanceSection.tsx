@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { Check } from 'lucide-react';
 import { prefsOf } from '@core';
 import { mutate, useAppState } from '../../../state/store';
+import { onArrows } from '../../../components/ui/arrows';
 import { Segmented } from '../../../components/ui';
 import { paletteOf, setBackdrop, setPaletteLocal, storedBackdrop, LIGHT_LOOKS, useLook, type Backdrop, type Palette } from '../../../components/shell/appearance';
 import { LookPicker } from '../../../components/shell/LookPicker';
@@ -58,6 +59,7 @@ function Swatch({ o, selected, onPick }: { o: (typeof OPTIONS)[number]; selected
       type="button"
       role="radio"
       aria-checked={selected}
+      tabIndex={selected ? 0 : -1}
       onClick={onPick}
       className={`group flex min-w-0 flex-col gap-3 rounded-lg p-2 text-left transition-colors duration-150 ${selected ? 'bg-raised' : 'hover:bg-raised/60'}`}
     >
@@ -108,7 +110,7 @@ export default function AppearanceSection() {
       {LIGHT_LOOKS.includes(look) ? (
         <p className="mt-4 text-sm text-ink-3">This look is light, so the app uses Paper. Your colour choice comes back with another look.</p>
       ) : (
-      <div role="radiogroup" aria-label="Palette" className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-3">
+      <div role="radiogroup" aria-label="Palette" onKeyDown={onArrows} className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-3">
         {OPTIONS.map((o) => (look === 'classic' ? o : { ...o, ...NEW_LOOK[o.id] })).map((o) => (
           <Swatch key={o.id} o={o} selected={palette === o.id} onPick={() => choose(o.id)} />
         ))}

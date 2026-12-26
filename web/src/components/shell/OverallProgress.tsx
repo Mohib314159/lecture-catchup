@@ -84,17 +84,16 @@ export function HeaderProgress({ progress, plan }: { progress: Progress; plan: P
         onClick={ui.openProgress}
         className="group hidden w-[clamp(350px,30vw,380px)] [@container(max-width:700px)]:w-[240px] flex-col gap-1.5 rounded-md px-2 py-1.5 text-left transition-colors duration-150 hover:bg-raised/60 md:flex [@container(max-width:560px)]:!hidden"
         aria-label={`Overall progress: ${text}. ${status.label}. Show breakdown`}
+        title={text}
       >
         <div className="flex w-full items-center gap-2">
-          <span className="num min-w-0 flex-1 truncate text-xs text-ink-2">
-            {progress.empty || progress.allDone ? (
-              text
-            ) : (
-              <>
-                <span className="font-medium text-ink">{pct(progress.doneFraction)} done</span>
-                <span className="text-ink-3">{text.slice(text.indexOf(' · '))}</span>
-              </>
-            )}
+          {/* Parts that do not fit drop out whole, last first, instead of being cut mid-word. */}
+          <span className="num flex h-4 min-w-0 flex-1 flex-wrap overflow-hidden whitespace-pre text-xs text-ink-3">
+            {text.split(' · ').map((part, i) => (
+              <span key={part} className={i ? '' : 'font-medium text-ink'}>
+                {i ? ` · ${part}` : part}
+              </span>
+            ))}
           </span>
           <StatusPill status={status} className="h-5 px-0 text-2xs" />
         </div>

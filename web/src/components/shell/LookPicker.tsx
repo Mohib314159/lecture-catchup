@@ -2,6 +2,7 @@
 import { Check } from 'lucide-react';
 import { prefsOf } from '@core';
 import { mutate } from '../../state/store';
+import { onArrows } from '../ui/arrows';
 import { setLookLocal, useLook, type Look } from './appearance';
 
 const CARDS: { id: Look; name: string; blurb: string }[] = [
@@ -101,7 +102,7 @@ function LookPreview({ id }: { id: Look }) {
 export function LookPicker({ large }: { large?: boolean }) {
   const look = useLook();
   return (
-    <div role="radiogroup" aria-label="Look" className={`grid ${large ? '-mx-2 grid-cols-2 gap-3 lg:grid-cols-4' : 'grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4'}`}>
+    <div role="radiogroup" aria-label="Look" onKeyDown={onArrows} className={`grid ${large ? '-mx-2 grid-cols-2 gap-3 lg:grid-cols-4' : 'grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4'}`}>
       {CARDS.map((l) => {
         const on = look === l.id;
         return (
@@ -110,6 +111,7 @@ export function LookPicker({ large }: { large?: boolean }) {
             type="button"
             role="radio"
             aria-checked={on}
+            tabIndex={on ? 0 : -1}
             onClick={() => chooseLook(l.id)}
             className={`flex min-w-0 flex-col gap-3 rounded-lg p-2 text-left transition-colors duration-150 ${on ? 'bg-raised' : 'hover:bg-raised/60'}`}
           >
