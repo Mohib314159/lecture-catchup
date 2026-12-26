@@ -26,7 +26,7 @@ export default function TutorSection() {
   const off = !tutor.enabled;
 
   return (
-    <Section title="ChatGPT" hint="Your own ChatGPT account. Nothing is sent until you press Send, and files only go when you tick them.">
+    <Section title="ChatGPT" hint="Your own ChatGPT account. Catch-up copies the prompt, and you paste and send it. Files are offered only when you tick them.">
       <Row label="ChatGPT panel" help="The ChatGPT button in the header, or Ctrl+. from anywhere.">
         <input
           type="checkbox"

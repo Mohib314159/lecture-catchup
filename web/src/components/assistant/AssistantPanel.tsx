@@ -170,7 +170,7 @@ function Panel() {
             <p className="text-[15px] leading-6 text-ink-2">
               {sendScope.question
                 ? `Ask about Q${sendScope.question.label}. Hints stay small unless you switch to Normal or ask for a full solution.`
-                : 'Ask anything. Nothing is sent until you press Send.'}
+                : 'Ask anything. Nothing goes to ChatGPT until you paste it there and send it.'}
             </p>
             <p className="text-xs leading-5 text-ink-3">
               Goes to your own ChatGPT ({target}). The prompt is copied for you to paste; files are offered only when you tick them.
