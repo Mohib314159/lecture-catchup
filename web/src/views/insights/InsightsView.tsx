@@ -71,6 +71,12 @@ export default function InsightsView() {
         />
       </section>
 
+      {modules.length > 0 && (
+        <a href="#/damage" className="inline-block text-sm font-medium text-ink-2 underline decoration-ink-4 underline-offset-4 hover:text-ink">
+          Damage report: how far behind, in plain numbers
+        </a>
+      )}
+
       <BurndownChart data={burn} today={today} />
       {/* No "goal met" line: the plan's band is not a daily quota. */}
       <DailyBars days={last28} modules={modules} goalMin={0} today={today} />

@@ -5,6 +5,7 @@ import {
   CornerDownLeft,
   Download,
   ExternalLink,
+  Gauge,
   Play,
   Plus,
   RotateCcw,
@@ -208,6 +209,16 @@ function PaletteBody() {
         run: () => navigate(n.route),
       });
     }
+
+    out.push({
+      id: 'go-damage',
+      group: 'Go to',
+      title: 'Damage report',
+      subtitle: 'How far behind, and a picture of it',
+      icon: Gauge,
+      keywords: 'behind backlog left share picture card catch up',
+      run: () => navigate('damage'),
+    });
 
     // Modules
     for (const m of state.modules.filter((x) => !x.archived)) {

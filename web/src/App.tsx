@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useRef, type ComponentType } from 'react';
+import { lazy, Suspense, useEffect, useRef, type ComponentType } from 'react';
 import { useRoute, navigate, type Route } from './router';
 import { dialogOpen, isTypingTarget } from './lib/keys';
 import { useOverallProgress } from './lib/progress';
@@ -29,11 +29,15 @@ import RevisitView from './views/revisit/RevisitView';
 import SheetWorkspace from './views/workspace/SheetWorkspace';
 import ExamView from './views/exam/ExamView';
 import WelcomeView from './views/welcome/WelcomeView';
+import { DamageNotice } from './views/damage/firstLook';
 import { TourHost } from './components/tour/Tour';
 import { AppEffects } from './state/effects';
 import { QuickCapture } from './components/notes/QuickCapture';
 import { SessionHost } from './components/session';
 import { AssistantHost } from './components/assistant/AssistantPanel';
+
+// Opened now and then, so it stays out of the first load.
+const DamageView = lazy(() => import('./views/damage/DamageView'));
 
 const VIEWS: Record<Route, ComponentType> = {
   today: TodayView,
@@ -49,6 +53,7 @@ const VIEWS: Record<Route, ComponentType> = {
   revisit: RevisitView,
   exam: ExamView,
   welcome: WelcomeView,
+  damage: DamageView,
 };
 
 function useGlobalKeys() {
@@ -141,6 +146,7 @@ export default function App() {
         <Header route={route} progress={progress} plan={plan} phoneOnly={!sidebar} />
         <SampleBanner />
         <ConnectionNotice route={route} />
+        <DamageNotice route={route} />
         <main id="main" tabIndex={-1} className="lc-main min-w-0 flex-1 pb-16 md:pb-0" data-wide={wide} key={route}>
           <Suspense fallback={null}>
             <View />

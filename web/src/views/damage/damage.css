@@ -1,0 +1,99 @@
+/* The damage report (DamageView.tsx). One page in four skins; the band's head is Today's own band (looks/band.css). */
+.dm { font-family: theme('fontFamily.display'); font-variant-numeric: tabular-nums; color: rgb(var(--c-ink)); }
+.dm-in { margin-inline: auto; max-width: 1720px; padding-inline: var(--lc-edge, clamp(16px, 4.4vw, 64px)); }
+.dm a { text-decoration: underline; text-underline-offset: 4px; }
+.dm-body { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 40px clamp(40px, 7vw, 120px); padding-block: 30px 64px; }
+
+.dm-lines > div { display: grid; grid-template-columns: 250px 230px minmax(0, 1fr); align-items: baseline; column-gap: 24px; padding-block: 15px; border-bottom: 1px solid rgb(var(--c-line)); }
+.dm-lines dt { font-size: 19px; line-height: 26px; font-weight: 600; }
+.dm-value { font-size: 34px; line-height: 42px; font-weight: 800; letter-spacing: -0.03em; white-space: nowrap; }
+.dm-note, .dm-small { font-size: 16px; line-height: 24px; color: rgb(var(--c-ink-3)); }
+.dm-note a, .dm-small a { color: rgb(var(--c-ink)); }
+.dm-small { margin-top: 20px; max-width: 700px; }
+
+.dm-thumb { display: flex; flex-direction: column; width: 236px; align-items: flex-start; gap: 14px; font-size: 18px; line-height: 26px; font-weight: 700; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 6px; text-decoration-color: rgb(var(--c-ink-4)); }
+.dm-thumb:hover { text-decoration-color: currentColor; }
+.dm-paper { display: block; width: 236px; height: 295px; background: rgb(var(--c-raised)); box-shadow: 0 0 0 1px rgb(var(--c-line-strong)); }
+.dm-paper img { display: block; width: 100%; height: 100%; }
+
+.dm-make { padding-block: 26px 40px; }
+.dm-bar { display: flex; align-items: baseline; gap: 28px; margin-bottom: 22px; }
+.dm-bar h2 { font-size: 30px; line-height: 38px; font-weight: 800; }
+.dm-link { min-height: 40px; font-size: 17px; font-weight: 700; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 6px; text-decoration-color: rgb(var(--c-ink-4)); }
+.dm-link:hover { text-decoration-color: currentColor; }
+
+/* ---- the head, on the looks that are not the band ---- */
+.dm-head { padding-inline: var(--lc-edge, clamp(16px, 4.4vw, 64px)); padding-top: 30px; max-width: 1720px; margin-inline: auto; }
+.dm-place { display: flex; justify-content: space-between; gap: 24px; font-size: 17px; line-height: 24px; font-weight: 600; color: rgb(var(--c-ink-3)); }
+.dm-title { margin-top: 6px; font-size: clamp(38px, 5.4vw, 76px); line-height: 1.12; font-weight: 800; letter-spacing: -0.035em; }
+.dm-detail { margin-top: 4px; font-size: 20px; line-height: 28px; color: rgb(var(--c-ink-2)); }
+.dm-acts { display: flex; align-items: center; gap: 12px 32px; margin-top: 20px; }
+.dm-go { min-height: 50px; padding-inline: 28px; border-radius: 6px; background: rgb(var(--c-accent)); color: rgb(var(--c-accent-ink)); font-size: 18px; font-weight: 700; }
+.dm-go:hover { filter: brightness(1.08); }
+
+/* original: smaller and lighter, like its other pages */
+.dm[data-look='classic'] .dm-title { font-size: clamp(34px, 3.8vw, 52px); font-weight: 700; }
+.dm[data-look='classic'] .dm-value { font-size: 28px; font-weight: 700; }
+/* these two have less width beside the menu or on the page, so the note goes under its label */
+.dm:is([data-look='classic'], [data-look='proof']) .dm-lines > div { grid-template-columns: auto minmax(24px, 1fr) auto; column-gap: 12px; }
+.dm:is([data-look='classic'], [data-look='proof']) .dm-value { grid-column: 3; }
+.dm:is([data-look='classic'], [data-look='proof']) .dm-note { grid-column: 1 / -1; }
+.dm[data-look='classic'] .dm-go { min-height: 44px; border-radius: 10px; font-size: 16px; font-weight: 600; }
+.dm[data-look='classic'] .dm-link { font-size: 16px; font-weight: 600; }
+
+/* the tear-off pad: the report is the top sheet */
+.dm[data-look='pad'] { font-family: 'Albert Sans', system-ui, sans-serif; }
+.dm[data-look='pad'] .dm-head { padding-top: 12px; }
+.dm-binding { display: flex; height: 36px; align-items: center; justify-content: space-around; border-radius: 6px 6px 0 0; background: #1c1a17; }
+.dm-binding i { width: 22px; height: 22px; border-radius: 50%; background: rgb(var(--c-canvas)); }
+.dm[data-look='pad'] .dm-sheet { --focus: 28 26 23; border-top: 4px dotted rgb(28 26 23 / 0.55); padding: 18px 48px 28px; background: #ffb52e; color: #1c1a17; }
+.dm[data-look='pad'] :is(.dm-place, .dm-detail) { color: inherit; }
+.dm[data-look='pad'] :is(.dm-title, .dm-value, .dm-bar h2) { font-family: 'Besley', Georgia, serif; font-weight: 900; letter-spacing: -0.025em; }
+.dm[data-look='pad'] .dm-title { font-size: clamp(38px, 6.6vw, 100px); line-height: 1.08; }
+.dm[data-look='pad'] .dm-value { font-size: 32px; }
+.dm[data-look='pad'] .dm-go { min-height: 56px; border-radius: 4px; background: #1c1a17; color: #fff; }
+.dm[data-look='pad'] .dm-go:hover { background: #3a3630; filter: none; }
+.dm[data-look='pad'] .dm-sheet .dm-link { text-decoration-color: rgb(28 26 23 / 0.4); }
+.dm[data-look='pad'] .dm-lines > div { border-bottom: 2px dotted rgb(var(--c-line-strong)); }
+
+/* LaTeX: a page of a paper, the lines as a table of contents */
+html[data-look='proof']:has(.dm) { --c-canvas: 255 255 255; }
+.dm[data-look='proof'] { font-family: 'CMU Serif', 'Latin Modern Roman', Cambria, Georgia, serif; font-weight: 500; }
+.dm[data-look='proof'] :is(.dm-head .dm-title, .dm-bar h2) { font-family: inherit; font-weight: 500; letter-spacing: 0; }
+.dm[data-look='proof'] :is(.dm-head, .dm-in) { max-width: 1120px; }
+.dm[data-look='proof'] .dm-head { padding-top: clamp(16px, 4vh, 40px); text-align: center; }
+.dm[data-look='proof'] .dm-place { flex-direction: column; gap: 0; font-weight: 500; font-size: 18px; color: inherit; }
+.dm[data-look='proof'] .dm-title { font-size: clamp(36px, 4.4vw, 60px); }
+.dm[data-look='proof'] .dm-detail { font-style: italic; color: inherit; }
+.dm[data-look='proof'] .dm-acts { justify-content: center; }
+.dm[data-look='proof'] .dm-go { border-radius: 0; background: #111; color: #fff; }
+.dm[data-look='proof'] .dm-go:hover { background: #333; filter: none; }
+.dm[data-look='proof'] :is(.dm-link, .dm-note a, .dm-small a) { min-height: 0; padding: 0 4px; border: 1px solid #c40000; font-weight: 500; text-decoration: none; }
+.dm[data-look='proof'] :is(.dm-link, .dm-note a, .dm-small a):hover { background: #fbecec; }
+.dm[data-look='proof'] .dm-lines > div { border-bottom: 0; padding-block: 8px; }
+.dm[data-look='proof'] .dm-lines > div::before { content: ''; grid-area: 1 / 2; border-bottom: 2px dotted #111; } /* the leader of a table of contents */
+.dm[data-look='proof'] .dm-lines { max-width: 660px; margin-left: auto; }
+.dm[data-look='proof'] .dm-lines dt { font-weight: 700; }
+.dm[data-look='proof'] .dm-value { font-size: 28px; font-weight: 500; letter-spacing: 0; }
+.dm[data-look='proof'] .dm-note { font-style: italic; color: #454545; }
+.dm[data-look='proof'] .dm-thumb { font-weight: 500; }
+.dm[data-look='proof'] :is(.pm-go) { border-radius: 0; }
+
+@media (max-height: 820px) {
+  .dm[data-look='pad'] .dm-sheet { padding: 10px 40px 18px; }
+  .dm[data-look='pad'] .dm-title { font-size: clamp(38px, 5.6vw, 84px); margin-top: 0; }
+  .dm[data-look='pad'] .dm-acts { margin-top: 12px; }
+  .dm[data-look='classic'] .dm-head { padding-top: 18px; }
+  .dm-body { padding-top: 18px; }
+  .dm-lines > div { padding-block: 11px; }
+  .dm-paper { width: 212px; height: 265px; }
+  .dm-thumb { width: 212px; }
+}
+@media (max-width: 1180px) {
+  .dm-lines > div { grid-template-columns: minmax(0, 1fr) auto; }
+  .dm-note { grid-column: 1 / -1; }
+}
+@media (max-width: 760px) {
+  .dm-body { grid-template-columns: minmax(0, 1fr); }
+}
+html[data-look='proof']:has(.dm) .tn-title { font-family: inherit; }

@@ -4,6 +4,7 @@
  */
 import { STORAGE_KEYS, type AppState } from '@core';
 import { navigate } from '../router';
+import { damageDue } from '../views/damage/seen';
 import { getState, isExtension } from './store';
 import { isSaveBlocked } from './upgradeSafety';
 
@@ -46,7 +47,10 @@ export async function maybeShowWelcome(): Promise<void> {
     const real = hasRealData(getState()) || (await storedHasData()) || hasRealData(getState()) || isSaveBlocked();
     if (!real && !atStart()) return;
     markWelcomeSeen();
-    if (!real) navigate('welcome');
+    if (!real) {
+      damageDue();
+      navigate('welcome');
+    }
   } catch {
     /* no storage: never force the welcome */
   }
