@@ -1,0 +1,23 @@
+/* The picture maker (PictureMaker.tsx). Colours are the page's own tokens; the picture keeps its own. */
+.pm { display: grid; grid-template-columns: auto minmax(260px, 340px); justify-content: center; gap: clamp(32px, 5vw, 88px); align-items: center; }
+.pm-frame { position: relative; height: min(100vh - 220px, 760px); min-height: 380px; aspect-ratio: 4 / 5; }
+.pm-frame[data-size='story'] { aspect-ratio: 9 / 16; margin-inline: calc((min(100vh - 220px, 760px) * 0.8 - min(100vh - 220px, 760px) * 0.5625) / 2); }
+.pm-frame img { display: block; width: 100%; height: 100%; object-fit: contain; box-shadow: 0 0 0 1px rgb(var(--c-line-strong)); }
+.pm-side { display: flex; flex-direction: column; gap: 26px; font-size: 17px; line-height: 26px; color: rgb(var(--c-ink)); }
+.pm label { display: flex; min-height: 34px; align-items: center; gap: 12px; cursor: pointer; }
+.pm input[type='radio'], .pm input[type='checkbox'] { width: 18px; height: 18px; flex: none; accent-color: rgb(var(--c-accent)); }
+.pm-sizes { display: flex; flex-wrap: wrap; column-gap: 28px; }
+.pm-switches { display: flex; flex-direction: column; }
+.pm-switches legend { margin-bottom: 6px; font-size: 15px; color: rgb(var(--c-ink-3)); }
+.pm-switches input[type='text'] { width: 100%; height: 40px; margin: 2px 0 8px; padding-inline: 12px; border: 1px solid rgb(var(--c-line-strong)); border-radius: 6px; background: rgb(var(--c-surface)); font-size: 16px; color: rgb(var(--c-ink)); }
+.pm-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 26px; }
+.pm-go { min-height: 52px; padding-inline: 28px; border-radius: 6px; background: rgb(var(--c-ink)); color: rgb(var(--c-canvas)); font-size: 18px; font-weight: 700; }
+.pm-go:hover { background: rgb(var(--c-ink-2)); }
+.pm-link { min-height: 44px; font-weight: 700; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 6px; text-decoration-color: rgb(var(--c-ink-4)); }
+.pm-link:hover { text-decoration-color: currentColor; }
+.pm button:disabled { opacity: 0.5; cursor: default; }
+.pm-said { min-height: 48px; font-size: 15px; line-height: 23px; color: rgb(var(--c-ink-3)); }
+@media (max-width: 760px) {
+  .pm { grid-template-columns: minmax(0, 1fr); gap: 28px; }
+  .pm-frame, .pm-frame[data-size='story'] { width: 100%; height: auto; min-height: 0; margin-inline: 0; }
+}
