@@ -3,6 +3,7 @@ import { useMemo } from 'react';
 import type { AppState, ModuleForecast, Plan } from '@core';
 import { ModuleDot, ProgressBar } from '../../components/ui';
 import { formatDate, formatHours, formatMin, pct } from '../../lib/format';
+import { extraADay } from '../../lib/progress';
 import { toast } from '../../lib/toast';
 import { actions } from '../../state/store';
 import { Pill } from './controls';
@@ -12,7 +13,7 @@ function slackCopy(plan: Plan): { text: string; tone: 'good' | 'warn' | 'bad' | 
   const s = slackDays(plan);
   if (s === null) {
     if (plan.totals.remainingMin <= 0) return { text: 'Nothing left to plan', tone: 'neutral' };
-    return { text: plan.extraMinPerDayNeeded > 0 ? `Needs ${formatMin(plan.extraMinPerDayNeeded)} more a day` : 'Needs more time', tone: 'bad' };
+    return { text: extraADay(plan) > 0 ? `Needs ${formatMin(extraADay(plan))} more a day` : 'Needs more time', tone: 'bad' };
   }
   if (s > 0) return { text: `${plural(s, 'day')} spare`, tone: 'good' };
   if (s === 0) return { text: 'Finishes on the target day', tone: 'warn' };

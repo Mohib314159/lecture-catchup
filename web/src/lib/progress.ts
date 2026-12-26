@@ -110,14 +110,20 @@ export type PlanStatus =
   | { tone: 'warn' | 'bad'; label: string }
   | { tone: 'neutral'; label: string };
 
+/** Extra minutes a day that would fix a late plan, or 0 when it is more than a day can hold (the target is too close or gone). */
+export const extraADay = (plan: Pick<Plan, 'extraMinPerDayNeeded'>): number => {
+  const min = Math.round(plan.extraMinPerDayNeeded);
+  return min > 0 && min <= 12 * 60 ? min : 0;
+};
+
 /** Short status for the pill next to the overall bar. */
 export function planStatus(plan: Plan, progress: OverallProgress): PlanStatus {
   if (progress.empty) return { tone: 'neutral', label: 'No work added' };
   if (progress.allDone) return { tone: 'good', label: 'All caught up' };
   if (plan.feasible) return { tone: 'good', label: 'On track' };
-  const extra = Math.max(0, Math.round(plan.extraMinPerDayNeeded));
+  const extra = extraADay(plan);
   const label = extra > 0 ? `Behind · +${fmtShort(extra)}/day needed` : 'Behind';
-  return { tone: extra > 60 ? 'bad' : 'warn', label };
+  return { tone: extra === 0 || extra > 60 ? 'bad' : 'warn', label };
 }
 
 function fmtShort(min: number): string {

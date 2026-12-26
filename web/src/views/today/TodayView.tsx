@@ -11,7 +11,7 @@ import { dueReviews } from '@core/captures';
 import { timer, useTimer } from '../../state/timer';
 import { toggleRow } from './complete';
 import { useLedger } from './ledger';
-import { buildTodayModel, type Row } from './model';
+import { buildTodayModel, type DayDone, type Row } from './model';
 import { DayDoneCard, NextUpCard, SessionHero, openRow, startTimerFor } from './NextUpCard';
 import { TodayProgress } from './ProgressCard';
 import { Overview } from './StatTiles';
@@ -90,6 +90,12 @@ export default function TodayView() {
   useEffect(() => {
     if (model.status === 'ready') rememberPlanned(model.today, model.totals.plannedMin);
   }, [model.status, model.today, model.totals.plannedMin]);
+  const doneDay: DayDone = {
+    doneMin: model.totals.doneMin,
+    count: model.rows.length,
+    tomorrow: model.tomorrow,
+    empty: model.totals.capacityMin > 0 ? 'free' : plan.days.some((d) => d.capacityMin > 0) ? 'off' : 'no-hours',
+  };
   const dayDone = model.status === 'ready' && model.rows.length > 0 && !model.next;
   const summaryDate = dueSummaryDate(state, dayDone);
 
@@ -247,7 +253,7 @@ export default function TodayView() {
           ? sessionHero(snap, snap.current ? moduleInfo(snap.current.moduleId).name : '', snap.current ? moduleInfo(snap.current.moduleId).color : '')
           : heroRow
             ? taskHero(heroRow, { t, lectureCount, canStartSession: !!queueRow && queueRow.key === heroRow.key, onToggle: toggle, onStop: stop })
-            : dayDoneHero({ doneMin: model.totals.doneMin, count: model.rows.length, tomorrow: model.tomorrow });
+            : dayDoneHero(doneDay);
     const view: TodayLookProps = {
       state,
       plan,
@@ -319,7 +325,7 @@ export default function TodayView() {
       onStop={stop}
     />
   ) : (
-    <DayDoneCard doneMin={model.totals.doneMin} count={model.rows.length} tomorrow={model.tomorrow} flash={flash} />
+    <DayDoneCard {...doneDay} flash={flash} />
   );
 
   const summary =

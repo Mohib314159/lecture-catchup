@@ -4,8 +4,8 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
 import { CalendarPlus, CalendarX2, ChevronDown, ChevronLeft, ChevronRight, Moon, RefreshCw, SlidersHorizontal } from 'lucide-react';
-import { diffDays, targetDateOf, today as todayFn, type ISODate, type PlanTask } from '@core';
-import { actions, useAppState, useExtensionData, usePlan } from '../../state/store';
+import { diffDays, targetDateOf, type ISODate, type PlanTask } from '@core';
+import { actions, useAppState, useExtensionData, usePlan, useToday } from '../../state/store';
 import { FindingModules } from '../../components/status/FindingModules';
 import { Disclosure, EmptyState, Menu, Modal } from '../../components/ui';
 import { formatDate, formatMin } from '../../lib/format';
@@ -72,7 +72,7 @@ function isTypingTarget(t: EventTarget | null): boolean {
 
 export default function PlanView() {
   const state = useAppState((s) => s);
-  const today = todayFn();
+  const today = useToday();
   const current = usePlan();
 
   const [panelOpen, setPanelOpen] = useState(false);

@@ -2,12 +2,11 @@
  * What the top of Today says and does, in words, for every look: the one thing to do now, one big action
  * and a few quiet ones. Each look only decides how it is drawn. Every number comes from the plan or the timers.
  */
-import type { PlanDay } from '@core';
 import { formatClock, formatDate, formatMin, pct } from '../../../lib/format';
 import type { SessionSnapshot } from '../../../state/session';
 import { session } from '../../../state/session';
 import { timer, type TimerSnapshot } from '../../../state/timer';
-import type { Row } from '../model';
+import { dayDoneWords, type DayDone, type Row } from '../model';
 import { openRow, startTimerFor } from '../NextUpCard';
 
 export interface HeroAction {
@@ -185,16 +184,18 @@ export function sessionHero(snap: SessionSnapshot, moduleName: string, color: st
 }
 
 /** Today's list is finished (or today is a day off) but work remains. */
-export function dayDoneHero(o: { doneMin: number; count: number; tomorrow?: PlanDay }): Hero {
+export function dayDoneHero(o: DayDone): Hero {
   const first = o.tomorrow?.tasks[0];
   return {
     state: 'day-done',
     place: 'Today',
     title: o.count > 0 ? "Today's list is done" : 'Nothing planned today',
-    detail:
-      (o.count > 0 ? `${o.count} ${o.count === 1 ? 'task' : 'tasks'}, ${formatMin(o.doneMin)} of planned work.` : 'This is a day off in your availability.') +
-      (first ? ` ${formatDate(o.tomorrow!.date, 'weekday')} starts with ${first.title}.` : ''),
-    primary: first ? { label: 'Start it early', icon: 'play', title: `Start the timer on ${first.title}`, run: () => startTimerFor(first) } : undefined,
+    detail: dayDoneWords(o),
+    primary: first
+      ? { label: 'Start it early', icon: 'play', title: `Start the timer on ${first.title}`, run: () => startTimerFor(first) }
+      : o.count === 0 && o.empty === 'no-hours'
+        ? { label: 'Set your hours', run: () => (window.location.hash = '#/settings') }
+        : undefined,
     links: [],
   };
 }

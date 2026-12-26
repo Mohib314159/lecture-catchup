@@ -137,13 +137,43 @@ export function useExtensionData(): ExtensionData | null {
   return useSyncExternalStore(subscribe, () => extensionData, () => extensionData);
 }
 
+const dayListeners = new Set<() => void>();
+let dayTimer: ReturnType<typeof setInterval> | undefined;
+const tellDay = () => dayListeners.forEach((l) => l());
+
+/**
+ * Today's date, for things on screen: a page left open past midnight, or woken the next morning, moves on to the new
+ * day by itself. Looking at the clock now and then also covers sleep, travel and clocks changing.
+ */
+export function useToday(): string {
+  return useSyncExternalStore(watchDay, todayFn, todayFn);
+}
+
+function watchDay(l: () => void) {
+  if (dayListeners.size === 0) {
+    dayTimer = setInterval(tellDay, 20_000);
+    window.addEventListener('focus', tellDay);
+    document.addEventListener('visibilitychange', tellDay);
+  }
+  dayListeners.add(l);
+  return () => {
+    dayListeners.delete(l);
+    if (dayListeners.size > 0) return;
+    clearInterval(dayTimer);
+    window.removeEventListener('focus', tellDay);
+    document.removeEventListener('visibilitychange', tellDay);
+  };
+}
+
 /** The live plan for today. Pass options for what-if simulations (does not touch stored state). */
-export function usePlan(opts?: PlanOptions, day: string = todayFn()): Plan {
+export function usePlan(opts?: PlanOptions, forDay?: string): Plan {
+  const now = useToday();
+  const day = forDay ?? now;
   const s = useAppState((x) => x);
   const key = JSON.stringify(opts ?? null);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const plan = useMemo(() => (opts ? buildPlan(s, day, opts) : livePlan(s, day)), [s, day, key]);
-  const shown = !opts && day === todayFn();
+  const shown = !opts && day === now;
   useEffect(() => {
     if (shown) keepShown(s, plan);
   }, [shown, s, plan]);

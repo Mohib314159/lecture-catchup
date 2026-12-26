@@ -27,7 +27,8 @@ export function Overview({ s, loggedTodayMin }: { s: TodayStats; loggedTodayMin:
     finishSub = s.extraMinPerDay > 0 ? `Needs +${formatMin(s.extraMinPerDay)} a day for ${formatDate(s.targetDate, 'short')}` : 'Needs more time';
     finishTone = 'warn';
   } else if (!s.feasible) {
-    finishSub = `Target ${formatDate(s.targetDate, 'short')}: +${formatMin(s.extraMinPerDay)} a day`;
+    const over = s.marginDays && s.marginDays < 0 ? `${plural(-s.marginDays, 'day')} after your target` : `Target ${formatDate(s.targetDate, 'short')}`;
+    finishSub = s.extraMinPerDay > 0 ? `Target ${formatDate(s.targetDate, 'short')}: +${formatMin(s.extraMinPerDay)} a day` : over;
     finishTone = 'warn';
   } else if (s.marginDays && s.marginDays > 0) {
     finishSub = `${plural(s.marginDays, 'day')} before your target`;

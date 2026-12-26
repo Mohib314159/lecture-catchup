@@ -25,6 +25,7 @@ import {
   type TaskKind,
   lectureProgress,
 } from '@core';
+import { formatDate, formatMin } from '../../lib/format';
 import type { LedgerEntry } from './ledger';
 
 export interface Row {
@@ -349,4 +350,21 @@ export function buildTodayModel(
     tomorrow,
     week,
   };
+}
+
+export interface DayDone {
+  doneMin: number;
+  count: number;
+  tomorrow?: PlanDay;
+  /** Why an empty day is empty: a day off, a day the plan does not need, or no study time set at all. */
+  empty?: 'off' | 'free' | 'no-hours';
+}
+
+/** What a day with nothing left on it says, in every look. */
+export function dayDoneWords(o: DayDone): string {
+  const first = o.tomorrow?.tasks[0];
+  const next = first ? `${formatDate(o.tomorrow!.date, 'weekday')} starts with ${first.title}.` : '';
+  if (o.count > 0) return [`${o.count} ${o.count === 1 ? 'task' : 'tasks'}, ${formatMin(o.doneMin)} of planned work.`, next].filter(Boolean).join(' ');
+  if (o.empty === 'no-hours') return 'No study time is set, so nothing can be planned.';
+  return [o.empty === 'free' ? '' : 'This is a day off in your availability.', next].filter(Boolean).join(' ');
 }
