@@ -9,6 +9,7 @@
 import type { AppState, ISODate, KeptPlan, Plan } from './types';
 import { isoDateOf, partsDoneMin } from './scheduler';
 import { keepPlan, keptPlanKey, sameKeptPlan } from './replan';
+import { revisitMinutes } from './revisit';
 import { computeVelocity, lectureDoneMin, lectureRemainingMin, sheetDoneMin, sheetRemainingMin } from './velocity';
 
 export interface SeenPlans {
@@ -37,6 +38,8 @@ export function planFacts(state: AppState, today: ISODate): string {
     if (!modules.has(s.moduleId)) continue;
     facts.push(s.done ? [s.id, doneToday(s) ? min(sheetDoneMin(s, pace[s.moduleId]?.sheet)) : 1] : [s.id, min(sheetRemainingMin(s, pace[s.moduleId]?.sheet)), s.afterLecture, s.dueDate, 0]);
   }
+  const after = state.settings.countRevisit;
+  if (after) facts.push(revisitMinutes(state, today, after, Array<number>(60).fill(1e6), (id) => pace[id]?.sheet ?? 1).map(min));
   return hash(JSON.stringify(facts));
 }
 

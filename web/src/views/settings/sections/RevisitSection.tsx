@@ -1,9 +1,11 @@
 /** Settings, Revisit: bring attempted and skipped questions back after a few days. */
-import { setRevisitSettings, useRevisitSettings } from '../../../state/revisit';
+import { countRevisitInPlan, setRevisitSettings, useRevisitSettings } from '../../../state/revisit';
+import { useAppState } from '../../../state/store';
 import { Row, Section } from '../parts';
 
 export default function RevisitSection() {
   const { enabled, afterDays } = useRevisitSettings();
+  const counted = useAppState((s) => !!s.settings.countRevisit);
   return (
     <Section title="Revisit" hint="Questions you got stuck on or skipped come back later. On this device only.">
       <Row label="Revisit hard questions">
@@ -28,6 +30,18 @@ export default function RevisitSection() {
             onChange={(e) => e.target.value && setRevisitSettings({ afterDays: Number(e.target.value) })}
           />
           <span className="text-sm text-ink-3">days</span>
+        </Row>
+      )}
+      {enabled && (
+        <Row label="Make time for them in the plan" help="Takes up to a third of a day when questions are due, so your finish date can move.">
+          <input
+            type="checkbox"
+            role="switch"
+            aria-label="Make time for them in the plan"
+            checked={counted}
+            onChange={(e) => countRevisitInPlan(e.target.checked)}
+            className="h-5 w-5 accent-accent"
+          />
         </Row>
       )}
     </Section>

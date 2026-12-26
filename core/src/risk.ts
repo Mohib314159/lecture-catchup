@@ -201,7 +201,8 @@ function compute(state: AppState, today: ISODate, events: MoodleEvent[] | undefi
   const overrides = state.availability.overrides ?? {};
   const busy = state.availability.busy ?? {};
   const mvdToday = state.mvd?.date === today;
-  const capOn = (d: ISODate) => (mvdToday && d === today ? capacityFor(d, weekly, overrides) : capacityFor(d, weekly, overrides, busy));
+  const revisit = new Map(plan.days.map((d) => [d.date, d.revisitMin ?? 0]));
+  const capOn = (d: ISODate) => (mvdToday && d === today ? capacityFor(d, weekly, overrides) : capacityFor(d, weekly, overrides, busy)) - (revisit.get(d) ?? 0);
 
   const lectureMin = (l: Lecture) => {
     const m = modules.get(l.moduleId);

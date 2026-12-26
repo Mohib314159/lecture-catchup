@@ -55,7 +55,7 @@ export const itemKey = (kind: TaskKind, refId: string) => `${kind}:${refId}`;
 export function keptPlanKey(state: AppState): string {
   const s = state.settings;
   const mods = state.modules.map((m) => [m.id, m.priority ?? 2, m.playbackSpeed, m.overhead, m.archived ? 1 : 0]);
-  return JSON.stringify([s.startDate, s.targetWeeks, s.lectureBand, s.sheetBand, s.minChunkMin, s.bufferDays, state.availability.weekly, mods]);
+  return JSON.stringify([s.startDate, s.targetWeeks, s.lectureBand, s.sheetBand, s.minChunkMin, s.bufferDays, state.availability.weekly, mods, ...(s.countRevisit ? [s.countRevisit] : [])]);
 }
 
 /**

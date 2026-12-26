@@ -203,6 +203,11 @@ function DayColumn({ day, today, weekLabel, modules, parts, done, override, onOp
             {formatMin(day.busyMin)} in your calendar
           </div>
         ) : null}
+        {day.revisitMin ? (
+          <a href="#/revisit" className="num mt-1.5 block text-2xs text-ink-3 hover:text-ink" title="Questions due for another look, already taken out of this day">
+            {formatMin(day.revisitMin)} to revisit
+          </a>
+        ) : null}
       </header>
 
       <div className="flex flex-1 flex-col gap-1.5 px-2 pb-2">

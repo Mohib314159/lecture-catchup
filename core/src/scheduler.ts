@@ -56,6 +56,7 @@ import type {
 } from './types';
 import { addDays, diffDays, targetDateOf, weekday } from './dates';
 import { itemKey, keptPlanKey, replan, type ReplanItem } from './replan';
+import { revisitMinutes } from './revisit';
 import { computeVelocity, lectureDoneMin, lectureRemainingMin, sheetDoneMin, sheetRemainingMin } from './velocity';
 
 const EPS = 0.5; // minutes
@@ -206,6 +207,11 @@ function layOut(state: AppState, today: ISODate, opts: PlanOptions, keep: boolea
     caps.push(net);
     busyMins.push(gross - net);
   }
+  // A short day is for what was picked for it, so nothing is taken off that one.
+  const revisitMins = settings.countRevisit
+    ? revisitMinutes(state, today, settings.countRevisit, mvd ? [0, ...caps.slice(1)] : caps, (id) => velocity[id]?.sheet ?? 1)
+    : [];
+  revisitMins.forEach((min, i) => (caps[i] -= min));
   const prefix: number[] = [0];
   for (const c of caps) prefix.push(prefix[prefix.length - 1] + c);
   /** Capacity summed over day indexes [from, to], inclusive, clamped to the horizon. */
@@ -348,6 +354,7 @@ function layOut(state: AppState, today: ISODate, opts: PlanOptions, keep: boolea
     const overTarget = diffDays(targetDate, date) > 0;
     const day: PlanDay = { date, tasks: [], lectureMin: 0, sheetMin: 0, capacityMin: cap, overTarget };
     if (busyMins[i] > 0) day.busyMin = round(busyMins[i]);
+    if (revisitMins[i] >= 1) day.revisitMin = round(revisitMins[i]);
 
     let usedL = i === 0 ? parts.lecture : 0;
     let usedS = i === 0 ? parts.sheet : 0;

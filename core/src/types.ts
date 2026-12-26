@@ -295,6 +295,8 @@ export interface PlanSettings {
   minChunkMin: number;
   /** Aim to finish this many days before the target date. */
   bufferDays: number;
+  /** Questions due for another look take time in the plan. The value is how many days after the last attempt they come back. Absent: not counted. */
+  countRevisit?: number;
 }
 
 export type TaskKind = 'lecture' | 'sheet';
@@ -659,6 +661,8 @@ export interface PlanDay {
   overTarget: boolean;
   /** Calendar busy minutes already taken off `capacityMin` (set only when > 0). */
   busyMin?: number;
+  /** Minutes for questions due for another look, already taken off `capacityMin` (set only when > 0). */
+  revisitMin?: number;
 }
 
 /** An unfinished item (or the part of one) that the plan could not place. */

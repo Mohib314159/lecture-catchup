@@ -1,6 +1,7 @@
 /** Revisit preferences, per device (localStorage) like the assistant and library prefs. */
 import { useSyncExternalStore } from 'react';
 import { REVISIT_AFTER_DAYS } from '@core';
+import { actions, getState } from './store';
 
 export interface RevisitSettings {
   enabled: boolean;
@@ -36,7 +37,15 @@ export function setRevisitSettings(patch: Partial<RevisitSettings>): void {
   } catch {
     /* private mode: keep in memory */
   }
+  // The plan goes by the same delay, and by nothing once Revisit is off.
+  if (getState().settings.countRevisit) countRevisitInPlan(current.enabled);
   listeners.forEach((l) => l());
+}
+
+/** Let questions due for another look take time in the plan. Kept with the plan's own settings, so every device plans the same. */
+export function countRevisitInPlan(on: boolean): void {
+  const to = on ? current.afterDays : undefined;
+  if (getState().settings.countRevisit !== to) actions.setSettings({ countRevisit: to });
 }
 
 export function useRevisitSettings(): RevisitSettings {
