@@ -34,7 +34,15 @@ export default function RevisitView() {
           }
         />
       ) : items.length === 0 ? (
-        <EmptyState title="Nothing to revisit" body="Questions you mark attempted, skipped or needs revision show up here." />
+        <EmptyState
+          title="Nothing to revisit"
+          body={`Stuck on a question? Press Attempted or Skip on its sheet and it comes back here ${afterDays === 1 ? 'the next day' : `after ${afterDays} days`}.`}
+          action={
+            <button type="button" className="btn" onClick={() => navigate('backlog')}>
+              Find a sheet
+            </button>
+          }
+        />
       ) : (
         <div className="space-y-10">
           <Group title="Due" items={due} empty="Nothing due today." modules={modules} today={today} />

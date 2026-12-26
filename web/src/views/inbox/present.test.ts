@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { InboxItem } from '@core/inbox';
-import { chipsFor, fromNow, matchesFilter, syncedText } from './present';
+import { chipsFor, fromNow, matchesFilter, sourceText, syncedText } from './present';
 
 const item = (o: Partial<InboxItem>): InboxItem => ({
   id: 'x', stateKey: 'x', aliases: [], kind: 'recording', source: 'echo', title: 't', detail: '', urgent: false,
@@ -21,5 +21,13 @@ describe('inbox presentation', () => {
     const now = Date.parse('2026-12-19T12:00:00Z');
     expect(fromNow('2026-12-21T12:00:00Z', now)).toBe('in 2 days');
     expect(syncedText(undefined)).toBe('Not synced yet');
+  });
+  it('never calls a failed try a sync', () => {
+    const now = Date.parse('2026-12-19T12:00:00Z');
+    const at = '2026-12-19T11:59:50Z';
+    expect(sourceText({ state: 'ok', at }, undefined, now)).toBe('Synced just now');
+    expect(sourceText({ state: 'offline', at, message: 'TypeError: Failed to fetch' }, undefined, now)).toBe("Can't be reached");
+    expect(sourceText({ state: 'idle', at }, undefined, now)).toBe('Not synced yet');
+    expect(sourceText({ state: 'idle', at }, '2026-12-17T12:00:00Z', now)).toBe('Synced 2 days ago');
   });
 });
