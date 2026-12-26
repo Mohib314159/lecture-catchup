@@ -54,6 +54,11 @@ describe('merging two questions', () => {
     expect(one.hints?.map((h) => h.level)).toEqual([2, 1]);
   });
 
+  it('does not say work was started when neither half was', () => {
+    const [one] = mergeQuestions([q('1', { status: 'skipped' }), q('2', { status: 'not-started' })], '1', '2');
+    expect(one.status).toBe('not-started');
+  });
+
   it('can be taken back, keeping the time spent since', () => {
     lapTimer.open(sheetId);
     wait(40);

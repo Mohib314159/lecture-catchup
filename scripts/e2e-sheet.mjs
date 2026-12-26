@@ -287,6 +287,41 @@ try {
   const shown = await searchFor('preimage');
   check('revealed solutions can be searched', /as the preimage/i.test(shown));
 
+  // ---- how a solved one went, two questions made one, notes for one question
+  await go('#/sheet/demo-m1-s5');
+  await onQuestion('5');
+  await sleep(1100);
+  await press('Solved (S)');
+  await onQuestion('6');
+  const said = (name) => app.getByRole('group', { name: 'How question 5 went' }).getByRole('button', { name });
+  await said('With a hint').click();
+  const hinted = await waitFor(async () => (await question('5')).help === 'hint' && (await question('5')).status === 'solved-with-help');
+  await said('Still stuck').click();
+  const stuck = await waitFor(async () => (await question('5')).status === 'stuck' && !(await question('5')).help);
+  await shot('how-it-went-1440');
+  await said('Still stuck').click();
+  check('Solved can be changed to with a hint, still stuck, and back', !!hinted && !!stuck && !!(await waitFor(async () => (await question('5')).status === 'solved')));
+
+  const details = app.getByRole('button', { name: /^Notes and details for/ });
+  if ((await details.getAttribute('aria-expanded')) !== 'true') await details.click();
+  const listed = JSON.stringify((await sheet()).questions.map((q) => [q.label, q.status]));
+  const spent = (await question('5')).activeSec;
+  await app.getByRole('button', { name: 'Merge with 5' }).click();
+  const joined = await waitFor(async () => !(await question('6')) && (await question('5')));
+  await shot('merged-1440');
+  const kept = !!joined && joined.activeSec >= spent && (await onQuestion('5'));
+  await app.getByRole('button', { name: 'Undo', exact: true }).last().click();
+  check('two questions can be made one, and Undo gives both back', kept && !!(await waitFor(async () => JSON.stringify((await sheet()).questions.map((q) => [q.label, q.status])) === listed)) && (await onQuestion('6')), JSON.stringify((await sheet()).questions.map((q) => [q.label, q.status])));
+
+  await app.getByRole('button', { name: 'Link notes to 6' }).click();
+  const chooser = app.getByRole('dialog');
+  await chooser.waitFor();
+  await shot('question-notes-1440');
+  await chooser.getByRole('button', { name: /Compactness|Chapter/ }).first().click();
+  const own = await waitFor(async () => (await question('6')).notesLink);
+  check('notes can be linked to one question', !!own && !(await question('5')).notesLink);
+  if (!app.url().includes('#/sheet/')) await go('#/sheet/demo-m1-s5');
+
   // ---- a replaced PDF keeps the worked questions
   const worked = (await sheet()).questions.filter((q) => q.laps?.length).map((q) => [q.label, q.status, q.activeSec]);
   const next = Buffer.concat([pdfs[0].bytes, Buffer.from('\n% replaced on Moodle\n')]);

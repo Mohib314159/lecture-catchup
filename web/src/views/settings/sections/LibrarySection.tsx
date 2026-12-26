@@ -117,7 +117,7 @@ export default function LibrarySection() {
         </div>
       )}
 
-      <Row label="Hide solutions" help="Solutions are still saved, but stay hidden in the Library and sheet workspace until you choose to show them.">
+      <Row label="Hide solutions" help="Solutions are still saved, but stay hidden in the Library and Search until you choose to show them.">
         <Switch label="Hide solutions" checked={lib.hideSolutions} onChange={(v) => setLibraryPrefs({ hideSolutions: v })} />
       </Row>
 

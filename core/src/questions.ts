@@ -209,9 +209,11 @@ const MERGED_ORDER: QuestionStatus[] = ['stuck', 'attempting', 'not-started', 's
 
 function mergedStatus(a: QuestionStatus, b: QuestionStatus): QuestionStatus {
   if (a === b) return a;
+  // Neither half has been worked on: left out and not started is still not started.
+  if ([a, b].every((s) => s === 'not-started' || s === 'skipped')) return 'not-started';
   const worst = MERGED_ORDER.find((s) => s === a || s === b)!;
   // Half done and half not started (or left out) is work in progress.
-  return worst === 'not-started' || (worst === 'skipped' && a !== b) ? 'attempting' : worst;
+  return worst === 'not-started' || worst === 'skipped' ? 'attempting' : worst;
 }
 
 const joinText = (a?: string, b?: string) => [a?.trim(), b?.trim()].filter(Boolean).join('\n\n') || undefined;
