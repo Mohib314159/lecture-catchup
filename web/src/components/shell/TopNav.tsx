@@ -62,8 +62,10 @@ export function TopNav({ route }: { route: Route }) {
   const counts: Partial<Record<Route, number>> = { inbox, revisit };
   const wide = useFullWidth(route);
   const look = useLook();
-  // The LaTeX look sets the menu in its own font on every page; it is only fetched for that look.
+  // The LaTeX look sets the menu and page titles in its own font on every page, the pad only the titles; each is
+  // only fetched for its look.
   useEffect(() => {
+    if (look === 'pad') void import('./padHeads');
     if (look === 'proof') void import('../../views/today/looks/proofNav');
   }, [look]);
   const canWiden = route === 'backlog' || route === 'plan';

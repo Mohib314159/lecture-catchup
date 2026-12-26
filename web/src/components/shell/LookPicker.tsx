@@ -7,7 +7,7 @@ import { setLookLocal, useLook, type Look } from './appearance';
 const CARDS: { id: Look; name: string; blurb: string }[] = [
   { id: 'band', name: 'Band', blurb: 'One thing to do next, big and purple.' },
   { id: 'pad', name: 'Tear-off pad', blurb: 'Finish a task, rip off the page.' },
-  { id: 'proof', name: 'LaTeX', blurb: 'Today, typeset like a paper. QED.' },
+  { id: 'proof', name: 'LaTeX', blurb: 'Set out like a printed paper, in black on white.' },
   { id: 'classic', name: 'Original', blurb: 'Quiet and simple, with the menu down the side.' },
 ];
 

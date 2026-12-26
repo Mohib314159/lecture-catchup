@@ -68,6 +68,13 @@ html[data-look='band'][data-palette='night'] {
 }
 @container (max-width: 900px) { .tn-mark { display: none; } .tn-nav { gap: clamp(12px, 2.1cqw, 18px); } } /* Today is the same link; every page name has to fit */
 
+/* ---- page titles and module marks: the same hand as Today, so no page looks left behind ---- */
+html:not([data-look='classic']) .lc-main :is(h1:not(.sr-only), .heading) { font-size: 28px; line-height: 34px; font-weight: 800; letter-spacing: -0.035em; }
+html:not([data-look='classic']) .lc-main .lc-mod { border-radius: 0; }
+html[data-look='pad'] .lc-main :is(h1, .heading, .lc-empty-title, .lc-find h2):not(.pd *) { font-family: 'Besley', Georgia, serif; font-weight: 900; letter-spacing: -0.02em; }
+html[data-look='proof'] { --c-canvas: 255 255 255; --c-surface: 255 255 255; --c-raised: 245 244 241; --pane-bg: rgb(255 255 255); }
+html[data-look='proof'] .lc-main :is(h1, h2, h3, .heading, .lc-empty-title):not(.pf *) { font-family: 'CMU Serif', 'Latin Modern Roman', Cambria, Georgia, serif; font-weight: 700; letter-spacing: 0; }
+
 /* ---- screens with nothing on them yet: said plainly and large, not in a floating box ---- */
 html:not([data-look='classic']) .lc-empty-title { font-family: theme('fontFamily.display'); font-size: 22px; line-height: 28px; font-weight: 800; letter-spacing: -0.02em; }
 html:not([data-look='classic']) .lc-find { max-width: none; margin: 0; padding: clamp(16px, 5vh, 56px) 0 0; border: 0; border-radius: 0; background: none; box-shadow: none; text-align: left; }

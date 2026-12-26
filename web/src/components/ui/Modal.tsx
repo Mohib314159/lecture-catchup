@@ -15,6 +15,22 @@ export interface ModalProps {
   className?: string;
 }
 
+const CAN_FOCUS = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+/** Tab goes round inside the dialog instead of wandering off onto the page behind it. */
+function keepInside(e: KeyboardEvent, el: HTMLElement | null) {
+  const top = [...document.querySelectorAll('[aria-modal="true"]')].pop();
+  if (!el || top !== el) return;
+  const all = [...el.querySelectorAll<HTMLElement>(CAN_FOCUS)].filter((x) => x.getClientRects().length > 0);
+  if (all.length === 0) return e.preventDefault();
+  const here = document.activeElement;
+  const end = e.shiftKey ? all[0] : all[all.length - 1];
+  if (here === end || !el.contains(here)) {
+    e.preventDefault();
+    (e.shiftKey ? all[all.length - 1] : all[0]).focus();
+  }
+}
+
 export function Modal({ open, onClose, title, children, width = 520, top = false, bare = false, className = '' }: ModalProps) {
   const panel = useRef<HTMLDivElement>(null);
   const closeRef = useRef(onClose);
@@ -27,7 +43,7 @@ export function Modal({ open, onClose, title, children, width = 520, top = false
       if (e.key === 'Escape' && !e.defaultPrevented) {
         e.preventDefault();
         closeRef.current();
-      }
+      } else if (e.key === 'Tab') keepInside(e, panel.current);
     };
     window.addEventListener('keydown', onKey);
     // focus the first focusable element, or the panel itself

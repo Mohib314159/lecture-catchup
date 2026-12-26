@@ -190,6 +190,14 @@
   .btn { @apply inline-flex items-center gap-2 h-9 px-3.5 rounded-md text-sm font-medium border border-line bg-raised text-ink hover:bg-overlay hover:border-line-strong transition-colors duration-150; }
   .btn-primary { @apply inline-flex items-center gap-2 h-10 px-4 rounded-md text-sm font-semibold bg-accent text-accent-ink hover:brightness-110 transition; }
   .btn-ghost { @apply inline-flex items-center gap-2 h-9 px-2.5 rounded-md text-sm text-ink-2 hover:text-ink hover:bg-raised transition-colors; }
+  :is(.btn, .btn-primary, .btn-ghost):disabled { opacity: 0.45; cursor: default; }
+  :is(.btn, .btn-primary, .btn-ghost):disabled:hover { filter: none; }
+  .btn:disabled:hover { @apply bg-raised border-line; }
+  .btn-ghost:disabled:hover { @apply bg-transparent text-ink-2; }
+  /* A bar that can be dragged. --at is where it stands. */
+  .lc-range { appearance: none; height: 20px; cursor: pointer; background: none; }
+  .lc-range::-webkit-slider-runnable-track { height: 6px; border-radius: 99px; background: linear-gradient(to right, rgb(var(--c-accent)) var(--at), rgb(var(--c-raised)) var(--at)); }
+  .lc-range::-webkit-slider-thumb { appearance: none; width: 14px; height: 14px; margin-top: -4px; border-radius: 99px; background: rgb(var(--c-accent)); }
   .input { @apply h-9 px-3 rounded-md bg-raised border border-line text-sm text-ink placeholder:text-ink-3 focus:border-accent focus:outline-none; }
   .kbd { @apply inline-flex items-center justify-center min-w-[22px] h-[22px] px-1.5 rounded-sm border border-line-strong bg-raised text-xs text-ink-3 font-mono; }
   .chip { @apply inline-flex items-center h-8 px-3 rounded-md text-xs font-semibold border border-line text-ink-2 hover:text-ink; }
@@ -212,6 +220,10 @@
     .lc-header:has(.lc-timer-chip) .lc-search { width: 2.5rem; flex: none; justify-content: center; padding-inline: 0; }
     .lc-header:has(.lc-timer-chip) .lc-search > span { display: none; }
   }
+  .lc-main:focus { outline: none; }
+  /* The first Tab on a page offers a way past the menu. */
+  .lc-skip { @apply fixed left-4 top-3 z-50 inline-flex h-10 items-center rounded-md bg-ink px-4 text-sm font-semibold text-canvas; }
+  .lc-skip:not(:focus) { clip-path: inset(50%); pointer-events: none; }
   .lc-main { --lc-max: 1720px; --lc-gutter: clamp(16px, 2.4vw, 48px); }
   .lc-main[data-wide='true'] { --lc-max: none; }
   .lc-main > div[class*='max-w-'] { max-width: var(--lc-max); padding-inline: var(--lc-gutter); }
