@@ -330,7 +330,7 @@ export default function PlanView() {
             {/* Forecast details and module priorities: one quiet disclosure instead of two always-open cards. */}
             <Disclosure className="mt-5" label="Forecast and priorities" hint="Workload, time left and the order modules are worked in" storageKey="lc:plan-forecast">
               <div className={`grid gap-4 ${panelOpen && wide ? 'min-[1640px]:grid-cols-[minmax(300px,380px)_minmax(0,1fr)]' : 'lg:grid-cols-[minmax(300px,380px)_minmax(0,1fr)]'}`}>
-                <ForecastSummary plan={shown} state={state} preview={preview} />
+                <ForecastSummary plan={shown} preview={preview} />
                 <ModuleForecastTable plan={shown} state={state} />
               </div>
             </Disclosure>

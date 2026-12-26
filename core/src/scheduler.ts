@@ -515,12 +515,17 @@ function layOut(state: AppState, today: ISODate, opts: PlanOptions, keep: boolea
       remainingLectureMin: round(ms.remainingLectureMinAtStart),
       totalSheets: ss.length,
       doneSheets: ss.filter((s) => s.done).length,
-      remainingSheetMin: round(sheetsLeft.filter((w) => w.module.id === m.id).reduce((a, w) => a + w.total, 0)),
+      // The two always add up to the rounded whole, so no page is a minute out.
+      remainingSheetMin: round(ms.remainingLectureMinAtStart + sheetsLeft.filter((w) => w.module.id === m.id).reduce((a, w) => a + w.total, 0)) - round(ms.remainingLectureMinAtStart),
       finishDate: ms.lastTaskDate,
       // On track only if all of the module's work is planned and lands by the target.
       onTrack: unplanned > EPS ? false : ms.lastTaskDate === null ? true : diffDays(ms.lastTaskDate, targetDate) >= 0,
     };
   });
+
+  // Time already used today is not time left: ticking work off as planned must not look like more slack.
+  const usedToday = parts.lecture + parts.sheet + day0Done.reduce((n, t) => n + t.minutes, 0);
+  const capLeft = Math.max(0, capToTarget - Math.min(caps[0] ?? 0, usedToday));
 
   return {
     generatedFor: today,
@@ -534,10 +539,10 @@ function layOut(state: AppState, today: ISODate, opts: PlanOptions, keep: boolea
     totals: {
       remainingMin: round(remainingMin),
       remainingLectureMin: round(remainingLectureMin),
-      remainingSheetMin: round(remainingSheetMin),
-      capacityToTargetMin: round(capToTarget),
+      remainingSheetMin: round(remainingMin) - round(remainingLectureMin),
+      capacityToTargetMin: round(capLeft),
     },
-    loadFactor: capToTarget > 0 ? remainingMin / capToTarget : remainingMin > 0 ? 99 : 0,
+    loadFactor: capLeft > 0 ? remainingMin / capLeft : remainingMin > 0 ? 99 : 0,
     warnings,
     unscheduled,
   };

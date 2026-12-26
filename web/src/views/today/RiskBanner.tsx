@@ -47,8 +47,10 @@ function addTime(today: ISODate, until: ISODate, extra: number) {
  * Deadlines that need attention now: at risk as planned, or not fitting at all. Overdue items stay in
  * the Inbox (their submission state is unknown), so this never turns into a wall of red.
  */
+export const needAttention = (risks: DeadlineRisk[]) => risks.filter((r) => r.level === 'at-risk' || r.level === 'impossible');
+
 export function RiskBanner({ risks, today, moduleName }: { risks: DeadlineRisk[]; today: ISODate; moduleName: (id?: string) => string | undefined }) {
-  const shown = useMemo(() => risks.filter((r) => r.level === 'at-risk' || r.level === 'impossible'), [risks]);
+  const shown = useMemo(() => needAttention(risks), [risks]);
   if (shown.length === 0) return null;
   const rest = shown.length - SHOWN;
 

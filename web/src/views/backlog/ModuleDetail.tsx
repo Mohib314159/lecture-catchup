@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Archive, ChevronRight, Minus, Plus, Trash2 } from 'lucide-react';
 import { MODULE_COLORS, type Module } from '@core';
-import { actions, useAppState } from '../../state/store';
+import { actions, useAppState, useModuleLeft } from '../../state/store';
 import { useViewState } from '../../state/viewState';
 import { formatHours } from '../../lib/format';
 import { navigate } from '../../router';
@@ -20,7 +20,8 @@ export default function ModuleDetail({ module: m, onDeleted }: { module: Module;
   const [through, setThrough] = useState<number | null>(null);
   const lectures = useAppState((s) => s.lectures);
   const sheets = useAppState((s) => s.sheets);
-  const leftMin =
+  const planned = useModuleLeft().get(m.id);
+  const leftMin = planned ??
     lectures.filter((l) => l.moduleId === m.id).reduce((a, l) => a + lectureMin(l, m), 0) +
     sheets.filter((x) => x.moduleId === m.id).reduce((a, x) => a + sheetMin(x), 0);
   const up = (patch: Partial<Module>) => actions.updateModule(m.id, patch);

@@ -16,7 +16,7 @@ import { DayDoneCard, NextUpCard, SessionHero, openRow, startTimerFor } from './
 import { TodayProgress } from './ProgressCard';
 import { Overview } from './StatTiles';
 import { RecentActivity } from './ActivityCards';
-import { RiskBanner } from './RiskBanner';
+import { needAttention, RiskBanner } from './RiskBanner';
 import { MvdModal, clearShortDay } from './MvdModal';
 import { SummaryCard, dueSummaryDate, rememberPlanned } from './SummaryCard';
 import { ReviewsCard } from './ReviewsCard';
@@ -74,7 +74,7 @@ export default function TodayView() {
   // Same call as the Inbox, so the result is shared from the risk cache.
   const risks = useMemo<DeadlineRisk[]>(() => {
     try {
-      return deadlineRisks(state, model.today, events);
+      return needAttention(deadlineRisks(state, model.today, events));
     } catch {
       return [];
     }

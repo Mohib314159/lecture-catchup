@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { MoreHorizontal } from 'lucide-react';
-import { useAppState, actions } from '../../state/store';
+import { useAppState, useModuleLeft, actions } from '../../state/store';
 import { withBackup } from '../../state/backup';
 import { useViewState } from '../../state/viewState';
 import { ModuleDot, ProgressBar } from '../../components/ui';
@@ -35,6 +35,7 @@ export default function BacklogView() {
 
   const selected = modules.find((m) => m.id === sel) ?? modules[0];
 
+  const left = useModuleLeft();
   const stats = useMemo(
     () =>
       modules.map((m) => {
@@ -128,7 +129,7 @@ export default function BacklogView() {
                     
                   </div>
                   <div className="num mt-2 text-2xl font-semibold leading-none text-ink">
-                    {formatHours(min)} <span className="text-xs font-normal text-ink-3">left</span>
+                    {formatHours(left.get(m.id) ?? min)} <span className="text-xs font-normal text-ink-3">left</span>
                   </div>
                   <div className="mt-1.5 text-xs text-ink-3 num">
                     {lecDone}/{lecTotal} lectures · {shDone}/{shTotal} sheets

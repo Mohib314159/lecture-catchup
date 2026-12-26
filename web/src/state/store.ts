@@ -142,12 +142,25 @@ export function usePlan(opts?: PlanOptions, day: string = todayFn()): Plan {
   const s = useAppState((x) => x);
   const key = JSON.stringify(opts ?? null);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const plan = useMemo(() => buildPlan(s, day, opts), [s, day, key]);
+  const plan = useMemo(() => (opts ? buildPlan(s, day, opts) : livePlan(s, day)), [s, day, key]);
   const shown = !opts && day === todayFn();
   useEffect(() => {
     if (shown) keepShown(s, plan);
   }, [shown, s, plan]);
   return plan;
+}
+
+/** Many parts of a page ask for the same plan at once: it is worked out once. */
+let live: { s: AppState; day: string; plan: Plan } | null = null;
+function livePlan(s: AppState, day: string): Plan {
+  if (live?.s !== s || live.day !== day) live = { s, day, plan: buildPlan(s, day) };
+  return live.plan;
+}
+
+/** Minutes left in each module, as the plan counts them (learned pace included), so every page shows the same. */
+export function useModuleLeft(): Map<string, number> {
+  const plan = usePlan();
+  return useMemo(() => new Map(plan.modules.map((m) => [m.moduleId, m.remainingLectureMin + m.remainingSheetMin])), [plan]);
 }
 
 const SEEN_KEY = 'lc:plans-seen';
