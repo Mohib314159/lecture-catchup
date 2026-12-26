@@ -17,7 +17,6 @@ import {
   type SheetQuestion,
 } from './types';
 
-/** Written when the caller does not know the real version. */
 export const APP_VERSION = '0.2.0';
 export const BACKUP_FORMAT = 'catch-up-backup';
 

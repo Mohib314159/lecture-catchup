@@ -233,7 +233,7 @@ function ExportWithPdfs({ onError }: { onError: (text: string) => void }) {
           : 'No PDFs are saved on this computer yet.'
       }
     >
-      <button className="btn" disabled={!count || !!progress} onClick={() => void run()}>
+      <button className="btn disabled:opacity-50" disabled={!count || !!progress} onClick={() => void run()}>
         {progress ? <span className="num">Reading {progress.done} of {progress.total}</span> : 'Export with PDFs'}
       </button>
     </Row>
@@ -242,7 +242,8 @@ function ExportWithPdfs({ onError }: { onError: (text: string) => void }) {
 
 export default function DataSection() {
   const { backups, loading } = useBackups();
-  const [error, setError] = useState('');
+  const [error, setError] = useState<{ at: 'export' | 'import'; text: string } | null>(null);
+  const problem = (at: 'export' | 'import') => error?.at === at && <p className="text-sm text-bad max-w-xl" role="alert">{error.text}</p>;
   const [imp, setImp] = useState<OpenedBackup | null>(null);
   const [prog, setProg] = useState<{ preview: ProgressPreview; name: string } | null>(null);
   const [restore, setRestore] = useState<BackupEntry | null>(null);
@@ -256,20 +257,20 @@ export default function DataSection() {
   const total = backups.reduce((n, b) => n + b.bytes, 0);
 
   const onImport = async (f: File) => {
-    setError('');
+    setError(null);
     try {
       setImp(await openBackupFile(f));
     } catch (e) {
-      setError(errText(e));
+      setError({ at: 'import', text: errText(e) });
     }
   };
   const onProgress = async (f: File) => {
-    setError('');
+    setError(null);
     try {
       const rows = parseProgressFile(await f.text());
       setProg({ preview: previewProgressImport(getState(), rows, { asOf: new Date(f.lastModified).toISOString() }), name: f.name });
     } catch (e) {
-      setError(errText(e));
+      setError({ at: 'import', text: errText(e) });
     }
   };
 
@@ -278,14 +279,14 @@ export default function DataSection() {
       <p className="text-sm text-ink-2 max-w-xl">
         Your data lives in this browser profile. Export a backup before reinstalling or moving the extension folder.
       </p>
-      {error && <p className="text-sm text-bad">{error}</p>}
 
       <Sub>Export</Sub>
       <p className="text-sm text-ink-2 max-w-xl">A backup file does not include your PDFs or saved transcripts. To keep the PDFs too, export with PDFs.</p>
       <Row label="Backup file" help="Everything else as readable JSON. Contains no cookies or login details.">
-        <button className="btn" onClick={() => void downloadBackupFile(date).catch((e) => setError(errText(e)))}>Export JSON</button>
+        <button className="btn" onClick={() => void downloadBackupFile(date).catch((e) => setError({ at: 'export', text: errText(e) }))}>Export JSON</button>
       </Row>
-      <ExportWithPdfs onError={setError} />
+      <ExportWithPdfs onError={(text) => setError(text ? { at: 'export', text } : null)} />
+      {problem('export')}
       <Row label="Spreadsheets" help="CSV files that open in Excel.">
         <div className="flex flex-wrap justify-end gap-1.5 max-w-[420px]">
           {CSV_TABLES.map(([k, label]) => (
@@ -302,6 +303,7 @@ export default function DataSection() {
       <Row label="Prior progress" help="CSV or JSON with module, lecture, done and watched columns.">
         <FilePick accept=".csv,text/csv,application/json,.json" label="Choose file" onFile={onProgress} />
       </Row>
+      {problem('import')}
 
       <Sub>Automatic backups</Sub>
       <Row label="Kept on this device" help="On start, every 6 hours, and before anything destructive. The last 10 are kept.">

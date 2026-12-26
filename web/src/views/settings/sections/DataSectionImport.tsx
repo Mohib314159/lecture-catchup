@@ -208,17 +208,17 @@ export function ImportModal({ name, parsed, archive, onClose }: OpenedBackup & {
       {safely.warning}
       {error && <p className="mt-3 text-sm text-bad">{error}</p>}
       <div className="mt-5 flex justify-end gap-2">
-        <button className="btn" disabled={busy} onClick={onClose}>Cancel</button>
+        <button className="btn disabled:opacity-50" disabled={busy} onClick={onClose}>Cancel</button>
         {same || (mode === 'merge' && !mergeAdds) ? (
-          filesToAdd && <button className="btn-primary" disabled={busy} onClick={() => void run(false)}>Add the files</button>
+          filesToAdd && <button className="btn-primary disabled:opacity-50" disabled={busy} onClick={() => void run(false)}>Add the files</button>
         ) : mode === 'merge' ? (
-          <button className="btn-primary" disabled={busy} onClick={() => void run(true)}>{safely.label('Merge into my data')}</button>
+          <button className="btn-primary disabled:opacity-50" disabled={busy} onClick={() => void run(true)}>{safely.label('Merge into my data')}</button>
         ) : fresh ? (
-          <button className="btn-primary" disabled={busy} onClick={() => void run(true)}>{safely.label('Import everything')}</button>
+          <button className="btn-primary disabled:opacity-50" disabled={busy} onClick={() => void run(true)}>{safely.label('Import everything')}</button>
         ) : confirming ? (
-          <button className="btn-primary" disabled={busy} onClick={() => void run(true)}>{safely.label('Back up and replace')}</button>
+          <button className="btn-primary disabled:opacity-50" disabled={busy} onClick={() => void run(true)}>{safely.label('Back up and replace')}</button>
         ) : (
-          <button className="btn-primary" disabled={busy} onClick={() => setConfirming(true)}>Replace my data...</button>
+          <button className="btn-primary disabled:opacity-50" disabled={busy} onClick={() => setConfirming(true)}>Replace my data...</button>
         )}
       </div>
     </Modal>
