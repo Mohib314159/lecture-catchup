@@ -36,16 +36,27 @@ import {
 } from '@core';
 import { mergeCaptures } from '@core/captures';
 import { isNewer, pushState, startBridge } from './bridge';
-import { isSaveBlocked, openStored, setSaveBlocked } from './upgradeSafety';
+import { isSaveBlocked, openStored, setSaveBlocked, setSaveFailed } from './upgradeSafety';
 
 const LS_KEY = STORAGE_KEYS.state;
 
 export const isExtension: boolean =
   typeof chrome !== 'undefined' && !!chrome.storage?.local && location.protocol === 'chrome-extension:';
 
+/** localStorage held a copy this version could open. */
+let localOpened = false;
+/** It was written by a newer version, so it is not damaged: leave it. */
+let localNewer = false;
 // A new install starts EMPTY (never the sample): modules appear by automatic discovery.
 let state: AppState = loadLocal() ?? emptyState();
 let extensionData: ExtensionData | null = null;
+/**
+ * Extension only: the copy this page opened with, until chrome.storage has been read once. Until then nothing
+ * is written, as the localStorage copy can be older (it has a size limit), and edits are kept to be made again.
+ */
+let opening: AppState | null = isExtension ? state : null;
+let early: ((s: AppState) => AppState)[] = [];
+let unsaved = false;
 const listeners = new Set<() => void>();
 
 function loadLocal(): AppState | null {
@@ -53,7 +64,9 @@ function loadLocal(): AppState | null {
     const raw = localStorage.getItem(LS_KEY);
     if (!raw) return null;
     // Keeps the original aside before upgrading; blocks saving if it cannot be opened.
-    const { state: s, upgraded } = openStored(raw);
+    const { state: s, upgraded, newer } = openStored(raw);
+    localNewer = newer;
+    localOpened = !!s;
     // Upgraded from an older schema (e.g. the v3 sample cleanup): keep the upgraded copy.
     if (s && upgraded) {
       try {
@@ -69,15 +82,29 @@ function loadLocal(): AppState | null {
 }
 
 function persist() {
+  if (opening) {
+    unsaved = true;
+    return;
+  }
   // Never write over stored data this version could not open.
   if (isSaveBlocked()) return;
+  let ok = true;
   try {
     localStorage.setItem(LS_KEY, JSON.stringify(state));
   } catch {
-    /* quota or private mode: keep in memory */
+    ok = false; // full, or private mode: still in memory
   }
-  if (isExtension) chrome.storage.local.set({ [LS_KEY]: state });
-  else pushState(state); // website: mirror to the extension if connected (debounced, loop-safe)
+  if (isExtension) {
+    // This is the copy that counts here; localStorage only makes the page open faster.
+    void (async () => chrome.storage.local.set({ [LS_KEY]: state }))().then(
+      () => setSaveFailed(false),
+      () => setSaveFailed(true),
+    );
+    return;
+  }
+  setSaveFailed(!ok);
+  // Mirror to the extension if connected (debounced, loop-safe). Never the sample: it would replace real data there.
+  if (!state.isSample) pushState(state);
 }
 
 function emit() {
@@ -95,9 +122,24 @@ function set(next: AppState, { save = true } = {}) {
  * while sample entities remain (it stays demo data until real data replaces it or it is cleared).
  */
 function update(fn: (s: AppState) => AppState) {
-  const next = fn(state);
-  if (next === state) return;
-  set({ ...next, isSample: next.isSample === true && hasSampleEntities(next), updatedAt: new Date().toISOString() });
+  if (opening) early.push(fn);
+  const next = applied(state, fn);
+  if (next !== state) set(next);
+}
+
+function applied(s: AppState, fn: (s: AppState) => AppState): AppState {
+  const next = fn(s);
+  return next === s ? s : { ...next, isSample: next.isSample === true && hasSampleEntities(next), updatedAt: new Date().toISOString() };
+}
+
+/** The student chose to replace everything. Dated now, so another window cannot put its older copy back. */
+function replaceAll(next: AppState) {
+  setSaveBlocked(false); // may overwrite (a copy that could not be read is kept in the snapshots)
+  const dated = { ...next, updatedAt: new Date().toISOString() };
+  localOpened = true;
+  if (opening) opening = dated;
+  early = [];
+  set(dated);
 }
 
 /**
@@ -163,24 +205,44 @@ function keepShown(s: AppState, plan: Plan) {
 
 async function readExtension() {
   if (!isExtension) return;
-  const got = await chrome.storage.local.get([
-    STORAGE_KEYS.state,
-    STORAGE_KEYS.echoSections,
-    STORAGE_KEYS.watch,
-    STORAGE_KEYS.moodle,
-    STORAGE_KEYS.captures,
-    STORAGE_KEYS.echoCourseMap,
-  ]);
+  let got: Record<string, any>;
+  try {
+    got = await chrome.storage.local.get([
+      STORAGE_KEYS.state,
+      STORAGE_KEYS.echoSections,
+      STORAGE_KEYS.watch,
+      STORAGE_KEYS.moodle,
+      STORAGE_KEYS.captures,
+      STORAGE_KEYS.echoCourseMap,
+    ]);
+  } catch {
+    // Not known what is stored, so nothing is written over it: say so and try again.
+    if (opening) {
+      setSaveFailed(true);
+      setTimeout(() => void readExtension(), 2000);
+    }
+    return;
+  }
+  if (opening) setSaveFailed(false);
   const stored = got[STORAGE_KEYS.state];
   // The stored copy is from an older schema: write the upgraded one back (the Echo360 overlay reads it).
   const storedOld = !!stored && stored.version !== SCHEMA_VERSION;
-  const adopt = !!stored && (!localStorage.getItem(LS_KEY) || isNewer(stored.updatedAt, state.updatedAt));
+  const adopt = !!stored && (!localOpened || isNewer(stored.updatedAt, (opening ?? state).updatedAt));
   if (stored && (adopt || storedOld)) {
     const opened = openStored(stored);
     await opened.saved;
     // Unreadable stored copy: keep the local one in memory; saving stays blocked so the copy survives.
-    if (adopt && opened.state) state = opened.state;
+    if (adopt && opened.state) {
+      state = early.reduce(applied, opened.state);
+      // The localStorage copy was only damaged, and this one is whole: carry on as normal.
+      if (!localOpened && !localNewer) setSaveBlocked(false);
+      localOpened = true;
+    }
   }
+  const held = unsaved;
+  opening = null;
+  early = [];
+  unsaved = false;
   extensionData = {
     echoSections: got[STORAGE_KEYS.echoSections] ?? {},
     watch: got[STORAGE_KEYS.watch] ?? {},
@@ -190,7 +252,7 @@ async function readExtension() {
   };
   const merged = withExtensionData(state, extensionData);
   // Only write back when the merge changed something, so two open app windows do not ping-pong.
-  set(merged, { save: merged !== state || !stored || storedOld });
+  set(merged, { save: held || merged !== state || !stored || storedOld || isNewer(state.updatedAt, stored.updatedAt) });
 }
 
 if (isExtension) {
@@ -429,19 +491,15 @@ export const actions = {
   },
   importJSON(json: string) {
     // Throws a readable MigrationError for files that are not Catch-up backups or are from a newer version.
-    const next = migrateState(JSON.parse(json));
-    setSaveBlocked(false); // an explicit replacement may overwrite (the unreadable copy is kept in the snapshots)
-    set(next);
+    replaceAll(migrateState(JSON.parse(json)));
   },
   /** Explicit "Try with sample data" only. Real extension data replaces it again (dropSampleForRealData). */
   resetToSample() {
-    setSaveBlocked(false);
-    set(migrateState(sampleStateWithHistory()));
+    replaceAll(migrateState(sampleStateWithHistory()));
   },
   /** Everything removed; modules the extension has already found are discovered again straight away. */
   clearAll() {
-    setSaveBlocked(false);
     const empty = emptyState();
-    set(extensionData ? mergeExtensionData(empty, extensionData) : empty);
+    replaceAll(extensionData ? mergeExtensionData(empty, extensionData) : empty);
   },
 };
