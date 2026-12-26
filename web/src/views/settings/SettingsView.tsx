@@ -1,8 +1,9 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { targetDateOf, today, type WeeklyMinutes } from '@core';
 import { actions, isExtension, useAppState, useExtensionData } from '../../state/store';
 import { formatDate } from '../../lib/format';
 import { Segmented } from '../../components/ui';
+import { Disclosure } from '../../components/ui/Disclosure';
 import { Section, Row } from './parts';
 import { ExtraSettings } from './sections';
 import { downloadDiagnostics } from '../../state/diagnostics';
@@ -12,7 +13,10 @@ const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Frid
 /** Display order Mon..Sun mapped to weekly[] indices (0 = Sunday). */
 const ORDER = [1, 2, 3, 4, 5, 6, 0];
 
-/** Number input in hours that tolerates partial typing and commits valid values. */
+/**
+ * Number input in hours. Typing is saved after a short pause, on Enter or on leaving the box, so the "1" of "10"
+ * never counts as an answer (it would drag the other end of a range down with it). The arrows save at once.
+ */
 function NumField({
   value,
   min,
@@ -32,10 +36,21 @@ function NumField({
 }) {
   const [text, setText] = useState(String(value));
   useEffect(() => setText(String(value)), [value]);
-  const commit = (t: string) => {
+  const save = useRef((_: string) => undefined as void);
+  save.current = (t) => {
     const n = parseFloat(t);
     if (Number.isFinite(n)) onCommit(Math.min(max, Math.max(min, n)));
   };
+  /** What has been typed and not saved yet. */
+  const typed = useRef<{ text: string; timer: number } | null>(null);
+  const flush = () => {
+    if (!typed.current) return;
+    clearTimeout(typed.current.timer);
+    const { text: t } = typed.current;
+    typed.current = null;
+    save.current(t);
+  };
+  useEffect(() => flush, []); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <input
       type="number"
@@ -46,10 +61,18 @@ function NumField({
       max={max}
       step={step}
       onChange={(e) => {
-        setText(e.target.value);
-        commit(e.target.value);
+        const t = e.target.value;
+        setText(t);
+        if (typed.current) clearTimeout(typed.current.timer);
+        typed.current = null;
+        if ((e.nativeEvent as InputEvent).inputType) typed.current = { text: t, timer: window.setTimeout(flush, 900) };
+        else save.current(t);
       }}
-      onBlur={() => setText(String(value))}
+      onKeyDown={(e) => e.key === 'Enter' && flush()}
+      onBlur={() => {
+        flush();
+        if (!Number.isFinite(parseFloat(text))) setText(String(value));
+      }}
     />
   );
 }
@@ -70,6 +93,30 @@ function Stepper({ value, min, max, onChange, label }: { value: number; min: num
 
 const h = (min: number) => Math.round((min / 60) * 100) / 100;
 const fmtH = (min: number) => `${h(min)} h`;
+
+/** The bar beside a day's hours: drag or click it. The keyboard uses the number box next to it. */
+function DayBar({ hours, onCommit }: { hours: number; onCommit: (v: number) => void }) {
+  const [v, setV] = useState(hours);
+  useEffect(() => setV(hours), [hours]);
+  const save = () => v !== hours && onCommit(v);
+  return (
+    <input
+      type="range"
+      aria-hidden
+      tabIndex={-1}
+      className="lc-range min-w-0 flex-1"
+      style={{ ['--at' as string]: `${(v / 14) * 100}%` }}
+      min={0}
+      max={14}
+      step={0.5}
+      value={v}
+      onChange={(e) => setV(Number(e.target.value))}
+      onPointerUp={save}
+      onKeyUp={save}
+      onBlur={save}
+    />
+  );
+}
 
 /* ------------------------------------------------------------------ */
 
@@ -146,9 +193,7 @@ export function AvailabilitySection() {
         {ORDER.map((idx) => (
           <div key={idx} className="flex items-center gap-3">
             <div className="w-24 text-sm text-ink-2 shrink-0">{DAY_NAMES[idx]}</div>
-            <div className="flex-1 h-1.5 rounded-full bg-raised overflow-hidden min-w-0">
-              <div className="h-full bg-accent rounded-full" style={{ width: `${Math.min(100, (avail.weekly[idx] / (14 * 60)) * 100)}%` }} />
-            </div>
+            <DayBar hours={h(avail.weekly[idx])} onCommit={(v) => setDay(idx, v)} />
             <NumField label={`${DAY_NAMES[idx]} hours`} value={h(avail.weekly[idx])} min={0} max={14} step={0.5} onCommit={(v) => setDay(idx, v)} />
             <span className="text-sm text-ink-3 w-3">h</span>
           </div>
@@ -165,7 +210,7 @@ export function AvailabilitySection() {
       </div>
 
       <div className="border-t border-line pt-5">
-        <div className="text-sm text-ink mb-3">Day overrides</div>
+        <div className="text-sm text-ink mb-3">Days off</div>
         {overrides.length === 0 ? (
           <p className="text-sm text-ink-3 mb-3">No upcoming days off or changed days.</p>
         ) : (
@@ -175,7 +220,7 @@ export function AvailabilitySection() {
                 <span className="text-ink">{formatDate(d, 'weekday')}</span>
                 <span className="flex items-center gap-3">
                   <span className="num text-ink-2">{min === 0 ? 'Day off' : fmtH(min)}</span>
-                  <button className="btn-ghost" aria-label={`Remove override for ${d}`} onClick={() => actions.setOverride(d, null)}>
+                  <button className="btn-ghost" aria-label={`Remove the change on ${formatDate(d, 'weekday')}`} onClick={() => actions.setOverride(d, null)}>
                     Remove
                   </button>
                 </span>
@@ -208,6 +253,19 @@ const STEPS = [
   <>Open an Echo360 course page (through Moodle's EchoVideo block) once so it imports the lecture list. Watch lectures as normal and progress is tracked.</>,
   <>Open <code className="font-mono text-ink">moodle.warwick.ac.uk/#lc-sync</code> to import sheets and deadlines.</>,
 ];
+
+function Steps() {
+  return (
+    <ol className="space-y-2.5 max-w-xl">
+      {STEPS.map((step, i) => (
+        <li key={i} className="flex gap-3 text-sm text-ink-2">
+          <span className="num text-ink-3 w-4 shrink-0">{i + 1}.</span>
+          <span>{step}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
 
 function ExtensionSection() {
   const data = useExtensionData();
@@ -254,14 +312,20 @@ function ExtensionSection() {
           This page is running as a normal website, so it can only use what you type in. Install the extension to track Echo360 automatically.
         </p>
       )}
-      <ol className="space-y-2.5 max-w-xl">
-        {STEPS.map((step, i) => (
-          <li key={i} className="flex gap-3 text-sm text-ink-2">
-            <span className="num text-ink-3 w-4 shrink-0">{i + 1}.</span>
-            <span>{step}</span>
-          </li>
-        ))}
-      </ol>
+      {isExtension ? (
+        <>
+          <p className="max-w-xl text-sm text-ink-2">
+            Lectures, sheets and deadlines are read by themselves. If a module is missing, open its Echo360 page from Moodle once, or press Sync Moodle now.
+          </p>
+          <Disclosure label="Install it on another laptop">
+            <div className="pt-2">
+              <Steps />
+            </div>
+          </Disclosure>
+        </>
+      ) : (
+        <Steps />
+      )}
       <div className="flex flex-wrap gap-2">
         <button className="btn" onClick={() => openExternal('https://moodle.warwick.ac.uk/my/#lc-sync', 'moodle')}>
           Sync Moodle now
@@ -274,7 +338,7 @@ function ExtensionSection() {
       </div>
       {isExtension && (
         <p className="text-xs text-ink-3 max-w-lg">
-          If lectures aren't importing, send this file so the reader can be fixed for Warwick's Echo360 pages.
+          If lectures aren't importing, this file shows what went wrong. It leaves out your name, sign-in and notes.
         </p>
       )}
       {msg && <p className="text-sm text-bad">{msg}</p>}

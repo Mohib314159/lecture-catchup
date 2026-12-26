@@ -60,7 +60,7 @@ export default function BacklogView() {
       ) : (
         <>
       <div className="mb-4 flex items-center justify-between">
-        <h2 className="text-lg font-semibold text-ink">Modules</h2>
+        <h2 className="heading">Modules</h2>
         <Menu
           label="More options"
           trigger={<MoreHorizontal size={16} strokeWidth={1.75} />}
