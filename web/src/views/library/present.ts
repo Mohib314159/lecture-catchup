@@ -209,3 +209,33 @@ export function pageParam(v: string | null): number | undefined {
   const n = v ? Number.parseInt(v, 10) : NaN;
   return Number.isFinite(n) && n > 0 ? n : undefined;
 }
+
+const pdfs = (n: number) => `${n} PDF${n === 1 ? '' : 's'}`;
+
+/** Said before offline copies are cleared: these cannot be downloaded again. */
+export function ownPdfsGone(n: number): string {
+  return n ? ` ${n === 1 ? 'One of them is a PDF' : `${n} of them are PDFs`} you added yourself: ${n === 1 ? 'it is' : 'those are'} deleted for good, unless you have ${n === 1 ? 'it' : 'them'} elsewhere.` : '';
+}
+
+/** What became of the files the student picked or dropped: added, already there (and where), or why not. */
+export function importMessage(
+  added: LibraryItem[],
+  here: LibraryItem[],
+  failed: { name: string; why: string }[],
+  moduleName: (id: string | undefined) => string | undefined,
+): { text: string; open?: string } {
+  const out: string[] = [];
+  if (added.length) out.push(added.length === 1 ? `Imported ${added[0].title}.` : `Imported ${pdfs(added.length)}.`);
+  const where = (r: LibraryItem) => {
+    const under = moduleName(r.moduleId);
+    return `${under ? `under ${under}` : 'without a module'}${r.hidden ? ', hidden' : ''}`;
+  };
+  if (here.length === 1) out.push(`${here[0].title} is already in Library, ${where(here[0])}.`);
+  else if (here.length) out.push(`${pdfs(here.length)} were already in Library.`);
+  if (failed.length) {
+    const named = failed.slice(0, 3).map((x) => `${x.name} (${x.why.replace(/\.$/, '').replace(/^That file is /, '')})`);
+    out.push(`Not added: ${named.join(', ')}${failed.length > 3 ? ` and ${failed.length - 3} more` : ''}.`);
+  }
+  const all = [...added, ...here];
+  return { text: out.join(' ') || 'No files were chosen.', ...(all.length === 1 ? { open: all[0].id } : {}) };
+}

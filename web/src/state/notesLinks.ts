@@ -18,7 +18,7 @@ export interface NotesRef {
 const MAX_OUTLINES = 4;
 
 const openable = (r: LibraryItem) =>
-  (!r.mimeType || isPdfMime(r.mimeType)) && (!!r.cached || r.id.startsWith('local:') || isDownloadable(r));
+  (!r.mimeType || isPdfMime(r.mimeType)) && (!!r.cached || isDownloadable(r));
 const isNotes = (r: LibraryItem) => r.kind === 'notes' || r.kind === 'slides';
 
 /** Every PDF of the module the user may pick by hand (notes first; never solutions). */

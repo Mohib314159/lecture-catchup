@@ -863,7 +863,8 @@ async function clearWhere(pred: (r: LibrarySnapshot['resources'][string]) => boo
   const next = await updateSnapshot((s) => {
     const resources = { ...s.resources };
     for (const r of Object.values(s.resources)) {
-      if (!r.cached || !pred(r)) continue;
+      // A PDF added by hand can be listed without its file (after importing a backup): that entry can go too.
+      if ((!r.cached && !r.id.startsWith('local:')) || !pred(r)) continue;
       const w = withoutCopy(r);
       hashes = hashes.concat(w.hashes);
       count++;
