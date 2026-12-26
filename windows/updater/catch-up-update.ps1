@@ -68,7 +68,11 @@ function Write-Json([string]$path, $value) {
 }
 
 function Get-Sha256([string]$path) {
-  return (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()
+  # Not Get-FileHash: Windows PowerShell cannot find it when it was started from PowerShell 7.
+  $sha = [Security.Cryptography.SHA256]::Create()
+  $file = [IO.File]::OpenRead((Get-Item -LiteralPath $path -Force).FullName)
+  try { return ([BitConverter]::ToString($sha.ComputeHash($file)) -replace '-', '').ToLowerInvariant() }
+  finally { $file.Dispose(); $sha.Dispose() }
 }
 
 function Get-Now { return (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ') }
@@ -181,7 +185,7 @@ function Get-Failed {
 
 # Every file in a folder with its fingerprint, leaving out the status file.
 function Get-Tree([string]$dir) {
-  $root = (Resolve-Path -LiteralPath $dir).ProviderPath.TrimEnd('\', '/')
+  $root = (Get-Item -LiteralPath $dir -Force).FullName.TrimEnd('\', '/')
   $tree = @{}
   foreach ($f in @(Get-ChildItem -LiteralPath $root -Recurse -File -Force)) {
     $rel = $f.FullName.Substring($root.Length + 1).Replace('\', '/')
@@ -404,8 +408,8 @@ function Update-CatchUp {
     throw "GitHub could not be asked for the newest version: $($_.Exception.Message)"
   }
   Set-Status @{ checkedAt = (Get-Now) }
-  Update-Updater $latest
   $version = [string]$latest.version
+  if ([version]$version -ge [version]$from) { Update-Updater $latest } # an older release has an older updater
   if ([version]$version -le [version]$from) {
     Set-Status @{ ready = $null; asks = $null; failed = $null }
     if (-not $Auto) { Say-Last "You have the newest version, $from." } else { Write-Log "$from is the newest version." }

@@ -25,6 +25,9 @@ const sha = (b) => createHash('sha256').update(b).digest('hex');
 let failed = 0;
 const check = (name, ok, detail = '') => { if (!ok) failed++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${!ok && detail ? ' -- ' + detail : ''}`); };
 
+/** One part that breaks must not hide the others. */
+async function part(name, fn) { try { await fn(); } catch (e) { check(name, false, e.stack); } }
+
 const walk = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)]));
 const tree = (dir) => Object.fromEntries(walk(dir).map((f) => [relative(dir, f).split(sep).join('/'), sha(readFileSync(f))]).filter(([n]) => !n.startsWith('update.json')).sort());
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -81,8 +84,10 @@ function laptop(version = '0.13.3') {
   cpSync(script, join(data, 'catch-up-update.ps1'));
   return tree(install);
 }
+// Started from PowerShell 7 (as GitHub does), Windows PowerShell would look for its commands in the wrong place.
+const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => k.toLowerCase() !== 'psmodulepath'));
 const start = (...args) => {
-  const p = spawn(shell, ['-NoProfile', ...(WIN ? ['-ExecutionPolicy', 'Bypass'] : []), '-File', script, '-Console', '-DataDir', data, '-Feed', FEED, ...args], { windowsHide: true });
+  const p = spawn(shell, ['-NoProfile', ...(WIN ? ['-ExecutionPolicy', 'Bypass'] : []), '-File', script, '-Console', '-DataDir', data, '-Feed', FEED, ...args], { windowsHide: true, env });
   p.out = '';
   p.stdout.on('data', (d) => (p.out += d)); p.stderr.on('data', (d) => (p.out += d));
   p.done = new Promise((r) => p.on('close', (code) => r({ code, out: p.out.trim() })));
@@ -102,7 +107,7 @@ async function refuses(name, files, over, says) {
 }
 
 try {
-  { // up to date
+  await part('up to date', async () => {
     const before = laptop('0.14.0');
     publish('0.14.0', build('0.14.0'));
     const r = await run();
@@ -110,8 +115,8 @@ try {
     publish('0.13.9', build('0.13.9'));
     const d = await run();
     check('never goes back to an older version', d.code === 0 && version() === '0.14.0', d.out);
-  }
-  { // a normal update
+  });
+  await part('a normal update', async () => {
     laptop();
     const folder = statSync(install);
     const files = build('0.14.0', { add: { 'app/assets/new-page.js': 'new' }, drop: ['LICENSES/' + (Object.keys(base).find((f) => f.startsWith('LICENSES/')) ?? '').slice(9)] });
@@ -122,7 +127,7 @@ try {
     check('in the same folder, which is what keeps the data', statSync(install).ino === folder.ino && statSync(install).birthtimeMs === folder.birthtimeMs);
     check('Catch-up is told all is well', status().failed === null && status().ready === null && !!status().checkedAt);
     check('the version before is kept', json(join(data, 'previous', 'manifest.json')).version === '0.13.3' && !existsSync(join(data, 'installing.json')) && !existsSync(join(data, 'staged')));
-  }
+  });
   // releases that are not right
   const before = await refuses('a download that does not match', build('0.14.0'), { sha256: 'a'.repeat(64) }, /does not match/);
   hits = [];
@@ -138,29 +143,29 @@ try {
   await refuses('something that is not Catch-up', build('0.14.0', { manifest: { name: 'Other' } }), {}, /not Catch-up/);
   await refuses('a file that would land outside the folder', { ...build('0.14.0'), '../../outside.txt': Buffer.from('x') }, {}, /should not/);
   check('and it did not land there', !walk(join(work, `laptop ${n}`)).some((f) => f.endsWith('outside.txt')));
-  { // a release page that is not described right
+  await part('a release page that is not described right', async () => {
     const b = laptop();
     for (const over of [{ file: '../x.zip' }, { version: '1.0' }, { sha256: 'no' }]) {
       publish('0.14.0', build('0.14.0'), over);
       const r = await run();
       check(`an odd release: ${JSON.stringify(over)}`, r.code === 1 && same(tree(install), b), r.out);
     }
-  }
-  { // more access than before
+  });
+  await part('more access than before', async () => {
     const b = laptop();
     publish('0.14.0', build('0.14.0', { manifest: { permissions: [...JSON.parse(base['manifest.json']).permissions, 'downloads'] } }));
     const r = await run('-Auto');
     check('new access waits for a yes', r.code === 2 && same(tree(install), b) && status().ready === '0.14.0' && [].concat(status().asks).includes('downloads'), `${r.code} ${JSON.stringify(status())} ${r.out}`);
     const y = await run('-Yes');
     check('and goes in after one', y.code === 0 && version() === '0.14.0' && status().asks === null, y.out);
-  }
-  { // no internet
+  });
+  await part('no internet', async () => {
     const b = laptop();
     server.closeAllConnections?.(); feed = {};
     const a = await run('-Auto'), m = await run();
     check('no answer from GitHub: the hourly check stays quiet, asking says so', a.code === 0 && m.code === 1 && /could not be asked/.test(m.out) && same(tree(install), b), `${a.code} ${m.code} ${m.out}`);
-  }
-  { // it goes wrong half-way: one file cannot be replaced
+  });
+  await part('it goes wrong half-way: one file cannot be replaced', async () => {
     const b = laptop();
     publish('0.14.0', build('0.14.0', { add: { 'popup/popup.js': '// new', 'zz/last.js': 'new' } }));
     let holder;
@@ -175,8 +180,8 @@ try {
     holder?.kill();
     check('a file that cannot be replaced: everything is put back', r.code === 1 && same(tree(install), b) && version() === '0.13.3' && /still have version 0\.13\.3/.test(r.out) && !existsSync(join(data, 'installing.json')), `${r.code} ${version()} ${r.out}`);
     check('and Catch-up is told', status().failed?.version === '0.14.0' && status().failed.message.length > 10);
-  }
-  { // the laptop went off in the middle of an update
+  });
+  await part('the laptop went off in the middle of an update', async () => {
     const b = laptop();
     cpSync(install, join(data, 'previous'), { recursive: true });
     writeFileSync(join(data, 'installing.json'), JSON.stringify({ from: '0.13.3', to: '0.14.0' }));
@@ -185,8 +190,8 @@ try {
     publish('0.13.3', build('0.13.3'));
     const r = await run('-Auto');
     check('an update that was cut off is undone first', r.code === 0 && same(tree(install), b) && !existsSync(join(data, 'installing.json')), r.out);
-  }
-  { // the updater itself
+  });
+  await part('the updater itself', async () => {
     laptop('0.14.0');
     publish('0.14.0', build('0.14.0'));
     const better = Buffer.concat([updater, Buffer.from('\n# newer\n')]);
@@ -197,7 +202,7 @@ try {
     feed['catch-up-update.ps1'] = better;
     const good = await run();
     check('a newer updater replaces the old one', good.code === 0 && sha(readFileSync(join(data, 'catch-up-update.ps1'))) === sha(better), good.out);
-  }
+  });
   // This part adds and removes the real shortcuts and closes every Edge window, so it only runs on GitHub's machine.
   if (WIN && process.env.CI) await onWindows();
   else console.log("SKIP  setting up, shortcuts, the hourly task and waiting for Edge (only on GitHub's Windows machine)");
@@ -209,7 +214,7 @@ console.log(failed ? `\n${failed} failed` : '\nall passed');
 process.exit(failed ? 1 : 0);
 
 async function ps(command) {
-  const p = spawn(shell, ['-NoProfile', '-Command', command], { windowsHide: true });
+  const p = spawn(shell, ['-NoProfile', '-Command', command], { windowsHide: true, env });
   let out = '';
   p.stdout.on('data', (d) => (out += d)); p.stderr.on('data', (d) => (out += d));
   await new Promise((r) => p.on('close', r));
@@ -218,10 +223,12 @@ async function ps(command) {
 async function until(fn, ms) { const end = Date.now() + ms; while (Date.now() < end) { try { if (await fn()) return true; } catch {} await sleep(500); } return false; }
 
 async function onWindows() {
+  // The shortcuts and the task start the updater the way a student's laptop does, so it has to be in its usual place.
+  const usual = join(process.env.LOCALAPPDATA, 'Catch-up updater');
   const places = async () => (await ps("$s=[Environment]::GetFolderPath('Startup'); $d=[Environment]::GetFolderPath('DesktopDirectory'); $m=[Environment]::GetFolderPath('Programs'); @(\"$s\\Catch-up updates.lnk\",\"$d\\Update Catch-up.lnk\",\"$m\\Update Catch-up.lnk\") | ForEach-Object { \"$_|$(Test-Path -LiteralPath $_)\" }")).split(/\r?\n/).map((l) => l.trim().split('|')[1]);
-  { // set up once, the way the student does
+  await part('set up once, the way the student does', async () => {
     laptop();
-    rmSync(data, { recursive: true });
+    data = usual;
     publish('0.14.0', build('0.14.0'));
     const r = await start('-Setup', '-InstallDir', install, '-Browsers', 'no-such-browser').done;
     check('setting up updates straight away', r.code === 0 && version() === '0.14.0', `${r.code} ${r.out}`);
@@ -237,8 +244,25 @@ async function onWindows() {
     await until(async () => (await ps("(Get-ScheduledTask -TaskName 'Catch-up updates').State")) === 'Ready', 60_000);
     const gone = await run('-Remove');
     check('turning updates off takes all of it away and leaves Catch-up', gone.code === 0 && (await places()).every((x) => x === 'False') && !existsSync(data) && existsSync(join(install, 'manifest.json')) && !existsSync(join(install, 'update.json')) && (await ps("@(Get-ScheduledTask -TaskName 'Catch-up updates' -ErrorAction SilentlyContinue).Count")) === '0', gone.out);
-  }
-  { // Edge is open: nothing is touched until it closes, then it goes in by itself
+  });
+  await part('the double-click', async () => {
+    // Exactly what a student does: the .cmd file, with the folder it finds by itself. It asks the real GitHub.
+    const mine = tree(dist);
+    spawn('cmd.exe', ['/c', join(root, 'windows', 'Set up updates.cmd')], { windowsHide: true, env });
+    const title = () => ps("(Get-Process powershell -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -eq 'Update Catch-up' } | Measure-Object).Count");
+    check('double-clicking "Set up updates" finds the folder and shows a window', (await until(async () => existsSync(join(usual, 'config.json')) && (await title()) === '1', 60_000)) && json(join(usual, 'config.json')).installDir.toLowerCase().endsWith('extension\\dist'), existsSync(join(usual, 'updates.log')) ? readFileSync(join(usual, 'updates.log'), 'utf8') : 'no log');
+    check('and turns on the hourly check', await until(async () => (await ps("@(Get-ScheduledTask -TaskName 'Catch-up updates' -ErrorAction SilentlyContinue).Count")) === '1' && (await places()).every((x) => x === 'True'), 30_000), readFileSync(join(usual, 'updates.log'), 'utf8'));
+    await sleep(8000);
+    console.log(readFileSync(join(usual, 'updates.log'), 'utf8').trim().replace(/^/gm, '      '));
+    await ps("Get-Process powershell | Where-Object { $_.MainWindowTitle -eq 'Update Catch-up' } | ForEach-Object { [void]$_.CloseMainWindow() }");
+    check('the window closes when asked', await until(async () => (await title()) === '0', 20_000));
+    data = usual; install = dist;
+    const gone = await run('-Remove');
+    check('and it can be taken away again', gone.code === 0 && !existsSync(usual), gone.out);
+    writeFileSync(join(dist, 'update.json'), 'null\n');
+    check('the build is as it was', same(tree(dist), mine));
+  });
+  await part('Edge is open: nothing is touched until it closes, then it goes in by itself', async () => {
     const edge = ['C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe', 'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe'].find(existsSync);
     if (!edge) return check('Microsoft Edge is here to test with', false);
     const b = laptop();
@@ -255,5 +279,5 @@ async function onWindows() {
     auto.kill(); p.kill();
     await ps('Get-Process msedge -ErrorAction SilentlyContinue | Stop-Process -Force');
     await sleep(1500);
-  }
+  });
 }
