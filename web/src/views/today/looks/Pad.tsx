@@ -12,7 +12,7 @@ import type { Row } from '../model';
 import { openResumeTarget, useResumeOffer } from '../ResumeCard';
 import { RowActions } from '../TaskList';
 import type { Hero, HeroAction } from './hero';
-import { paperOf, stripStack } from './pad';
+import { paperOf, stripStack } from './padModel';
 import { Rest, Urgent, useClassCount, useRevisitDue } from './parts';
 import type { TodayLookProps } from './types';
 import { finishWords, lastDone, overWords, rowNote, totalsWords, yesterdayWords } from './words';

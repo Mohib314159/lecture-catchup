@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.13.2 (builds on Windows again)
+
+- Catch-up builds on Windows again. Since 0.12.0 it failed there, because two pairs of files had names that differed only in upper and lower case. Your data is not touched.
+- Every change is now built on Windows as well before it counts as passing, and file names that Windows would mix up are caught first.
+
 ## 0.13.1 (Plan and Today agree)
 
 - Work you finish today now shows as done on Plan, with a tick and the time it really had left. Before, it still looked untouched there.

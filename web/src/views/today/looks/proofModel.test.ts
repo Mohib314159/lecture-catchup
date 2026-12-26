@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Row } from '../model';
-import { sections, statementOf } from './proof';
+import { sections, statementOf } from './proofModel';
 
 const row = (o: Partial<Row>) => o as Row;
 const lecture = (title: string, index = 18) => row({ kind: 'lecture', title, moduleName: 'Algebra', lecture: { index } as Row['lecture'] });
