@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.15.0 (transcripts you can read, a calmer problem sheet panel, a plan that gives back)
+
+Transcripts
+- Read a lecture's transcript in Catch-up. View transcript and Copy full transcript are in every lecture's menu and in the player, under More.
+- Copy with or without times, download it as TXT or Markdown, find words in it, and click a time to jump to that moment.
+- Select a passage to copy it or ask ChatGPT about it, with the lecture and your usual prompts already filled in. Nothing is sent until you press the button. A whole transcript that is too long to paste goes in parts, or as a file.
+- Each module shows how many of its lectures have a transcript, and can fetch the rest one at a time. No lecture is opened, so your viewing history stays as it is.
+- They stay on your computer.
+
+Problem sheets
+- PANEL
+
+Planning
+- Un-ticking something, or Undo, gives back the plan you had. A day off keeps what you had already finished.
+- The finish date, hours left and deadlines at risk are the same on every page, and move on at midnight.
+- Revisit questions can have time in the plan. It is off until you switch it on, in Settings > Revisit.
+
+Files and backups
+- An older Catch-up window can no longer write over newer data, and a save that fails says so.
+- Restoring, importing, clearing and resetting wait until a backup is stored. If there is no room for one, nothing is changed.
+- Export can include your PDFs. Importing brings back the file list, and doesn't make a second copy of a module you already have.
+- A PDF that has gone missing says so. Relevant notes open from a bookmark or a confused mark too.
+
+Damage report
+- How far behind you are, what it really takes, and when it's over. From Insights or Ctrl+K.
+- Make a picture of it. It's drawn on your computer, with nothing personal on it unless you switch it on.
+- Then and now: once your backlog has gone down, a picture of that.
+
+Small things
+- A module's name in Ctrl+K opens it. Long titles in the LaTeX look don't break inside a word. Exam priorities asks which module.
+
 ## 0.14.0 (update without closing the browser, dark LaTeX and pad)
 
 Updating
