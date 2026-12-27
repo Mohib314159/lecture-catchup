@@ -239,9 +239,13 @@ function openShortcut(path) {
 function updaters() {
   return ps("(Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -ne $PID -and $_.Name -match '^(powershell|conhost)' -and $_.CommandLine -like '*-File*catch-up-update.ps1*' } | ForEach-Object { \"$($_.ProcessId) $($_.CommandLine)\" }) -join '; '");
 }
-/** Press a button in the updater's window, as a person would. */
+/** Press a button in the updater's window, with the message Windows sends for a click. Says what it found. */
 function pressIn(button) {
-  return ps(`Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes; $E=[Windows.Automation.AutomationElement]; $by={ param($n) New-Object Windows.Automation.PropertyCondition($E::NameProperty, $n) }; $w=$E::RootElement.FindFirst('Children', (& $by 'Update Catch-up')); if ($w) { $b=$w.FindFirst('Descendants', (& $by "${button}")); if ($b) { $b.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); 'pressed' } }`);
+  return ps(`Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes; Add-Type -Namespace Lc -Name User -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, IntPtr l);'; $E=[Windows.Automation.AutomationElement]; $w=$E::RootElement.FindFirst('Children', (New-Object Windows.Automation.PropertyCondition($E::NameProperty, 'Update Catch-up'))); if (-not $w) { 'no window' } else { $b=$w.FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition) | Where-Object { $_.Current.Name -eq "${button}" } | Select-Object -First 1; if (-not $b) { 'no such button' } else { [void][Lc.User]::SendMessage([IntPtr]$b.Current.NativeWindowHandle, 0xF5, [IntPtr]::Zero, [IntPtr]::Zero); 'pressed' } }`);
+}
+/** A window left open by a failed step must not fail the steps after it. */
+function endUpdaters() {
+  return ps("Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -ne $PID -and $_.Name -eq 'powershell.exe' -and $_.CommandLine -like '*-File*catch-up-update.ps1*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }");
 }
 function textIn() {
   return ps("Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes; $E=[Windows.Automation.AutomationElement]; $w=$E::RootElement.FindFirst('Children', (New-Object Windows.Automation.PropertyCondition($E::NameProperty, 'Update Catch-up'))); if ($w) { ($w.FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name }) -join ' | ' }");
@@ -290,8 +294,9 @@ async function onWindows() {
     check('the window closes when asked', await until(async () => (await title()) === '0', 20_000));
     await openShortcut(join(await ps("[Environment]::GetFolderPath('DesktopDirectory')"), 'Update Catch-up.lnk'));
     check('"Update Catch-up" on the desktop opens the window', await until(async () => /newest version/.test(await textIn()), 60_000), `${await textIn()} running: ${await updaters()}`);
-    await pressIn('Close');
-    check('and its Close button closes it', await until(async () => (await textIn()) === '' && (await updaters()) === '', 20_000), `${await textIn()} running: ${await updaters()}`);
+    const closed = await pressIn('Close');
+    check('and its Close button closes it', await until(async () => (await textIn()) === '' && (await updaters()) === '', 20_000), `${closed}: ${await textIn()} running: ${await updaters()}`);
+    await endUpdaters();
     data = usual; install = dist;
     const gone = await run('-Remove');
     check('and it can be taken away again', gone.code === 0 && !existsSync(usual), gone.out);
@@ -314,12 +319,13 @@ async function onWindows() {
       await openShortcut(lnk);
       check('with Edge open it says how, and changes nothing yet', (await until(async () => /turn Catch-up off with its switch/.test(await textIn()), 60_000)) && same(tree(install), b), `${await textIn()} log: ${existsSync(join(data, 'updates.log')) ? readFileSync(join(data, 'updates.log'), 'utf8') : 'none'} running: ${await updaters()}`);
       await picture('updater-steps.png');
-      await pressIn("It's off, install");
-      check('one press puts it in with Edge still open', (await until(() => version() === '0.14.0' && status().ready === null, 40_000)) && p.exitCode === null && (await windows()) === before, `${version()} ${p.exitCode} ${await windows()}/${before}`);
+      const pressed = await pressIn("It's off, install");
+      check('one press puts it in with Edge still open', (await until(() => version() === '0.14.0' && status().ready === null, 40_000)) && p.exitCode === null && (await windows()) === before, `${pressed}: ${version()} ${p.exitCode} ${await windows()}/${before} ${await textIn()}`);
       check('then it says to turn Catch-up on again', await until(async () => /turn Catch-up on again/.test(await textIn()), 10_000), await textIn());
       await picture('updater-done.png');
       await pressIn('Close');
       check('and closes', await until(async () => (await textIn()) === '' && (await updaters()) === '', 20_000), await updaters());
+      await endUpdaters();
     }
     const b2 = laptop();
     publish('0.14.0', build('0.14.0'));
