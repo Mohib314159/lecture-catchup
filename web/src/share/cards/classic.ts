@@ -1,6 +1,6 @@
 /** The original look's pictures: a star chart with one star for every lecture, and not much said. */
 import { block, clip, DISPLAY, seeded, setFont, wrap, fitPx, type Ctx, type Size, type TextStyle } from '../draw';
-import { ADDRESS, type DamageFacts } from '../types';
+import { ADDRESS, type ComebackFacts, type DamageFacts } from '../types';
 import { hours, plural } from '../words';
 
 const INK = '#eceef5';
@@ -23,7 +23,7 @@ interface Box {
   h: number;
 }
 
-function night(c: Ctx, { w, h }: Size) {
+function night(c: Ctx, { w, h }: Size, by = 'Estimated by Catch-up') {
   const g = c.createLinearGradient(0, 0, 0, h);
   g.addColorStop(0, '#0a0c13');
   g.addColorStop(0.7, '#10152a');
@@ -34,7 +34,7 @@ function night(c: Ctx, { w, h }: Size) {
   c.textAlign = 'left';
   c.fillStyle = QUIET;
   setFont(c, 29, plain);
-  c.fillText('Estimated by Catch-up', M, h - 60);
+  c.fillText(by, M, h - 60);
   c.textAlign = 'right';
   c.fillText(ADDRESS, w - M, h - 60);
   c.textAlign = 'left';
@@ -186,4 +186,38 @@ export function damage(c: Ctx, size: Size, f: DamageFacts) {
     block(c, l, M, y, wide, 42, 2);
     y += rows[i] * 42;
   });
+}
+
+/** The same sky later on: a small ring for every star that has gone out. */
+export function comeback(c: Ctx, size: Size, f: ComebackFacts) {
+  const { w, h } = size;
+  night(c, size, 'Counted by Catch-up');
+  const wide = w - 2 * M;
+  const who = [f.details.name, f.details.university].filter(Boolean).join(', ');
+  const base = h - 330 - (who ? 48 : 0);
+  const rnd = seeded(f.then.left);
+  const sky = { x: M, y: M + 6, w: wide, h: base - 160 - M };
+  const all = scatter(f.then.left, sky, rnd);
+  all.forEach((s, i) => {
+    if (i < f.now) return star(c, s, starSize(f.then.left, rnd) * 1.5, INK, 0.75 + rnd() * 0.25);
+    c.strokeStyle = 'rgb(169 157 255 / 0.42)';
+    c.lineWidth = 2;
+    c.beginPath();
+    c.arc(s.x, s.y, f.then.left > 100 ? 6 : 8, 0, Math.PI * 2);
+    c.stroke();
+  });
+  const was = constellation(f.then.left);
+  const is = f.now ? constellation(f.now) : 'Clear sky';
+  c.fillStyle = INK;
+  setFont(c, fitPx(c, is, wide, bold, 132), bold);
+  c.fillText(is, M - 4, base);
+  setFont(c, 50, { ...plain, weight: 700, track: -0.02 });
+  c.fillText(is === was ? 'Fading. It turns out watching helps.' : `Formerly ${was}.`, M, base + 82);
+  c.fillStyle = SOFT;
+  setFont(c, 38, plain);
+  c.fillText(`${plural(f.then.left, 'lecture')} on ${f.then.day}.`, M, base + 144);
+  c.fillText(f.now ? `${f.now} still visible today.` : 'None today.', M, base + 194);
+  c.fillStyle = QUIET;
+  setFont(c, 31, plain);
+  if (who) c.fillText(clip(c, who, wide), M, base + 250);
 }

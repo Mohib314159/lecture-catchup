@@ -11,13 +11,14 @@ import { navigate, useRouteParam } from '../../router';
 import { loadFonts } from '../../share/fonts';
 import { PictureMaker, usePicture, type Drawing } from '../../share/PictureMaker';
 import { renderPicture } from '../../share/render';
-import type { DamageFacts, Look } from '../../share/types';
-import { hours, plural } from '../../share/words';
+import type { ComebackFacts, DamageFacts, Look } from '../../share/types';
+import { dayMonth, hours, plural } from '../../share/words';
 import { useAppState, usePlan } from '../../state/store';
 import { closeToPrevious } from '../../state/viewState';
 import { Top } from '../today/looks/Band';
 import type { Hero } from '../today/looks/hero';
 import { finishWords } from '../today/looks/words';
+import { comebackFacts, comebackOf } from './comeback';
 import { damageOf, extrasOf, factsOf, type Damage } from './damage';
 import { damageSeen } from './seen';
 import './damage.css';
@@ -100,6 +101,28 @@ const drawingOf = (look: Look, facts: Omit<DamageFacts, 'details'>): Drawing => 
   png: (size, details) => renderPicture('damage', look, size, { ...facts, details }),
 });
 
+const comebackDrawing = (look: Look, facts: Omit<ComebackFacts, 'details'>): Drawing => ({
+  key: JSON.stringify([look, facts]),
+  png: (size, details) => renderPicture('comeback', look, size, { ...facts, details }),
+});
+
+/** A page of its own for making one picture, with the way back to the report. */
+function Maker({ look, title, children }: { look: Look; title: string; children: ReactNode }) {
+  return (
+    <div className="dm" data-look={look}>
+      <div className="dm-in dm-make">
+        <div className="dm-bar">
+          <h2>{title}</h2>
+          <button type="button" className="dm-link" onClick={() => closeToPrevious(() => navigate('damage'))}>
+            Back
+          </button>
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+}
+
 /** The picture as it would come out now, small. It is the way in to making one. */
 function Thumb({ facts }: { facts: Omit<DamageFacts, 'details'> }) {
   const look = useLook();
@@ -120,6 +143,7 @@ export default function DamageView() {
   const param = useRouteParam();
   const d = useMemo(() => damageOf(state, plan), [state, plan]);
   const facts = useMemo(() => factsOf(d), [d]);
+  const back = useMemo(() => comebackOf(state, today), [state, today]);
   const extras = useMemo(() => extrasOf(state, d, today), [state, d, today]);
   const spare = finishWords(plan, d.progress).spare;
 
@@ -139,19 +163,24 @@ export default function DamageView() {
 
   if (param === 'picture' && d.lectures > 0) {
     return (
-      <div className="dm" data-look={look}>
-        <div className="dm-in dm-make">
-          <div className="dm-bar">
-            <h2>Make a picture</h2>
-            <button type="button" className="dm-link" onClick={() => closeToPrevious(() => navigate('damage'))}>
-              Back
-            </button>
-          </div>
-          <PictureMaker drawing={drawingOf(look, facts)} extras={extras} alt={altOf(facts)} fileName="lectures-behind" />
-        </div>
-      </div>
+      <Maker look={look} title="Make a picture">
+        <PictureMaker drawing={drawingOf(look, facts)} extras={extras} alt={altOf(facts)} fileName="lectures-behind" />
+      </Maker>
     );
   }
+  if (param === 'comeback' && back) {
+    const f = comebackFacts(back);
+    return (
+      <Maker look={look} title="Then and now">
+        <PictureMaker drawing={comebackDrawing(look, f)} alt={`${f.then.left} lectures behind on ${f.then.day}, ${f.now} today.`} fileName="then-and-now" />
+      </Maker>
+    );
+  }
+  const then = back && (
+    <p className="dm-small">
+      You were {back.from.left} behind on {dayMonth(back.from.date)}. <a href="#/damage/comeback">Make a picture of then and now</a>
+    </p>
+  );
 
   const nothing = d.progress.empty || d.progress.allDone || (d.lectures === 0 && d.sheets === 0);
   const links = [{ label: 'Close', run: close }];
@@ -197,10 +226,12 @@ export default function DamageView() {
                 {d.unsized > 0 && `${plural(d.unsized, 'item')} ${d.unsized === 1 ? 'has' : 'have'} no length yet, so ${d.unsized === 1 ? 'it is' : 'they are'} not in the hours.`}
               </p>
             )}
+            {then}
           </div>
           {d.lectures > 0 && <Thumb facts={facts} />}
         </div>
       )}
+      {nothing && then && <div className="dm-in">{then}</div>}
     </div>
   );
 }

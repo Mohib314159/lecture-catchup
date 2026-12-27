@@ -26,4 +26,15 @@ export interface DamageFacts {
   details: Details;
 }
 
+export interface ComebackFacts {
+  /** '3 November', and how many lectures were left that evening. */
+  then: { day: string; left: number };
+  now: number;
+  /** Lectures finished since then. More than the fall when new ones came out. */
+  watched: number;
+  /** Recorded days only, oldest first, ending today. `x` is days since the first. */
+  points: { x: number; day: string; left: number }[];
+  details: Details;
+}
+
 export type { Look };

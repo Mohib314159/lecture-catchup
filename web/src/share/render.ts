@@ -6,10 +6,11 @@ import * as proof from './cards/proof';
 import type { Ctx, Size, SizeId } from './draw';
 import { loadFonts } from './fonts';
 import { toPng } from './png';
-import type { DamageFacts, Look } from './types';
+import type { ComebackFacts, DamageFacts, Look } from './types';
 
 export interface Pictures {
   damage: DamageFacts;
+  comeback: ComebackFacts;
 }
 export type PictureKind = keyof Pictures;
 

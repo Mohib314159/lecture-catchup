@@ -1,6 +1,6 @@
 /** The LaTeX look's pictures: one page of a very short paper. */
 import { clip, CMU, fitPx, paragraph, setFont, wrap, block, type Ctx, type Size, type TextStyle } from '../draw';
-import { ADDRESS, type DamageFacts } from '../types';
+import { ADDRESS, type ComebackFacts, type DamageFacts } from '../types';
 import { hours, plural } from '../words';
 
 const INK = '#111';
@@ -36,14 +36,14 @@ export function claimOf(studyMin: number, caughtUp: string | null): Claim {
 }
 
 /** White page, title, author, and the small print at the foot. Returns the baseline under the author. */
-function page(c: Ctx, { w, h }: Size, title: string, author: string[]): number {
+function page(c: Ctx, { w, h }: Size, title: string, author: string[], by = 'Estimated by Catch-up'): number {
   c.fillStyle = '#fff';
   c.fillRect(0, 0, w, h);
   c.textBaseline = 'alphabetic';
   c.fillStyle = SOFT;
   c.textAlign = 'center';
   setFont(c, 29, roman);
-  c.fillText(`Estimated by Catch-up. ${ADDRESS}`, w / 2, h - 58);
+  c.fillText(`${by}. ${ADDRESS}`, w / 2, h - 58);
   c.fillStyle = INK;
   const px = fitPx(c, title, w - 2 * 64, roman, 100);
   setFont(c, px, roman);
@@ -141,3 +141,58 @@ export function damage(c: Ctx, size: Size, f: DamageFacts) {
   layout(px, true, start + Math.min(free * 0.45, 150), px * 0.8);
 }
 
+
+/** A plain figure with an axis on two sides, the way a paper has them. Steps, because lectures are whole. */
+function figure(c: Ctx, x: number, y: number, w: number, h: number, f: ComebackFacts) {
+  const peak = Math.max(...f.points.map((p) => p.left));
+  const step = [1, 2, 5, 10, 20, 25, 50, 100, 200].find((s) => peak / s <= 5) ?? 500;
+  const max = Math.ceil(peak / step) * step;
+  const span = Math.max(1, f.points[f.points.length - 1].x);
+  const px = (d: number) => x + 74 + (d / span) * (w - 104);
+  const py = (n: number) => y + h - 56 - (n / max) * (h - 76);
+  c.strokeStyle = c.fillStyle = INK;
+  c.lineWidth = 2;
+  c.strokeRect(x + 74, y + 20, w - 104, h - 76);
+  setFont(c, 32, roman);
+  c.textAlign = 'right';
+  for (let n = 0; n <= max; n += step) {
+    c.fillRect(x + 74, py(n) - 1, 14, 2);
+    c.fillText(String(n), x + 60, py(n) + 11);
+  }
+  c.textAlign = 'left';
+  c.fillText(f.then.day, x + 74, y + h - 12);
+  c.textAlign = 'right';
+  c.fillText('today', x + w - 30, y + h - 12);
+  c.textAlign = 'left';
+  c.lineWidth = 5;
+  c.lineJoin = 'miter';
+  c.beginPath();
+  f.points.forEach((p, i) => {
+    if (i) c.lineTo(px(p.x), py(f.points[i - 1].left));
+    c[i ? 'lineTo' : 'moveTo'](px(p.x), py(p.left));
+  });
+  c.stroke();
+  c.beginPath();
+  c.arc(px(span), py(f.now), 10, 0, Math.PI * 2);
+  c.fill();
+}
+
+/** An erratum, which is one line long, and the figure that goes with it. */
+export function comeback(c: Ctx, size: Size, f: ComebackFacts) {
+  const { w, h } = size;
+  const d = f.details;
+  const tall = h / w > 1.5;
+  const top = page(c, size, 'Erratum', [`to \u201cOn Being ${plural(f.then.left, 'Lecture')} Behind\u201d`, d.name || '(name withheld)', ...(d.university ? [d.university] : [])], 'Counted by Catch-up');
+  c.fillStyle = INK;
+  const text = `For ${f.then.left}, read ${f.now}.`;
+  const px = fitPx(c, text, w - 2 * M, { ...roman, italic: true }, 150);
+  setFont(c, px, { ...roman, italic: true });
+  c.textAlign = 'center';
+  const base = top + (tall ? 130 : 66) + px * 0.8;
+  c.fillText(text, w / 2, base);
+  c.textAlign = 'left';
+  const cap = h - (tall ? 250 : 178);
+  const y = base + (tall ? 110 : 56);
+  figure(c, M - 10, y, w - 2 * M + 30, Math.min(cap - 66 - y, 1060), f);
+  paragraph(c, `*Figure 1.* Lectures left, ${f.then.day.replace(' ', '~')} to today. No smoothing was applied.`, M, Math.min(cap, y + 1126), w - 2 * M, 38, 50);
+}

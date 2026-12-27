@@ -1,6 +1,6 @@
 /** The tear-off pad's pictures: one sheet of paper for every lecture, in a pile. */
 import { ALBERT, BESLEY, block, clip, fitPx, seeded, setFont, wrap, type Ctx, type Size, type TextStyle } from '../draw';
-import { ADDRESS, type DamageFacts } from '../types';
+import { ADDRESS, type ComebackFacts, type DamageFacts } from '../types';
 import { hours } from '../words';
 
 const PAGE = '#f5f3ee';
@@ -66,14 +66,14 @@ export function pile(c: Ctx, all: Batch[], x: number, bottom: number, w: number,
   return { top: bottom - n * t, slide, middles };
 }
 
-function page(c: Ctx, { w, h }: Size) {
+function page(c: Ctx, { w, h }: Size, by = 'Estimated by Catch-up') {
   c.fillStyle = PAGE;
   c.fillRect(0, 0, w, h);
   c.textBaseline = 'alphabetic';
   c.textAlign = 'left';
   c.fillStyle = SOFT;
   setFont(c, 29, plain);
-  c.fillText('Estimated by Catch-up', M, h - 56);
+  c.fillText(by, M, h - 56);
   c.textAlign = 'right';
   c.fillText(ADDRESS, w - M, h - 56);
   c.textAlign = 'left';
@@ -161,4 +161,61 @@ export function damage(c: Ctx, size: Size, f: DamageFacts) {
     setFont(c, 31, plain);
     block(c, due, M, foot + 236, wide, 42, 2);
   }
+}
+
+/** A few of the recorded days, evenly apart: the first, today, and whichever real ones fall nearest in between. */
+export function pick<T extends { x: number }>(points: T[], most: number): T[] {
+  const last = points[points.length - 1];
+  const out = [points[0]];
+  for (let i = 1; i < most - 1; i++) {
+    const want = (last.x * i) / (most - 1);
+    const p = points.reduce((a, b) => (Math.abs(b.x - want) < Math.abs(a.x - want) ? b : a));
+    if (p.x - out[out.length - 1].x >= last.x / most / 1.5 && last.x - p.x >= last.x / most / 1.5) out.push(p);
+  }
+  return [...out, last];
+}
+
+/** The same pile on a few of the recorded days, going down, and the sheet it is down to. */
+export function comeback(c: Ctx, size: Size, f: ComebackFacts) {
+  const { w, h } = size;
+  page(c, size, 'Counted by Catch-up');
+  const wide = w - 2 * M;
+  const who = [f.details.name, f.details.university].filter(Boolean).join(', ');
+  const foot = h - 310;
+  const days = pick(f.points, 4);
+  const peak = Math.max(...days.map((p) => p.left));
+  const sheetH = 330;
+  topSheet(c, M + 4, 60 + sheetH, wide - 8, sheetH, PAPERS[1], -1.2, () => {
+    setFont(c, 38, bold);
+    c.fillText(clip(c, who || `It was ${f.then.left} on ${f.then.day}`, wide - 80), 36, 122);
+    const text = f.now ? `${f.now} behind` : 'All watched';
+    const px = fitPx(c, text, wide - 74, slab, 230);
+    setFont(c, px, slab);
+    c.fillText(text, 36 - px * 0.03, sheetH - 54);
+  });
+
+  const gap = 34;
+  const pw = (wide - gap * (days.length - 1)) / days.length;
+  const room = foot - (60 + sheetH) - 130;
+  // One stack, so the sheets that are left keep their colours from pile to pile.
+  const all = batches(peak, f.then.left);
+  days.forEach((p, i) => {
+    let left = p.left;
+    const some = all.map((b) => ({ ...b, n: Math.min(b.n, Math.max(0, (left -= b.n) + b.n)) })).filter((b) => b.n > 0);
+    const x = M + i * (pw + gap);
+    const top = p.left ? pile(c, some, x, foot, pw - 14, (room * p.left) / peak, f.then.left, 30).top : foot;
+    c.fillStyle = INK;
+    setFont(c, 60, slab);
+    c.fillText(String(p.left), x, top - 22);
+    c.fillStyle = SOFT;
+    setFont(c, fitPx(c, i === days.length - 1 ? 'Today' : p.day, pw, plain, 33), plain);
+    c.fillText(i === days.length - 1 ? 'Today' : p.day, x, foot + 48);
+  });
+
+  c.fillStyle = INK;
+  setFont(c, 44, bold);
+  c.fillText('One sheet per lecture. To scale.', M, foot + 130);
+  c.fillStyle = SOFT;
+  setFont(c, 39, plain);
+  c.fillText(`${f.watched} torn off, one at a time.`, M, foot + 186);
 }

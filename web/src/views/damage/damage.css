@@ -97,3 +97,4 @@ html[data-look='proof']:has(.dm) { --c-canvas: 255 255 255; }
   .dm-body { grid-template-columns: minmax(0, 1fr); }
 }
 html[data-look='proof']:has(.dm) .tn-title { font-family: inherit; }
+.dm[data-look='proof'] .dm-small { max-width: 660px; margin-left: auto; }

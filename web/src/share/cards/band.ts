@@ -1,6 +1,6 @@
 /** The band's pictures: near-black and purple, and one huge thing. */
 import { block, clip, DISPLAY, fitPx, setFont, wrap, type Ctx, type Size, type TextStyle } from '../draw';
-import { ADDRESS, type DamageFacts, type Details } from '../types';
+import { ADDRESS, type ComebackFacts, type DamageFacts, type Details } from '../types';
 import { hours, plural } from '../words';
 
 export const PURPLE = '#bb91ff';
@@ -15,7 +15,7 @@ export const bold: TextStyle = { family: DISPLAY, weight: 700, track: -0.02 };
 export const plain: TextStyle = { family: DISPLAY, weight: 500, track: -0.01 };
 
 /** The purple above, the near-black strip below, and the small print. Returns where the strip starts. */
-export function frame(c: Ctx, { w, h }: Size, strip: number, address = ADDRESS): number {
+export function frame(c: Ctx, { w, h }: Size, strip: number, address = ADDRESS, by = 'Estimated by Catch-up'): number {
   c.fillStyle = BLACK;
   c.fillRect(0, 0, w, h);
   c.fillStyle = PURPLE;
@@ -23,7 +23,6 @@ export function frame(c: Ctx, { w, h }: Size, strip: number, address = ADDRESS):
   c.textBaseline = 'alphabetic';
   c.textAlign = 'left';
   c.fillStyle = SOFT;
-  const by = 'Estimated by Catch-up';
   setFont(c, fitPx(c, `${by} __ ${address}`, w - 2 * M, plain, 29), plain); // one line, however long the address
   c.fillText(by, M, h - 58);
   c.textAlign = 'right';
@@ -99,4 +98,54 @@ export function damage(c: Ctx, size: Size, f: DamageFacts) {
   c.fillText(`About ${hours(f.studyMin)} of work.`, M, top + 164);
   c.fillText(f.caughtUp ? `Caught up ${f.caughtUp}, in theory.` : 'No end date yet.', M, top + 216);
   if (extra.length) details(c, extra, top + 272, wide);
+}
+
+/** The same sentence in the past tense. The near-black below falls the way the backlog did, one step for every change. */
+export function comeback(c: Ctx, size: Size, f: ComebackFacts) {
+  const { w, h } = size;
+  const wide = w - 2 * M;
+  const tall = h / w > 1.5;
+  const extra = detailLines(f.details);
+  const need = extra.length ? details(c, extra, 0, wide, false) + 14 : 0;
+  const strip = 262 + need;
+  const top = frame(c, size, strip, ADDRESS, 'Counted by Catch-up');
+
+  c.fillStyle = INK;
+  const quote = 'I watched the recording.\u201d';
+  const qpx = fitPx(c, quote, wide, bold, 86);
+  setFont(c, qpx, bold);
+  c.fillText('\u201c', M - c.measureText('\u201c').width, M + qpx * 0.9);
+  c.fillText(quote, M, M + qpx * 0.9);
+  const n = `\u00d7${f.watched}`;
+  const px = fitPx(c, n, w * 0.8, heavy, tall ? 480 : 330);
+  setFont(c, px, heavy);
+  const base = M + qpx * 1.3 + px * (tall ? 0.94 : 0.86);
+  c.fillText(n, w - M * 0.7 - c.measureText(n).width, base);
+
+  const peak = Math.max(...f.points.map((p) => p.left));
+  const span = Math.max(1, f.points[f.points.length - 1].x);
+  const high = top - base - (tall ? 90 : 60);
+  const y = (left: number) => top - (left / peak) * high;
+  const x = (d: number) => (d / span) * (w - 190); // today keeps a step wide enough to stand its number on
+  c.fillStyle = BLACK;
+  c.beginPath();
+  c.moveTo(0, top + 2);
+  f.points.forEach((p, i) => {
+    c.lineTo(x(p.x), i ? y(f.points[i - 1].left) : y(p.left));
+    c.lineTo(x(p.x), y(p.left));
+  });
+  c.lineTo(w, y(f.now));
+  c.lineTo(w, top + 2);
+  c.fill();
+  setFont(c, 64, heavy);
+  c.fillStyle = INK;
+  c.textAlign = 'right';
+  c.fillText(String(f.now), w - 44, y(f.now) - 20);
+  c.textAlign = 'left';
+
+  c.fillStyle = WHITE;
+  setFont(c, fitPx(c, `${f.then.left} behind on ${f.then.day}.`, wide, bold, 58), bold);
+  c.fillText(`${f.then.left} behind on ${f.then.day}.`, M, top + 62);
+  c.fillText(f.now ? `${f.now} today.` : 'None today.', M, top + 132);
+  if (extra.length) details(c, extra, top + 192, wide);
 }

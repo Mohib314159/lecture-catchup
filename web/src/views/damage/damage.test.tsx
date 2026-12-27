@@ -175,6 +175,26 @@ describe('the picture', () => {
   });
 });
 
+describe('then and now', () => {
+  const link = () => screen.queryByRole('link', { name: 'Make a picture of then and now' });
+
+  it('is offered from recorded dates only, and draws the number the report shows', async () => {
+    render(<DamageView />);
+    expect(link()).toBeNull(); // the example lectures have no recording dates
+    cleanup();
+    act(() => mutate((s) => ({ ...s, lectures: s.lectures.map((l) => ({ ...l, recordedAt: `${addDays(T, -60)}T10:00:00.000Z` })) })));
+    render(<DamageView />);
+    expect(link()!.getAttribute('href')).toBe('#/damage/comeback');
+    cleanup();
+    location.hash = '#/damage/comeback';
+    render(<DamageView />);
+    await waitFor(() => expect(screen.getByRole('img')).toBeTruthy());
+    const last = drawn[drawn.length - 1];
+    expect(last.kind).toBe('comeback');
+    expect(last.facts).toMatchObject({ now: 74, details: {} });
+  });
+});
+
 describe('the line after the first import', () => {
   const line = () => screen.queryByText(/The count is in/);
 
