@@ -1,12 +1,13 @@
-import { BookOpen, Check, ExternalLink, Play, Square } from 'lucide-react';
+import { BookOpen, Check, ExternalLink, MoreHorizontal, Play, Square } from 'lucide-react';
 import { completionLabel } from '@core';
 import { formatClock, formatMin } from '../../lib/format';
 import { useRelevantNotes } from '../../components/notes/RelevantNotes';
 import { useAppState } from '../../state/store';
-import { ModuleDot, ProgressBar, hue } from '../../components/ui';
+import { Menu, ModuleDot, ProgressBar, hue } from '../../components/ui';
 import type { TimerSnapshot } from '../../state/timer';
 import { progressWords, type Row } from './model';
 import { openRow, startTimerFor } from './NextUpCard';
+import { transcriptItems } from '../transcript/menuItems';
 
 interface ListProps {
   title: string;
@@ -166,6 +167,7 @@ function TaskRow({ row, selected, running, elapsedSec, onSelect, onToggle, onSto
 export function RowActions({ row, running, elapsedSec, onStop }: { row: Row; running: boolean; elapsedSec: number; onStop: () => void }) {
   const item = useAppState((s) => (row.kind === 'lecture' ? s.lectures.find((l) => l.id === row.refId) : s.sheets.find((x) => x.id === row.refId)));
   const notes = useRelevantNotes({ kind: row.kind === 'lecture' ? 'lecture' : 'sheet', id: row.refId }, item?.moduleId, item?.notesLink?.resourceId);
+  const transcript = row.kind === 'lecture' && item && 'url' in item ? transcriptItems(item) : [];
   return (
     <>
       {notes.available && !row.done && (
@@ -226,6 +228,16 @@ export function RowActions({ row, running, elapsedSec, onStop }: { row: Row; run
             <Play size={14} strokeWidth={2} className="fill-current" />
           </button>
         ))}
+      {transcript.length > 0 && (
+        <div onClick={(e) => e.stopPropagation()}>
+          <Menu
+            label={`${row.title}: more actions`}
+            items={transcript}
+            trigger={<MoreHorizontal size={16} strokeWidth={1.75} />}
+            triggerClassName="flex h-9 w-9 items-center justify-center rounded-md text-ink-3 transition-colors duration-150 hover:bg-overlay hover:text-ink"
+          />
+        </div>
+      )}
       {notes.modal}
     </>
   );

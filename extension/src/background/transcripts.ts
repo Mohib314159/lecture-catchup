@@ -8,13 +8,14 @@ import {
   type TranscriptFetchReply,
   type TranscriptHaveReply,
   type TranscriptPullReply,
+  type TranscriptReadReply,
 } from '../../../core/src/messages';
 import { within } from '../../../core/src/limit';
 import { idbTranscriptStore, type TranscriptStore } from '../../../core/src/transcript-store';
-import { MAX_CUES, NONE_RETRY_MS, tidyCues } from '../../../core/src/transcripts';
+import { MAX_CUES, NONE_RETRY_MS, tidyCues, transcriptKeyOf } from '../../../core/src/transcripts';
 import { lessonIdFromUrl } from '../echo/watch-tracker';
 import { classifySiteUrl, echoSectionUrl, isLectureUrl } from './validate';
-import { closeRefreshTab, openRefreshTab, peekRegistry, readPrefs, tidyHelper } from './workspace';
+import { closeRefreshTab, openApp, openRefreshTab, peekRegistry, readPrefs, readState, tidyHelper } from './workspace';
 
 type Msg = Record<string, unknown>;
 type Sender = chrome.runtime.MessageSender;
@@ -55,6 +56,22 @@ export async function onTranscriptSave(msg: Msg, sender: Sender): Promise<{ ok: 
   const lessonId = ownLesson(msg, sender);
   if (!lessonId || (msg.status !== 'ok' && msg.status !== 'none') || !(await enabled())) return { ok: false };
   await save(lessonId, msg.status, msg.cues);
+  return { ok: true };
+}
+
+/** "Copy full transcript" in the lecture player: what is saved for the sender's own lesson. */
+export async function onTranscriptRead(msg: Msg, sender: Sender): Promise<TranscriptReadReply> {
+  const lessonId = ownLesson(msg, sender);
+  const rec = lessonId ? await db().get(lessonId) : undefined;
+  return rec ? { status: rec.status, cues: rec.cues } : { status: 'missing' };
+}
+
+/** "View transcript" in the lecture player: bring the app forward on that lecture's page. */
+export async function onTranscriptOpen(msg: Msg, sender: Sender): Promise<{ ok: boolean }> {
+  const lessonId = ownLesson(msg, sender);
+  const lecture = lessonId ? (await readState())?.lectures.find((l) => transcriptKeyOf(l) === lessonId) : undefined;
+  if (!lecture) return { ok: false };
+  await openApp(`#/transcript/${encodeURIComponent(lecture.id)}`);
   return { ok: true };
 }
 

@@ -205,6 +205,8 @@ export type RuntimeMsg =
   | TranscriptSaveMsg
   | TranscriptFetchMsg
   | TranscriptPullMsg
+  | TranscriptReadMsg
+  | TranscriptOpenMsg
   | SeekMsg
   | { type: typeof MSG_TAB_URL }
   | { type: typeof MSG_OPEN_DASHBOARD };
@@ -406,4 +408,23 @@ export interface SeekMsg {
   type: typeof MSG_SEEK;
   lessonId: string;
   sec: number;
+}
+
+/** Echo360 lecture player -> service worker: this lesson's saved transcript, to copy (only for the sender's own lesson). */
+export const MSG_TRANSCRIPT_READ = 'lc/transcript-read';
+export interface TranscriptReadMsg {
+  type: typeof MSG_TRANSCRIPT_READ;
+  lessonId: string;
+}
+export interface TranscriptReadReply {
+  /** 'missing': nothing has been asked for yet. */
+  status: 'ok' | 'none' | 'missing';
+  cues?: TranscriptCue[];
+}
+
+/** Echo360 lecture player -> service worker: show this lesson's transcript page in the app. */
+export const MSG_TRANSCRIPT_OPEN = 'lc/transcript-open';
+export interface TranscriptOpenMsg {
+  type: typeof MSG_TRANSCRIPT_OPEN;
+  lessonId: string;
 }

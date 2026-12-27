@@ -1,12 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { memoryTranscriptStore, transcriptKeyOf } from '@core';
 import TranscriptView from './TranscriptView';
 import { actions, getState, mutate } from '../../state/store';
+import { transcriptItems } from './menuItems';
+import { useToast } from '../../lib/toast';
 import { _setTranscriptStore, setTranscriptTimes } from '../../state/transcripts';
 
 const store = memoryTranscriptStore();
 
+const currentToast = () => renderHook(() => useToast()).result.current;
 const read = (b: Blob) => new Promise<string>((res) => { const r = new FileReader(); r.onload = () => res(r.result as string); r.readAsText(b); });
 
 describe('transcript page', () => {
@@ -89,6 +92,24 @@ describe('transcript page', () => {
     fireEvent.click(within(bar).getByRole('button', { name: 'Copy' }));
     await waitFor(() => expect(copied).toEqual(['[0:05] we bound the sum.\n[12:34] Then the']));
     setTranscriptTimes(false);
+  });
+
+  it('is in the lecture menu, and copying with nothing saved offers the page', async () => {
+    const copied: string[] = [];
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (t: string) => void copied.push(t) } });
+    mutate((s) => ({ ...s, lectures: s.lectures.map((l, i) => (i === 0 ? { ...l, url: 'https://echo360.org.uk/lesson/G_one/classroom' } : l)) }));
+    const items = transcriptItems(getState().lectures[0]);
+    expect(items.map((x) => x.label)).toEqual(['View transcript', 'Copy full transcript']);
+    items[1].onSelect();
+    await waitFor(() => expect(copied).toEqual(['First we bound the sum.\n\nThen the quuxoid bound follows.']));
+    store.data.clear();
+    await _setTranscriptStore(store);
+    items[1].onSelect();
+    await waitFor(() => expect(currentToast()?.text).toBe('No transcript saved yet'));
+    location.hash = '';
+    currentToast()!.action!.run();
+    expect(location.hash).toBe(`#/transcript/${encodeURIComponent(id)}`);
+    expect(transcriptItems({ id: 'x' })).toEqual([]);
   });
 
   it('offers to fetch when nothing is saved, and tells "none" apart', async () => {
