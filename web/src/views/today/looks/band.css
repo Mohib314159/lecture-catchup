@@ -74,7 +74,7 @@ html[data-palette='paper'] .tb-top .tb-bar i { background: var(--tb-ink); } /* o
 .tb-finish { display: block; width: 100%; text-align: left; }
 .tb-finish .tb-quiet, .tb-pair { font-size: 16px; line-height: 24px; }
 .tb-date { display: block; margin: 2px 0 0 -3px; font-size: 60px; line-height: 76px; font-weight: 800; letter-spacing: -0.035em; white-space: nowrap; }
-.tb-spare { display: block; margin-top: 6px; font-size: 20px; line-height: 28px; font-weight: 700; color: rgb(var(--c-accent)); }
+.tb-spare { display: block; text-wrap: balance; margin-top: 6px; font-size: 20px; line-height: 28px; font-weight: 700; color: rgb(var(--c-accent)); }
 .tb-spare[data-tone='warn'] { color: rgb(var(--c-warn)); }
 .tb-spare[data-tone='bad'] { color: rgb(var(--c-bad)); }
 .tb-line { display: block; height: 6px; margin-top: 34px; background: rgb(var(--c-line)); }

@@ -62,7 +62,7 @@ export function NoteEditor({ value, onChange, draftKey, placeholder, autoFocus, 
       value={text}
       rows={rows}
       autoFocus={autoFocus}
-      placeholder={placeholder ?? 'Markdown. Maths: $x^2$ inline, $$\\int_0^1 f$$ display.'}
+      placeholder={placeholder ?? 'Write a note. **bold**, - lists and $maths$ all work.'}
       onChange={(e) => edit(e.target.value)}
       onKeyDown={(e) => {
         if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && onSubmit) {

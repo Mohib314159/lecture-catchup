@@ -27,6 +27,7 @@ import {
 } from '@core/backup';
 import { toast } from '../lib/toast';
 import { storedFileList } from './library';
+import { runningVersion } from './restart';
 import { actions, getState, isExtension } from './store';
 
 const KEY = STORAGE_KEYS.backups;
@@ -122,14 +123,8 @@ const serial = <T,>(fn: () => Promise<T>): Promise<T> => {
 const isEmpty = (s: AppState) =>
   ![s.modules, s.lectures, s.sheets, s.sessions, s.notes, s.bookmarks, s.confusions, Object.keys(s.exams ?? {})].some((x) => x?.length);
 
-/** The version of the app itself, for backups. Undefined on the website. */
-function appVersion(): string | undefined {
-  try {
-    return isExtension ? chrome.runtime.getManifest().version : undefined;
-  } catch {
-    return undefined;
-  }
-}
+/** The version of the app itself, for backups. */
+const appVersion = (): string | undefined => runningVersion() || undefined;
 const ROUTINE = new Set(['start', 'interval']);
 
 export interface BackupResult {

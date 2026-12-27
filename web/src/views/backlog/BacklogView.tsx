@@ -121,7 +121,7 @@ export default function BacklogView() {
       <Confirm
         open={clearing}
         title="Clear sample data?"
-        body="This removes all modules, lectures, sheets and logged sessions. Availability and plan settings stay."
+        body="This removes the made-up modules and everything logged on them. A backup is kept first."
         confirmLabel="Clear"
         onConfirm={() => withBackup('before-clear', () => actions.clearAll())}
         onClose={() => setClearing(false)}

@@ -7,7 +7,7 @@ export default function RevisitSection() {
   const { enabled, afterDays } = useRevisitSettings();
   const counted = useAppState((s) => !!s.settings.countRevisit);
   return (
-    <Section title="Revisit" hint="Questions you got stuck on or skipped come back later. On this device only.">
+    <Section title="Revisit" hint="Questions you got stuck on or skipped come back later.">
       <Row label="Revisit hard questions">
         <input
           type="checkbox"

@@ -1,7 +1,7 @@
 /** What a module's past papers asked, lecture by lecture, and what to study first when time is short. */
 import { useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Check, ChevronRight, Plus, X } from 'lucide-react';
-import { TO_GAIN, bestUse, computeVelocity, lectureWorth, type ExamPaper, type Grasp, type Lecture, type MatchedQuestion } from '@core';
+import { TO_GAIN, bestUse, computeVelocity, lectureWorth, type ExamPaper, type Grasp, type Lecture, type MatchedQuestion, type Module } from '@core';
 import { Disclosure, EmptyState, ModuleDot, Segmented, hue } from '../../components/ui';
 import { formatMin } from '../../lib/format';
 import { navigate, useRouteParam } from '../../router';
@@ -50,6 +50,7 @@ export default function ExamView() {
   }, [state.lectures, prep, module, velocity]);
   const pick = useMemo(() => bestUse(rows.map((r) => ({ id: r.lecture.id, gain: r.gain, minutes: r.minutes })), hours * 60), [rows, hours]);
 
+  if (!moduleId) return <PickModule modules={state.modules.filter((m) => !m.archived)} />;
   if (!module) {
     return (
       <div className="mx-auto w-full max-w-[880px] px-4 pt-8 md:px-8">
@@ -71,6 +72,32 @@ export default function ExamView() {
       </header>
       {papers.length > 0 && <StudyFirst rows={rows} pick={pick} hours={hours} moduleId={module.id} color={hue(module.color)} papers={papers} />}
       <Papers moduleId={module.id} papers={papers} lectures={rows.map((r) => r.lecture)} />
+    </div>
+  );
+}
+
+/** #/exam with no module in it: ask which. */
+function PickModule({ modules }: { modules: Module[] }) {
+  if (!modules.length) {
+    return (
+      <div className="mx-auto w-full max-w-[880px] px-4 pt-8 md:px-8">
+        <EmptyState title="No modules yet" action={<button type="button" className="btn" onClick={() => navigate('backlog')}>Open Backlog</button>} />
+      </div>
+    );
+  }
+  return (
+    <div className="mx-auto w-full max-w-[880px] px-4 pb-20 pt-6 md:px-8">
+      <h1 className="lc-empty-title text-xl text-ink">Exam priorities</h1>
+      <p className="mt-1 text-sm text-ink-2">Which module?</p>
+      <ul className="mt-4 divide-y divide-line border-y border-line">
+        {modules.map((m) => (
+          <li key={m.id}>
+            <button type="button" className="flex h-11 w-full items-center gap-2.5 px-1 text-left text-sm font-medium text-ink hover:bg-raised" onClick={() => navigate('exam', m.id)}>
+              <ModuleDot color={m.color} /> <span className="min-w-0 flex-1 truncate">{m.name}</span> <ChevronRight size={15} strokeWidth={1.75} className="text-ink-3" />
+            </button>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

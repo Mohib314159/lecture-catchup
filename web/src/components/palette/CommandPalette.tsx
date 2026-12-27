@@ -208,6 +208,15 @@ function PaletteBody() {
     // Modules
     for (const m of state.modules.filter((x) => !x.archived)) {
       out.push({
+        id: `open-module-${m.id}`,
+        group: 'Modules',
+        title: m.name,
+        subtitle: 'Open in Backlog',
+        dot: m.color,
+        keywords: `module ${m.code ?? ''}`,
+        run: () => navigate('backlog', m.id),
+      });
+      out.push({
         id: `add-lectures-${m.id}`,
         group: 'Modules',
         title: `Add lectures to ${m.name}`,
@@ -298,7 +307,7 @@ function PaletteBody() {
       ({ item }) =>
         !item.disabled &&
         typed.every((w) => starts(`${item.title} ${item.keywords ?? ''}`, w)) &&
-        (item.group !== 'Modules' || typed.some((w) => starts('add new lectures', w))),
+        (!item.id.startsWith('add-lectures-') || typed.some((w) => starts('add new lectures', w))),
     );
     const out: { group: string; rows: { item: Item; indices: number[] }[] }[] = scored.length ? [{ group: 'Results', rows: scored }] : [];
     const q2 = query.trim();

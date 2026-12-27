@@ -136,8 +136,15 @@ export function DailyBars({
               width={slot}
               height={ih}
               fill="transparent"
-              tabIndex={0}
+              // One Tab stop for the chart; the arrow keys go from day to day.
+              tabIndex={i === (hover ?? n - 1) ? 0 : -1}
               aria-label={`${formatDate(d.date, 'short')}: ${formatMin(d.total)}`}
+              onKeyDown={(e) => {
+                const to = e.key === 'ArrowLeft' ? e.currentTarget.previousElementSibling : e.key === 'ArrowRight' ? e.currentTarget.nextElementSibling : null;
+                if (!(to instanceof SVGRectElement)) return;
+                e.preventDefault();
+                to.focus();
+              }}
               onPointerEnter={() => setHover(i)}
               onFocus={() => setHover(i)}
               onBlur={() => setHover(null)}

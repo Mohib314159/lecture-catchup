@@ -31,6 +31,8 @@ let now: Running = {
   stuck: false,
   store: !!manifest()?.update_url,
 };
+/** The version on screen, on the website too. */
+export const runningVersion = () => now.version;
 const listeners = new Set<() => void>();
 function set(change: Partial<Running>) {
   const next = { ...now, ...change };

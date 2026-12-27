@@ -8,6 +8,7 @@
   background: #121826; border-bottom: 1px solid #262f45; color: #c9d1e3;
   font: 13px/1.35 'Inter Variable', system-ui, sans-serif;
 }
+.tn { top: var(--demo-h); }
 #demo-bar p { margin: 0; padding: 4px 0; }
 #demo-bar div { display: flex; gap: 4px; flex: none; }
 #demo-bar button, #demo-bar a {

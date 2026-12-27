@@ -178,6 +178,7 @@ export function BurndownChart({ data, today }: { data: Burndown; today: string }
                 textAnchor={sx(planEnd.x) > w - 120 ? 'end' : sx(planEnd.x) < M.left + 60 ? 'start' : 'middle'}
                 fontSize={11}
                 className={late ? 'fill-warn' : 'fill-ink-2'}
+                style={{ stroke: 'rgb(var(--c-surface))', strokeWidth: 5, strokeLinejoin: 'round', paintOrder: 'stroke' }}
               >
                 {late ? `Plan ends ${dayMonth(data.finishDate!)}` : `Done ${dayMonth(data.finishDate ?? addDays(start, planEnd.x - 1))}`}
               </text>

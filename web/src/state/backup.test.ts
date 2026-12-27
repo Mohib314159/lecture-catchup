@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { runningVersion } from './restart';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { migrateState, sampleState, sampleStateWithHistory, SCHEMA_VERSION, STORAGE_KEYS, type AppState } from '@core';
 import { MAX_BACKUPS } from '@core/backup';
@@ -32,7 +33,8 @@ describe('backupNow', () => {
     const r = await backupNow('manual');
     expect(r.added).toBe(true);
     const [e] = read();
-    expect(e).toMatchObject({ reason: 'manual', schema: SCHEMA_VERSION, appVersion: '0.2.0' });
+    expect(e).toMatchObject({ reason: 'manual', schema: SCHEMA_VERSION, appVersion: expect.stringMatching(/^\d+\.\d+\.\d+$/) });
+    expect(e.appVersion).toBe(runningVersion());
     expect(e.bytes).toBeGreaterThan(1000);
     expect(e.state).toEqual(current);
   });

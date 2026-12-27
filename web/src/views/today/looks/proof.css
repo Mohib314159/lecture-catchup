@@ -48,7 +48,8 @@ span.pf-qed:hover .pf-box { box-shadow: none; }
 .pf-line[data-row-selected] { background: var(--pf-sel); box-shadow: 0 0 0 1px var(--pf-ink); }
 .pf-n { align-self: start; }
 .pf-entry { display: flex; min-width: 0; align-items: baseline; gap: 10px; }
-.pf-what { min-width: 0; overflow-wrap: break-word; }
+/* Only the grey part gives way; a title breaks when it is longer than the line itself. */
+.pf-what { flex-shrink: 0; max-width: calc(100% - 42px); overflow-wrap: break-word; }
 .pf-entry em { overflow: hidden; flex-shrink: 1000; min-width: 0; color: var(--pf-soft); white-space: nowrap; text-overflow: ellipsis; }
 .pf-entry em .pf-late { color: var(--pf-red); }
 .pf-dots { flex: 1; min-width: 22px; border-bottom: 2px dotted var(--pf-ink); }
