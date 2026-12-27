@@ -19,8 +19,10 @@
     totalSeconds?: number;
   }
 
-  /** The app's off-white: the only colour added to Echo360's player. */
+  /** The app's off-white, for everything added to Echo360's player except the time left. */
   const OFF_WHITE = '#F2F2F0';
+  /** The app's purple: the time left and the finish time, so they stand apart from Echo360's own clock. */
+  const PURPLE = '#BB91FF';
 
   type DurationKind = 'finite' | 'live' | 'unknown';
 
@@ -95,7 +97,8 @@
       font-size: ${anchorStyle.fontSize};
       font-weight: 600;
       line-height: ${anchorStyle.lineHeight};
-      color: ${anchorStyle.color};
+      color: ${PURPLE};
+      white-space: pre; /* a flex box drops the space at the end of "11 min left at " otherwise */
       user-select: none;
     `;
     anchor.insertAdjacentElement('afterend', span);

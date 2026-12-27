@@ -23,7 +23,19 @@ npm run build
 
 No Node or Git? Download the `catch-up-extension` artifact from the latest passing run in the GitHub Actions tab (the Actions tab, then the newest green run, then Artifacts at the bottom). Extract the zip into a folder you will keep, and in step 6 choose that folder.
 
-## Update without losing your data
+## Automatic updates
+
+Set up once: in the Catch-up folder, open `windows` and double-click `Set up updates`. It finds `extension\dist` by itself (or asks for the folder you loaded), updates straight away, and then:
+
+- checks GitHub every hour. A new version is only published after it passed every test on Linux and Windows, and the download is checked against its SHA-256 before it is used;
+- puts a new version in when no Edge or Chrome window is open, inside the same folder, so your data stays. Next time you open the browser you have it, with no Reload needed;
+- if Catch-up is open while new files arrive (for example after `git pull` and a build), it offers a restart. Refresh any lecture you had open afterwards;
+- if anything fails, it puts the old version back, shows a Windows message and says so in Catch-up. That version is not tried again by itself;
+- a version that asks for new browser access waits for your yes.
+
+The top of Settings shows your version and whether it is the newest. `Update Catch-up` on the desktop checks straight away. `Turn off updates` in the `windows` folder removes the hourly check and the shortcuts, not Catch-up. The log is in `%LOCALAPPDATA%\Catch-up updater\updates.log`.
+
+## Update by hand without losing your data
 
 Your data lives inside the extension. An unpacked extension gets its ID from the folder it was loaded from, so the same folder means the same ID and the same data.
 

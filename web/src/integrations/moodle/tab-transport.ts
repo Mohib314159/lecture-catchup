@@ -7,6 +7,7 @@
  * Text replies come back in the message reply; bytes arrive over a port as base64 chunks.
  */
 import { MOODLE_BYTES_PORT_PREFIX, MSG_MOODLE_FETCH, MSG_MOODLE_SESSION, type MoodleBytesChunk, type MoodleFetchMsg, type MoodleFetchReply, type MoodleSessionReply } from '@core/messages';
+import { within } from '@core/limit';
 import { TransportSignedOut } from './transport-error';
 
 export interface TabDeps {
@@ -164,11 +165,19 @@ export function createTabFetch(deps: TabDeps, o: { bytesTimeoutMs?: number } = {
   };
 }
 
+/**
+ * How long a page may take. All far longer than anything takes that is going to work: they are there because a tab the
+ * browser has put to sleep never answers, and one such wait stopped every later sync until the extension was reloaded.
+ */
+const TAB_LIMIT_MS = 2 * 60_000;
+const SESSION_LIMIT_MS = 2 * 60_000;
+export const SIGN_IN_LIMIT_MS = 7 * 60_000;
+
 /** Real chrome.* wiring (extension app page). */
 export function chromeTabDeps(): TabDeps {
   return {
     session: (interactive) =>
-      new Promise((resolve) => {
+      within(new Promise<MoodleSessionReply | undefined>((resolve) => {
         try {
           chrome.runtime.sendMessage({ type: MSG_MOODLE_SESSION, interactive }, (r: MoodleSessionReply | undefined) => {
             void chrome.runtime.lastError;
@@ -177,9 +186,9 @@ export function chromeTabDeps(): TabDeps {
         } catch {
           resolve(undefined);
         }
-      }),
+      }), interactive ? SIGN_IN_LIMIT_MS : SESSION_LIMIT_MS, undefined),
     sendToTab: (tabId, msg) =>
-      new Promise((resolve) => {
+      within(new Promise<MoodleFetchReply | undefined>((resolve) => {
         try {
           chrome.tabs.sendMessage(tabId, msg, (r: MoodleFetchReply | undefined) => {
             void chrome.runtime.lastError;
@@ -188,7 +197,7 @@ export function chromeTabDeps(): TabDeps {
         } catch {
           resolve(undefined);
         }
-      }),
+      }), TAB_LIMIT_MS, undefined),
     listenPort: (name, onChunk, onClose) => {
       const l = (port: chrome.runtime.Port) => {
         if (port.name !== name) return;

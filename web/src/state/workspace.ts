@@ -15,10 +15,13 @@ import {
   MSG_OPEN_LECTURE,
   MSG_OPEN_MANAGED,
   MSG_PREPARE_SITES,
+  MSG_TRANSCRIPT_FETCH,
   MSG_WINDOW_STATE,
+  OPEN_LIMIT_MS,
   STORAGE_KEYS,
   migrateState,
   prefsOf,
+  within,
   type AppHelloReply,
   type ManagedPurpose,
   type Preferences,
@@ -28,33 +31,42 @@ import {
 import { getState, isExtension } from './store';
 import { ROUTES, navigate, type Route } from '../router';
 import { insertTodayBelow } from './viewState';
+import { heard, useNewFiles, watchFiles } from './restart';
 
-/** chrome.runtime.sendMessage as a promise that never throws (undefined when nobody answered). */
-/** Like sendToWorker, but keeps the failure: the runtime error text, or a throw, instead of undefined. */
+/** Requests that go through several pages before they answer. Everything else answers in well under a second. */
+const SLOW_MS: Partial<Record<string, number>> = {
+  [MSG_PREPARE_SITES]: 3 * 60_000,
+  [MSG_TRANSCRIPT_FETCH]: 3 * 60_000,
+  [MSG_ECHO_REFRESH]: 60_000,
+};
+
+/**
+ * chrome.runtime.sendMessage as a promise that never throws and always ends. It keeps the failure: the runtime error
+ * text, or that nothing answered in time. Without the limit, a background part that had stopped answering left every
+ * button that needs it doing nothing, with no word about it.
+ */
 export function sendToWorkerDetailed<T>(msg: RuntimeMsg): Promise<{ res?: T; error?: string }> {
-  return new Promise((resolve) => {
+  const sent = new Promise<{ res?: T; error?: string }>((resolve) => {
     try {
       chrome.runtime.sendMessage(msg, (res: T | undefined) => {
         const err = chrome.runtime.lastError?.message;
+        heard(true); // an error is an answer too: the browser starts the background part again by itself
         resolve(err ? { error: err } : res === undefined ? { error: 'No answer from the extension' } : { res });
       });
     } catch (e) {
       resolve({ error: e instanceof Error ? e.message : 'Could not reach the extension' });
     }
   });
+  return within(sent, SLOW_MS[msg.type] ?? OPEN_LIMIT_MS, null).then((r) => {
+    if (r) return r;
+    heard(false);
+    return { error: 'No answer from the extension' };
+  });
 }
 
+/** The same, for when only the answer matters: undefined when there was none. */
 export function sendToWorker<T>(msg: RuntimeMsg): Promise<T | undefined> {
-  return new Promise((resolve) => {
-    try {
-      chrome.runtime.sendMessage(msg, (res: T | undefined) => {
-        void chrome.runtime.lastError;
-        resolve(res);
-      });
-    } catch {
-      resolve(undefined);
-    }
-  });
+  return sendToWorkerDetailed<T>(msg).then((r) => r.res);
 }
 
 /** http(s) only, and no user:pass@ prefix (a classic way to disguise the real host). */
@@ -246,11 +258,13 @@ export function startWorkspaceEffects(): (() => void) | void {
   if (!isExtension || !chrome.storage?.onChanged) return;
   let alive = true;
   const stopNav = listenForAppNavigation();
+  const stopFiles = watchFiles();
 
   if (!launched) {
     launched = true;
     const launch = new URLSearchParams(location.search).get('launch') === 'startup' ? 'startup' : undefined;
     void (async () => {
+      if (await useNewFiles()) return; // restarting: the new version opens the app again
       const hello = await sendToWorker<AppHelloReply>({ type: MSG_APP_HELLO, ...(launch ? { launch } : {}) });
       if (hello?.closing) return; // this launcher tab is being replaced by the app window
       const prefs = await storedPrefs();
@@ -283,6 +297,7 @@ export function startWorkspaceEffects(): (() => void) | void {
   return () => {
     alive = false;
     stopNav();
+    stopFiles();
     if (timer) clearTimeout(timer);
     chrome.storage.onChanged.removeListener(onChanged);
   };

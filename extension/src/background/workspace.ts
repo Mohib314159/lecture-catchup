@@ -14,6 +14,7 @@ import { emptyRegistry, forgetTab, forgetWindow, ownedTabIds, parseRegistry, rec
 import { isLoginUrl, samePage } from './validate';
 import { planAppReturn } from './app-return';
 import { MSG_APP_NAVIGATE } from '../../../core/src/messages';
+import { within } from '../../../core/src/limit';
 
 export const APP_PATH = 'app/index.html';
 export const appUrl = (): string => chrome.runtime.getURL(APP_PATH);
@@ -40,10 +41,19 @@ export async function readPrefs(): Promise<Preferences> {
 
 let chain: Promise<unknown> = Promise.resolve();
 
-/** Run registry operations one at a time (within this worker instance). Never nest calls. */
+/** The longest one job may keep the next one waiting. They normally take well under a second. */
+export const JOB_LIMIT_MS = 10_000;
+
+/**
+ * Run registry operations one at a time (within this worker instance). Never nest calls.
+ * A job that never finishes (a browser call that never answers) gives up its turn after JOB_LIMIT_MS; before that
+ * limit it blocked every button that opens something until the extension was reloaded.
+ */
 function serial<T>(fn: () => Promise<T>): Promise<T> {
-  const p = chain.then(fn, fn);
-  chain = p.catch(() => undefined);
+  const before = chain;
+  const p = before.then(fn);
+  const settled = p.then(() => undefined, () => undefined);
+  chain = before.then(() => within(settled, JOB_LIMIT_MS, undefined));
   return p;
 }
 
@@ -84,12 +94,14 @@ function replace(target: WorkspaceRegistry, next: WorkspaceRegistry): void {
  */
 export function withRegistry<T>(fn: (reg: WorkspaceRegistry) => Promise<T>): Promise<T> {
   return serial(async () => {
+    const began = Date.now();
     const before = await loadRaw();
     const reg = reconcile(before, await snapshot(), appUrl());
     try {
       return await fn(reg);
     } finally {
-      if (!sameRegistry(before, reg)) await save(reg).catch(() => undefined);
+      // A job that lost its turn must not write over what later ones recorded.
+      if (Date.now() - began < JOB_LIMIT_MS && !sameRegistry(before, reg)) await save(reg).catch(() => undefined);
     }
   });
 }
@@ -178,7 +190,8 @@ export async function ensureApp(reg: WorkspaceRegistry, hash?: string): Promise<
 /** Ask the app page to show `hash` without reloading. False when nothing answered (page not loaded yet / older build). */
 async function routeAppInPlace(tabId: number, hash: string): Promise<boolean> {
   try {
-    const res = (await chrome.tabs.sendMessage(tabId, { type: MSG_APP_NAVIGATE, hash })) as { ok?: boolean } | undefined;
+    // The page may be asleep; ensureApp then sets its address instead.
+    const res = (await within(chrome.tabs.sendMessage(tabId, { type: MSG_APP_NAVIGATE, hash }), 2500, undefined)) as { ok?: boolean } | undefined;
     return res?.ok === true;
   } catch {
     return false;
@@ -403,8 +416,9 @@ export function closeOrphanRefreshTabs(): Promise<void> {
 const WORK_SIZE = { width: 1100, height: 900 };
 
 /** One reusable tab per purpose: Moodle/Echo360 in the helper window (shown), ChatGPT/original in work popups. */
-export function openManaged(purpose: ManagedPurpose, url: string): Promise<{ ok: boolean; fallback?: 'tab' }> {
+export function openManaged(purpose: ManagedPurpose, url: string, tooLate: () => boolean = () => false): Promise<{ ok: boolean; fallback?: 'tab'; reason?: string }> {
   return withRegistry(async (reg) => {
+    if (tooLate()) return { ok: false, reason: 'too-late' };
     // Something you asked to see (a Moodle resource, an inbox item, a sign-in page) opens in the
     // view window, never in the background helper tab: session checks, syncs and Echo360 launches
     // navigate that tab and would replace your page (e.g. with the Moodle dashboard).

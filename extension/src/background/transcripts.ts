@@ -9,6 +9,7 @@ import {
   type TranscriptHaveReply,
   type TranscriptPullReply,
 } from '../../../core/src/messages';
+import { within } from '../../../core/src/limit';
 import { idbTranscriptStore, type TranscriptStore } from '../../../core/src/transcript-store';
 import { MAX_CUES, NONE_RETRY_MS, tidyCues } from '../../../core/src/transcripts';
 import { lessonIdFromUrl } from '../echo/watch-tracker';
@@ -58,11 +59,13 @@ export async function onTranscriptSave(msg: Msg, sender: Sender): Promise<{ ok: 
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** A sleeping tab never answers. A live one fetches the transcript first, which takes a few seconds. */
+const ASK_MS = 30_000;
 
 /** Ask the content script in a tab; undefined if nothing is listening (yet). */
-async function ask<T>(tabId: number, msg: unknown): Promise<T | undefined> {
+async function ask<T>(tabId: number, msg: unknown, ms = ASK_MS): Promise<T | undefined> {
   try {
-    return (await chrome.tabs.sendMessage(tabId, msg)) as T | undefined;
+    return (await within(chrome.tabs.sendMessage(tabId, msg), ms, undefined)) as T | undefined;
   } catch {
     return undefined;
   }
@@ -119,7 +122,7 @@ export async function seekStudy(url: string, sec: number, stepMs = 700): Promise
   if (!lessonId) return false;
   for (let i = 0; i < 45 && mine === seekSeq; i++) {
     const tabId = (await peekRegistry()).study?.tabId;
-    if (tabId !== undefined && (await ask<{ ok?: boolean }>(tabId, { type: MSG_SEEK, lessonId, sec }))?.ok) return true;
+    if (tabId !== undefined && (await ask<{ ok?: boolean }>(tabId, { type: MSG_SEEK, lessonId, sec }, 3_000))?.ok) return true;
     await sleep(stepMs);
   }
   return false;
