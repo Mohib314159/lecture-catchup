@@ -8,7 +8,7 @@ import './lecture.css';
 import { lectureForLesson, nextLectureInModule, nextPlannedTask, sheetForLecture } from '../../core/src/next';
 import { today } from '../../core/src/dates';
 import { STORAGE_KEYS, type AppState } from '../../core/src/types';
-import { MSG_ASSISTANT_HANDOFF, MSG_NAV, MSG_OPEN_DASHBOARD, MSG_TRANSCRIPT_HAVE } from '../../core/src/messages';
+import { MSG_ASSISTANT_HANDOFF, MSG_NAV, MSG_OPEN_DASHBOARD, MSG_TRANSCRIPT_HAVE, MSG_TRANSCRIPT_OPEN, MSG_TRANSCRIPT_READ } from '../../core/src/messages';
 import { lessonIdFromUrl } from '../../extension/src/echo/watch-tracker';
 import { demoNotice, showBar, showForeignData } from './bar';
 import { installChrome } from './chrome';
@@ -66,6 +66,11 @@ async function boot() {
       return { ok: false, reason: 'no-window' };
     }
     if (msg?.type === MSG_TRANSCRIPT_HAVE) return { enabled: false, have: false };
+    if (msg?.type === MSG_TRANSCRIPT_READ) return { status: 'missing' };
+    if (msg?.type === MSG_TRANSCRIPT_OPEN) {
+      const l = lectureForLesson(state(), lessonId);
+      return l ? go(`#/transcript/${l.id}`) : { ok: false };
+    }
     return {};
   });
 

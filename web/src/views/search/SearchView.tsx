@@ -11,6 +11,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import type { SearchHit, SearchType } from '@core/search';
+import { STORE_EDITION } from '@core';
 import { useAppState } from '../../state/store';
 import { openSearchTarget, useSearch } from '../../state/search';
 import { useRouteQuery } from '../../router';
@@ -46,7 +47,7 @@ const CHIPS: { id: string; label: string; types: SearchType[] }[] = [
   { id: 'sheets', label: 'Sheets', types: ['sheet', 'question'] },
   { id: 'notes', label: 'Notes', types: ['note', 'bookmark', 'confusion'] },
   { id: 'pdf', label: 'PDFs', types: ['resource', 'page'] },
-  { id: 'transcript', label: 'Transcripts', types: [] },
+  ...(STORE_EDITION ? [] : [{ id: 'transcript', label: 'Transcripts', types: [] }]),
 ];
 
 const PER_GROUP = 6;

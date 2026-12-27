@@ -205,6 +205,8 @@ export type RuntimeMsg =
   | TranscriptSaveMsg
   | TranscriptFetchMsg
   | TranscriptPullMsg
+  | TranscriptReadMsg
+  | TranscriptOpenMsg
   | SeekMsg
   | { type: typeof MSG_TAB_URL }
   | { type: typeof MSG_SITE_ACCESS }
@@ -401,6 +403,20 @@ export interface TranscriptPullReply {
   cues?: TranscriptCue[];
 }
 
+/**
+ * App page <-> service worker, one long-lived connection for "Fetch all transcripts": the page posts one
+ * lecture at a time and gets one reply each. Closing the connection (or the page) closes the background tab.
+ */
+export const TRANSCRIPT_RUN_PORT = 'lc/transcript-run';
+export interface TranscriptRunStep {
+  url: string;
+  sectionId?: string;
+}
+export interface TranscriptRunReply extends TranscriptFetchReply {
+  /** Nothing was asked: it was saved already, or said "none" this week. */
+  skipped?: boolean;
+}
+
 /** Service worker -> the study tab's content script: move the player to this moment. */
 export const MSG_SEEK = 'lc/seek';
 export interface SeekMsg {
@@ -411,3 +427,22 @@ export interface SeekMsg {
 
 /** App page -> service worker (store copy only): a site was allowed or not any more; put its page scripts in place. */
 export const MSG_SITE_ACCESS = 'lc/site-access';
+
+/** Echo360 lecture player -> service worker: this lesson's saved transcript, to copy (only for the sender's own lesson). */
+export const MSG_TRANSCRIPT_READ = 'lc/transcript-read';
+export interface TranscriptReadMsg {
+  type: typeof MSG_TRANSCRIPT_READ;
+  lessonId: string;
+}
+export interface TranscriptReadReply {
+  /** 'missing': nothing has been asked for yet. */
+  status: 'ok' | 'none' | 'missing';
+  cues?: TranscriptCue[];
+}
+
+/** Echo360 lecture player -> service worker: show this lesson's transcript page in the app. */
+export const MSG_TRANSCRIPT_OPEN = 'lc/transcript-open';
+export interface TranscriptOpenMsg {
+  type: typeof MSG_TRANSCRIPT_OPEN;
+  lessonId: string;
+}

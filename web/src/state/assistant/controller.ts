@@ -9,6 +9,7 @@ import {
   buildHandoffPrompt,
   contextBlock,
   effectiveMode,
+  passageBlock,
   recentHistory,
   systemInstructions,
   type AssistantAction,
@@ -31,6 +32,8 @@ export interface SendScope {
   moduleName?: string;
   studyLevel?: string;
   questionText?: string;
+  /** Set when the conversation is about one lecture's transcript. */
+  lectureTitle?: string;
 }
 
 export interface SendInput {
@@ -49,6 +52,8 @@ export interface SendInput {
   hintDepth?: 1 | 2;
   /** The student chose to include the question's page (already checked: it has a page and a cached PDF). */
   pageImage?: { resourceId: string; page: number };
+  /** Transcript the student chose to share with this message. */
+  passage?: string;
 }
 
 export interface PreparedPrompt {
@@ -76,7 +81,9 @@ export function threadTurns(t: Thread | undefined, studyLevel?: string): ChatTur
 export function preparePrompt(input: SendInput, thread: Thread | undefined, seenOnDesktop = desktopSeen.has(input.scope.threadKey)): PreparedPrompt {
   const { scope } = input;
   const ctx: AssistantContext = {
-    moduleName: scope.sheet ? scope.moduleName : undefined,
+    moduleName: scope.sheet || scope.lectureTitle ? scope.moduleName : undefined,
+    lectureTitle: scope.lectureTitle,
+    passage: input.passage,
     studyLevel: scope.studyLevel,
     sheetTitle: scope.sheet?.title,
     questionLabel: input.includeQuestion ? scope.question?.label : undefined,
@@ -97,7 +104,7 @@ export function preparePrompt(input: SendInput, thread: Thread | undefined, seen
     hintDepth: input.hintDepth,
   });
   const hasQuestion = !!(ctx.questionLabel || ctx.questionText);
-  const request = actionRequest(input.action, input.text, { mode, hasQuestion, hintDepth: input.hintDepth, studyLevel: scope.studyLevel });
+  const request = actionRequest(input.action, input.text, { mode, hasQuestion, hintDepth: input.hintDepth, studyLevel: scope.studyLevel, hasPassage: !!input.passage });
   const block = contextBlock(ctx);
   return {
     ctx,
@@ -105,7 +112,7 @@ export function preparePrompt(input: SendInput, thread: Thread | undefined, seen
     followUp,
     handoffText,
     instructions: [systemInstructions(mode, ctx), block].filter(Boolean).join('\n\n'),
-    messages: [...recentHistory(history), { role: 'user', text: request }],
+    messages: [...recentHistory(history), { role: 'user', text: [passageBlock(ctx), request].filter(Boolean).join('\n\n') }],
   };
 }
 

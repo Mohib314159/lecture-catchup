@@ -61,6 +61,7 @@ function Panel() {
   }, [panel.seq]);
 
   const general = view === 'general' || scope.threadKey === GENERAL_THREAD;
+  const passage = !general && panel.passage && panel.passage.lectureId === scope.lectureId ? panel.passage : undefined;
   const sendScope: SendScope & { activeSec: number; sheetPdf?: typeof scope.sheetPdf; notes: typeof scope.notes } = general
     ? { threadKey: GENERAL_THREAD, title: 'General', studyLevel: scope.studyLevel, activeSec: 0, notes: [] }
     : scope;
@@ -100,7 +101,7 @@ function Panel() {
     }
   }, []);
 
-  const subtitle = general ? 'Not tied to a question' : [scope.moduleName, scope.question ? scope.sheet?.title : undefined].filter(Boolean).join(' · ') || 'This sheet';
+  const subtitle = general ? 'Not tied to a question' : [scope.moduleName, scope.question ? scope.sheet?.title : undefined].filter(Boolean).join(' · ') || (scope.lectureId ? 'This lecture' : 'This sheet');
   const title = general ? 'General' : scope.question ? `Question ${scope.question.label}` : scope.title;
   const target = settings.target === 'desktop' ? 'ChatGPT desktop app' : 'ChatGPT window';
 
@@ -143,7 +144,7 @@ function Panel() {
           <Segmented
             size="sm"
             options={[
-              { value: 'context', label: scope.question ? 'This question' : 'This sheet' },
+              { value: 'context', label: scope.question ? 'This question' : scope.lectureId ? 'This lecture' : 'This sheet' },
               { value: 'general', label: 'General' },
             ]}
             value={general ? 'general' : 'context'}
@@ -188,6 +189,7 @@ function Panel() {
         busy={busy}
         streaming={getProvider().streaming}
         pick={pick}
+        passage={passage}
         onSend={onSend}
         onStop={() => abort.current?.abort()}
       />

@@ -29,6 +29,7 @@ import SearchView from './views/search/SearchView';
 import RevisitView from './views/revisit/RevisitView';
 import SheetWorkspace from './views/workspace/SheetWorkspace';
 import ExamView from './views/exam/ExamView';
+import TranscriptView from './views/transcript/TranscriptView';
 import WelcomeView from './views/welcome/WelcomeView';
 import { DamageNotice } from './views/damage/firstLook';
 import { TourHost } from './components/tour/Tour';
@@ -53,6 +54,7 @@ const VIEWS: Record<Route, ComponentType> = {
   sheet: SheetWorkspace,
   revisit: RevisitView,
   exam: ExamView,
+  transcript: TranscriptView,
   welcome: WelcomeView,
   damage: DamageView,
 };

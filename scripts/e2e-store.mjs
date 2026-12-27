@@ -90,7 +90,7 @@ async function echoAllowed() {
     check('nothing is kept until it is pressed', !(await b.stored())['lc:echoSections']);
     await button.click();
     check('one press adds the class', !!(await until(async () => (await b.stored())['lc:echoSections']?.[SECTION], 8000)));
-    check('and says so', !!(await until(async () => /Added to Catch-up/.test(await page.locator('#lc-add').innerText()), 5000)));
+    check('and says so', !!(await until(async () => /Added to Catch-up/.test(await page.locator('#lc-add [role=status]').innerText()), 5000)));
     await page.reload();
     await sleep(6000);
     check('nothing new: no button the next time', (await page.locator('#lc-add').count()) === 0);

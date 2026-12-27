@@ -397,3 +397,148 @@ export function searchTranscripts(
   }
   return out.sort((a, b) => b.score - a.score);
 }
+
+/* ------------------------------------------------------------------ */
+/* Reading, copying and downloading                                    */
+/* ------------------------------------------------------------------ */
+
+export interface Paragraph {
+  /** Recording seconds of the first line in it. */
+  start: number;
+  text: string;
+  /** Where each caption line starts, as [offset into `text`, recording seconds]. */
+  at: [number, number][];
+}
+
+/** A paragraph is about this long before it is broken at the next end of a sentence. */
+const PARA_SEC = 60;
+/** Captions without full stops are broken here anyway. */
+const PARA_MAX_SEC = 120;
+const PARA_MAX_CHARS = 1_800;
+
+const endsSentence = (s: string) => /[.!?…]["'”’)\]]*$/.test(s);
+
+/** Caption lines joined into readable paragraphs: broken at pauses or about every minute, after a full stop when there is one. */
+export function paragraphsOf(cues: readonly TranscriptCue[]): Paragraph[] {
+  const out: Paragraph[] = [];
+  const punctuated = cues.some((c) => endsSentence(c.text));
+  let cur: Paragraph | undefined;
+  let lastEnd = 0;
+  for (const c of cues) {
+    if (cur) {
+      const gap = c.start - lastEnd;
+      const len = c.start - cur.start;
+      const sentence = endsSentence(cur.text);
+      const brk =
+        gap >= 8 ||
+        (sentence && ((gap >= 2.5 && len >= 15) || len >= PARA_SEC)) ||
+        (!punctuated && ((gap >= 1.5 && len >= 30) || len >= PARA_SEC * 1.5)) ||
+        len >= PARA_MAX_SEC ||
+        cur.text.length + c.text.length > PARA_MAX_CHARS;
+      if (brk) cur = undefined;
+    }
+    if (cur) {
+      cur.at.push([cur.text.length + 1, c.start]);
+      cur.text += ` ${c.text}`;
+    } else out.push((cur = { start: c.start, text: c.text, at: [[0, c.start]] }));
+    lastEnd = c.end;
+  }
+  return out;
+}
+
+/** "0:05", "12:34", "1:02:03". */
+export function stampOf(sec: number): string {
+  const s = Math.max(0, Math.floor(sec));
+  const h = Math.floor(s / 3600);
+  const two = (n: number) => String(n).padStart(2, '0');
+  return h ? `${h}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)}` : `${Math.floor(s / 60)}:${two(s % 60)}`;
+}
+
+/** The lines of a part of the text: `from` and `to` are offsets into that paragraph. */
+export interface PassagePart {
+  paragraph: number;
+  from: number;
+  to: number;
+}
+
+/** Some of a paragraph, timed by the caption line it starts in. */
+export function passageOf(paras: readonly Paragraph[], parts: readonly PassagePart[]): { start: number; text: string }[] {
+  const out: { start: number; text: string }[] = [];
+  for (const { paragraph, from, to } of parts) {
+    const p = paras[paragraph];
+    const text = p?.text.slice(from, to).trim();
+    if (!p || !text) continue;
+    const first = from + (p.text.slice(from, to).length - p.text.slice(from, to).trimStart().length);
+    let start = p.start;
+    for (const [offset, sec] of p.at) if (offset <= first) start = sec;
+    out.push({ start, text });
+  }
+  return out;
+}
+
+/** Plain text, one paragraph to a block; with times, each starts with its time. */
+export function transcriptText(lines: readonly { start: number; text: string }[], times: boolean): string {
+  return lines.map((l) => (times ? `[${stampOf(l.start)}] ${l.text}` : l.text)).join(times ? '\n' : '\n\n');
+}
+
+export interface TranscriptHeading {
+  title: string;
+  module?: string;
+}
+
+export function transcriptTxt(h: TranscriptHeading, paras: readonly Paragraph[], times: boolean): string {
+  return `${[h.title, h.module].filter(Boolean).join('\n')}\n\n${transcriptText(paras, times)}\n`;
+}
+
+/** Lecturers say "#" and "*"; they must not turn into headings or lists. */
+const md = (s: string) => s.replace(/([\\`*_[\]<>#|])/g, '\\$1').replace(/^(\s*)([-+])(\s)/, '$1\\$2$3').replace(/^(\s*\d+)([.)])(\s)/, '$1\\$2$3');
+
+export function transcriptMarkdown(h: TranscriptHeading, paras: readonly Paragraph[], times: boolean): string {
+  const body = paras.map((p) => (times ? `**${stampOf(p.start)}** ${md(p.text)}` : md(p.text))).join('\n\n');
+  return `# ${md(h.title)}\n\n${h.module ? `${md(h.module)}\n\n` : ''}${body}\n`;
+}
+
+/** A file name Windows accepts, from whatever the lecture is called. */
+export function transcriptFileName(title: string, ext: 'txt' | 'md'): string {
+  let base = title
+    // eslint-disable-next-line no-control-regex
+    .replace(/[<>:"/\\|?*\u0000-\u001f\u007f]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  base = [...base].slice(0, 100).join('').replace(/[. ]+$/, '').replace(/^\.+/, '');
+  if (/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(base)) base = `_${base}`;
+  return `${base || 'Lecture'} - transcript.${ext}`;
+}
+
+/** Every match of what was typed in one paragraph, as it is written (like the browser's own find). */
+export function findInText(text: string, needle: string): Range[] {
+  const n = needle.trim().toLowerCase().replace(/\s+/g, ' ');
+  const hay = text.toLowerCase();
+  // A few letters change length in lower case; then the offsets would be wrong.
+  if (!n || hay.length !== text.length) return [];
+  const out: Range[] = [];
+  for (let i = hay.indexOf(n); i >= 0; i = hay.indexOf(n, i + n.length)) out.push([i, i + n.length]);
+  return out;
+}
+
+/** More than this is not reliably taken by a paste into ChatGPT, so it goes in parts (or as the file). */
+export const PASTE_MAX_CHARS = 60_000;
+
+/** The lines as text, cut between paragraphs into parts that can each be pasted. */
+export function pasteParts(lines: readonly { start: number; text: string }[], times: boolean, max = PASTE_MAX_CHARS): string[] {
+  const out: string[] = [];
+  let part: { start: number; text: string }[] = [];
+  let used = 0;
+  for (const line of lines) {
+    const len = transcriptText([line], times).length + 2;
+    if (part.length && used + len > max) {
+      out.push(transcriptText(part, times));
+      part = [];
+      used = 0;
+    }
+    part.push(line);
+    used += len;
+  }
+  if (part.length) out.push(transcriptText(part, times));
+  return out;
+}

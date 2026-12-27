@@ -3,7 +3,8 @@ import { useState } from 'react';
 import { MoreHorizontal } from 'lucide-react';
 import type { Lecture, ProblemSheet } from '@core';
 import { actions, useAppState } from '../../state/store';
-import { fetchTranscript, useSaveTranscripts } from '../../state/transcripts';
+import { canHaveTranscript, fetchTranscript, useSaveTranscripts } from '../../state/transcripts';
+import { transcriptItems } from '../transcript/menuItems';
 import { Modal } from '../../components/ui';
 import { Menu, type MenuItem } from '../../components/ui/Menu';
 import { useRelevantNotes } from '../../components/notes/RelevantNotes';
@@ -50,7 +51,8 @@ export function LectureRowMenu({ lecture: l, title, onToggle }: { lecture: Lectu
   if (notes.hasLink) items.unshift({ label: 'Change notes', onSelect: notes.change });
   if (notes.available) items.unshift({ label: 'Open relevant notes', onSelect: () => void notes.open() });
   const saveTranscripts = useSaveTranscripts();
-  if (saveTranscripts && l.url?.includes('/lesson/')) items.unshift({ label: 'Fetch transcript', onSelect: () => void fetchTranscript(l.id) });
+  if (saveTranscripts && canHaveTranscript(l)) items.unshift({ label: 'Fetch transcript', onSelect: () => void fetchTranscript(l.id) });
+  items.unshift(...transcriptItems(l));
   if (l.source === 'manual') items.unshift({ label: 'Edit duration…', onSelect: () => setEdit(true) });
   items.push({ label: 'Delete', danger: true, onSelect: () => setDel(true) });
   return (

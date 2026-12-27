@@ -17,6 +17,9 @@ import { renderPagePng } from '../../state/assistant/page-image';
 import type { AttachmentRef, Thread } from '../../state/assistant/types';
 import { getAssistantSettings, type AssistantSettings } from '../../state/assistant/settings';
 import { formatClock } from '../../lib/format';
+import { dropPassage, type SharedPassage } from '../../state/assistant/panel';
+import { sizeWords } from '../../state/transcripts';
+import { saveBlob } from '../../state/backup';
 
 const PREMADE: AssistantAction[] = ['hint', 'check', 'concept', 'proof'];
 
@@ -33,6 +36,8 @@ export interface ComposerProps {
   streaming: boolean;
   /** An action picked elsewhere (empty state, another screen). */
   pick?: { action: AssistantAction; seq: number; includePage?: boolean };
+  /** Transcript waiting to be shared. */
+  passage?: SharedPassage;
   onSend: (input: SendInput) => void;
   onStop: () => void;
 }
@@ -43,7 +48,7 @@ function toRef(r: LibraryItem, kind: AttachmentRef['kind']): AttachmentRef {
 
 const kb = (n?: number) => (n ? (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`) : '');
 
-export function Composer({ scope, thread, mode, settings, unlockMin, busy, streaming, pick, onSend, onStop }: ComposerProps) {
+export function Composer({ scope, thread, mode, settings, unlockMin, busy, streaming, pick, passage, onSend, onStop }: ComposerProps) {
   const key = scope.threadKey;
   const [text, setText] = useState(() => drafts.get(key) ?? '');
   const [action, setAction] = useState<AssistantAction>('chat');
@@ -58,6 +63,9 @@ export function Composer({ scope, thread, mode, settings, unlockMin, busy, strea
   const [preview, setPreview] = useState(false);
   const [, force] = useState(0);
   const ta = useRef<HTMLTextAreaElement>(null);
+  const [part, setPart] = useState(0);
+  useEffect(() => setPart(0), [passage]);
+  const shared = passage?.parts[Math.min(part, passage.parts.length - 1)];
 
   // A different conversation: its own draft, nothing attached, nothing pre-ticked.
   useEffect(() => {
@@ -128,11 +136,12 @@ export function Composer({ scope, thread, mode, settings, unlockMin, busy, strea
     target: settings.target,
     hintDepth,
     pageImage,
+    passage: shared && passage!.parts.length > 1 ? `(Part ${Math.min(part, passage!.parts.length - 1) + 1} of ${passage!.parts.length})\n${shared}` : shared,
   };
   const prepared = preview ? preparePrompt(input, thread) : null;
   // With nothing typed there has to be something to ask about: a question, a file, or reasoning to paste next.
   const about = hasQuestion || attachments.length > 0 || action === 'check';
-  const canSend = !busy && (text.trim().length > 0 || (action !== 'chat' && about)) && (action !== 'solution' || confirmSolution);
+  const canSend = !busy && (text.trim().length > 0 || !!shared || (action !== 'chat' && about)) && (action !== 'solution' || confirmSolution);
 
   function choose(a: AssistantAction) {
     if (a === 'solution') {
@@ -146,6 +155,9 @@ export function Composer({ scope, thread, mode, settings, unlockMin, busy, strea
   function send() {
     if (!canSend) return;
     onSend(input);
+    // A long transcript goes part by part; the chip stays on the next one.
+    if (passage && part < passage.parts.length - 1) setPart(part + 1);
+    else if (passage) dropPassage();
     drafts.delete(key);
     setText('');
     setAction('chat');
@@ -291,6 +303,44 @@ export function Composer({ scope, thread, mode, settings, unlockMin, busy, strea
           </div>
         )}
       </div>
+
+      {passage && shared && (
+        <div className="space-y-1.5 rounded-md border border-line bg-raised/50 px-3 py-2">
+          <div className="flex items-start gap-2">
+            <p className="min-w-0 flex-1 text-[13px] leading-5 text-ink">
+              <span className="font-semibold">{passage.label}</span>
+              <span className="num text-ink-3">
+                {' '}
+                · {sizeWords(shared)}
+                {passage.parts.length > 1 && ` · part ${part + 1} of ${passage.parts.length}`}
+              </span>
+              <span className="block truncate text-ink-3">{shared.slice(0, 160)}</span>
+            </p>
+            <button type="button" aria-label="Leave the transcript out" className="rounded p-0.5 text-ink-3 hover:text-ink" onClick={dropPassage}>
+              <X size={13} />
+            </button>
+          </div>
+          {passage.parts.length > 1 && (
+            <>
+              <p className="text-2xs leading-4 text-ink-3">Too long to paste in one go. Send it one part at a time, or download it and attach the file in ChatGPT.</p>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <select className="input h-8 text-xs" aria-label="Which part to send" value={part} onChange={(e) => setPart(Number(e.target.value))}>
+                  {passage.parts.map((_, i) => (
+                    <option key={i} value={i}>
+                      Part {i + 1} of {passage.parts.length}
+                    </option>
+                  ))}
+                </select>
+                {passage.file && (
+                  <button type="button" className="btn h-8 text-xs" onClick={() => saveBlob(passage.file!.name, passage.file!.text, 'text/plain')}>
+                    Download the file
+                  </button>
+                )}
+              </div>
+            </>
+          )}
+        </div>
+      )}
 
       <textarea
         ref={ta}
