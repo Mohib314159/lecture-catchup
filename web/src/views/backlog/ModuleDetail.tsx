@@ -10,6 +10,7 @@ import { Confirm, Disclosure, InlineText, Swatches, lectureMin, sheetMin } from 
 import { ThroughModal } from './ThroughModal';
 import LecturesTable from './LecturesTable';
 import EchoHistoryLine from './EchoHistoryLine';
+import ModuleTranscripts from '../transcript/ModuleTranscripts';
 import SheetsTable from './SheetsTable';
 import ModuleLinks from './ImportPanel';
 import ManualTools from './ManualTools';
@@ -136,6 +137,7 @@ export default function ModuleDetail({ module: m, onDeleted }: { module: Module;
       </section>
 
       <EchoHistoryLine module={m} />
+      <ModuleTranscripts module={m} />
       <LecturesTable module={m} onThrough={setThrough} />
       <SheetsTable module={m} />
 

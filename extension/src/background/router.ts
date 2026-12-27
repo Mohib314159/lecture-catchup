@@ -28,6 +28,7 @@ import {
   MSG_TRANSCRIPT_OPEN,
   MSG_TRANSCRIPT_READ,
   MSG_TRANSCRIPT_SAVE,
+  TRANSCRIPT_RUN_PORT,
   MSG_WINDOW_STATE,
   type AppFollowMsg,
   type AppHelloReply,
@@ -35,7 +36,7 @@ import {
   type NavReply,
 } from '../../../core/src/messages';
 import { resolveNav, lessonContext } from './nav';
-import { onTranscriptFetch, onTranscriptHave, onTranscriptOpen, onTranscriptRead, onTranscriptSave, seekStudy } from './transcripts';
+import { onTranscriptFetch, onTranscriptHave, onTranscriptOpen, onTranscriptRead, onTranscriptSave, seekStudy, serveTranscriptRun } from './transcripts';
 import { installAssistantWindow, onAssistantHandoff, onAssistantWindow } from './assistant-window';
 import { installCaptureCommand, MSG_CAPTURE_TAB, onCaptureTab } from './capture';
 import { APP_WINDOW_TYPES } from './registry';
@@ -232,6 +233,10 @@ async function reopenAfterRestart(): Promise<void> {
 /** Register everything at the top level of the service worker (MV3 needs listeners on the first turn). */
 export function installWorkspace(): void {
   chrome.runtime.onMessage.addListener(onMessage);
+  // "Fetch all transcripts" (our own app page only).
+  chrome.runtime.onConnect?.addListener((port) => {
+    if (port.name === TRANSCRIPT_RUN_PORT && classifySender(port.sender, chrome.runtime.id, chrome.runtime.getURL('')) === 'extension-page') serveTranscriptRun(port);
+  });
   installRegistryCleanup();
   installAssistantWindow();
   installSignInWatcher();

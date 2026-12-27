@@ -402,6 +402,20 @@ export interface TranscriptPullReply {
   cues?: TranscriptCue[];
 }
 
+/**
+ * App page <-> service worker, one long-lived connection for "Fetch all transcripts": the page posts one
+ * lecture at a time and gets one reply each. Closing the connection (or the page) closes the background tab.
+ */
+export const TRANSCRIPT_RUN_PORT = 'lc/transcript-run';
+export interface TranscriptRunStep {
+  url: string;
+  sectionId?: string;
+}
+export interface TranscriptRunReply extends TranscriptFetchReply {
+  /** Nothing was asked: it was saved already, or said "none" this week. */
+  skipped?: boolean;
+}
+
 /** Service worker -> the study tab's content script: move the player to this moment. */
 export const MSG_SEEK = 'lc/seek';
 export interface SeekMsg {
