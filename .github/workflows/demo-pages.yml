@@ -30,6 +30,8 @@ jobs:
         run: |
           npx tsc --noEmit -p demo
           npx vite build --config vite.demo.config.ts
+          npx tsc --noEmit -p cooked
+          npx vite build --config vite.cooked.config.ts
       - uses: actions/upload-pages-artifact@v3
         with:
           path: web/demo/dist
