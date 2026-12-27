@@ -16,7 +16,15 @@ const SETS: Record<Look, { css: () => Promise<unknown[]>; faces: string[] }> = {
 
 const SAMPLE = 'Catch-up 0123456789 \u00d7 \u201c\u2019\u2026\u2013';
 
+/** How long to wait for a stylesheet somebody else has asked for. */
+const WAIT_MS = 4000;
+
 export async function loadFonts(look: Look): Promise<void> {
   await SETS[look].css();
-  await Promise.all(SETS[look].faces.map((f) => document.fonts?.load(f, SAMPLE)));
+  if (!document.fonts) return;
+  const until = Date.now() + WAIT_MS;
+  // The import comes back at once when the page is already fetching the same stylesheet, and until that is in, there is
+  // no font to load: asking gives an empty list, and the picture would be drawn in the wrong one.
+  for (const f of SETS[look].faces)
+    while ((await document.fonts.load(f, SAMPLE)).length === 0 && Date.now() < until) await new Promise((r) => setTimeout(r, 40));
 }
