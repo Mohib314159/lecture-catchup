@@ -113,8 +113,8 @@ function StoreConnectStep() {
   return (
     <>
       <ul className="wl-list">
-        <Source label="Echo360" help="Lecture recordings, at any uni that has it" ok={classes > 0} text={!site.echo ? 'Not connected' : classes ? `${classes} ${classes === 1 ? 'class' : 'classes'} added` : 'No classes added yet'} action={connect('echo', site.echo ? 'Open Echo360' : 'Connect')} />
-        <Source label="Moodle" help="Worksheets and deadlines. Only Warwick for now" ok={courses > 0} text={moodle} action={site.moodle && status.moodle?.state !== 'signed-out' ? undefined : connect('moodle', site.moodle ? 'Sign in' : 'Connect')} />
+        <Source label="Echo360" help="Recordings, at any uni that has it" ok={classes > 0} text={!site.echo ? 'Not connected' : classes ? `${classes} ${classes === 1 ? 'class' : 'classes'} added` : 'No classes added yet'} action={connect('echo', site.echo ? 'Open Echo360' : 'Connect')} />
+        <Source label="Moodle" help="Sheets and deadlines, only at Warwick" ok={courses > 0} text={moodle} action={site.moodle && status.moodle?.state !== 'signed-out' ? undefined : connect('moodle', site.moodle ? 'Sign in' : 'Connect')} />
       </ul>
       <p className="wl-finish" role="status">
         {site.echo && !classes ? ECHO_NEXT : 'Your uni not here? Carry on, and add your modules by hand on the next step.'}

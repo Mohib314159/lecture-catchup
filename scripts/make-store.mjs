@@ -19,6 +19,7 @@ mkdirSync(out, { recursive: true });
 run('web', ['node_modules/typescript/bin/tsc', '--noEmit'], {});
 run('web', ['node_modules/vite/bin/vite.js', 'build', '--outDir', web, '--emptyOutDir'], {});
 run('extension', ['build.mjs'], { LC_OUT: dist, LC_WEB_DIST: web });
+run('extension', ['icons/gen.mjs', 'store', join(dist, 'icons'), join(out, 'logo-300.png')], {});
 
 // What a reviewer would trip over, or what must never be in this copy.
 const manifest = JSON.parse(readFileSync(join(dist, 'manifest.json'), 'utf8'));

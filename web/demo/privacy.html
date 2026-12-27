@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en-GB">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Catch-up: privacy</title>
+    <style>
+      :root { color-scheme: light dark; --ink: #17131f; --soft: #5b5566; --paper: #fff; --line: #ddd8e6; --mark: #5b2bb3; }
+      @media (prefers-color-scheme: dark) { :root { --ink: #f3f1f6; --soft: #b0a9bd; --paper: #141416; --line: #34303d; --mark: #bb91ff; } }
+      body { margin: 0; background: var(--paper); color: var(--ink); font: 17px/1.6 system-ui, sans-serif; }
+      main { max-width: 42rem; margin: 0 auto; padding: 3rem 1.5rem 5rem; }
+      h1 { font-size: 2.1rem; line-height: 1.15; margin: 0 0 .4rem; }
+      h2 { font-size: 1.2rem; margin: 2.2rem 0 .4rem; }
+      p, ul { margin: .5rem 0; } ul { padding-left: 1.2rem; } li { margin: .35rem 0; }
+      .date { color: var(--soft); } a { color: var(--mark); }
+      hr { border: 0; border-top: 1px solid var(--line); margin: 2rem 0; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Privacy</h1>
+      <p class="date">Catch-up, the browser extension. Last changed 27 December 2026.</p>
+      <p>Catch-up has no server and no accounts. What it knows about your studies stays in your browser, on your computer. Nobody who works on Catch-up can see it.</p>
+
+      <h2>What it keeps on your computer</h2>
+      <ul>
+        <li>Your modules, lectures, problem sheets, plan, notes and settings.</li>
+        <li>How far through a lecture you got, and how long you spent on a question.</li>
+        <li>PDFs you add yourself, and course PDFs from Moodle if you connect it.</li>
+        <li>Backups of the list above. They leave your computer only if you export one and send it somewhere.</li>
+      </ul>
+
+      <h2>What it reads, and when</h2>
+      <p>Nothing, until you connect a site. Your browser asks you first each time.</p>
+      <ul>
+        <li><b>Echo360.</b> On a class page you have opened, it reads the list of lectures and offers to add them. Nothing is kept until you press the button. In a lecture you are watching, it reads the title, the length and where you are up to.</li>
+        <li><b>Moodle</b> (University of Warwick only). It reads your course pages and downloads their PDFs with the sign-in you already have in your browser. While Catch-up is open it looks for new ones about once a day, and may open a small Moodle window to do it.</li>
+      </ul>
+      <p>It never sees, asks for or keeps your password. It does not follow you on any other website.</p>
+
+      <h2>What leaves your computer</h2>
+      <p>Nothing goes to us. There are no analytics, no adverts and no tracking.</p>
+      <ul>
+        <li><b>Ask ChatGPT.</b> When you press it, Catch-up copies what you chose to share and opens chatgpt.com. Nothing is sent until you paste it and press send there. After that, OpenAI's own privacy policy applies.</li>
+        <li><b>Answers on this device.</b> This experiment is off until you turn it on. It uses the model built into your browser, which your browser may have to download first. Your question is not sent anywhere.</li>
+      </ul>
+      <p>We do not sell your data, or use it for adverts, credit or anything else. We could not, because we never have it.</p>
+
+      <h2>Taking it back</h2>
+      <ul>
+        <li>Stop a site: your browser's extensions page, Catch-up, Details, Site access.</li>
+        <li>Delete everything: Settings, Data, Clear everything. Or remove the extension, and your browser deletes what it kept. Files you exported yourself stay where you saved them.</li>
+      </ul>
+
+      <h2>Changes and questions</h2>
+      <p>If this changes, the date at the top changes too. If Catch-up ever needed to send anything about you anywhere, it would ask you first.</p>
+      <p>Questions: <a href="https://github.com/Mohib314159/lecture-catchup/issues">open an issue on GitHub</a>. Issues are public, so please leave personal details out.</p>
+      <hr />
+      <p class="date">Catch-up is not connected with Echo360, Moodle, OpenAI or any university.</p>
+    </main>
+  </body>
+</html>
