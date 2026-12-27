@@ -11,7 +11,7 @@ import { formatClock, formatDate, formatMin, pct } from '../../lib/format';
 import { ModuleDot, ProgressBar, Tooltip, tok } from '../../components/ui';
 import { timer, type TimerSnapshot } from '../../state/timer';
 import { session, type SessionSnapshot } from '../../state/session';
-import { progressWords, type Row } from './model';
+import { dayDoneWords, progressWords, type DayDone, type Row } from './model';
 import { openTask } from '../../state/workspace';
 
 const ICON = { size: 16, strokeWidth: 1.75 } as const;
@@ -258,7 +258,8 @@ export function SessionHero({ snap, moduleName, color, flash }: { snap: SessionS
 }
 
 /** Shown when today's list is finished but work remains. */
-export function DayDoneCard({ doneMin, count, tomorrow, flash }: { doneMin: number; count: number; tomorrow?: PlanDay; flash?: string | null }) {
+export function DayDoneCard({ flash, ...day }: DayDone & { flash?: string | null }) {
+  const { count, tomorrow } = day;
   const first = tomorrow?.tasks[0];
   return (
     <section className="min-w-0" aria-label="Next up">
@@ -269,9 +270,13 @@ export function DayDoneCard({ doneMin, count, tomorrow, flash }: { doneMin: numb
         {count > 0 ? "Today's list is done" : 'Nothing planned today'}
       </h2>
       <p className="mt-2 text-base text-ink-3">
-        {count > 0 ? `${count} ${count === 1 ? 'task' : 'tasks'}, ${formatMin(doneMin)} of planned work.` : 'This is a day off in your availability.'}
-        {first ? ` ${formatDate(tomorrow!.date, 'weekday')} starts with ${first.title}.` : ''}
+        {dayDoneWords(day)}
       </p>
+      {count === 0 && day.empty === 'no-hours' && (
+        <a href="#/settings" className="btn mt-7 h-11 px-4">
+          Set your hours
+        </a>
+      )}
       {first && (
         <div className="mt-7 flex flex-wrap items-center gap-2">
           <button type="button" className="btn h-11 px-4" onClick={() => startTimerFor(first)}>

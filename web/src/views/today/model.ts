@@ -8,7 +8,9 @@ import {
   contentFraction,
   coverageText,
   coverageThresholdOf,
-  lectureBaseMin,
+  computeVelocity,
+  lectureDoneMin as timeOfLecture,
+  sheetDoneMin as timeOfSheet,
   toISODate,
   type AppState,
   type ExtensionData,
@@ -23,6 +25,7 @@ import {
   type TaskKind,
   lectureProgress,
 } from '@core';
+import { formatDate, formatMin } from '../../lib/format';
 import type { LedgerEntry } from './ledger';
 
 export interface Row {
@@ -214,17 +217,20 @@ export function buildTodayModel(
   /* items finished today elsewhere (Backlog, extension auto-complete) */
   const plannedRefs = new Set(day?.tasks.map((t) => `${t.kind}:${t.refId}`) ?? []);
   const external: Row[] = [];
+  const pace = computeVelocity(state);
   for (const l of state.lectures) {
     const k = `lecture:${l.id}`;
     if (!l.done || finishedRefs.has(k) || plannedRefs.has(k) || localDateOf(l.doneAt) !== today) continue;
     const m = modules.get(l.moduleId);
-    if (m?.archived) continue;
+    const minutes = m && !m.archived ? timeOfLecture(l, m, pace[m.id]?.lecture) : null;
+    // "Done through lecture 20" and imports say what was finished before, not today.
+    if (minutes === null) continue;
     finishedRefs.add(k);
     external.push({
       ...base('lecture', l.id, l.moduleId),
       key: `ext:${k}`,
       title: l.title,
-      minutes: m ? Math.round(lectureBaseMin(l, m)) : l.durationMin,
+      minutes: Math.max(1, Math.round(minutes)),
       done: true,
       isPartial: false,
       fraction: 1,
@@ -240,7 +246,7 @@ export function buildTodayModel(
       ...base('sheet', s.id, s.moduleId),
       key: `ext:${k}`,
       title: s.title,
-      minutes: Math.round(s.estMin),
+      minutes: Math.max(1, Math.round(timeOfSheet(s, pace[s.moduleId]?.sheet))),
       done: true,
       isPartial: false,
       fraction: 1,
@@ -344,4 +350,21 @@ export function buildTodayModel(
     tomorrow,
     week,
   };
+}
+
+export interface DayDone {
+  doneMin: number;
+  count: number;
+  tomorrow?: PlanDay;
+  /** Why an empty day is empty: a day off, a day the plan does not need, or no study time set at all. */
+  empty?: 'off' | 'free' | 'no-hours';
+}
+
+/** What a day with nothing left on it says, in every look. */
+export function dayDoneWords(o: DayDone): string {
+  const first = o.tomorrow?.tasks[0];
+  const next = first ? `${formatDate(o.tomorrow!.date, 'weekday')} starts with ${first.title}.` : '';
+  if (o.count > 0) return [`${o.count} ${o.count === 1 ? 'task' : 'tasks'}, ${formatMin(o.doneMin)} of planned work.`, next].filter(Boolean).join(' ');
+  if (o.empty === 'no-hours') return 'No study time is set, so nothing can be planned.';
+  return [o.empty === 'free' ? '' : 'This is a day off in your availability.', next].filter(Boolean).join(' ');
 }

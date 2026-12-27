@@ -15,7 +15,7 @@
  * This is separate from the overall catch-up target.
  */
 import type { AppState, ISODate, Lecture, Module, ModuleId, MoodleEvent, Plan, ProblemSheet } from './types';
-import { buildPlan, capacityFor } from './scheduler';
+import { buildPlan, capacityFor, partsDoneMin } from './scheduler';
 import { addDays, diffDays, toISODate } from './dates';
 import { computeVelocity, lectureRemainingMin, sheetRemainingMin } from './velocity';
 
@@ -201,7 +201,8 @@ function compute(state: AppState, today: ISODate, events: MoodleEvent[] | undefi
   const overrides = state.availability.overrides ?? {};
   const busy = state.availability.busy ?? {};
   const mvdToday = state.mvd?.date === today;
-  const capOn = (d: ISODate) => (mvdToday && d === today ? capacityFor(d, weekly, overrides) : capacityFor(d, weekly, overrides, busy));
+  const revisit = new Map(plan.days.map((d) => [d.date, d.revisitMin ?? 0]));
+  const capOn = (d: ISODate) => (mvdToday && d === today ? capacityFor(d, weekly, overrides) : capacityFor(d, weekly, overrides, busy)) - (revisit.get(d) ?? 0);
 
   const lectureMin = (l: Lecture) => {
     const m = modules.get(l.moduleId);
@@ -216,9 +217,10 @@ function compute(state: AppState, today: ISODate, events: MoodleEvent[] | undefi
 
   // Work done today already used part of today's time.
   const day0 = plan.days[0]?.date === today ? plan.days[0] : undefined;
+  const parts = partsDoneMin(state, today);
   const doneToday = (day0?.tasks ?? [])
     .filter((t) => (t.kind === 'lecture' ? state.lectures.find((l) => l.id === t.refId)?.done : state.sheets.find((s) => s.id === t.refId)?.done))
-    .reduce((a, t) => a + t.minutes, 0);
+    .reduce((a, t) => a + t.minutes, parts.lecture + parts.sheet);
 
   // When the current plan finishes each item (null if not within the plan).
   const lastDate = new Map<string, ISODate>();

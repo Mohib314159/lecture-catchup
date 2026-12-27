@@ -2,15 +2,19 @@
 import { useMemo } from 'react';
 import type { AppState, ModuleForecast, Plan } from '@core';
 import { ModuleDot, ProgressBar } from '../../components/ui';
-import { formatDate, formatHours, pct } from '../../lib/format';
+import { formatDate, formatHours, formatMin, pct } from '../../lib/format';
+import { extraADay } from '../../lib/progress';
 import { toast } from '../../lib/toast';
 import { actions } from '../../state/store';
 import { Pill } from './controls';
-import { activeModules, plural, slackDays, TOKENS } from './simulate';
+import { activeModules, finishText, loadText, plural, slackDays, TOKENS } from './simulate';
 
 function slackCopy(plan: Plan): { text: string; tone: 'good' | 'warn' | 'bad' | 'neutral' } {
   const s = slackDays(plan);
-  if (s === null) return { text: 'Nothing left to plan', tone: 'neutral' };
+  if (s === null) {
+    if (plan.totals.remainingMin <= 0) return { text: 'Nothing left to plan', tone: 'neutral' };
+    return { text: extraADay(plan) > 0 ? `Needs ${formatMin(extraADay(plan))} more a day` : 'Needs more time', tone: 'bad' };
+  }
   if (s > 0) return { text: `${plural(s, 'day')} spare`, tone: 'good' };
   if (s === 0) return { text: 'Finishes on the target day', tone: 'warn' };
   return { text: `${plural(-s, 'day')} after target`, tone: 'bad' };
@@ -24,13 +28,13 @@ export function PlanHeadline({ plan, preview, dayLabel }: { plan: Plan; preview:
     <div className="min-w-0">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <h2 className="num font-display text-2xl font-semibold text-ink">
-          {plan.finishDate ? `Finish ${formatDate(plan.finishDate, 'short')}` : 'Nothing left to plan'}
+          {finishText(plan)}
         </h2>
-        {plan.finishDate && <span className={`text-sm font-medium ${toneClass}`}>{slack.text}</span>}
+        {(plan.finishDate || plan.totals.remainingMin > 0) && <span className={`text-sm font-medium ${toneClass}`}>{slack.text}</span>}
         {preview && <Pill tone="accent">Preview</Pill>}
       </div>
       <div className="num mt-1 text-sm text-ink-3">
-        Target {formatDate(plan.targetDate, 'short')} · {dayLabel} · {Math.round(plan.loadFactor * 100)}% of your available time
+        Target {formatDate(plan.targetDate, 'short')} · {dayLabel} · {loadText(plan) === 'No time' ? 'No study time before it' : `${loadText(plan)} of your available time`}
       </div>
     </div>
   );
@@ -42,13 +46,11 @@ export function loadTone(load: number): string {
   return TOKENS.ink2;
 }
 
-export function ForecastSummary({ plan, state, preview }: { plan: Plan; state: AppState; preview: boolean }) {
+export function ForecastSummary({ plan, preview }: { plan: Plan; preview: boolean }) {
   const slack = slackCopy(plan);
-  const lecturesLeft = useMemo(() => {
-    if (plan.modules.length) return plan.modules.reduce((a, m) => a + m.remainingLectures, 0);
-    return state.lectures.filter((l) => !l.done).length;
-  }, [plan.modules, state.lectures]);
-  const sheetsLeft = useMemo(() => state.sheets.filter((x) => !x.done).length, [state.sheets]);
+  // From the plan, so archived modules are left out here as everywhere else.
+  const lecturesLeft = plan.modules.reduce((a, m) => a + m.remainingLectures, 0);
+  const sheetsLeft = plan.modules.reduce((a, m) => a + m.totalSheets - m.doneSheets, 0);
   const load = plan.loadFactor;
   const toneClass = { good: 'text-good', warn: 'text-warn', bad: 'text-bad', neutral: 'text-ink-3' }[slack.tone];
 
@@ -59,7 +61,7 @@ export function ForecastSummary({ plan, state, preview }: { plan: Plan; state: A
         {preview && <Pill tone="accent">Preview</Pill>}
       </div>
       <div className="mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <div className="num text-3xl font-semibold text-ink">{plan.finishDate ? formatDate(plan.finishDate, 'short') : 'Done'}</div>
+        <div className="num text-3xl font-semibold text-ink">{plan.finishDate ? formatDate(plan.finishDate, 'short') : plan.totals.remainingMin > 0 ? 'Not in reach' : 'Done'}</div>
         <div className={`text-sm font-medium ${toneClass}`}>{slack.text}</div>
       </div>
       <div className="mt-1 text-sm text-ink-3">
@@ -71,9 +73,9 @@ export function ForecastSummary({ plan, state, preview }: { plan: Plan; state: A
           <span className="text-ink-2">Workload</span>
           <span className="num text-ink-3">
             <span className="text-ink" style={{ color: load > 1 ? TOKENS.bad : undefined }}>
-              {Math.round(load * 100)}%
+              {loadText(plan)}
             </span>{' '}
-            of available time
+            {loadText(plan) === 'No time' ? 'before the target' : 'of available time'}
           </span>
         </div>
         <div className="relative mt-2">

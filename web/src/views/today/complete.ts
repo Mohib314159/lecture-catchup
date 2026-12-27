@@ -1,75 +1,91 @@
-/** Ticking rows on and off. Partial blocks bump manual progress (never measured coverage); whole blocks mark the item done (lecture coverage is never reset). */
-import type { ISODate } from '@core';
-import { actions, getState } from '../../state/store';
-import { ledger } from './ledger';
+/**
+ * Ticking work on and off, the one way for every page. A part of something bumps the student's own progress (never
+ * measured coverage), a whole one marks it done. What was ticked is on the ledger with the time it had, so every page
+ * shows the same finished work, and taking it back restores what there was.
+ */
+import { lectureProgress, type AppState, type ISODate, type PlanTask, type TaskKind } from '@core';
+import { actions, getState, mutate } from '../../state/store';
+import { ledger, type LedgerEntry } from './ledger';
 import type { Row } from './model';
 
 const ALMOST = 0.98;
 
-/**
- * Take back a partial lecture block ticked by hand: restore the manual fraction it replaced, but only
- * if nothing else changed it since. Measured coverage (watchedFraction) is never written from the app.
- * Completion itself always goes through setLectureDone, which never touches coverage.
- */
-export function undoLecturePartial(id: string, setTo: number, back: number) {
-  const l = getState().lectures.find((x) => x.id === id);
-  if (l && Math.abs((l.manualFraction ?? 0) - setTo) < 1e-6) actions.updateLecture(id, { manualFraction: back });
-}
+/** A block of the plan. Pass `isPartial: false` to finish the whole item. */
+export type Block = Pick<PlanTask, 'kind' | 'refId' | 'moduleId' | 'title' | 'minutes' | 'fraction' | 'isPartial' | 'late' | 'url'>;
 
 export function toggleRow(row: Row, today: ISODate) {
-  if (row.done) undo(row, today);
-  else complete(row, today);
+  if (!row.done) tickBlock(row, today);
+  else if (row.entry) takeBack(row.entry, today);
+  else if (row.kind === 'lecture') actions.setLectureDone(row.refId, false);
+  else actions.setSheetDone(row.refId, false);
 }
 
-function complete(row: Row, today: ISODate) {
-  const st = getState();
-  const prev =
-    row.kind === 'lecture'
-      ? st.lectures.find((l) => l.id === row.refId)?.manualFraction ?? 0
-      : st.sheets.find((x) => x.id === row.refId)?.progress ?? 0;
-  const after = row.isPartial ? Math.min(1, prev + row.fraction) : 1;
-  const completedItem = !row.isPartial || after >= ALMOST;
-
-  ledger.add(today, {
-    kind: row.kind,
-    refId: row.refId,
-    moduleId: row.moduleId,
-    title: row.title,
-    minutes: row.minutes,
-    fraction: row.fraction,
-    isPartial: row.isPartial,
-    completedItem,
-    prev,
-    late: row.late,
-    url: row.url,
-    at: Date.now(),
-  });
-
-  if (row.kind === 'lecture') {
-    if (completedItem) actions.setLectureDone(row.refId, true);
-    else actions.updateLecture(row.refId, { manualFraction: after });
-  } else {
-    if (completedItem) actions.setSheetDone(row.refId, true);
-    else actions.updateSheet(row.refId, { progress: after });
-  }
+/** Tick a block off. `finished` when that was the last of the item; `undo` puts everything back. */
+export function tickBlock(b: Block, today: ISODate): { finished: boolean; undo: () => void } {
+  const s = getState();
+  const lecture = b.kind === 'lecture' ? s.lectures.find((l) => l.id === b.refId) : undefined;
+  const sheet = b.kind === 'sheet' ? s.sheets.find((x) => x.id === b.refId) : undefined;
+  const item = lecture ?? sheet;
+  if (!item || item.done) return { finished: false, undo: () => undefined };
+  // A block's fraction is of what was left when the day was planned.
+  const had = lecture ? lectureProgress(lecture) : Math.min(1, Math.max(0, sheet!.progress));
+  const after = b.isPartial ? had + b.fraction * (1 - had) : 1;
+  const finished = after >= ALMOST;
+  const entry: LedgerEntry = {
+    kind: b.kind,
+    refId: b.refId,
+    moduleId: b.moduleId,
+    title: b.title,
+    minutes: b.minutes,
+    fraction: b.fraction,
+    isPartial: b.isPartial,
+    completedItem: finished,
+    prev: lecture ? (lecture.manualFraction ?? 0) : sheet!.progress,
+    set: after,
+    share: after - had,
+    late: b.late,
+    url: b.url,
+    at: Math.max(Date.now(), ...ledger.entries(today).map((e) => e.at + 1)),
+  };
+  ledger.add(today, entry);
+  if (finished) finish(b.kind, b.refId, true);
+  else mutate((st) => withPart(withProgress(st, b.kind, b.refId, after), today, b.kind, b.minutes));
+  return { finished, undo: () => takeBack(entry, today) };
 }
 
-function undo(row: Row, today: ISODate) {
-  const e = row.entry;
-  if (e) ledger.remove(today, e.at);
-  else ledger.removeRef(today, row.kind, row.refId);
-
-  if (row.kind === 'lecture') {
-    // Completion and coverage are separate: unticking never touches measured coverage. Only a partial
-    // block ticked here (which bumped manualFraction) has its share taken back off.
-    const lec = getState().lectures.find((l) => l.id === row.refId);
-    const wasCompletion = !e || !e.isPartial || e.completedItem;
-    if (lec?.done && wasCompletion) actions.setLectureDone(row.refId, false);
-    if (e?.isPartial && !e.completedItem) undoLecturePartial(row.refId, Math.min(1, e.prev + e.fraction), e.prev);
+function takeBack(e: LedgerEntry, today: ISODate) {
+  // Already taken back, here or on another page.
+  if (!ledger.entries(today).some((x) => x.at === e.at)) return;
+  ledger.remove(today, e.at);
+  if (e.completedItem) {
+    finish(e.kind, e.refId, false);
     return;
   }
-  // Sheets: progress is the app's own record. Partial block: take its share back. Whole block: restore what it was.
-  const cur = row.sheet?.progress ?? 1;
-  const back = e ? (e.isPartial ? Math.max(0, cur - e.fraction) : e.prev) : 0;
-  actions.updateSheet(row.refId, { done: false, doneAt: undefined, progress: back });
+  mutate((s) => {
+    const item = e.kind === 'lecture' ? s.lectures.find((l) => l.id === e.refId) : s.sheets.find((x) => x.id === e.refId);
+    if (!item) return s;
+    const now = 'progress' in item ? item.progress : (item.manualFraction ?? 0);
+    // Nothing else changed it since: exactly as it was. Otherwise only this block's share goes.
+    const back = Math.abs(now - (e.set ?? Math.min(1, e.prev + e.fraction))) < 1e-6 ? e.prev : Math.max(0, now - (e.share ?? e.fraction));
+    return withPart(withProgress(s, e.kind, e.refId, back), today, e.kind, -e.minutes);
+  });
+}
+
+function finish(kind: TaskKind, id: string, done: boolean) {
+  if (kind === 'lecture') actions.setLectureDone(id, done);
+  else actions.setSheetDone(id, done);
+}
+
+function withProgress(s: AppState, kind: TaskKind, id: string, to: number): AppState {
+  return kind === 'lecture'
+    ? { ...s, lectures: s.lectures.map((l) => (l.id === id ? { ...l, manualFraction: to } : l)) }
+    : { ...s, sheets: s.sheets.map((x) => (x.id === id ? { ...x, progress: to } : x)) };
+}
+
+/** Minutes ticked off in parts today, so that the planner does not fill that time again. */
+function withPart(s: AppState, date: ISODate, kind: TaskKind, minutes: number): AppState {
+  const was = s.doneParts?.date === date ? s.doneParts : { date, lecture: 0, sheet: 0 };
+  const now = { ...was, [kind]: Math.max(0, was[kind] + minutes) };
+  const { doneParts: _old, ...rest } = s;
+  return now.lecture || now.sheet ? { ...rest, doneParts: now } : rest;
 }

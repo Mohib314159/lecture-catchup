@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { MoreHorizontal } from 'lucide-react';
-import { useAppState, actions } from '../../state/store';
+import { useAppState, useModuleLeft, actions } from '../../state/store';
 import { withBackup } from '../../state/backup';
 import { replaceHash, useViewState } from '../../state/viewState';
 import { useRouteParam } from '../../router';
@@ -31,6 +31,7 @@ export default function BacklogView() {
 
   const selected = modules.find((m) => m.id === sel) ?? modules[0];
 
+  const left = useModuleLeft();
   const stats = useMemo(
     () =>
       modules.map((m) => {
@@ -77,7 +78,9 @@ export default function BacklogView() {
       <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:gap-5">
         <aside className="lg:w-[208px] 2xl:w-[248px] shrink-0">
           <div className="flex gap-2 overflow-x-auto pb-1 lg:sticky lg:top-[72px] lg:max-h-[calc(100vh-88px)] lg:-m-1 lg:flex-col lg:gap-0.5 lg:overflow-y-auto lg:p-1">
-            {stats.map(({ m, lecDone, lecTotal, shDone, shTotal, min, frac }) => {
+            {stats.map(({ m, lecDone, lecTotal, shDone, shTotal, min: work, frac }) => {
+              // What the plan has left for it, so it says what Today and Insights say.
+              const min = left.get(m.id) ?? work;
               const active = selected?.id === m.id;
               return (
                 <button

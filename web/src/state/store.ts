@@ -13,16 +13,18 @@ import {
   dropSampleForRealData,
   emptyState,
   hasSampleEntities,
-  keepPlan,
   mergeExtensionData,
   migrateState,
-  sameKeptPlan,
+  recallPlan,
+  rememberPlan,
   sampleStateWithHistory,
   SCHEMA_VERSION,
+  showPlan,
   STORAGE_KEYS,
   withModuleRemoved,
   today as todayFn,
   withLectureCompletion,
+  withSheetDone,
   type AppState,
   type ExamPrep,
   type ExtensionData,
@@ -31,6 +33,7 @@ import {
   type Plan,
   type PlanOptions,
   type ProblemSheet,
+  type SeenPlans,
   type StudySession,
   type TaskKind,
 } from '@core';
@@ -95,8 +98,9 @@ function set(next: AppState, { save = true } = {}) {
  * while sample entities remain (it stays demo data until real data replaces it or it is cleared).
  */
 function update(fn: (s: AppState) => AppState) {
-  const next = fn(state);
-  if (next === state) return;
+  const changed = fn(state);
+  if (changed === state) return;
+  const next = recallPlan(seen, state, changed, todayFn());
   set({ ...next, isSample: next.isSample === true && hasSampleEntities(next), updatedAt: new Date().toISOString() });
 }
 
@@ -133,28 +137,91 @@ export function useExtensionData(): ExtensionData | null {
   return useSyncExternalStore(subscribe, () => extensionData, () => extensionData);
 }
 
+const dayListeners = new Set<() => void>();
+let dayTimer: ReturnType<typeof setInterval> | undefined;
+const tellDay = () => dayListeners.forEach((l) => l());
+
+/**
+ * Today's date, for things on screen: a page left open past midnight, or woken the next morning, moves on to the new
+ * day by itself. Looking at the clock now and then also covers sleep, travel and clocks changing.
+ */
+export function useToday(): string {
+  return useSyncExternalStore(watchDay, todayFn, todayFn);
+}
+
+function watchDay(l: () => void) {
+  if (dayListeners.size === 0) {
+    dayTimer = setInterval(tellDay, 20_000);
+    window.addEventListener('focus', tellDay);
+    document.addEventListener('visibilitychange', tellDay);
+  }
+  dayListeners.add(l);
+  return () => {
+    dayListeners.delete(l);
+    if (dayListeners.size > 0) return;
+    clearInterval(dayTimer);
+    window.removeEventListener('focus', tellDay);
+    document.removeEventListener('visibilitychange', tellDay);
+  };
+}
+
 /** The live plan for today. Pass options for what-if simulations (does not touch stored state). */
-export function usePlan(opts?: PlanOptions, day: string = todayFn()): Plan {
+export function usePlan(opts?: PlanOptions, forDay?: string): Plan {
+  const now = useToday();
+  const day = forDay ?? now;
   const s = useAppState((x) => x);
   const key = JSON.stringify(opts ?? null);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const plan = useMemo(() => buildPlan(s, day, opts), [s, day, key]);
-  const shown = !opts && day === todayFn();
+  const plan = useMemo(() => (opts ? buildPlan(s, day, opts) : livePlan(s, day)), [s, day, key]);
+  const shown = !opts && day === now;
   useEffect(() => {
     if (shown) keepShown(s, plan);
   }, [shown, s, plan]);
   return plan;
 }
 
-let keptFor: AppState | null = null;
+/** Many parts of a page ask for the same plan at once: it is worked out once. */
+let live: { s: AppState; day: string; plan: Plan } | null = null;
+function livePlan(s: AppState, day: string): Plan {
+  if (live?.s !== s || live.day !== day) live = { s, day, plan: buildPlan(s, day) };
+  return live.plan;
+}
+
+/** Minutes left in each module, as the plan counts them (learned pace included), so every page shows the same. */
+export function useModuleLeft(): Map<string, number> {
+  const plan = usePlan();
+  return useMemo(() => new Map(plan.modules.map((m) => [m.moduleId, m.remainingLectureMin + m.remainingSheetMin])), [plan]);
+}
+
+const SEEN_KEY = 'lc:plans-seen';
+/** The plans shown today (core/seen.ts), on this device only: un-ticking brings back the one there was. */
+let seen: SeenPlans | null = loadSeen();
+
+function loadSeen(): SeenPlans | null {
+  try {
+    const s = JSON.parse(localStorage.getItem(SEEN_KEY) ?? 'null') as SeenPlans | null;
+    return s && typeof s.day === 'string' && Array.isArray(s.plans) ? s : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveSeen(next: SeenPlans | null) {
+  seen = next;
+  try {
+    if (next) localStorage.setItem(SEEN_KEY, JSON.stringify(next));
+    else localStorage.removeItem(SEEN_KEY);
+  } catch {
+    /* full or blocked: remembered until the page closes */
+  }
+}
 
 /** Remember the plan as it was shown. Not an edit: `updatedAt` stays, so it never wins over a real change elsewhere. */
 function keepShown(s: AppState, plan: Plan) {
-  if (s !== state || s === keptFor) return;
-  const kept = keepPlan(s, plan);
-  // Once per change of state, whatever the planner answers next.
-  keptFor = sameKeptPlan(s.kept, kept) ? s : { ...s, kept };
-  if (keptFor !== s) set(keptFor);
+  if (s !== state) return;
+  const shown = showPlan(seen, s, plan);
+  if (shown.seen !== seen) saveSeen(shown.seen);
+  if (shown.state !== s) set(shown.state);
 }
 
 /* ------------------------------------------------------------------ */
@@ -188,7 +255,7 @@ async function readExtension() {
     captures: got[STORAGE_KEYS.captures] ?? [],
     echoCourseMap: got[STORAGE_KEYS.echoCourseMap] ?? {},
   };
-  const merged = withExtensionData(state, extensionData);
+  const merged = recallPlan(seen, state, withExtensionData(state, extensionData), todayFn());
   // Only write back when the merge changed something, so two open app windows do not ping-pong.
   set(merged, { save: merged !== state || !stored || storedOld });
 }
@@ -244,7 +311,7 @@ if (!isExtension) {
         /* ignore */
       }
     }
-    set(withExtensionData(state, ext));
+    set(recallPlan(seen, state, withExtensionData(state, ext), todayFn()));
   });
 }
 
@@ -360,13 +427,14 @@ export const actions = {
   removeSheet(id: string) {
     update((s) => ({ ...s, sheets: s.sheets.filter((x) => x.id !== id) }));
   },
+  /** Unticking gives a part-done sheet the share it had. */
   setSheetDone(id: string, done: boolean) {
-    update((s) => ({
-      ...s,
-      sheets: s.sheets.map((x) =>
-        x.id === id ? { ...x, done, progress: done ? 1 : x.progress >= 1 ? 0 : x.progress, doneAt: done ? nowISO() : undefined } : x,
-      ),
-    }));
+    const at = nowISO();
+    update((s) => {
+      const cur = s.sheets.find((x) => x.id === id);
+      if (!cur || cur.done === done) return s;
+      return { ...s, sheets: s.sheets.map((x) => (x === cur ? withSheetDone(x, done, at) : x)) };
+    });
   },
 
   /* work log */
@@ -410,6 +478,7 @@ export const actions = {
       const { kept: _old, ...rest } = s;
       return kept ? { ...rest, kept } : rest;
     });
+    saveSeen(kept ? rememberPlan(seen, state, todayFn()) : null);
   },
   setExamPrep(moduleId: string, prep: ExamPrep) {
     update((s) => ({ ...s, exams: { ...s.exams, [moduleId]: prep } }));

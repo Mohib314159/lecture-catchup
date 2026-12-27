@@ -3,6 +3,7 @@ import type { Lecture, Plan, ProblemSheet } from '@core';
 import type { TimerSnapshot } from '../../../state/timer';
 import type { SessionSnapshot } from '../../../state/session';
 import type { Row, TodayModel } from '../model';
+import { extraADay } from '../../../lib/progress';
 import { caughtUpHero, dayDoneHero, numberParts, sessionHero, taskHero } from './hero';
 import { finishWords, overWords, totalsWords } from './words';
 
@@ -79,6 +80,16 @@ describe('a session, a finished day, nothing left', () => {
     expect(sessionHero(snap({}), 'Algebra', '#5FC9B1')).toMatchObject({ place: 'Studying now. Algebra', clock: { text: '10:00' }, primary: { label: 'Back to it' }, links: [{ label: 'Pause' }] });
     expect(sessionHero(snap({ phase: 'break' }), 'Algebra', '')).toMatchObject({ color: undefined, place: 'On a break. Algebra', primary: { label: 'Resume' }, links: [] });
     expect(sessionHero(snap({ phase: 'transition' }), '', '')).toMatchObject({ place: 'Choose what is next' });
+  });
+  it('an empty day says why it is empty', () => {
+    const say = (empty: 'off' | 'free' | 'no-hours') => dayDoneHero({ doneMin: 0, count: 0, empty });
+    expect(say('off').detail).toBe('This is a day off in your availability.');
+    expect(say('free').detail).toBe('');
+    expect(say('no-hours')).toMatchObject({ detail: 'No study time is set, so nothing can be planned.', primary: { label: 'Set your hours' } });
+  });
+  it('a target that has gone does not ask for more hours than a day has', () => {
+    expect(extraADay({ extraMinPerDayNeeded: 97 * 60 })).toBe(0);
+    expect(extraADay({ extraMinPerDayNeeded: 45.2 })).toBe(45);
   });
   it('a day off is not called finished', () => {
     expect(dayDoneHero({ doneMin: 0, count: 0 })).toMatchObject({ title: 'Nothing planned today', primary: undefined });

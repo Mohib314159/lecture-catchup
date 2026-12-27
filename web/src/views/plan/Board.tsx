@@ -172,8 +172,8 @@ function DayColumn({ day, today, weekLabel, modules, parts, done, override, onOp
             {formatDate(day.date, 'short').slice(4)}
           </h3>
           <div className="flex items-center gap-1">
-            <span className={`num text-xs ${over ? 'text-bad' : 'text-ink-3'}`}>
-              {off ? '' : `${formatMin(planned)} / ${formatMin(cap)}`}
+            <span className={`num text-xs ${over && !off ? 'text-bad' : 'text-ink-3'}`}>
+              {off ? (planned > 0 ? formatMin(planned) : '') : `${formatMin(planned)} / ${formatMin(cap)}`}
             </span>
             <Tooltip content={markedOff ? 'Restore this day' : 'Make this a day off'} side="bottom">
               <button
@@ -203,11 +203,16 @@ function DayColumn({ day, today, weekLabel, modules, parts, done, override, onOp
             {formatMin(day.busyMin)} in your calendar
           </div>
         ) : null}
+        {day.revisitMin ? (
+          <a href="#/revisit" className="num mt-1.5 block text-2xs text-ink-3 hover:text-ink" title="Questions due for another look, already taken out of this day">
+            {formatMin(day.revisitMin)} to revisit
+          </a>
+        ) : null}
       </header>
 
       <div className="flex flex-1 flex-col gap-1.5 px-2 pb-2">
         {off ? (
-          <div className="mx-1 flex flex-1 flex-col items-center justify-center rounded-md border border-dashed border-line/80 py-8 text-center">
+          <div className={`mx-1 flex flex-col items-center justify-center rounded-md border border-dashed border-line/80 text-center ${day.tasks.length ? 'py-4' : 'flex-1 py-8'}`}>
             <Moon size={15} strokeWidth={1.75} className="text-ink-4" />
             <div className="mt-2 text-sm text-ink-2">{day.busyMin && !markedOff ? 'Calendar is full' : 'Day off'}</div>
             {markedOff && (
@@ -218,11 +223,11 @@ function DayColumn({ day, today, weekLabel, modules, parts, done, override, onOp
           </div>
         ) : day.tasks.length === 0 ? (
           <div className="mx-1 rounded-md border border-dashed border-line/80 py-6 text-center text-sm text-ink-3">Nothing planned</div>
-        ) : (
-          day.tasks.map((t) => (
-            <TaskCard key={t.id} task={t} module={modules.get(t.moduleId)} part={parts.get(t.id)} done={done?.has(t.id)} onOpen={onOpenTask} onQuickDone={onQuickDone} />
-          ))
-        )}
+        ) : null}
+        {/* A day off keeps what was finished on it. */}
+        {day.tasks.map((t) => (
+          <TaskCard key={t.id} task={t} module={modules.get(t.moduleId)} part={parts.get(t.id)} done={done?.has(t.id)} onOpen={onOpenTask} onQuickDone={onQuickDone} />
+        ))}
         {!off && day.tasks.length > 0 && free >= 15 && (
           <div className="num px-1 pt-0.5 text-xs text-ink-3">{formatMin(free)} free</div>
         )}

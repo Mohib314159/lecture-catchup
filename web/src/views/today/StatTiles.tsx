@@ -22,11 +22,13 @@ export function Overview({ s, loggedTodayMin }: { s: TodayStats; loggedTodayMin:
 
   let finishSub: string;
   let finishTone: 'warn' | undefined;
-  if (!s.finishDate) {
-    finishSub = `Needs +${formatMin(s.extraMinPerDay)} a day for ${formatDate(s.targetDate, 'short')}`;
+  if (!s.finishDate && s.leftMin <= 0) finishSub = 'Nothing left';
+  else if (!s.finishDate) {
+    finishSub = s.extraMinPerDay > 0 ? `Needs +${formatMin(s.extraMinPerDay)} a day for ${formatDate(s.targetDate, 'short')}` : 'Needs more time';
     finishTone = 'warn';
   } else if (!s.feasible) {
-    finishSub = `Target ${formatDate(s.targetDate, 'short')}: +${formatMin(s.extraMinPerDay)} a day`;
+    const over = s.marginDays && s.marginDays < 0 ? `${plural(-s.marginDays, 'day')} after your target` : `Target ${formatDate(s.targetDate, 'short')}`;
+    finishSub = s.extraMinPerDay > 0 ? `Target ${formatDate(s.targetDate, 'short')}: +${formatMin(s.extraMinPerDay)} a day` : over;
     finishTone = 'warn';
   } else if (s.marginDays && s.marginDays > 0) {
     finishSub = `${plural(s.marginDays, 'day')} before your target`;
@@ -42,7 +44,7 @@ export function Overview({ s, loggedTodayMin }: { s: TodayStats; loggedTodayMin:
   return (
     <dl className="grid grid-cols-2 gap-x-8 gap-y-6 sm:grid-cols-3" aria-label="Overview">
       <Fig label="Left overall" value={formatHours(s.leftMin)} sub={left || 'Nothing left'} />
-      <Fig label="Finish" value={s.finishDate ? formatDate(s.finishDate, 'short') : 'Not in reach'} sub={finishSub} tone={finishTone} />
+      <Fig label="Finish" value={s.finishDate ? formatDate(s.finishDate, 'short') : s.leftMin > 0 ? 'Not in reach' : 'Done'} sub={finishSub} tone={finishTone} />
       <Fig label="Logged today" value={formatMin(loggedTodayMin)} sub="Timer and logged sessions" />
       <Fig
         label="Studied this week"

@@ -21,6 +21,7 @@ import { timer, useTimer } from '../../state/timer';
 import { fuzzy } from '../../lib/fuzzy';
 import { formatClock, formatMin } from '../../lib/format';
 import { nextTask } from '../../lib/progress';
+import { tickBlock } from '../../views/today/complete';
 import { toast } from '../../lib/toast';
 import { ui, useOpenPanel } from '../../lib/ui';
 import { navigate } from '../../router';
@@ -88,32 +89,11 @@ function downloadExport() {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-/** Mark a plan task done. Partial blocks advance the item's progress by the block's fraction. */
+/** Mark a plan task done, the same way as on Today. */
 function completeTask(t: PlanTask) {
-  const s = getState();
-  if (t.kind === 'lecture') {
-    const l = s.lectures.find((x) => x.id === t.refId);
-    if (!l) return;
-    const before = { done: l.done, manualFraction: l.manualFraction, doneAt: l.doneAt };
-    const next = t.isPartial ? Math.min(1, (l.manualFraction ?? 0) + t.fraction) : 1;
-    if (next >= 0.999) actions.setLectureDone(l.id, true);
-    else actions.updateLecture(l.id, { manualFraction: next });
-    toast(next >= 0.999 ? `${taskLabel(s, t)} marked done` : `${taskLabel(s, t)}: ${Math.round(next * 100)}% done`, {
-      label: 'Undo',
-      run: () => actions.updateLecture(l.id, before),
-    });
-  } else {
-    const x = s.sheets.find((y) => y.id === t.refId);
-    if (!x) return;
-    const before = { done: x.done, progress: x.progress, doneAt: x.doneAt };
-    const next = t.isPartial ? Math.min(1, x.progress + t.fraction) : 1;
-    if (next >= 0.999) actions.setSheetDone(x.id, true);
-    else actions.updateSheet(x.id, { progress: next });
-    toast(next >= 0.999 ? `${taskLabel(s, t)} marked done` : `${taskLabel(s, t)}: ${Math.round(next * 100)}% done`, {
-      label: 'Undo',
-      run: () => actions.updateSheet(x.id, before),
-    });
-  }
+  const label = taskLabel(getState(), t);
+  const { finished, undo } = tickBlock(t, todayFn());
+  toast(finished ? `${label} marked done` : `${label}: part done`, { label: 'Undo', run: undo });
 }
 
 export function CommandPalette() {

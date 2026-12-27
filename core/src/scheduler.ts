@@ -56,7 +56,8 @@ import type {
 } from './types';
 import { addDays, diffDays, targetDateOf, weekday } from './dates';
 import { itemKey, keptPlanKey, replan, type ReplanItem } from './replan';
-import { computeVelocity, lectureBaseMin, lectureRemainingMin, sheetRemainingMin } from './velocity';
+import { revisitMinutes } from './revisit';
+import { computeVelocity, lectureDoneMin, lectureRemainingMin, sheetDoneMin, sheetRemainingMin } from './velocity';
 
 const EPS = 0.5; // minutes
 const PRIORITY_WEIGHT: Record<1 | 2 | 3, number> = { 1: 0.8, 2: 1, 3: 1.3 };
@@ -127,9 +128,15 @@ export function parsePlanTaskId(id: string): { kind: TaskKind; refId: string; da
   return m ? { kind: m[1] as TaskKind, refId: m[2], date: m[3] } : null;
 }
 
-function isoDateOf(dt?: string): ISODate | undefined {
+/** Minutes of today that went on parts of things ticked off (whole ones are in the plan's first day). */
+export function partsDoneMin(state: Pick<AppState, 'doneParts'>, today: ISODate): Record<TaskKind, number> {
+  const p = state.doneParts?.date === today ? state.doneParts : undefined;
+  return { lecture: validMinutes(p?.lecture) ? p!.lecture : 0, sheet: validMinutes(p?.sheet) ? p!.sheet : 0 };
+}
+
+/** The local calendar date of a full timestamp (doneAt). */
+export function isoDateOf(dt?: string): ISODate | undefined {
   if (!dt) return undefined;
-  // doneAt is a full ISO timestamp; convert to the local calendar date.
   const d = new Date(dt);
   if (Number.isNaN(d.getTime())) return dt.slice(0, 10);
   const y = d.getFullYear();
@@ -200,6 +207,11 @@ function layOut(state: AppState, today: ISODate, opts: PlanOptions, keep: boolea
     caps.push(net);
     busyMins.push(gross - net);
   }
+  // A short day is for what was picked for it, so nothing is taken off that one.
+  const revisitMins = settings.countRevisit
+    ? revisitMinutes(state, today, settings.countRevisit, mvd ? [0, ...caps.slice(1)] : caps, (id) => velocity[id]?.sheet ?? 1)
+    : [];
+  revisitMins.forEach((min, i) => (caps[i] -= min));
   const prefix: number[] = [0];
   for (const c of caps) prefix.push(prefix[prefix.length - 1] + c);
   /** Capacity summed over day indexes [from, to], inclusive, clamped to the horizon. */
@@ -304,14 +316,16 @@ function layOut(state: AppState, today: ISODate, opts: PlanOptions, keep: boolea
   for (const l of lectures) {
     const m = moduleById.get(l.moduleId);
     if (!m || !l.done || isoDateOf(l.doneAt) !== today) continue;
-    const base = lectureBaseMin(l, m, speedOf(m));
-    day0Done.push(task(today, 'lecture', l.id, m.id, l.title, Number.isFinite(base) ? base : 0, 1, false, l.url));
+    const min = lectureDoneMin(l, m, vOf(m.id).lecture, speedOf(m));
+    if (min !== null) day0Done.push(task(today, 'lecture', l.id, m.id, l.title, min, 1, false, l.url));
   }
   for (const s of sheets) {
     const m = moduleById.get(s.moduleId);
     if (!m || !s.done || isoDateOf(s.doneAt) !== today) continue;
-    day0Done.push(task(today, 'sheet', s.id, m.id, s.title, validMinutes(s.estMin) ? s.estMin : 0, 1, false, s.url));
+    day0Done.push(task(today, 'sheet', s.id, m.id, s.title, sheetDoneMin(s, vOf(m.id).sheet), 1, false, s.url));
   }
+
+  const parts = partsDoneMin(state, today);
 
   /* ---------------- pinned tasks (minimum viable day) ---------------- */
 
@@ -340,9 +354,10 @@ function layOut(state: AppState, today: ISODate, opts: PlanOptions, keep: boolea
     const overTarget = diffDays(targetDate, date) > 0;
     const day: PlanDay = { date, tasks: [], lectureMin: 0, sheetMin: 0, capacityMin: cap, overTarget };
     if (busyMins[i] > 0) day.busyMin = round(busyMins[i]);
+    if (revisitMins[i] >= 1) day.revisitMin = round(revisitMins[i]);
 
-    let usedL = 0;
-    let usedS = 0;
+    let usedL = i === 0 ? parts.lecture : 0;
+    let usedS = i === 0 ? parts.sheet : 0;
     if (i === 0) {
       for (const t of day0Done) {
         day.tasks.push(t);
@@ -353,7 +368,7 @@ function layOut(state: AppState, today: ISODate, opts: PlanOptions, keep: boolea
 
     if (lecLeft + sheetLeft <= EPS) {
       if (day.tasks.length) {
-        finalizeDay(day);
+        finalizeDay(day, isDoneTask, keep);
         days.push(day);
       }
       break;
@@ -433,7 +448,7 @@ function layOut(state: AppState, today: ISODate, opts: PlanOptions, keep: boolea
       if (overTarget) scheduledAfterTarget += newWork;
     }
 
-    finalizeDay(day);
+    finalizeDay(day, isDoneTask, keep);
     days.push(day);
 
     // Stuck: sheets remain but can never unlock and no lectures are left to plan.
@@ -507,12 +522,17 @@ function layOut(state: AppState, today: ISODate, opts: PlanOptions, keep: boolea
       remainingLectureMin: round(ms.remainingLectureMinAtStart),
       totalSheets: ss.length,
       doneSheets: ss.filter((s) => s.done).length,
-      remainingSheetMin: round(sheetsLeft.filter((w) => w.module.id === m.id).reduce((a, w) => a + w.total, 0)),
+      // The two always add up to the rounded whole, so no page is a minute out.
+      remainingSheetMin: round(ms.remainingLectureMinAtStart + sheetsLeft.filter((w) => w.module.id === m.id).reduce((a, w) => a + w.total, 0)) - round(ms.remainingLectureMinAtStart),
       finishDate: ms.lastTaskDate,
       // On track only if all of the module's work is planned and lands by the target.
       onTrack: unplanned > EPS ? false : ms.lastTaskDate === null ? true : diffDays(ms.lastTaskDate, targetDate) >= 0,
     };
   });
+
+  // Time already used today is not time left: ticking work off as planned must not look like more slack.
+  const usedToday = parts.lecture + parts.sheet + day0Done.reduce((n, t) => n + t.minutes, 0);
+  const capLeft = Math.max(0, capToTarget - Math.min(caps[0] ?? 0, usedToday));
 
   return {
     generatedFor: today,
@@ -526,10 +546,10 @@ function layOut(state: AppState, today: ISODate, opts: PlanOptions, keep: boolea
     totals: {
       remainingMin: round(remainingMin),
       remainingLectureMin: round(remainingLectureMin),
-      remainingSheetMin: round(remainingSheetMin),
-      capacityToTargetMin: round(capToTarget),
+      remainingSheetMin: round(remainingMin) - round(remainingLectureMin),
+      capacityToTargetMin: round(capLeft),
     },
-    loadFactor: capToTarget > 0 ? remainingMin / capToTarget : remainingMin > 0 ? 99 : 0,
+    loadFactor: capLeft > 0 ? remainingMin / capLeft : remainingMin > 0 ? 99 : 0,
     warnings,
     unscheduled,
   };
@@ -558,7 +578,7 @@ function layOut(state: AppState, today: ISODate, opts: PlanOptions, keep: boolea
       })),
     ];
     const free = [...caps];
-    free[0] = Math.max(0, free[0] - day0Done.reduce((n, t) => n + t.minutes, 0));
+    free[0] = Math.max(0, free[0] - parts.lecture - parts.sheet - day0Done.reduce((n, t) => n + t.minutes, 0));
     let kept = state.kept!.items.map(([key, date, min]) => ({ key, day: diffDays(today, date), min })).filter((b) => Number.isInteger(b.day) && b.min > 0);
     if (mvd) {
       // Today is what was chosen for the short day; the rest of today's work has to find another one.
@@ -878,18 +898,22 @@ function dayTargets(
   return [L1 + extra * fl, S1 + extra * (1 - fl)];
 }
 
-function finalizeDay(day: PlanDay) {
-  // Read like a real day: lectures first, grouped by module in first-appearance order, then sheets.
+function finalizeDay(day: PlanDay, isDone: (t: PlanTask) => boolean, keep: boolean) {
+  // Read like a real day: lectures first, grouped by module in first-appearance order, then sheets. Finished work goes
+  // ahead of it all. A new day carries on with the module just worked on; a kept one stays in the order it was shown.
+  const done = new Set(day.tasks.filter(isDone));
   const firstSeen = new Map<string, number>();
   day.tasks.forEach((t, i) => {
     const k = `${t.kind}:${t.moduleId}`;
-    if (!firstSeen.has(k)) firstSeen.set(k, i);
+    if (!(keep && done.has(t)) && !firstSeen.has(k)) firstSeen.set(k, i);
   });
   const pos = new Map(day.tasks.map((t, i) => [t, i]));
+  const group = (t: PlanTask) => (done.has(t) ? -1 : firstSeen.get(`${t.kind}:${t.moduleId}`)!);
   day.tasks.sort(
     (a, b) =>
+      Number(done.has(b)) - Number(done.has(a)) ||
       (a.kind === b.kind ? 0 : a.kind === 'lecture' ? -1 : 1) ||
-      firstSeen.get(`${a.kind}:${a.moduleId}`)! - firstSeen.get(`${b.kind}:${b.moduleId}`)! ||
+      group(a) - group(b) ||
       pos.get(a)! - pos.get(b)!,
   );
   const raw = day.tasks.map((t) => t.minutes);

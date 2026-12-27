@@ -17,7 +17,12 @@ import {
   diffDays,
   lectureRemainingMin,
   sheetRemainingMin,
+  recallPlan,
+  showPlan,
+  withLectureCompletion,
+  withSheetDone,
   type AppState,
+  type SeenPlans,
   type Lecture,
   type Module,
   type Plan,
@@ -512,5 +517,85 @@ describe('a kept plan (minimum-disruption replanning)', () => {
       const bad = { ...s, kept: { key, items } as unknown as AppState['kept'] };
       checkInvariants(bad, buildPlan(bad, TODAY), 'damaged', SLACK);
     }
+  });
+});
+
+describe('taking something back', () => {
+  const NOW = `${TODAY}T10:00:00.000Z`;
+  /** What the dashboard does with a state: the plan on screen, kept and remembered (web/src/state/store.ts). */
+  function dashboard(start: AppState) {
+    let s = start;
+    let seen: SeenPlans | null = null;
+    const show = () => {
+      for (let i = 0; i < 2; i++) ({ state: s, seen } = showPlan(seen, s, buildPlan(s, TODAY)));
+      return buildPlan(s, TODAY);
+    };
+    return {
+      show,
+      get state() {
+        return s;
+      },
+      change(fn: (s: AppState) => AppState) {
+        s = recallPlan(seen, s, fn(s), TODAY);
+        return show();
+      },
+      forget: () => (seen = null),
+    };
+  }
+  const setDone = (id: string, done: boolean) => (s: AppState): AppState => ({
+    ...s,
+    lectures: s.lectures.map((l) => (l.id === id ? withLectureCompletion(l, done, 'app', NOW) : l)),
+    sheets: s.sheets.map((x) => (x.id === id ? withSheetDone(x, done, NOW) : x)),
+  });
+
+  it('gives back exactly the plan there was: ticks, parts, days off, short days, settings (100 random states)', { timeout: 30_000 }, () => {
+    for (let seed = 1; seed <= 100; seed++) {
+      const r = rng(seed + 9000);
+      const pick = <T,>(xs: T[]): T | undefined => xs[Math.floor(r() * xs.length)];
+      const d = dashboard(randomState(seed));
+      const first = d.show();
+      const open = [...allTasks(first).map((t) => t.refId), ...d.state.lectures.filter((l) => !l.done).map((l) => l.id)];
+      const changes: [string, (s: AppState) => AppState, (s: AppState) => AppState][] = [];
+      // From today's list, from anywhere (Backlog), or half of a sheet.
+      for (const id of [first.days[0]?.tasks[0]?.refId, pick(open), pick(open)]) if (id && !changes.some(([n]) => n === id)) changes.push([id, setDone(id, true), setDone(id, false)]);
+      const part = pick(d.state.sheets.filter((x) => !x.done && !changes.some(([n]) => n === x.id)));
+      const share = (p?: number) => (s: AppState) => ({ ...s, sheets: s.sheets.map((x) => (x.id === part!.id ? { ...x, progress: p ?? part!.progress } : x)) });
+      if (part) changes.push(['part', share(part.progress + 0.3), share()]);
+      const av = d.state.availability;
+      const off = addDays(TODAY, Math.floor(r() * 8));
+      changes.push(['day off', (s) => ({ ...s, availability: { ...s.availability, overrides: { ...s.availability.overrides, [off]: 0 } } }), (s) => ({ ...s, availability: { ...av } })]);
+      const weeks = d.state.settings.targetWeeks;
+      changes.push(['target', (s) => ({ ...s, settings: { ...s.settings, targetWeeks: weeks + 1 } }), (s) => ({ ...s, settings: { ...s.settings, targetWeeks: weeks } })]);
+      changes.sort(() => r() - 0.5);
+      // Done one after another and taken back in the opposite order: every plan on the way back is one already seen.
+      const plans = [first];
+      for (const [, go] of changes) plans.push(d.change(go));
+      for (const [name, , back] of [...changes].reverse()) {
+        plans.pop();
+        expect(d.change(back), `seed ${seed}: ${name}`).toEqual(plans[plans.length - 1]);
+      }
+    }
+  });
+
+  it("un-ticked in any order, even the next time the app is opened, today's work goes back where it was", { timeout: 30_000 }, () => {
+    let checked = 0;
+    const different: number[] = [];
+    for (let seed = 1; seed <= 120; seed++) {
+      const r = rng(seed + 500);
+      const d = dashboard(randomState(seed));
+      const first = d.show();
+      const today = first.days[0]?.date === TODAY ? first.days[0].tasks.filter((t) => !t.isPartial).map((t) => t.refId) : [];
+      if (today.length < 2) continue;
+      checked++;
+      for (const id of today) d.change(setDone(id, true));
+      for (const id of [...today].sort(() => r() - 0.5)) {
+        d.forget();
+        d.change(setDone(id, false));
+      }
+      const order = (p: Plan) => p.days[0].tasks.map((t) => t.refId);
+      if (order(d.show()).join() !== order(first).join()) different.push(seed);
+    }
+    expect(different).toEqual([]);
+    expect(checked).toBeGreaterThan(60);
   });
 });

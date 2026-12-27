@@ -1,4 +1,5 @@
 /** Pure helpers for the Plan view: what-if drafts, fixes for an infeasible plan, task part numbers. */
+import { formatDate } from '../../lib/format';
 import type { Row } from '../today/model';
 import {
   buildPlan,
@@ -144,6 +145,18 @@ export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n ==
 export function slackDays(plan: Plan): number | null {
   if (!plan.finishDate) return null;
   return diffDays(plan.finishDate, plan.targetDate);
+}
+
+/** The finish date in words. Without one, work that cannot be planned is not the same as no work. */
+export function finishText(plan: Plan): string {
+  if (plan.finishDate) return `Finish ${formatDate(plan.finishDate, 'short')}`;
+  return plan.totals.remainingMin > 0 ? 'Finish not in reach' : 'Nothing left to plan';
+}
+
+/** The work left against the time there is until the target. */
+export function loadText(plan: Plan): string {
+  if (plan.totals.remainingMin <= 0) return '0%';
+  return plan.totals.capacityToTargetMin > 0 ? `${Math.round(plan.loadFactor * 100)}%` : 'No time';
 }
 
 /* ------------------------------------------------------------------ */

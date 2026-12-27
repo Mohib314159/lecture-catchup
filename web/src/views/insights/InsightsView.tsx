@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
-import { computeVelocity, today as todayFn } from '@core';
-import { useAppState, useExtensionData, usePlan } from '../../state/store';
+import { computeVelocity } from '@core';
+import { useAppState, useExtensionData, usePlan, useToday } from '../../state/store';
 import { formatMin, pct } from '../../lib/format';
 import { Stat } from '../../components/ui';
 import { BurndownChart } from './BurndownChart';
@@ -24,7 +24,7 @@ export default function InsightsView() {
   const state = useAppState((s) => s);
   const ext = useExtensionData();
   const plan = usePlan();
-  const today = todayFn();
+  const today = useToday();
 
   const velocity = useMemo(() => computeVelocity(state), [state]);
   const remaining = remainingNow(plan, state, velocity);

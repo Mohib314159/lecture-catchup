@@ -1,4 +1,4 @@
-import type { AppState, Lecture, Module, ModuleId, ProblemSheet, Velocity } from './types';
+import type { AppState, CompletionSource, Lecture, Module, ModuleId, ProblemSheet, Velocity } from './types';
 
 /** Minutes to study a lecture from scratch at the module's speed, before any learned pace. */
 export function lectureBaseMin(l: Lecture, m: Module, speed = m.playbackSpeed): number {
@@ -24,6 +24,34 @@ export function lectureRemainingMin(l: Lecture, m: Module, v = 1, speed = m.play
 export function sheetRemainingMin(s: ProblemSheet, v = 1): number {
   if (s.done) return 0;
   return Math.max(0, s.estMin) * (1 - clamp01(s.progress)) * v;
+}
+
+/** Sources that say a lecture was watched before, rather than that it was watched now. */
+const BEFORE: ReadonlySet<CompletionSource | undefined> = new Set(['bulk', 'import']);
+
+/**
+ * The part of a day that finishing this lecture took, for a lecture finished that day. One ticked in the app counts
+ * the time it still had left, one finished on the recording all of it; null for "done through lecture 20" and imports, which are records and not a day's work.
+ */
+export function lectureDoneMin(l: Lecture, m: Module, v = 1, speed = m.playbackSpeed): number | null {
+  const source = l.completion?.source;
+  if (BEFORE.has(source)) return null;
+  const base = lectureBaseMin(l, m, speed);
+  if (!Number.isFinite(base)) return 0;
+  return source === 'app' ? base * (1 - lectureProgress(l)) * v : base;
+}
+
+/** The same for a sheet: what was left of it when it was ticked. */
+export function sheetDoneMin(s: ProblemSheet, v = 1): number {
+  return s.estMin > 0 ? s.estMin * (1 - clamp01(s.progressBefore ?? 0)) * v : 0;
+}
+
+/** A sheet ticked or unticked. Unticking gives a part-done sheet the share it had. */
+export function withSheetDone(s: ProblemSheet, done: boolean, at: string): ProblemSheet {
+  if (s.done === done) return s;
+  const { progressBefore, doneAt: _at, ...rest } = s;
+  if (!done) return { ...rest, done, progress: progressBefore ?? (s.progress >= 1 ? 0 : s.progress) };
+  return { ...rest, done, progress: 1, doneAt: at, ...(s.progress > 0 && s.progress < 1 ? { progressBefore: s.progress } : {}) };
 }
 
 export function clamp01(x: number): number {

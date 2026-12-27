@@ -4,8 +4,9 @@ import { ArrowRight, X } from 'lucide-react';
 import { diffDays, targetDateOf, type AppState, type Plan, type WeeklyMinutes } from '@core';
 import { ModuleDot } from '../../components/ui';
 import { formatDate, formatMin } from '../../lib/format';
+import { extraADay } from '../../lib/progress';
 import { Slider, Stepper } from './controls';
-import { activeModules, avgPerDay, baseDraft, formatWeeks, plural, type Draft, type DraftDiff, type DraftEdits } from './simulate';
+import { activeModules, avgPerDay, baseDraft, finishText, formatWeeks, loadText, plural, type Draft, type DraftDiff, type DraftEdits } from './simulate';
 
 interface Props {
   state: AppState;
@@ -316,10 +317,10 @@ function DiffSummary({ current, sim, dirty }: { current: Plan; sim: Plan; dirty:
           <span className="num text-ink">{formatDate(b, 'short')}</span> <span className={`num ${deltaTone}`}>({deltaText})</span>
         </div>
       ) : (
-        <div className="mt-2 text-sm text-ink-2">{b ? `Finish ${formatDate(b, 'short')}` : 'Nothing left to plan'}</div>
+        <div className="mt-2 text-sm text-ink-2">{finishText(sim)}</div>
       )}
       <div className="mt-3 grid grid-cols-2 gap-3">
-        <Delta label="Workload" from={`${loadA}%`} to={`${loadB}%`} better={loadB < loadA} worse={loadB > loadA} />
+        <Delta label="Workload" from={loadText(current)} to={loadText(sim)} better={loadB < loadA} worse={loadB > loadA} />
         <Delta
           label="Target"
           from={formatDate(current.targetDate, 'short')}
@@ -335,7 +336,7 @@ function DiffSummary({ current, sim, dirty }: { current: Plan; sim: Plan; dirty:
             ? `Fits, with ${plural(simSlack, 'day')} spare.`
             : simSlack === 0
               ? 'Fits, finishing on the target day.'
-              : `Still ${plural(-simSlack, 'day')} past the target${sim.extraMinPerDayNeeded > 0 ? `; needs ${formatMin(sim.extraMinPerDayNeeded)} more a day.` : '.'}`}
+              : `Still ${plural(-simSlack, 'day')} past the target${extraADay(sim) > 0 ? `; needs ${formatMin(extraADay(sim))} more a day.` : '.'}`}
         </div>
       )}
     </div>

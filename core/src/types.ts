@@ -150,6 +150,8 @@ export interface ProblemSheet {
   solutionRevealedAt?: ISODateTime;
   /** The lecture-notes document (and page) most relevant to this sheet. A manual choice is never replaced. */
   notesLink?: NotesLink;
+  /** `progress` when the sheet was ticked part way through, so that unticking gives it back. */
+  progressBefore?: number;
 }
 
 /** A lecture or sheet's most relevant lecture-notes PDF, found automatically or chosen by the user. */
@@ -297,6 +299,8 @@ export interface PlanSettings {
   minChunkMin: number;
   /** Aim to finish this many days before the target date. */
   bufferDays: number;
+  /** Questions due for another look take time in the plan. The value is how many days after the last attempt they come back. Absent: not counted. */
+  countRevisit?: number;
 }
 
 export type TaskKind = 'lecture' | 'sheet';
@@ -623,6 +627,8 @@ export interface AppState {
   isSample?: boolean;
   /** Last time the user changed anything. Used to sync the website and the extension (newest wins). */
   updatedAt?: ISODateTime;
+  /** Minutes of part-done blocks ticked off on `date`: they used some of that day's time, though nothing is finished. */
+  doneParts?: { date: ISODate; lecture: number; sheet: number };
 }
 
 /* ------------------------------------------------------------------ */
@@ -666,6 +672,8 @@ export interface PlanDay {
   overTarget: boolean;
   /** Calendar busy minutes already taken off `capacityMin` (set only when > 0). */
   busyMin?: number;
+  /** Minutes for questions due for another look, already taken off `capacityMin` (set only when > 0). */
+  revisitMin?: number;
 }
 
 /** An unfinished item (or the part of one) that the plan could not place. */
