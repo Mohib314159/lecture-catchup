@@ -42,7 +42,7 @@ export function itemsToLines(items: readonly RawItem[]): PageLines['lines'] {
     for (const s of sorted) {
       if (text && s.x - prevEnd > 1 && !text.endsWith(' ') && !s.str.startsWith(' ')) text += ' ';
       text += s.str;
-      prevEnd = s.x + s.w;
+      prevEnd = s.right ?? s.x + s.w;
     }
     const ends = sorted.flatMap((s) => (s.right === undefined ? [] : [s.right]));
     return { text, x: sorted[0].x, y: r.y, size: Math.max(...sorted.map((s) => s.size)), ...(ends.length ? { right: Math.max(...ends) } : {}) };
