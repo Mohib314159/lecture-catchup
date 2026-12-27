@@ -8,7 +8,8 @@
 import { useSyncExternalStore } from 'react';
 import { toISODate, type AppState, type ISODateTime } from '@core';
 import { matchSolution, withSolutionChoice, type LibraryItem } from '@core/library';
-import { getLibrary, getLibraryStatus, syncLibraryNow, whenLibraryLoaded } from './library';
+import { siteAllowed } from './siteAccess';
+import { getLibrary, getLibraryStatus, syncLibraryQuietly, whenLibraryLoaded } from './library';
 import { getState, isExtension, mutate } from './store';
 
 export const DISCOVERY_KEY = 'lc:discovery';
@@ -96,13 +97,15 @@ export interface DiscoveryDeps {
 }
 
 const realDeps: DiscoveryDeps = {
-  connected: isExtension,
+  get connected() {
+    return isExtension && siteAllowed('moodle');
+  },
   online: () => typeof navigator === 'undefined' || navigator.onLine !== false,
   now: () => new Date(),
   async sync() {
     await whenLibraryLoaded();
     const before = getLibraryStatus().lastSyncedAt;
-    await syncLibraryNow();
+    await syncLibraryQuietly();
     const after = getLibraryStatus();
     if (after.lastSyncedAt !== before) return 'ok';
     const s = after.moodle.state;

@@ -37,3 +37,4 @@ export * from './answer';
 export * from './transcript-store';
 export * from './limit';
 export * from './updates';
+export * from './edition';

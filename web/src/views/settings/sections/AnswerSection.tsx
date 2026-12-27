@@ -1,4 +1,5 @@
 /** Settings, Answers on this device: whether this browser has its own language model, and how to switch it on. */
+import { STORE_EDITION } from '@core';
 import { useAnswerModel } from '../../../state/answer';
 import { Row, Section } from '../parts';
 
@@ -9,7 +10,7 @@ export default function AnswerSection() {
   const ready = model === 'available';
   const can = ready || model === 'downloadable' || model === 'downloading';
   return (
-    <Section title="Answers on this device (experimental)" hint="Ask a whole question in Search and your browser can answer it from your own pages and transcripts, with the line it came from and a link. Free, no account, nothing sent.">
+    <Section title="Answers on this device (experimental)" hint={`Ask a whole question in Search and your browser can answer it from your own pages${STORE_EDITION ? '' : ' and transcripts'}, with the line it came from and a link. Free, no account, nothing sent.`}>
       <Row
         label={ready ? 'Ready' : can ? 'Available, not downloaded yet' : 'Not switched on in this browser'}
         help={

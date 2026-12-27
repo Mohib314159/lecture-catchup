@@ -44,6 +44,7 @@ import { blobToBytes, idbFileStore, memoryFileStore, requestPersistentStorage, s
 import { MoodleClient, MoodleError, SIGNED_OUT_MESSAGE, type RequestLog } from '../integrations/moodle/client';
 import { moodleAccess } from '../integrations/moodle/access';
 import { SIGN_IN_LIMIT_MS } from '../integrations/moodle/tab-transport';
+import { askForSite, onSiteAccess, siteAllowed } from './siteAccess';
 import { syncMoodle, type SyncDiagnostics } from '../integrations/moodle/sync';
 import { downloadPdf, DownloadError, failureDetail, FAILURE_TEXT, isTrustedFileUrl, resourceDownloadUrl, type DownloadFailure, type DownloadReport } from '../integrations/moodle/download';
 import { importPdfBytes, markChecked, orphanHashes, referencedHashes, releaseHashes, saveVersion, withoutCopy, type CacheDeps } from '../integrations/moodle/cache';
@@ -1083,11 +1084,15 @@ async function writeDiagnostics(diag: SyncDiagnostics) {
 
 /** Sync Moodle now (extension only). Resolves when the sync finishes; automatic downloads continue after. */
 export function syncLibraryNow(): Promise<void> {
-  return runSync();
+  // The store copy has to be allowed onto Moodle first, which only a click can ask for.
+  return siteAllowed('moodle') ? runSync() : askForSite('moodle').then((ok) => (ok ? runSync() : undefined));
 }
 
+/** The same, for work nobody pressed a button for. */
+export const syncLibraryQuietly = (): Promise<void> => runSync();
+
 function runSync(): Promise<void> {
-  if (!isExtension) return Promise.resolve();
+  if (!isExtension || !siteAllowed('moodle')) return Promise.resolve();
   if (syncPromise) return syncPromise;
   syncPromise = withLockIfFree(MOODLE_SYNC_LOCK, doSync).finally(() => {
     syncPromise = null;
@@ -1330,7 +1335,7 @@ export function runAutoLink(): number {
 }
 
 function maybeSync(reason: 'startup' | 'interval' | 'online') {
-  if (!isExtension) return;
+  if (!isExtension || !siteAllowed('moodle')) return;
   const now = Date.now();
   const last = meta.lastAttemptAt ?? 0;
   const st = status.moodle.state;
@@ -1372,10 +1377,12 @@ export function startLibraryEffects(): () => void {
   }
   const tick = setInterval(() => maybeSync('interval'), 15 * 60_000);
   const onOnline = () => maybeSync('online');
+  const offSites = onSiteAccess(() => maybeSync('startup'));
   window.addEventListener('online', onOnline);
   return () => {
     alive = false;
     clearInterval(tick);
+    offSites();
     window.removeEventListener('online', onOnline);
     listeners.delete(onChange);
     offApp();

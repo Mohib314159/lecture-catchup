@@ -7,3 +7,6 @@ coverage/
 test-results/
 playwright-report/
 screenshots/
+
+# The copy for the browser stores (scripts/make-store.mjs)
+/store/

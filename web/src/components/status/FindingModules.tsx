@@ -13,6 +13,8 @@ import { finishSignIn, LABEL, signIn, useSigningIn, type Source } from './signin
 import { useOnline } from './useOnline';
 import { useSyncStatus } from './useSyncStatus';
 import { navigate } from '../../router';
+import { STORE_EDITION } from '@core';
+import { StoreStart } from './StoreStart';
 
 function Count({ n, label }: { n: number; label: string }) {
   return (
@@ -59,7 +61,9 @@ function Now({ now, signingIn }: { now: Finding; signingIn: Source[] }) {
   );
 }
 
-export function FindingModules() {
+export const FindingModules = (): JSX.Element => (STORE_EDITION && isExtension ? <StoreStart /> : <Discovering />);
+
+function Discovering() {
   const online = useOnline();
   const status = useSyncStatus();
   const signingIn = useSigningIn();

@@ -3,8 +3,9 @@
  * so the page you pressed it on can say where to finish. Credentials and codes are never read.
  */
 import { useSyncExternalStore } from 'react';
-import type { SyncState, SyncStatus } from '@core';
+import { STORE_EDITION, type SyncState, type SyncStatus } from '@core';
 import { signInMoodle } from '../../state/library';
+import { askForSite } from '../../state/siteAccess';
 import { openExternal } from '../../state/workspace';
 import { useSyncStatus } from './useSyncStatus';
 
@@ -30,6 +31,16 @@ function set(source: Source, at: number | undefined) {
 
 /** Moodle: show the managed Moodle tab and sync once it reaches a signed-in page. Echo360: show its tab. */
 export function signIn(source: Source) {
+  if (!STORE_EDITION) return open(source);
+  // The store copy asks the browser for the site first. Echo360 lists are then added from the class page itself.
+  void askForSite(source).then((ok) => {
+    if (!ok) return;
+    if (source === 'echo') openExternal(SIGN_IN_URL.echo, 'echo');
+    else open(source);
+  });
+}
+
+function open(source: Source) {
   const at = Date.now();
   set(source, at);
   const over = () => started[source] === at && set(source, undefined);
