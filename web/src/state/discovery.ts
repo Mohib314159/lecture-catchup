@@ -8,7 +8,7 @@
 import { useSyncExternalStore } from 'react';
 import { toISODate, type AppState, type ISODateTime } from '@core';
 import { matchSolution, withSolutionChoice, type LibraryItem } from '@core/library';
-import { siteAllowed } from './siteAccess';
+import { onSiteAccess, siteAllowed } from './siteAccess';
 import { getLibrary, getLibraryStatus, syncLibraryQuietly, whenLibraryLoaded } from './library';
 import { getState, isExtension, mutate } from './store';
 
@@ -201,8 +201,13 @@ export function useDiscovery(): View {
 }
 
 /** The first launch of the day checks for new material. */
-export function startDiscoveryEffects(): void {
-  if (isExtension) void runDiscovery();
+export function startDiscoveryEffects(): (() => void) | undefined {
+  if (!isExtension) return;
+  const check = () => void (siteAllowed('moodle') && runDiscovery());
+  // The store copy only hears a moment later whether Moodle is allowed, and it may be allowed at any time.
+  const off = onSiteAccess(check);
+  check();
+  return off;
 }
 
 /** Test helper. */

@@ -149,6 +149,7 @@ html:not([data-look='classic']) .lc-find-counts { margin-top: 44px; gap: clamp(2
 html:not([data-look='classic']) .lc-find-count { flex: none; padding: 0; border: 0; }
 html:not([data-look='classic']) .lc-find-count .num { font-family: theme('fontFamily.display'); font-size: clamp(44px, 6vw, 76px); font-weight: 300; letter-spacing: -0.04em; }
 html:not([data-look='classic']) .lc-find-count .num + div { margin-top: 6px; font-size: 15px; line-height: 20px; }
+html:not([data-look='classic']) .lc-find-ways { justify-content: flex-start; }
 html:not([data-look='classic']) .lc-find-now { justify-content: flex-start; margin-top: 32px; font-size: 16px; gap: 12px; }
 @media (max-width: 640px) { html:not([data-look='classic']) .lc-find-counts { gap: 20px; } html:not([data-look='classic']) .lc-find-count { flex: 1; } }
 

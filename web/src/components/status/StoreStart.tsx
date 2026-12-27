@@ -36,7 +36,7 @@ export function StoreStart() {
     <div className="lc-find card mx-auto max-w-xl px-6 py-10 text-center">
       <h2 className="text-base font-medium text-ink">Add your modules</h2>
       <p className="mx-auto mt-1.5 max-w-sm text-sm text-ink-3">Type them in, or connect a site and Catch-up fills them in for you.</p>
-      <div className="mt-6 flex flex-wrap justify-center gap-2">
+      <div className="lc-find-ways mt-6 flex flex-wrap justify-center gap-2">
         <AddByHand />
         <button type="button" className="btn" onClick={() => signIn('echo')}>
           {site.echo ? 'Open Echo360' : 'Connect Echo360'}

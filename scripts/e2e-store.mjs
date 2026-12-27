@@ -99,6 +99,9 @@ async function echoAllowed() {
     await app.goto(b.app);
     await sleep(5000);
     check('opening Catch-up opens no Echo360 page', b.ctx.pages().length === before + 1 && !(await b.sw.evaluate(() => chrome.tabs.query({}))).some((t) => t.windowId && /echo360/.test(t.url ?? '') && !t.url.includes('/section/')));
+    const seen = await app.locator('body').innerText();
+    check('Today has as many lectures as the button said', new RegExp(`lecture 1 of ${words.match(/\d+/)?.[0]}\\b`).test(seen), `${words} / ${seen.match(/lecture 1 of \d+/)?.[0]}`);
+    check('and nothing about Moodle, which is not connected', !/not connected|Check now/i.test(seen), seen.match(/.*(not connected|Check now).*/i)?.[0]);
     if (shots) await app.screenshot({ path: join(shots, 'after-adding.png') });
     const r = await app.evaluate(() => new Promise((ok) => chrome.runtime.sendMessage({ type: 'lc/echo-refresh', force: true }, ok)));
     check('even when asked, it reads no class by itself', r?.skipped === true && r?.reason === 'store', JSON.stringify(r));

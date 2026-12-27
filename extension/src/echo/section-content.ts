@@ -91,7 +91,8 @@ async function scrape(): Promise<void> {
   if (known && says(known) === says(snap)) return hideOffer();
   if (offered === cur && document.getElementById('lc-add')) return;
   offered = cur;
-  showOffer({ lectures: snap.lessons.length, known: !!known, add: () => keep(snap, rows, cur) });
+  // As Catch-up counts them: one that hasn't happened yet isn't added until it has.
+  showOffer({ lectures: snap.lessons.filter((l) => !l.future).length, known: !!known, add: () => keep(snap, rows, cur) });
 }
 
 /** What a list says, however the browser ordered its fields when it stored it. */

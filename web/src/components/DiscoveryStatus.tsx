@@ -1,10 +1,12 @@
 import { discoveryText, runDiscovery, useDiscovery } from '../state/discovery';
+import { useSiteAccess } from '../state/siteAccess';
 import { isExtension } from '../state/store';
 
-/** One quiet line: when new material was last checked, with "Check now". Extension app only. */
+/** One quiet line: when new material was last checked, with "Check now". Extension app only, and only with a Moodle to check. */
 export function DiscoveryStatus({ className = '' }: { className?: string }) {
   const v = useDiscovery();
-  if (!isExtension) return null;
+  const site = useSiteAccess();
+  if (!isExtension || !site.moodle) return null;
   return (
     <p className={`flex flex-wrap items-center gap-x-1 text-sm text-ink-3 ${className}`}>
       <span aria-live="polite">{discoveryText(v)}</span>
