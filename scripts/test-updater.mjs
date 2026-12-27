@@ -219,7 +219,7 @@ try {
   else console.log("SKIP  setting up, shortcuts, the hourly task and waiting for Edge (only on GitHub's Windows machine)");
 } finally {
   server.close();
-  rmSync(work, { recursive: true, force: true, maxRetries: 5 });
+  try { rmSync(work, { recursive: true, force: true, maxRetries: 5 }); } catch { /* Windows is still letting go of a file */ }
 }
 console.log(failed ? `\n${failed} failed` : '\nall passed');
 process.exit(failed ? 1 : 0);
@@ -232,8 +232,12 @@ async function ps(command) {
   return out.trim();
 }
 /** Press a button in the updater's window, as a person would. */
-const pressIn = (button) => ps(`Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes; $E=[Windows.Automation.AutomationElement]; $by={ param($n) New-Object Windows.Automation.PropertyCondition($E::NameProperty, $n) }; $w=$E::RootElement.FindFirst('Children', (& $by 'Update Catch-up')); if ($w) { $b=$w.FindFirst('Descendants', (& $by "${button}")); if ($b) { $b.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); 'pressed' } }`);
-const textIn = () => ps("Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes; $E=[Windows.Automation.AutomationElement]; $w=$E::RootElement.FindFirst('Children', (New-Object Windows.Automation.PropertyCondition($E::NameProperty, 'Update Catch-up'))); if ($w) { ($w.FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name }) -join ' | ' }");
+function pressIn(button) {
+  return ps(`Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes; $E=[Windows.Automation.AutomationElement]; $by={ param($n) New-Object Windows.Automation.PropertyCondition($E::NameProperty, $n) }; $w=$E::RootElement.FindFirst('Children', (& $by 'Update Catch-up')); if ($w) { $b=$w.FindFirst('Descendants', (& $by "${button}")); if ($b) { $b.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); 'pressed' } }`);
+}
+function textIn() {
+  return ps("Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes; $E=[Windows.Automation.AutomationElement]; $w=$E::RootElement.FindFirst('Children', (New-Object Windows.Automation.PropertyCondition($E::NameProperty, 'Update Catch-up'))); if ($w) { ($w.FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name }) -join ' | ' }");
+}
 /** A picture of the screen, for a person to look at afterwards. */
 async function picture(name) {
   if (!process.env.SHOT_DIR) return;
