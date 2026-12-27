@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.13.3 (updates itself on Windows, and no more dead buttons)
+
+- Automatic updates on Windows. Double-click "Set up updates" in the `windows` folder once. New versions then download by themselves, are checked, and go in when your browser is closed. If anything fails the old version is put back and you are told. Your progress, PDFs and settings stay.
+- The top of Settings shows which version you have and whether it is the newest.
+- Buttons no longer go dead when the browser stops answering, for example after the laptop has been asleep. Lectures and pages still open, and Catch-up offers a restart that keeps your place.
+- The time left in the lecture bar is purple, and "at 2.25x" has its space back.
+
 ## 0.13.2 (builds on Windows again)
 
 - Catch-up builds on Windows again. Since 0.12.0 it failed there, because two pairs of files had names that differed only in upper and lower case. Your data is not touched.

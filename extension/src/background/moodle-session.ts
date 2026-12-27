@@ -13,6 +13,7 @@ import type { MoodleSessionReply } from '../../../core/src/messages';
 import { MSG_MOODLE_PING } from '../moodle/proxy';
 import { hideHelper, openMoodleHelper, showHelperForUser } from './workspace';
 import { classifySiteUrl } from './validate';
+import { within } from '../../../core/src/limit';
 
 export const MOODLE_HOME = 'https://moodle.warwick.ac.uk/my/';
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -20,6 +21,7 @@ export const SESSION_FRESH_MS = 10_000;
 const SETTLE_MS = 30_000;
 const LOGIN_GRACE_MS = 8_000;
 const INTERACTIVE_MS = 5 * 60_000;
+const PING_MS = 3_000;
 
 type Ref = { tabId: number; windowId: number };
 type Tab = { url?: string; status?: string };
@@ -89,7 +91,8 @@ const realDeps: SessionDeps = {
   getTab: (id) => chrome.tabs.get(id).catch(() => undefined),
   ping: async (id) => {
     try {
-      const r = (await chrome.tabs.sendMessage(id, { type: MSG_MOODLE_PING })) as { ok?: boolean } | undefined;
+      // A background tab the browser has put to sleep takes the message and never answers.
+      const r = (await within(chrome.tabs.sendMessage(id, { type: MSG_MOODLE_PING }), PING_MS, undefined)) as { ok?: boolean } | undefined;
       return r?.ok === true;
     } catch {
       return false;
@@ -111,7 +114,8 @@ export function moodleSession(interactive: boolean, deps: SessionDeps = realDeps
   if (running && (runningInteractive || !interactive)) return running;
   if (!interactive && lastOk && deps.now() - lastOk.at < SESSION_FRESH_MS) {
     const { tabId } = lastOk;
-    return deps.getTab(tabId).then((t) => (t ? { ok: true, state: 'signed-in' as const, tabId } : run()));
+    // Still there is not enough: it has to answer, or everything sent to it would wait for good.
+    return deps.getTab(tabId).then(async (t) => (t && (await deps.ping(tabId)) ? { ok: true, state: 'signed-in' as const, tabId } : run()));
   }
   return run();
 

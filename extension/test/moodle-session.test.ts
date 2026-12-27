@@ -124,5 +124,18 @@ describe('echoCourseMap recording', () => {
     await recordCourseMap('99999999-2222-3333-4444-555555555555', 4);
     expect((globalThis as unknown as { __store: Record<string, unknown> }).__store['lc:echoCourseMap']).toEqual({ [SID_UP.toLowerCase()]: 3, '99999999-2222-3333-4444-555555555555': 4 });
   });
+
+  it('does not hand out a signed-in tab that no longer answers (the browser put it to sleep)', async () => {
+    __resetSessionForTests();
+    let opens = 0;
+    let awake = true;
+    const d: SessionDeps = { ...deps([{ url: 'https://moodle.warwick.ac.uk/my/', status: 'complete' }]), open: async () => (opens++, { tabId: 5, windowId: 9, hidden: true }), ping: async () => awake || opens > 1 };
+    expect((await moodleSession(false, d)).state).toBe('signed-in');
+    expect((await moodleSession(false, d)).state).toBe('signed-in');
+    expect(opens).toBe(1);
+    awake = false;
+    expect((await moodleSession(false, d)).state).toBe('signed-in');
+    expect(opens).toBe(2);
+  });
 });
 const SID_UP = '11111111-2222-3333-4444-5555555555AA';

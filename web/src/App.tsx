@@ -12,6 +12,7 @@ import { TopNav } from './components/shell/TopNav';
 import { storedLook, useLook } from './components/shell/appearance';
 import { SampleBanner } from './components/shell/SampleBanner';
 import { ConnectionNotice } from './components/status/ConnectionNotice';
+import { RestartNotice } from './components/status/RestartNotice';
 import { ProgressBreakdown } from './components/shell/OverallProgress';
 import { ShortcutsModal } from './components/shell/ShortcutsModal';
 import { ToastHost } from './components/shell/ToastHost';
@@ -141,6 +142,7 @@ export default function App() {
         <Header route={route} progress={progress} plan={plan} phoneOnly={!sidebar} />
         <SampleBanner />
         <ConnectionNotice route={route} />
+        <RestartNotice />
         <main id="main" tabIndex={-1} className="lc-main min-w-0 flex-1 pb-16 md:pb-0" data-wide={wide} key={route}>
           <Suspense fallback={null}>
             <View />

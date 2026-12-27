@@ -151,6 +151,15 @@ try {
   await lp.evaluate(() => window.postMessage({ type: 'SET_ECHO_SPEED', speed: 3 }, '*'));
   const rate = await waitFor(() => lp.evaluate(() => document.getElementById('v').playbackRate === 3 ? 3 : 0), 5000, 250);
   check('speed injector sets playbackRate above 2 (3x)', rate === 3, `rate=${await lp.evaluate(() => document.getElementById('v').playbackRate)}`);
+  // Echo360's own player bar: the time left goes into it. The space before the speed was lost once (shown as "at2.25x").
+  await lp.evaluate(() => { const bar = document.createElement('div'); bar.style.display = 'flex'; bar.innerHTML = '<div id="player-controls">0:00 / 1:30</div>'; document.body.append(bar); });
+  const eta = await waitFor(() => lp.evaluate(() => {
+    const el = document.querySelector('[data-eta-display]'), text = el?.firstChild, speed = el?.querySelector('strong');
+    if (!text || !speed) return null;
+    const words = document.createRange(); words.setStart(text, 0); words.setEnd(text, text.length - 1);
+    return { text: el.textContent, gap: speed.getBoundingClientRect().left - words.getBoundingClientRect().right, color: getComputedStyle(el).color };
+  }), 5000, 250);
+  check('the time left is in the lecture bar, purple, with a space before the speed', !!eta && / left at 3x/.test(eta.text) && eta.gap > 2 && eta.color === 'rgb(187, 145, 255)', JSON.stringify(eta));
   check('lesson page has no page errors (injector)', lpErrors.length === 0, lpErrors.join('; '));
 
   if (!hasTracker) {
