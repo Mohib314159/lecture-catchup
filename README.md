@@ -108,7 +108,7 @@ See the [Windows and Edge guide](docs/WINDOWS-EDGE.md) for detailed setup and tr
 
 ### Automatic updates on Windows
 
-Double-click **`windows\Set up updates.cmd`** once. From then on Catch-up checks the [releases](https://github.com/Mohib314159/lecture-catchup/releases) every hour, downloads a new version that passed every check, verifies it, and puts it in while no browser window is open. If anything fails, the old version is put back and Catch-up tells you. The version you have is at the top of **Settings**. **Update Catch-up** on the desktop checks straight away, and **`windows\Turn off updates.cmd`** removes all of it.
+Double-click **`windows\Set up updates.cmd`** once. From then on Catch-up checks the [releases](https://github.com/Mohib314159/lecture-catchup/releases) every hour, downloads a new version that passed every check and verifies it. To put it in, open **Update Catch-up** on the desktop: turn Catch-up off in `edge://extensions`, press Install, turn it on again. Your windows and tabs stay open, and so does your data. If the browser happens to be closed it goes in by itself, which you can untick. If anything fails, the old version is put back and Catch-up tells you. The version you have is at the top of **Settings**, and **`windows\Turn off updates.cmd`** removes all of it.
 
 ### Updating by hand
 

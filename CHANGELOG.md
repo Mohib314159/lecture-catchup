@@ -1,5 +1,38 @@
 # Changelog
 
+## 0.14.0 (update without closing the browser, dark LaTeX and pad)
+
+Updating
+- New versions go in with your browser open. Open Update Catch-up on your desktop, turn Catch-up off in `edge://extensions`, press Install, turn it on again. Every window and tab stays, and so does your data. Catch-up opens by itself on the new version.
+- Installing by itself while the browser is closed is still there, and you can now untick it.
+
+Looks
+- The tear-off pad and LaTeX looks can now be dark, in Settings > Appearance or with Ctrl+K. The dot on lectures matches.
+
+Problem sheets
+- The timer and the summary stay on screen as you finish questions.
+- Two questions that were split by mistake can be merged, with Undo.
+- After Solved you can say how it went: with a hint, with the solution, or still stuck, which puts it in Revisit.
+- Choose when solutions open without asking: ask first, after a question, or always (Settings > Library).
+- Each question can have its own notes.
+
+Lectures
+- Going to another lecture in the same window no longer adds time to the one before.
+- A half-typed note is saved if you leave. A video that has stalled stops counting after five minutes.
+- One lecture can have its own start and end, under More.
+- The marks in the Echo360 class list are bigger, with "Not started" added.
+
+Search and ChatGPT
+- Search no longer empties while you type, finds "l18", "lec 4" and "week 4", and forgives small typos.
+- Prompts for ChatGPT fit your subject, and hint-only is just as strict in all of them.
+- Exam priorities copes with essay papers and a choice of questions, and says when it has only one paper to go on.
+
+Everywhere
+- The first screens say what is happening, and what to do when a sign-in waits for your phone.
+- Ticking in Backlog can be undone and keeps your place. Eight modules fit on a small laptop.
+- Weekly hours can be dragged. Menus, dialogs and tabs work with the keyboard.
+- Many small fixes to text that was cut off, counts that disagreed, and buttons that looked pressable when they were not.
+
 ## 0.13.3 (updates itself on Windows, and no more dead buttons)
 
 - Automatic updates on Windows. Double-click "Set up updates" in the `windows` folder once. New versions then download by themselves, are checked, and go in when your browser is closed. If anything fails the old version is put back and you are told. Your progress, PDFs and settings stay.
