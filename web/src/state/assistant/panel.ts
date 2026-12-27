@@ -6,7 +6,19 @@
 import { useSyncExternalStore } from 'react';
 import type { AssistantAction } from '@core/tutor';
 
+/** Transcript waiting in the composer for the student to press send. */
+export interface SharedPassage {
+  lectureId: string;
+  /** 'Selected passage' or 'Whole transcript'. */
+  label: string;
+  /** One part normally; several when it is too long to paste in one go. */
+  parts: string[];
+  /** The whole lecture as a file, offered when it is too long to paste. */
+  file?: { name: string; text: string };
+}
+
 interface PanelState {
+  passage?: SharedPassage;
   open: boolean;
   /** An action another screen asked for; the composer picks it up once. */
   requested?: AssistantAction;
@@ -26,8 +38,8 @@ const subscribe = (l: () => void) => {
   return () => listeners.delete(l);
 };
 
-export function openAssistant(opts: { action?: AssistantAction; questionId?: string; viaHint?: boolean } = {}): void {
-  state = { open: true, requested: opts.action ?? state.requested, viaHint: opts.viaHint, questionId: opts.questionId, seq: state.seq + 1 };
+export function openAssistant(opts: { action?: AssistantAction; questionId?: string; viaHint?: boolean; passage?: SharedPassage } = {}): void {
+  state = { passage: opts.passage ?? state.passage, open: true, requested: opts.action ?? state.requested, viaHint: opts.viaHint, questionId: opts.questionId, seq: state.seq + 1 };
   emit();
 }
 
@@ -39,6 +51,12 @@ export function closeAssistant(): void {
 export function toggleAssistant(): void {
   if (state.open) closeAssistant();
   else openAssistant();
+}
+
+/** Sent, or left out by the student. */
+export function dropPassage(): void {
+  state = { ...state, passage: undefined };
+  emit();
 }
 
 /** The composer took the requested action. */

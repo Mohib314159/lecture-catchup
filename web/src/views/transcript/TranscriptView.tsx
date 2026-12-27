@@ -3,11 +3,12 @@
  * Everything here works on what is already on this device (docs/TRANSCRIPTS.md).
  */
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { ArrowLeft, ChevronDown, ChevronUp, Copy, Download, Search } from 'lucide-react';
-import { findInText, paragraphsOf, searchCues, stampOf, transcriptFileName, transcriptKeyOf, transcriptMarkdown, transcriptText, transcriptTxt, type Lecture, type Module, type Paragraph, type Range, type TranscriptHeading } from '@core';
+import { ArrowLeft, ChevronDown, ChevronUp, Copy, Download, MessageSquare, Search } from 'lucide-react';
+import { findInText, paragraphsOf, pasteParts, prefsOf, searchCues, stampOf, transcriptFileName, transcriptKeyOf, transcriptMarkdown, transcriptText, transcriptTxt, type Lecture, type Module, type Paragraph, type Range, type TranscriptHeading } from '@core';
 import { navigate, useRouteParam } from '../../router';
 import { useAppState } from '../../state/store';
 import { openLecture } from '../../state/workspace';
+import { openAssistant } from '../../state/assistant';
 import { copyTranscript, setTranscriptTimes, useTranscripts, useTranscriptsLoaded, useTranscriptTimes } from '../../state/transcripts';
 import { saveBlob } from '../../state/backup';
 import { toast } from '../../lib/toast';
@@ -92,6 +93,16 @@ function Reader({ lecture: l, module: m }: { lecture: Lecture; module: Module })
     if (current) text.current?.querySelector(`[data-p="${current.paragraph}"]`)?.scrollIntoView?.({ block: 'center' });
   }, [current]);
 
+  const tutor = useAppState((s) => prefsOf({ prefs: s.prefs }).tutor.enabled);
+  const times = useTranscriptTimes();
+  // Only fills the panel: nothing is copied or sent until the student presses there.
+  const ask = !tutor
+    ? undefined
+    : (lines: { start: number; text: string }[], label = 'Selected passage') => {
+        const heading = { title, module: m.name };
+        openAssistant({ passage: { lectureId: l.id, label, parts: pasteParts(lines, times), file: { name: transcriptFileName(title, 'txt'), text: transcriptTxt(heading, paras, times) } } });
+      };
+
   const meta = [l.recordedAt ? formatDate(l.recordedAt, 'short') : '', formatMin(l.durationMin)].filter(Boolean).join(' · ');
 
   return (
@@ -139,10 +150,10 @@ function Reader({ lecture: l, module: m }: { lecture: Lecture; module: Module })
                 <ChevronDown size={16} />
               </button>
             </div>
-            <Actions paras={paras} heading={{ title, module: m.name }} />
+            <Actions paras={paras} heading={{ title, module: m.name }} onAsk={ask && (() => ask(paras, 'Whole transcript'))} />
           </Bar>
           <Text paras={paras} ranges={found.ranges} current={current} innerRef={text} onTime={l.url ? (sec) => openLecture(l.id, sec) : undefined} />
-          <SelectionBar container={text} paras={paras} />
+          <SelectionBar container={text} paras={paras} ask={ask && ((lines) => ask(lines))} />
         </>
       )}
     </Page>
@@ -150,7 +161,7 @@ function Reader({ lecture: l, module: m }: { lecture: Lecture; module: Module })
 }
 
 /** Copy and download the whole thing. "Times" applies to both, and to copying a selection. */
-function Actions({ paras, heading }: { paras: Paragraph[]; heading: TranscriptHeading }) {
+function Actions({ paras, heading, onAsk }: { paras: Paragraph[]; heading: TranscriptHeading; onAsk?: () => void }) {
   const times = useTranscriptTimes();
   const download = (ext: 'txt' | 'md') => {
     const file = transcriptFileName(heading.title, ext);
@@ -179,6 +190,11 @@ function Actions({ paras, heading }: { paras: Paragraph[]; heading: TranscriptHe
           { label: 'Markdown (.md)', onSelect: () => download('md') },
         ]}
       />
+      {onAsk && (
+        <button type="button" className="btn" onClick={onAsk}>
+          <MessageSquare size={16} strokeWidth={1.75} /> Ask ChatGPT
+        </button>
+      )}
     </div>
   );
 }

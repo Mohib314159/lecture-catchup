@@ -520,3 +520,25 @@ export function findInText(text: string, needle: string): Range[] {
   for (let i = hay.indexOf(n); i >= 0; i = hay.indexOf(n, i + n.length)) out.push([i, i + n.length]);
   return out;
 }
+
+/** More than this is not reliably taken by a paste into ChatGPT, so it goes in parts (or as the file). */
+export const PASTE_MAX_CHARS = 60_000;
+
+/** The lines as text, cut between paragraphs into parts that can each be pasted. */
+export function pasteParts(lines: readonly { start: number; text: string }[], times: boolean, max = PASTE_MAX_CHARS): string[] {
+  const out: string[] = [];
+  let part: { start: number; text: string }[] = [];
+  let used = 0;
+  for (const line of lines) {
+    const len = transcriptText([line], times).length + 2;
+    if (part.length && used + len > max) {
+      out.push(transcriptText(part, times));
+      part = [];
+      used = 0;
+    }
+    part.push(line);
+    used += len;
+  }
+  if (part.length) out.push(transcriptText(part, times));
+  return out;
+}
