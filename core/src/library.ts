@@ -18,6 +18,7 @@
  */
 import type {
   AppState,
+  CachedFileInfo,
   LibraryCourse,
   LibraryResource,
   LibrarySnapshot,
@@ -216,6 +217,21 @@ export function fileSourcePath(url: string | undefined): string | undefined {
   }
 }
 
+/** Two links to different files. The same link written in another way ("%20" or a space) is not a change. */
+export function isOtherFile(a: string | undefined, b: string | undefined): boolean {
+  const plain = (url: string | undefined) => {
+    const path = fileSourcePath(url);
+    if (!path) return undefined;
+    try {
+      return decodeURIComponent(path);
+    } catch {
+      return path;
+    }
+  };
+  const [x, y] = [plain(a), plain(b)];
+  return x !== undefined && y !== undefined && x !== y;
+}
+
 export interface MergeOptions {
   now: string;
   /** Courses whose page was fetched and parsed in this sync. Only their missing resources become `removed`. */
@@ -243,8 +259,8 @@ export function mergeLibrary(prev: LibrarySnapshot | undefined, observed: Observ
     if (!next.mimeType && p?.mimeType) next.mimeType = p.mimeType;
     if (p?.cached) {
       const cached = { ...p.cached };
-      const src = fileSourcePath(o.fileUrl);
-      if (src && cached.sourceUrl && src !== cached.sourceUrl) cached.stale = true;
+      // A copy that does not say where it came from was made from the link known until now.
+      if (isOtherFile(o.fileUrl, cached.sourceUrl ?? p.fileUrl)) cached.stale = true;
       next.cached = cached;
     }
     resources[o.id] = next;
@@ -261,6 +277,80 @@ export function mergeLibrary(prev: LibrarySnapshot | undefined, observed: Observ
 
   const out: LibrarySnapshot = { resources, syncedAt: opts.now };
   if (courses.size) out.courses = [...courses.values()].sort((a, b) => a.id - b.id);
+  return out;
+}
+
+/* ------------------------------------------------------------------ */
+/* The list of files in a backup                                       */
+/* ------------------------------------------------------------------ */
+
+/** The saved copy of `r`, with only the versions whose bytes are in this browser. */
+function copyHere(r: LibraryResource, have: ReadonlySet<string>): CachedFileInfo | undefined {
+  if (!r.cached || !have.has(r.cached.hash)) return undefined;
+  const { previous, ...rest } = r.cached;
+  const kept = previous?.filter((h) => have.has(h));
+  return kept?.length ? { ...rest, previous: kept } : rest;
+}
+
+/**
+ * Bring back the list of files a backup holds: entries that are not here are added and nothing here is changed
+ * or removed. A saved copy counts only when its bytes are in this browser (`have`: their SHA-256). `moduleOf`
+ * gives the id a module of the file has here. Returns `here` itself when there is nothing to bring back.
+ */
+export function mergeFileList(here: LibrarySnapshot, file: LibrarySnapshot, have: ReadonlySet<string>, moduleOf: (id: string) => string = (id) => id): LibrarySnapshot {
+  const resources = { ...here.resources };
+  let changed = false;
+  for (const r of Object.values(file.resources)) {
+    if (r.modType === 'assign') continue;
+    const mine = resources[r.id];
+    const cached = copyHere(r, have);
+    if (!mine) {
+      const { cached: _c, moduleId, ...rest } = r;
+      void _c;
+      resources[r.id] = { ...rest, ...(moduleId ? { moduleId: moduleOf(moduleId) } : {}), ...(cached ? { cached } : {}) };
+      changed = true;
+    } else if (cached && !mine.cached) {
+      resources[r.id] = { ...mine, cached: isOtherFile(mine.fileUrl, cached.sourceUrl) ? { ...cached, stale: true } : cached };
+      changed = true;
+    } else if (cached && mine.cached) {
+      // Older versions kept on the other computer.
+      const own = mine.cached;
+      const more = [cached.hash, ...(cached.previous ?? [])].filter((h) => h !== own.hash && !own.previous?.includes(h));
+      if (!more.length) continue;
+      resources[r.id] = { ...mine, cached: { ...own, previous: [...(own.previous ?? []), ...more] } };
+      changed = true;
+    }
+  }
+  if (!changed) return here;
+  const out: LibrarySnapshot = { ...here, resources };
+  const courses = new Map([...(file.courses ?? []), ...(here.courses ?? [])].map((c) => [c.id, c]));
+  if (courses.size) out.courses = [...courses.values()].sort((a, b) => a.id - b.id);
+  // Which courses are this year's is only known here once Moodle has been read.
+  if (!here.syncedAt && !here.outOfScopeCourseIds && file.outOfScopeCourseIds) out.outOfScopeCourseIds = file.outOfScopeCourseIds;
+  return out;
+}
+
+export interface FilesNotBack {
+  /** Added by hand: only the student has them. */
+  add: string[];
+  /** Saved from Moodle: they can be downloaded again. */
+  download: string[];
+  /** Saved from Moodle, which no longer has them. */
+  gone: string[];
+}
+
+/** Titles of the files that had a saved copy in the backup and have none in `now`. Hidden files are left out. */
+export function filesNotBack(file: LibrarySnapshot | undefined, now: LibrarySnapshot, edits: Record<string, ResourceEdit> | undefined): FilesNotBack {
+  const out: FilesNotBack = { add: [], download: [], gone: [] };
+  for (const r of Object.values(file?.resources ?? {})) {
+    if (r.modType === 'assign' || edits?.[r.id]?.hidden || now.resources[r.id]?.cached) continue;
+    const local = r.id.startsWith('local:');
+    if (!local && !r.cached) continue;
+    if (local && r.removed) continue;
+    const list = local ? out.add : r.removed || now.resources[r.id]?.removed ? out.gone : out.download;
+    list.push(edits?.[r.id]?.title ?? r.title);
+  }
+  for (const l of [out.add, out.download, out.gone]) l.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
   return out;
 }
 

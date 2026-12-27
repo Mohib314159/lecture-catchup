@@ -164,6 +164,16 @@ describe('mergeLibrary', () => {
     expect(diffLibrary(a, bumped).changed[0].fields).toContain('stale');
   });
 
+  it('marks an older copy that does not say where it came from, but not a link that is only written differently', () => {
+    const at = (rev: number, name: string) => `https://moodle.warwick.ac.uk/pluginfile.php/55/mod_folder/content/${rev}/${name}`;
+    const sync = (prev: LibrarySnapshot | undefined, fileUrl: string) => mergeLibrary(prev, [obs('f', 1, 'Sheet 1.pdf', { modType: 'folder', fileUrl })], { now: NOW, syncedCourseIds: [1] });
+    const a = sync(undefined, at(1, 'Sheet%201.pdf'));
+    a.resources.f.cached = { hash: 'h1', size: 1, mimeType: 'application/pdf', cachedAt: NOW };
+    expect(offlineStatus(sync(a, at(1, 'Sheet%201.pdf')).resources.f)).toBe('available');
+    expect(offlineStatus(sync(a, at(1, 'Sheet 1.pdf')).resources.f)).toBe('available');
+    expect(offlineStatus(sync(a, at(2, 'Sheet%201.pdf')).resources.f)).toBe('stale');
+  });
+
   it('diffs new, changed and removed resources', () => {
     const a: LibrarySnapshot = { resources: { x: res('moodle:1:1', 1, 'Sheet 1'), y: res('moodle:1:2', 1, 'Sheet 2') } };
     a.resources = { 'moodle:1:1': a.resources.x, 'moodle:1:2': a.resources.y };

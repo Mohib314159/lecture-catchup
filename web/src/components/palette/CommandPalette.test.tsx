@@ -1,8 +1,10 @@
-import { afterEach, describe, expect, it, beforeEach } from 'vitest';
+import { afterEach, describe, expect, it, beforeEach, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { CommandPalette } from './CommandPalette';
 import { ui } from '../../lib/ui';
 import { actions, getState, mutate } from '../../state/store';
+import * as backup from '../../state/backup';
+import * as toasts from '../../lib/toast';
 
 describe('CommandPalette', () => {
   afterEach(() => cleanup());
@@ -39,7 +41,7 @@ describe('CommandPalette', () => {
     expect(after[after.length - 1].durationMin).toBe(45);
   });
 
-  it('reset to sample data needs a second Enter', () => {
+  it('reset to sample data needs a second Enter', async () => {
     actions.clearAll();
     render(<CommandPalette />);
     act(() => ui.openPalette());
@@ -48,7 +50,23 @@ describe('CommandPalette', () => {
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(getState().modules.length).toBe(0);
     fireEvent.keyDown(input, { key: 'Enter' });
-    expect(getState().modules.length).toBeGreaterThan(0);
+    // A backup is stored first, so the reset follows a moment later.
+    await vi.waitFor(() => expect(getState().modules.length).toBeGreaterThan(0));
+  });
+
+  it('does not say the sample was loaded when no backup could be stored', async () => {
+    vi.spyOn(backup, 'withBackup').mockResolvedValue(false);
+    const said = vi.spyOn(toasts, 'toast');
+    render(<CommandPalette />);
+    act(() => ui.openPalette());
+    const input = screen.getByLabelText('Command');
+    fireEvent.change(input, { target: { value: 'reset' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await act(async () => undefined);
+    expect(backup.withBackup).toHaveBeenCalledOnce();
+    expect(said).not.toHaveBeenCalledWith('Sample data loaded');
+    vi.restoreAllMocks();
   });
 
   it('finds dark and light, only for the looks that have them', () => {

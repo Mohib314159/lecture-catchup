@@ -8,6 +8,8 @@ import { actions } from '../../state/store';
 import { navigate } from '../../router';
 import { bootViewState } from '../../state/viewState';
 
+vi.mock('../../lib/pdf', () => ({}));
+
 const tick = () => act(async () => void (await vi.advanceTimersByTimeAsync(50)));
 
 beforeEach(() => {

@@ -13,7 +13,7 @@ vi.mock('./store', () => ({
   actions: { importJSON: (j: string) => importJSON(j) },
 }));
 
-import { backupNow, deleteBackup, missingLocalPdfs, restoreBackup, startBackupEffects, withBackup, BACKUP_INTERVAL_MS } from './backup';
+import { backupNow, deleteBackup, restoreBackup, startBackupEffects, withBackup, BACKUP_INTERVAL_MS } from './backup';
 
 const read = () => JSON.parse(localStorage.getItem(STORAGE_KEYS.backups) ?? '[]') as { reason: string; state: AppState; bytes: number }[];
 const real = (n = 1): AppState => {
@@ -68,6 +68,19 @@ describe('backupNow', () => {
     expect(read()).toHaveLength(3);
     expect(read()[0].state.settings.targetWeeks).toBe(99);
   });
+  it('keeps the older backups when the list cannot be read for a moment', async () => {
+    await backupNow('manual', real(2));
+    const spy = vi.spyOn(Storage.prototype, 'getItem').mockImplementationOnce(() => { throw new Error('busy'); });
+    expect((await backupNow('manual', real(3))).skipped).toBe('error');
+    spy.mockRestore();
+    expect(read()).toHaveLength(1);
+    expect(read()[0].state.settings.targetWeeks).toBe(2);
+  });
+  it('backs up an app that only holds notes', async () => {
+    const note = { id: 'n1', target: { kind: 'none' }, body: 'x', createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-01T00:00:00Z' };
+    current = { ...real(), modules: [], lectures: [], sheets: [], sessions: [], notes: [note as never] };
+    expect((await backupNow('start')).added).toBe(true);
+  });
   it('never throws when storage is unusable', async () => {
     const spy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new DOMException('full', 'QuotaExceededError');
@@ -79,17 +92,27 @@ describe('backupNow', () => {
 });
 
 describe('withBackup', () => {
-  it('captures the state before fn changes it, and returns fn result', async () => {
+  it('stores the data as it was, and only then runs fn', async () => {
     const before = current;
-    const out = withBackup('before-clear', () => {
+    let storedFirst = false;
+    const ok = await withBackup('before-clear', () => {
+      storedFirst = read().some((b) => b.reason === 'before-clear');
       current = { ...current, lectures: [], modules: [] };
-      return 7;
     });
-    expect(out).toBe(7);
-    await backupNow('manual', current); // flush the queue
-    const list = read();
-    const b = list.find((x) => x.reason === 'before-clear')!;
-    expect(b.state).toEqual(before);
+    expect(ok).toBe(true);
+    expect(storedFirst).toBe(true);
+    expect(read().find((x) => x.reason === 'before-clear')!.state).toEqual(before);
+  });
+  it('changes nothing when the backup cannot be stored', async () => {
+    const spy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('full', 'QuotaExceededError');
+    });
+    const fn = vi.fn();
+    const told = vi.fn();
+    expect(await withBackup('before-clear', fn, told)).toBe(false);
+    spy.mockRestore();
+    expect(fn).not.toHaveBeenCalled();
+    expect(told).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -100,7 +123,7 @@ describe('restoreBackup', () => {
     await backupNow('manual');
     const entry = read()[0] as never;
     current = real(8);
-    restoreBackup(entry);
+    await restoreBackup(entry);
     expect(importJSON).toHaveBeenCalledTimes(1);
     expect(current).toEqual(migrateState(old));
     await backupNow('manual', current);
@@ -130,25 +153,5 @@ describe('startBackupEffects', () => {
     await vi.advanceTimersByTimeAsync(BACKUP_INTERVAL_MS * 2);
     expect(read()).toHaveLength(2);
     vi.useRealTimers();
-  });
-});
-
-describe('missingLocalPdfs', () => {
-  const r = (id: string, title: string, extra = {}) => ({ id, title, ...extra });
-  const library = {
-    resources: {
-      'local:a': r('local:a', 'B sheet'),
-      'local:b': r('local:b', 'Already here'),
-      'local:c': r('local:c', 'Old name'),
-      'local:d': r('local:d', 'Hidden'),
-      'local:e': r('local:e', 'Removed', { removed: true }),
-      'moodle:1': r('moodle:1', 'From Moodle'),
-    },
-  } as never;
-
-  it('lists hand-added PDFs not in this browser, using your titles', () => {
-    const state = { ...current, resourceEdits: { 'local:c': { title: 'A notes' }, 'local:d': { hidden: true } } };
-    expect(missingLocalPdfs(library, state, new Set(['local:b']))).toEqual(['A notes', 'B sheet']);
-    expect(missingLocalPdfs(undefined, state, new Set())).toEqual([]);
   });
 });

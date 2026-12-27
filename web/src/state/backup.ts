@@ -4,15 +4,16 @@
  * OWNER: data agent.
  *
  *  - backupNow(reason)       snapshot the current state now (skipped when the content is unchanged)
- *  - withBackup(reason, fn)  snapshot synchronously, then run fn (use around destructive actions)
+ *  - withBackup(reason, fn)  snapshot, and run fn only once that copy is stored (use around destructive actions)
  *  - startBackupEffects()    on app start (after a short delay) and every 6 h while open
  */
 import { useEffect, useState } from 'react';
-import { STORAGE_KEYS, type AppState, type LibrarySnapshot } from '@core';
+import { STORAGE_KEYS, type AppState } from '@core';
 import {
   MAX_BACKUP_BYTES_EXTENSION,
   MAX_BACKUP_BYTES_WEBSITE,
   addBackup,
+  backupToDrop,
   buildCsvTables,
   buildExport,
   exportFileName,
@@ -21,8 +22,11 @@ import {
   toCsv,
   zipStore,
   type BackupEntry,
+  type BackupFile,
   type BackupReason,
 } from '@core/backup';
+import { toast } from '../lib/toast';
+import { storedFileList } from './library';
 import { actions, getState, isExtension } from './store';
 
 const KEY = STORAGE_KEYS.backups;
@@ -31,16 +35,14 @@ export const BACKUP_INTERVAL_MS = 6 * 60 * 60 * 1000;
 
 /* ---------------- storage ---------------- */
 
+/** Throws if the browser could not read it: an empty answer would be written back over the real list. */
 async function readList(): Promise<BackupEntry[]> {
+  if (isExtension) return sanitizeBackupList((await chrome.storage.local.get(KEY))[KEY]);
+  const raw = localStorage.getItem(KEY);
   try {
-    if (isExtension) {
-      const r = await chrome.storage.local.get(KEY);
-      return sanitizeBackupList(r[KEY]);
-    }
-    const raw = localStorage.getItem(KEY);
     return raw ? sanitizeBackupList(JSON.parse(raw)) : [];
   } catch {
-    return [];
+    return []; // damaged text
   }
 }
 
@@ -49,16 +51,17 @@ async function writeList(list: BackupEntry[]): Promise<void> {
   else localStorage.setItem(KEY, JSON.stringify(list));
 }
 
-/** Write, and if the browser refuses (quota), drop the oldest entry and try again. Returns what was kept. */
-async function writeFitting(list: BackupEntry[]): Promise<BackupEntry[]> {
+/** Write, and if the browser refuses (quota), drop the least useful entry and try again. Returns what was kept. */
+async function writeFitting(list: BackupEntry[], entry: BackupEntry): Promise<BackupEntry[]> {
   let l = list;
   for (;;) {
     try {
       await writeList(l);
       return l;
     } catch {
-      if (l.length <= 1) throw new Error('Not enough browser storage left for a backup.');
-      l = l.slice(0, -1);
+      const drop = backupToDrop(l, entry);
+      if (drop < 0) throw new Error('Not enough browser storage left for a backup.');
+      l = l.filter((_, i) => i !== drop);
     }
   }
 }
@@ -89,7 +92,7 @@ export function useBackups(): { backups: BackupEntry[]; loading: boolean } {
   useEffect(() => {
     let live = true;
     const load = () =>
-      readList().then((l) => {
+      readList().catch((): BackupEntry[] => []).then((l) => {
         if (!live) return;
         setBackups(l);
         setLoading(false);
@@ -107,13 +110,26 @@ export function useBackups(): { backups: BackupEntry[]; loading: boolean } {
 /* ---------------- backing up ---------------- */
 
 let chain: Promise<unknown> = Promise.resolve();
+/** One at a time, also across windows, so two of them cannot drop each other's backup. */
 const serial = <T,>(fn: () => Promise<T>): Promise<T> => {
-  const p = chain.then(fn, fn);
+  const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined;
+  const run = () => (locks ? (locks.request(KEY, fn) as Promise<T>) : fn());
+  const p = chain.then(run, run);
   chain = p.catch(() => undefined);
   return p;
 };
 
-const isEmpty = (s: AppState) => !s.modules.length && !s.lectures.length && !s.sheets.length && !s.sessions.length;
+const isEmpty = (s: AppState) =>
+  ![s.modules, s.lectures, s.sheets, s.sessions, s.notes, s.bookmarks, s.confusions, Object.keys(s.exams ?? {})].some((x) => x?.length);
+
+/** The version of the app itself, for backups. Undefined on the website. */
+function appVersion(): string | undefined {
+  try {
+    return isExtension ? chrome.runtime.getManifest().version : undefined;
+  } catch {
+    return undefined;
+  }
+}
 const ROUTINE = new Set(['start', 'interval']);
 
 export interface BackupResult {
@@ -132,13 +148,13 @@ export function backupNow(reason: BackupReason, state: AppState = getState()): P
   if (state.isSample && reason !== 'manual') return Promise.resolve({ added: false, skipped: 'sample' });
   // An empty app must not push real backups out of the rolling window.
   if (isEmpty(state) && ROUTINE.has(reason)) return Promise.resolve({ added: false, skipped: 'empty' });
-  const entry = makeBackupEntry(state, reason);
+  const entry = makeBackupEntry(state, reason, new Date(), appVersion());
   return serial(async (): Promise<BackupResult> => {
     try {
       const list = await readList();
       const r = addBackup(list, entry, { maxBytes: isExtension ? MAX_BACKUP_BYTES_EXTENSION : MAX_BACKUP_BYTES_WEBSITE });
       if (!r.added) return { added: false, skipped: 'unchanged' };
-      const kept = await writeFitting(r.list);
+      const kept = await writeFitting(r.list, entry);
       emit();
       return { added: kept.some((b) => b.id === entry.id), entry };
     } catch {
@@ -147,10 +163,20 @@ export function backupNow(reason: BackupReason, state: AppState = getState()): P
   });
 }
 
-/** Snapshot first (synchronously), then run `fn` and return its result. Use around import-replace, clear and reset. */
-export function withBackup<T>(reason: BackupReason, fn: () => T): T {
-  void backupNow(reason);
-  return fn();
+const noRoom = () => toast('There was no room to save a backup first, so nothing was changed. You can export one in Settings.', undefined, 8000);
+
+/**
+ * Back up the data as it is now, and only then run `fn`. If the copy could not be stored `fn` does not run,
+ * `onFail` tells the student, and the answer is false. Use around import, restore, clear and reset.
+ */
+export async function withBackup(reason: BackupReason, fn: () => void, onFail: () => void = noRoom): Promise<boolean> {
+  const r = await backupNow(reason);
+  if (r.skipped === 'error') {
+    onFail();
+    return false;
+  }
+  fn();
+  return true;
 }
 
 /** Start-up backup and a 6-hourly backup while the app stays open. */
@@ -172,35 +198,11 @@ export async function deleteBackup(id: string): Promise<void> {
 }
 
 /** Replace the current data with a backup. The current data is backed up first. */
-export function restoreBackup(entry: BackupEntry): void {
-  withBackup('before-restore', () => actions.importJSON(JSON.stringify(entry.state)));
+export function restoreBackup(entry: BackupEntry, onFail?: () => void): Promise<boolean> {
+  return withBackup('before-restore', () => actions.importJSON(JSON.stringify(entry.state)), onFail);
 }
 
 /* ---------------- export / download ---------------- */
-
-/** Library metadata from the extension, if any (file bytes are never read). */
-export async function readLibrarySnapshot(): Promise<LibrarySnapshot | null> {
-  try {
-    if (isExtension) {
-      const r = await chrome.storage.local.get(STORAGE_KEYS.library);
-      return (r[STORAGE_KEYS.library] as LibrarySnapshot | undefined) ?? null;
-    }
-  } catch {
-    /* no library */
-  }
-  return null;
-}
-
-/**
- * Titles of PDFs a backup lists as added by hand (`local:<hash>`) that this browser does not have.
- * Backups hold no file bytes, so nothing is restored for them; adding the same file again gives the same id.
- */
-export function missingLocalPdfs(library: LibrarySnapshot | undefined, state: AppState, have: ReadonlySet<string>): string[] {
-  return Object.values(library?.resources ?? {})
-    .filter((r) => r.id.startsWith('local:') && !r.removed && !have.has(r.id) && !state.resourceEdits?.[r.id]?.hidden)
-    .map((r) => state.resourceEdits?.[r.id]?.title ?? r.title)
-    .sort((a, b) => a.localeCompare(b));
-}
 
 export function saveBlob(name: string, data: BlobPart, type: string): void {
   const url = URL.createObjectURL(new Blob([data], { type }));
@@ -210,12 +212,17 @@ export function saveBlob(name: string, data: BlobPart, type: string): void {
   document.body.appendChild(a);
   a.click();
   a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 2000);
+  setTimeout(() => URL.revokeObjectURL(url), 60_000); // a large file takes a while to start
+}
+
+/** Everything a backup file holds: the student's data and the list of files (never their contents). */
+export async function backupFile(): Promise<BackupFile> {
+  return buildExport(getState(), { library: await storedFileList(), appVersion: appVersion() });
 }
 
 /** Download the versioned JSON backup (catch-up-backup-YYYY-MM-DD.json). */
 export async function downloadBackupFile(date: string): Promise<void> {
-  const file = buildExport(getState(), { library: await readLibrarySnapshot() });
+  const file = await backupFile();
   saveBlob(exportFileName(date), JSON.stringify(file, null, 2), 'application/json');
 }
 

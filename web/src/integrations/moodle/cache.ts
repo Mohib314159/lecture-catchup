@@ -57,7 +57,8 @@ export async function saveVersion(
   const lastModified = meta.lastModified ?? (changed ? undefined : old?.lastModified);
   if (etag) cached.etag = etag;
   if (lastModified) cached.lastModified = lastModified;
-  const src = fileSourcePath(cleanFileUrl(meta.finalUrl, deps.origin)) ?? fileSourcePath(cleanFileUrl(r.fileUrl, deps.origin)) ?? old?.sourceUrl;
+  // The link on the course page first: that is what the next sync compares with.
+  const src = fileSourcePath(cleanFileUrl(r.fileUrl, deps.origin)) ?? fileSourcePath(cleanFileUrl(meta.finalUrl, deps.origin)) ?? old?.sourceUrl;
   if (src) cached.sourceUrl = src;
   const previous = changed ? [old!.hash, ...(old!.previous ?? [])].filter((h, i, a) => h !== hash && a.indexOf(h) === i).slice(0, MAX_PREVIOUS) : old?.previous;
   if (previous?.length) cached.previous = previous;
@@ -70,6 +71,9 @@ export function markChecked(r: LibraryResource, meta: { etag?: string; lastModif
   const cached: CachedFileInfo = { ...r.cached, checkedAt: now };
   if (meta.etag) cached.etag = meta.etag;
   if (meta.lastModified) cached.lastModified = meta.lastModified;
+  // The same bytes under a new link: remember it, or every sync would call the copy out of date again.
+  const src = fileSourcePath(r.fileUrl);
+  if (src) cached.sourceUrl = src;
   delete cached.stale;
   return { ...r, cached };
 }
@@ -123,8 +127,10 @@ export async function importPdfBytes(
   if (!hasPdfSignature(bytes)) throw new DownloadError('not-pdf', 'That file is not a PDF.');
   const { hash, blob } = await putBytes(bytes, 'application/pdf', deps, name);
   const id = `local:${hash}`;
-  if (existing && existing.id === id) return { resource: existing, blob, existed: true };
   const now = deps.now();
+  const cached: CachedFileInfo = { hash, size: bytes.length, mimeType: 'application/pdf', cachedAt: now, checkedAt: now };
+  // Added before: it keeps its name and module, and gets its copy back if that was lost.
+  if (existing && existing.id === id) return existing.cached ? { resource: existing, blob, existed: true } : { resource: { ...existing, cached }, blob, existed: false };
   const title = opts.title?.trim() || name.replace(/\.pdf$/i, '').replace(/_+/g, ' ').trim() || 'Imported PDF';
   const resource: LibraryResource = {
     id,
@@ -137,7 +143,7 @@ export async function importPdfBytes(
     mimeType: 'application/pdf',
     firstSeenAt: now,
     lastSeenAt: now,
-    cached: { hash, size: bytes.length, mimeType: 'application/pdf', cachedAt: now, checkedAt: now },
+    cached,
   };
   if (opts.moduleId) resource.moduleId = opts.moduleId;
   return { resource, blob, existed: false };

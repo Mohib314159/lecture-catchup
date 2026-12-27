@@ -13,6 +13,7 @@ import {
   File as FileIcon,
   FileCheck2,
   FileText,
+  FileUp,
   Folder,
   Link2,
   ListChecks,
@@ -56,6 +57,8 @@ export interface RowActions {
   openMain: (r: LibraryItem, linked?: ProblemSheet) => void;
   openOriginal: (r: LibraryItem) => void;
   saveCopy: (r: LibraryItem) => void;
+  /** A PDF added by hand whose file is not in this browser: pick the same file again. */
+  addAgain: (r: LibraryItem) => void;
   checkUpdate: (r: LibraryItem) => void;
   toggleHidden: (r: LibraryItem) => void;
 }
@@ -193,6 +196,7 @@ function RowImpl({ r, sheets, progress, isNew, canDownload, now, actions }: Reso
   const local = r.id.startsWith('local:');
   const status = offlineStatus(r);
   const downloadable = isDownloadable(r) && !local;
+  const missing = local && !r.cached;
   const hasOriginal = !!r.url && !local;
   const linked = sheets?.[0];
   const failure = useDownloadFailure(r.cached ? undefined : r.id);
@@ -264,6 +268,10 @@ function RowImpl({ r, sheets, progress, isNew, canDownload, now, actions }: Reso
           <span className="inline-flex items-center gap-1.5 text-ink-3">
             <span className="h-1.5 w-1.5 rounded-full border border-ink-4" /> Not saved
           </span>
+        ) : missing ? (
+          <span className="inline-flex items-center gap-1.5 text-warn" title="You added this PDF yourself, and its file is not in this browser. Add the same file again.">
+            <span className="h-1.5 w-1.5 rounded-full bg-warn" /> File missing
+          </span>
         ) : (
           <span className="text-ink-4">Online only</span>
         )}
@@ -289,7 +297,11 @@ function RowImpl({ r, sheets, progress, isNew, canDownload, now, actions }: Reso
       </div>
 
       <div className="flex items-center justify-end gap-0.5">
-        {status !== 'not-cached' || !downloadable ? (
+        {missing ? (
+          <IconBtn label="Add the file again" onClick={() => actions.addAgain(r)}>
+            <FileUp size={14} strokeWidth={1.75} />
+          </IconBtn>
+        ) : status !== 'not-cached' || !downloadable ? (
           <IconBtn label={status === 'not-cached' ? 'Open on Moodle' : 'Open'} onClick={() => actions.open(r)}>
             {status === 'not-cached' ? <ExternalLink size={14} strokeWidth={1.75} /> : <Eye size={14} strokeWidth={1.75} />}
           </IconBtn>
@@ -310,13 +322,14 @@ function RowImpl({ r, sheets, progress, isNew, canDownload, now, actions }: Reso
           items={[
             status !== 'not-cached' && downloadable && { label: 'Open', icon: Eye, onClick: () => actions.open(r) },
             status === 'not-cached' && downloadable && canDownload && { label: 'Download and open', icon: CloudDownload, onClick: () => actions.open(r) },
+            missing && { label: 'Add the file again', icon: FileUp, onClick: () => actions.addAgain(r) },
             hasOriginal && { label: 'Open original on Moodle', icon: ExternalLink, onClick: () => actions.openOriginal(r) },
             !!r.cached && { label: 'Save a copy to this computer', icon: Download, onClick: () => actions.saveCopy(r) },
             !!r.cached && downloadable && canDownload && { label: 'Check for a new version', icon: RefreshCw, onClick: () => actions.checkUpdate(r) },
             { label: 'Edit details', icon: Pencil, onClick: () => actions.edit(r) },
             { label: linked ? 'Change linked sheet' : 'Link to a sheet', icon: Link2, onClick: () => actions.link(r) },
             { label: r.hidden ? 'Show in library' : 'Hide from library', icon: r.hidden ? Eye : EyeOff, onClick: () => actions.toggleHidden(r) },
-            !!r.cached && { label: local ? 'Delete imported PDF' : 'Remove offline copy', icon: Trash2, onClick: () => actions.remove(r), danger: true },
+            (!!r.cached || missing) && { label: local ? 'Delete imported PDF' : 'Remove offline copy', icon: Trash2, onClick: () => actions.remove(r), danger: true },
           ]}
         />
       </div>

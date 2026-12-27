@@ -259,8 +259,7 @@ function PaletteBody() {
           setConfirm('reset-sample');
           return 'stay';
         }
-        withBackup('before-reset', () => actions.resetToSample());
-        toast('Sample data loaded');
+        void withBackup('before-reset', () => actions.resetToSample()).then((done) => done && toast('Sample data loaded'));
       },
     });
     return out;

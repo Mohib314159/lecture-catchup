@@ -93,8 +93,30 @@ describe('rolling backups', () => {
     expect(tiny.list).toHaveLength(1);
   });
 
+  it('never drops the copy made before the last destructive action to fit a routine one', () => {
+    const mk = (i: number) => ({ ...base(), settings: { ...base().settings, targetWeeks: i + 1 } });
+    const one = entryAt(base(), 'start', 0).bytes;
+    const budget = { maxBytes: Math.round(one * 1.5) };
+    let list = addBackup([], entryAt(mk(0), 'before-clear', 0), budget).list;
+    const r = addBackup(list, entryAt(mk(1), 'start', 1), budget);
+    expect(r).toMatchObject({ added: false, evicted: [] });
+    expect(r.list.map((b) => b.reason)).toEqual(['before-clear']);
+    // A newer copy of that kind, or two weeks, makes room again.
+    list = addBackup(list, entryAt(mk(2), 'before-import', 2), budget).list;
+    expect(list.map((b) => b.reason)).toEqual(['before-import']);
+    expect(addBackup(list, entryAt(mk(3), 'start', 15 * 24 * 60), budget).list.map((b) => b.reason)).toEqual(['start']);
+  });
+
+  it('keeps ten backups of a large state in the extension', () => {
+    const big = { ...base(), notes: [{ id: 'n', target: { kind: 'general' as const }, body: 'x'.repeat(2_000_000), createdAt: D, updatedAt: D }] };
+    let list: BackupEntry[] = [];
+    for (let i = 0; i < 12; i++) list = addBackup(list, entryAt({ ...big, settings: { ...big.settings, targetWeeks: i + 1 } }, 'interval', i)).list;
+    expect(list).toHaveLength(MAX_BACKUPS);
+  });
+
   it('sanitizeBackupList drops damaged entries', () => {
     const good = entryAt(base(), 'start', 0);
+    expect(sanitizeBackupList([{ ...good, state: { version: 3 } }])).toEqual([]);
     expect(sanitizeBackupList([good, null, 5, { id: 'x' }, { id: 'a', at: 'b', state: 5 }])).toHaveLength(1);
     expect(sanitizeBackupList('nope')).toEqual([]);
   });
@@ -117,6 +139,10 @@ describe('rolling backups', () => {
 });
 
 describe('export file', () => {
+  it('is written even when a saved link holds a stray %', () => {
+    expect(stripSecretParams('https://x.test/a?100%=1&token=S&b=2')).toBe('https://x.test/a?100%=1&b=2');
+  });
+
   const lib = { resources: { 'moodle:1:2': { id: 'moodle:1:2', courseId: 1, title: 'Sheet 1', kind: 'sheet' as const, modType: 'resource', url: 'https://moodle.warwick.ac.uk/mod/resource/view.php?id=2&sesskey=SECRET', fileUrl: 'https://moodle.warwick.ac.uk/pluginfile.php/1/a.pdf?token=SECRET&forcedownload=1', firstSeenAt: 'a', lastSeenAt: 'b' } } };
 
   it('has the versioned header and the state', () => {
@@ -161,7 +187,7 @@ describe('export file', () => {
   });
 
   it('gives readable errors', () => {
-    expect(() => parseImport('{nope')).toThrow(/not valid JSON/);
+    expect(() => parseImport('{nope')).toThrow(/damaged or was cut off/);
     expect(() => parseImport('[1]')).toThrow(MigrationError);
     expect(() => parseImport('{"format":"other"}')).toThrow(/Not a Catch-up backup/);
     expect(() => parseImport(JSON.stringify({ format: 'catch-up-backup', schema: 99, state: base() }))).toThrow(/newer version/);

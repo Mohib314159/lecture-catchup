@@ -19,6 +19,7 @@ import {
   checkForUpdates,
   clearCached,
   editResource,
+  getLibrary,
   importLocalPdf,
   MOODLE_ORIGIN,
   openInLibrary,
@@ -44,10 +45,12 @@ import {
   EMPTY_FILTERS,
   formatBytes,
   groupLibrary,
+  importMessage,
   KIND_LABEL,
   KINDS,
   matchesFilters,
   newIds,
+  ownPdfsGone,
   pageParam,
   relativeTime,
   weekOptions,
@@ -110,6 +113,8 @@ export default function LibraryView() {
   const [collapsed, setCollapsed] = useViewState<string[]>('library.collapsed', []);
   const [dragging, setDragging] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
+  const againInput = useRef<HTMLInputElement>(null);
+  const again = useRef<LibraryItem | null>(null);
   const dragDepth = useRef(0);
   const now = Date.now();
   const set = (patch: Partial<Filters>) => setF((x) => ({ ...x, ...patch }));
@@ -205,6 +210,10 @@ export default function LibraryView() {
       },
       openOriginal: (r) => openExternal(r.url, 'moodle'),
       saveCopy: (r) => void saveCopyToDisk(r.id),
+      addAgain: (r) => {
+        again.current = r;
+        againInput.current?.click();
+      },
       checkUpdate: (r) =>
         void checkForUpdates([r.id]).then((res) =>
           toast(res.updated ? 'Downloaded the new version. The old one is kept.' : res.failed ? (res.signedOut ? 'Moodle needs you to sign in first.' : 'Could not check right now.') : 'Already the latest version.'),
@@ -218,36 +227,47 @@ export default function LibraryView() {
   );
 
   const importFiles = async (list: FileList | File[]) => {
-    const pdfs = [...list].filter(isPdfFile);
-    if (!pdfs.length) {
-      toast('Only PDF files can be imported.');
-      return;
-    }
     const moduleId = f.moduleId && f.moduleId !== '__none' ? f.moduleId : undefined;
-    let last: LibraryItem | undefined;
-    let failed = 0;
-    for (const file of pdfs) {
+    const saved = new Set(getLibrary({ includeHidden: true }).filter((r) => r.cached).map((r) => r.id));
+    const added: LibraryItem[] = [];
+    const here: LibraryItem[] = [];
+    const failed: { name: string; why: string }[] = [];
+    for (const file of [...list]) {
       try {
-        last = await importLocalPdf(file, { moduleId });
+        if (!isPdfFile(file)) throw new Error('not a PDF');
+        const r = await importLocalPdf(file, { moduleId });
+        (saved.has(r.id) ? here : added).push(r);
+        saved.add(r.id);
       } catch (e) {
-        failed++;
-        if (pdfs.length === 1) toast((e as Error).message);
+        failed.push({ name: file.name, why: (e as Error).message });
       }
     }
-    if (last && pdfs.length === 1) toast(`Imported ${last.title}.`, { label: 'Open', run: () => openInLibrary(last!.id) });
-    else if (last) toast(`Imported ${pdfs.length - failed} PDF${pdfs.length - failed === 1 ? '' : 's'}${failed ? `, ${failed} failed` : ''}.`);
+    const { text, open } = importMessage(added, here, failed, (id) => modules.find((x) => x.id === id)?.name);
+    toast(text, open ? { label: 'Open', run: () => openInLibrary(open) } : undefined, failed.length || here.length ? 9000 : undefined);
+  };
+
+  const pickAgain = async (file: File) => {
+    const want = again.current;
+    if (!want) return;
+    try {
+      const r = await importLocalPdf(file, { moduleId: want.moduleId });
+      toast(r.id === want.id ? `${want.title} is back.` : `This is not the same file as before, so it was added next to ${want.title}.`, { label: 'Open', run: () => openInLibrary(r.id) }, 8000);
+    } catch (e) {
+      toast((e as Error).message);
+    }
   };
 
   const confirmClear = (g?: ModuleGroup) => {
     const ids = g ? cachedIdsByGroup.get(g.key) ?? [] : undefined;
     const bytes = g ? all.filter((r) => r.cached && ids!.includes(r.id)).reduce((a, r) => a + (r.cached?.size ?? 0), 0) : status.usage.bytes;
     const n = ids ? ids.length : status.usage.count;
+    const own = all.filter((r) => r.cached && r.id.startsWith('local:') && (!ids || ids.includes(r.id))).length;
     if (ids && !ids.length) return;
     const autoOn = g?.moduleId ? autoMods.has(g.moduleId) : !g && autoMods.size > 0;
     setDialog({
       type: 'confirm',
       title: g ? `Clear offline copies for ${g.title}?` : 'Clear all offline copies?',
-      body: `${n} saved file${n === 1 ? '' : 's'} (${formatBytes(bytes)}) will be removed from this computer. Moodle items stay listed and can be downloaded again; imported PDFs are deleted.${autoOn ? ' Automatic downloads save Moodle PDFs again after the next sync unless you turn them off in Settings.' : ''}`,
+      body: `${n} saved file${n === 1 ? '' : 's'} (${formatBytes(bytes)}) will be removed from this computer. Moodle items stay listed and can be downloaded again.${ownPdfsGone(own)}${autoOn ? ' Automatic downloads save Moodle PDFs again after the next sync unless you turn them off in Settings.' : ''}`,
       confirm: 'Clear',
       run: () => void clearCached(ids ? { ids } : {}).then((k) => toast(`Cleared ${k} offline cop${k === 1 ? 'y' : 'ies'}.`)),
     });
@@ -327,6 +347,16 @@ export default function LibraryView() {
             className="hidden"
             onChange={(e) => {
               if (e.target.files?.length) void importFiles(e.target.files);
+              e.target.value = '';
+            }}
+          />
+          <input
+            ref={againInput}
+            type="file"
+            accept="application/pdf,.pdf"
+            className="hidden"
+            onChange={(e) => {
+              if (e.target.files?.[0]) void pickAgain(e.target.files[0]);
               e.target.value = '';
             }}
           />

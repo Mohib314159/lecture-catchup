@@ -105,6 +105,30 @@ export function useSaveBlocked(): boolean {
   );
 }
 
+/* ---------------- failed saving ---------------- */
+
+let failed = false;
+
+/** The last save did not reach the disk: the browser's storage, or the disk, is full. */
+export function setSaveFailed(v: boolean) {
+  if (failed === v) return;
+  failed = v;
+  subs.forEach((f) => f());
+}
+
+export const isSaveFailed = () => failed;
+
+export function useSaveFailed(): boolean {
+  return useSyncExternalStore(
+    (f) => {
+      subs.add(f);
+      return () => subs.delete(f);
+    },
+    () => failed,
+    () => failed,
+  );
+}
+
 /* ---------------- opening stored data ---------------- */
 
 export interface Opened {
@@ -112,6 +136,8 @@ export interface Opened {
   state: AppState | null;
   /** True when the stored copy was from another version. */
   upgraded: boolean;
+  /** True when it was written by a newer version of the app. */
+  newer: boolean;
   /** Resolves when the pre-upgrade copy is safely written; await before overwriting the stored copy. */
   saved: Promise<void>;
 }
@@ -139,5 +165,6 @@ export function openStored(stored: unknown, migrate: (x: unknown) => AppState = 
     if (current) writeLocal(snap);
     setSaveBlocked(true);
   }
-  return { state, upgraded: !current, saved: !current || !state ? writeExtension(snap) : Promise.resolve() };
+  const newer = typeof value?.version === 'number' && value.version > SCHEMA_VERSION;
+  return { state, upgraded: !current, newer, saved: !current || !state ? writeExtension(snap) : Promise.resolve() };
 }

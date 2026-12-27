@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { AppState, Bookmark, BookmarkTag, Confusion, Note } from '@core';
 import { today } from '@core';
-import { Check, Flag, Pencil, RotateCcw, Trash2, X } from 'lucide-react';
+import { BookOpen, Check, Flag, Pencil, RotateCcw, Trash2, X } from 'lucide-react';
 import { MarkdownView } from './MarkdownView';
 import { NoteEditor } from './NoteEditor';
 import { ConfidencePick } from './QuickCapture';
 import { TargetChip, jumpToLecture } from './targets';
+import { useRelevantNotes } from './RelevantNotes';
+import { useAppState } from '../../state/store';
+import type { NotesRef } from '../../state/notesLinks';
 import { clearDraft, createAutosave, draftKey, removeBookmark, removeConfusion, removeNote, resolveConfusion, scheduleReview, toggleWeak, unresolveConfusion, updateBookmark, updateConfusion, updateNote } from '../../state/notes';
 import { formatClock, formatDate } from '../../lib/format';
 
@@ -23,6 +26,21 @@ export const tagInfo = (t?: BookmarkTag) => TAGS.find((x) => x.value === t);
 const iconBtn = 'inline-flex h-7 w-7 items-center justify-center rounded-sm text-ink-3 transition-colors hover:bg-raised hover:text-ink';
 
 /* ------------------------------ bookmark ------------------------------ */
+
+/** The notes for the lecture or sheet a row is about. Nothing when it is about something else, or there are none. */
+function NotesButton({ about, className = '' }: { about: NotesRef; className?: string }) {
+  const item = useAppState((s) => (about.kind === 'lecture' ? s.lectures.find((l) => l.id === about.id) : s.sheets.find((x) => x.id === about.id)));
+  const notes = useRelevantNotes(about, item?.moduleId, item?.notesLink?.resourceId);
+  if (!notes.available) return null;
+  return (
+    <>
+      <button type="button" className={`${iconBtn} ${className}`} disabled={notes.busy} onClick={() => void notes.open()} aria-label="Open relevant notes" title="Open relevant notes">
+        <BookOpen size={14} strokeWidth={1.75} />
+      </button>
+      {notes.modal}
+    </>
+  );
+}
 
 export function BookmarkRow({ b, confused }: { b: Bookmark; confused?: Confusion }) {
   const [label, setLabel] = useState(b.label ?? '');
@@ -69,6 +87,7 @@ export function BookmarkRow({ b, confused }: { b: Bookmark; confused?: Confusion
         </span>
       )}
       <span className="hidden shrink-0 text-2xs text-ink-4 lg:inline">{formatDate(b.createdAt)}</span>
+      <NotesButton about={{ kind: 'lecture', id: b.lectureId }} />
       <button type="button" className={`${iconBtn} opacity-0 focus:opacity-100 group-hover:opacity-100`} onClick={() => removeBookmark(b.id)} aria-label="Delete bookmark" title="Delete">
         <Trash2 size={14} strokeWidth={1.75} />
       </button>
@@ -168,6 +187,7 @@ export function ConfusionRow({ c, state, mark }: { c: Confusion; state: AppState
         )}
         <span className="text-2xs text-ink-4">Raised {formatDate(c.createdAt)}</span>
         <span className="flex-1" />
+        {(c.target.kind === 'lecture' || c.target.kind === 'sheet') && <NotesButton about={{ kind: c.target.kind, id: c.target.id }} />}
         <button type="button" className={iconBtn} onClick={() => setEditing((v) => !v)} aria-label="Edit confusion" title="Edit">
           <Pencil size={14} strokeWidth={1.75} />
         </button>

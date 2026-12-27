@@ -4,11 +4,15 @@
  * OWNER: data agent.
  */
 import { MigrationError, migrateState } from './migrate';
+import { withSameIds } from './backup-match';
+import { withoutSample } from './sample';
 import {
   SCHEMA_VERSION,
   type AppState,
+  type ExamPrep,
   type Lecture,
   type LibrarySnapshot,
+  type Module,
   type ProblemSheet,
   type SheetQuestion,
 } from './types';
@@ -81,12 +85,14 @@ export interface BackupEntry {
 }
 
 export const MAX_BACKUPS = 10;
-/** Budget for all backups together. chrome.storage.local allows about 10 MB without unlimitedStorage. */
-export const MAX_BACKUP_BYTES_EXTENSION = 3_000_000;
+/** Budget for all backups together. The extension has unlimitedStorage; this is room for ten large ones. */
+export const MAX_BACKUP_BYTES_EXTENSION = 25_000_000;
 /** localStorage is about 5M characters shared with the live state. */
 export const MAX_BACKUP_BYTES_WEBSITE = 1_500_000;
 
 const ROUTINE: ReadonlySet<string> = new Set(['start', 'interval']);
+/** For this long, the copy made before the last destructive action is not dropped to fit a routine one. */
+const PROTECTED_DAYS = 14;
 
 export function utf8Length(s: string): number {
   let n = 0;
@@ -102,14 +108,14 @@ export function utf8Length(s: string): number {
   return n;
 }
 
-export function makeBackupEntry(state: AppState, reason: BackupReason, now = new Date()): BackupEntry {
+export function makeBackupEntry(state: AppState, reason: BackupReason, now = new Date(), appVersion = APP_VERSION): BackupEntry {
   const at = now.toISOString();
   return {
     id: `bk-${at.replace(/\D/g, '')}-${hashString(at + reason).slice(0, 4)}`,
     at,
     reason,
     schema: state.version ?? SCHEMA_VERSION,
-    appVersion: APP_VERSION,
+    appVersion,
     bytes: utf8Length(JSON.stringify(state)),
     hash: stateHash(state),
     state,
@@ -124,9 +130,25 @@ export interface AddBackupResult {
 }
 
 /**
+ * Which backup to drop to make room for `entry` in a newest-first list: the oldest routine one, else the oldest.
+ * Never `entry` itself, nor (for a routine entry) the copy made before the last destructive action. -1 if none.
+ */
+export function backupToDrop(list: BackupEntry[], entry: BackupEntry): number {
+  const oldest = (ok: (b: BackupEntry) => boolean) => {
+    for (let i = list.length - 1; i >= 0; i--) if (list[i].id !== entry.id && ok(list[i])) return i;
+    return -1;
+  };
+  const routine = oldest((b) => ROUTINE.has(b.reason));
+  if (routine >= 0) return routine;
+  const keep = ROUTINE.has(entry.reason) ? list.find((b) => b.id !== entry.id) : undefined;
+  const recent = !!keep && Date.parse(entry.at) - Date.parse(keep.at) < PROTECTED_DAYS * 86_400_000;
+  return oldest((b) => !recent || b !== keep);
+}
+
+/**
  * Add an entry to a newest-first list. Skipped when an entry with identical content exists. Keeps at most
  * `max` entries and `maxBytes` in total, dropping routine (start/interval) backups before the ones made around
- * a destructive action, oldest first.
+ * a destructive action, oldest first. A routine entry that only fits by dropping the newest of those is not added.
  */
 export function addBackup(
   list: BackupEntry[],
@@ -140,11 +162,8 @@ export function addBackup(
   const evicted: string[] = [];
   const total = () => next.reduce((n, b) => n + b.bytes, 0);
   while (next.length > 1 && (next.length > max || total() > maxBytes)) {
-    // oldest routine backup that is not the new one, else the oldest of anything but the new one
-    let idx = -1;
-    for (let i = next.length - 1; i >= 0; i--) if (next[i].id !== entry.id && ROUTINE.has(next[i].reason)) { idx = i; break; }
-    if (idx < 0) for (let i = next.length - 1; i >= 0; i--) if (next[i].id !== entry.id) { idx = i; break; }
-    if (idx < 0) break;
+    const idx = backupToDrop(next, entry);
+    if (idx < 0) return { list, added: false, evicted: [] };
     evicted.push(next[idx].id);
     next.splice(idx, 1);
   }
@@ -159,6 +178,7 @@ export function sanitizeBackupList(raw: unknown): BackupEntry[] {
     if (!e || typeof e !== 'object') continue;
     const b = e as Partial<BackupEntry>;
     if (typeof b.id !== 'string' || typeof b.at !== 'string' || !b.state || typeof b.state !== 'object') continue;
+    if (!Array.isArray(b.state.modules) || !Array.isArray(b.state.lectures) || !Array.isArray(b.state.sheets)) continue;
     out.push({
       id: b.id,
       at: b.at,
@@ -210,6 +230,19 @@ export interface BackupFile {
   library?: LibrarySnapshot;
   /** What was left out on purpose. */
   redacted?: string[];
+  /** The PDFs next to this file, in an export that includes them. */
+  files?: BackupPdf[];
+  /** Such an export in more than one file: which one this is. */
+  part?: { n: number; of: number };
+}
+
+export interface BackupPdf {
+  /** Its name in the archive. */
+  path: string;
+  /** SHA-256 of the bytes, as in CachedFileInfo.hash. */
+  hash: string;
+  size: number;
+  name?: string;
 }
 
 const SECRET_PARAMS = /^(token|wstoken|sesskey|key|signature|sig|policy|key-pair-id|x-amz-.*|session|sid|auth|access_token)$/i;
@@ -220,7 +253,15 @@ export function stripSecretParams(u: string): string {
   if (q < 0) return u;
   const hash = u.indexOf('#', q);
   const query = u.slice(q + 1, hash < 0 ? undefined : hash);
-  const kept = query.split('&').filter((p) => p && !SECRET_PARAMS.test(decodeURIComponent(p.split('=')[0] || '')));
+  const nameOf = (p: string) => {
+    const name = p.split('=')[0];
+    try {
+      return decodeURIComponent(name);
+    } catch {
+      return name; // a stray % in a link must not stop an export
+    }
+  };
+  const kept = query.split('&').filter((p) => p && !SECRET_PARAMS.test(nameOf(p)));
   return u.slice(0, q) + (kept.length ? '?' + kept.join('&') : '') + (hash < 0 ? '' : u.slice(hash));
 }
 
@@ -236,7 +277,7 @@ export function sanitizeLibrary(lib: LibrarySnapshot): LibrarySnapshot {
 
 export function buildExport(
   state: AppState,
-  opts: { now?: Date; library?: LibrarySnapshot | null; redact?: boolean } = {},
+  opts: { now?: Date; library?: LibrarySnapshot | null; redact?: boolean; appVersion?: string } = {},
 ): BackupFile {
   const redact = opts.redact !== false;
   let st = state;
@@ -249,7 +290,7 @@ export function buildExport(
   const file: BackupFile = {
     format: BACKUP_FORMAT,
     schema: SCHEMA_VERSION,
-    appVersion: APP_VERSION,
+    appVersion: opts.appVersion ?? APP_VERSION,
     exportedAt: (opts.now ?? new Date()).toISOString(),
     state: st,
   };
@@ -270,6 +311,48 @@ export interface ParsedImport {
   fromSchema: number;
   appVersion?: string;
   exportedAt?: string;
+  /** Damaged entries that were left out, by what they are ("3 notes"). Empty when the file is whole. */
+  damaged: string[];
+  /** What the export left out on purpose (BackupFile.redacted). */
+  redacted: string[];
+  files?: BackupPdf[];
+  part?: { n: number; of: number };
+}
+
+const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);
+const str = (x: unknown): x is string => typeof x === 'string';
+
+/** Leaves out entries that would break a page, and says what they were. Everything else is kept as it is. */
+function withoutDamage(state: AppState): { state: AppState; damaged: string[] } {
+  const damaged: string[] = [];
+  const keep = <T,>(list: T[] | undefined, one: string, ok: (x: Record<string, unknown>) => boolean): T[] => {
+    if (!Array.isArray(list)) {
+      if (list !== undefined) damaged.push(`the ${one}s`);
+      return [];
+    }
+    const good = list.filter((x) => isObj(x) && ok(x));
+    const n = list.length - good.length;
+    if (n) damaged.push(`${n} ${one}${n === 1 ? '' : 's'}`);
+    return good;
+  };
+  const id = (x: Record<string, unknown>) => str(x.id);
+  const next: AppState = {
+    ...state,
+    lectures: keep(state.lectures, 'lecture', (x) => id(x) && str(x.moduleId) && str(x.title)),
+    sheets: keep(state.sheets, 'sheet', (x) => id(x) && str(x.moduleId) && str(x.title)),
+    sessions: keep(state.sessions, 'study session', (x) => id(x) && str(x.date) && typeof x.minutes === 'number'),
+    bookmarks: keep(state.bookmarks, 'bookmark', (x) => id(x) && str(x.lectureId) && typeof x.sec === 'number'),
+    notes: keep(state.notes, 'note', (x) => id(x) && str(x.body) && isObj(x.target)),
+    confusions: keep(state.confusions, 'confusion', (x) => id(x) && str(x.text) && isObj(x.target)),
+  };
+  return damaged.length ? { state: next, damaged } : { state, damaged };
+}
+
+/** A file list whose every entry can be shown, or undefined. */
+function readLibrary(raw: unknown): LibrarySnapshot | undefined {
+  if (!isObj(raw) || !isObj(raw.resources)) return undefined;
+  const good = Object.entries(raw.resources).filter(([id, r]) => isObj(r) && r.id === id && str(r.title) && str(r.url) && str(r.kind));
+  return { ...(raw as unknown as LibrarySnapshot), resources: Object.fromEntries(good) as LibrarySnapshot['resources'] };
 }
 
 /** Parse the text of an imported file. Throws MigrationError with a readable message on any problem. */
@@ -278,7 +361,7 @@ export function parseImport(text: string): ParsedImport {
   try {
     raw = JSON.parse(text.replace(/^\uFEFF/, ''));
   } catch {
-    throw new MigrationError('That file is not valid JSON.');
+    throw new MigrationError('This file is damaged or was cut off, so it cannot be read. Nothing has changed.');
   }
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new MigrationError('Not a Catch-up backup.');
   const o = raw as Record<string, unknown>;
@@ -288,19 +371,19 @@ export function parseImport(text: string): ParsedImport {
       throw new MigrationError(`This backup is from a newer version of Catch-up (schema ${o.schema}). Update the extension first.`);
     }
     const st = o.state as { version?: number } | undefined;
-    const state = migrateState(st);
-    const lib = o.library as LibrarySnapshot | undefined;
     return {
       kind: 'backup',
-      state,
-      library: lib && typeof lib === 'object' && lib.resources ? lib : undefined,
+      ...withoutDamage(migrateState(st)),
+      library: readLibrary(o.library),
+      redacted: Array.isArray(o.redacted) ? o.redacted.filter(str) : [],
+      ...(Array.isArray(o.files) ? { files: o.files.filter((f) => isObj(f) && str(f.path) && str(f.hash)) as unknown as BackupPdf[] } : {}),
+      ...(isObj(o.part) && typeof o.part.n === 'number' && typeof o.part.of === 'number' ? { part: { n: o.part.n, of: o.part.of } } : {}),
       fromSchema: typeof st?.version === 'number' ? st.version : 1,
       appVersion: typeof o.appVersion === 'string' ? o.appVersion : undefined,
       exportedAt: typeof o.exportedAt === 'string' ? o.exportedAt : undefined,
     };
   }
-  const state = migrateState(raw);
-  return { kind: 'legacy', state, fromSchema: typeof o.version === 'number' ? o.version : 1 };
+  return { kind: 'legacy', ...withoutDamage(migrateState(raw)), redacted: [], fromSchema: typeof o.version === 'number' ? o.version : 1 };
 }
 
 /* ------------------------------------------------------------------ */
@@ -336,9 +419,22 @@ export interface StateDiff {
   collections: CollectionDiff[];
   /** Settings, availability or preferences differ. */
   settingsDiffer: boolean;
-  /** Anything differs at all. */
+  /** Other things that differ, in words: past papers, calendars, renamed files. */
+  other: string[];
+  /** Nothing differs at all. */
   identical: boolean;
 }
+
+/** Everything else a state holds. What is not named here still counts as a difference. */
+const OTHER: [label: string, keys: (keyof AppState)[]][] = [
+  ['past papers and exam ratings', ['exams']],
+  ['calendars', ['calendars', 'calendarWindow']],
+  ['files you renamed, moved or hid', ['resourceEdits']],
+  ["today's order", ['queue', 'mvd']],
+  ['what you dismissed', ['inbox', 'deletedCaptureIds']],
+];
+/** Worked out again by itself, or only about when it was saved. */
+const DERIVED: ReadonlySet<string> = new Set(['version', 'updatedAt', 'kept', 'summary', 'isSample']);
 
 interface WithId {
   id: string;
@@ -378,8 +474,16 @@ export function diffStates(local: AppState, incoming: AppState): StateDiff {
   });
   const pick = (s: AppState) => stableStringify({ settings: s.settings, availability: s.availability, prefs: s.prefs });
   const settingsDiffer = pick(local) !== pick(incoming);
-  const identical = !settingsDiffer && collections.every((c) => !c.added && !c.changed && !c.removed);
-  return { collections, settingsDiffer, identical };
+  const full = (v: unknown) => (isObj(v) ? Object.values(v).some((x) => x !== undefined) : Array.isArray(v) ? v.length > 0 : v !== undefined);
+  const differs = (k: string) => {
+    const [x, y] = [local, incoming].map((s) => (s as unknown as Record<string, unknown>)[k]);
+    return (full(x) || full(y)) && stableStringify(x) !== stableStringify(y);
+  };
+  const other = OTHER.filter(([, keys]) => keys.some(differs)).map(([label]) => label);
+  const known = new Set<string>([...COLLECTIONS, ...DERIVED, ...OTHER.flatMap(([, keys]) => keys), 'settings', 'availability', 'prefs']);
+  if ([...new Set([...Object.keys(local), ...Object.keys(incoming)])].some((k) => !known.has(k) && differs(k))) other.push('other details');
+  const identical = !settingsDiffer && !other.length && collections.every((c) => !c.added && !c.changed && !c.removed);
+  return { collections, settingsDiffer, other, identical };
 }
 
 /* ------------------------------------------------------------------ */
@@ -444,12 +548,50 @@ function mergeLecture(a: Lecture, b: Lecture): Lecture {
   return out;
 }
 
+/** All of `a`, and what only `b` has. */
+function unionBy<T>(a: readonly T[], b: readonly T[], key: (x: T) => string): T[] {
+  const seen = new Set(a.map(key));
+  return [...a, ...b.filter((x) => !seen.has(key(x)))];
+}
+
+/** Past papers from both sides (the same paper added twice has the same name), and your own ratings first. */
+function mergeExams(a: AppState['exams'], b: AppState['exams']): AppState['exams'] {
+  if (!a || !b) return a ?? b;
+  const out: Record<string, ExamPrep> = { ...b, ...a };
+  for (const id of Object.keys(a)) {
+    if (!b[id]) continue;
+    const ids = new Set(a[id].papers.map((p) => p.id));
+    out[id] = {
+      ...b[id],
+      ...a[id],
+      papers: unionBy(a[id].papers, b[id].papers.filter((p) => !ids.has(p.id)), (p) => p.name),
+      ...(a[id].grasp || b[id].grasp ? { grasp: { ...b[id].grasp, ...a[id].grasp } } : {}),
+    };
+  }
+  return out;
+}
+
+/** A module you can see is never put away because the file had it archived. */
+function mergeModule(a: Module, b: Module): Module {
+  const out = fillMissing({ ...a }, b);
+  for (const k of ['archived', 'autoArchived'] as const) if (a[k] === undefined) delete out[k];
+  return out;
+}
+
 function mergeQuestion(a: SheetQuestion, b: SheetQuestion): SheetQuestion {
   const tb = ts(b.updatedAt);
   const ta = ts(a.updatedAt);
-  const incomingWins = !Number.isNaN(tb) && (Number.isNaN(ta) || tb > ta);
+  const untouched = Number.isNaN(ta) && a.status === 'not-started' && b.status !== 'not-started';
+  const incomingWins = untouched || (!Number.isNaN(tb) && (Number.isNaN(ta) || tb > ta));
   const out = fillMissing(incomingWins ? { ...b } : { ...a }, incomingWins ? a : b);
   out.activeSec = Math.max(a.activeSec ?? 0, b.activeSec ?? 0);
+  if (a.laps && b.laps) {
+    // Work done on two computers is worth its sum: the laps say which of it is the same.
+    out.laps = unionBy(a.laps, b.laps, (l) => l.startedAt).sort((x, y) => (x.startedAt < y.startedAt ? -1 : 1));
+    const sum = out.laps.reduce((n, l) => n + (l.sec || 0), 0);
+    out.activeSec = Math.max(out.activeSec, Math.round(sum));
+  }
+  if (a.hints && b.hints) out.hints = unionBy(a.hints, b.hints, (h) => `${h.at}|${h.level}`);
   return out;
 }
 
@@ -481,16 +623,15 @@ export function mergeStates(local: AppState, incoming: AppState, now = new Date(
     return o;
   };
   const merged: AppState = {
-    ...b,
-    ...a,
+    ...fillMissing(a, b),
     version: SCHEMA_VERSION,
-    modules: unionById(a.modules, b.modules, (x, y) => fillMissing({ ...x }, y)),
+    modules: unionById(a.modules, b.modules, mergeModule),
     lectures: unionById(a.lectures, b.lectures, mergeLecture),
     sheets: unionById(a.sheets, b.sheets, mergeSheet),
     sessions: unionById(a.sessions, b.sessions, (x) => x),
-    bookmarks: unionById(a.bookmarks, b.bookmarks, (x) => x),
+    bookmarks: unionById(a.bookmarks, b.bookmarks, fillMissing),
     notes: unionById(a.notes, b.notes, (x, y) => (ts(y.updatedAt) > ts(x.updatedAt) ? y : x)),
-    confusions: unionById(a.confusions, b.confusions, (x) => x),
+    confusions: unionById(a.confusions, b.confusions, fillMissing),
     availability: {
       ...b.availability,
       ...a.availability,
@@ -506,7 +647,39 @@ export function mergeStates(local: AppState, incoming: AppState, now = new Date(
     updatedAt: now.toISOString(),
   };
   if (a.calendars || b.calendars) merged.calendars = unionById(a.calendars, b.calendars, (x) => x);
+  if (a.exams || b.exams) merged.exams = mergeExams(a.exams, b.exams);
+  if (a.deletedCaptureIds || b.deletedCaptureIds) merged.deletedCaptureIds = unionBy(a.deletedCaptureIds ?? [], b.deletedCaptureIds ?? [], (x) => x);
   return merged;
+}
+
+/**
+ * Merge as the Data screen does it: sample data never mixes with real data, and a module that this app found
+ * again by itself is the one in the file, not a second one.
+ */
+export function mergeImport(local: AppState, incoming: AppState, now = new Date()): AppState {
+  const mine = withoutSample(migrateState(local));
+  return mergeStates(mine, withSameIds(mine, withoutSample(migrateState(incoming))), now);
+}
+
+/** The file with the calendar links this browser still has: exports leave them out, as they are private. */
+export function withCalendarLinks(incoming: AppState, local: AppState): AppState {
+  const urls = new Map((local.calendars ?? []).filter((c) => c.url).map((c) => [c.id, c.url]));
+  if (!incoming.calendars?.some((c) => !c.url && urls.has(c.id))) return incoming;
+  return { ...incoming, calendars: incoming.calendars.map((c) => (c.url || !urls.has(c.id) ? c : { ...c, url: urls.get(c.id) })) };
+}
+
+/**
+ * True while the app holds nothing the student made: a new install, or one that has only found the modules by
+ * itself so far. A backup then simply takes its place.
+ */
+export function nothingOwn(s: AppState): boolean {
+  const real = withoutSample(s);
+  return (
+    ![real.sessions, real.notes, real.bookmarks, real.confusions, real.calendars, Object.keys(real.exams ?? {}), Object.keys(real.resourceEdits ?? {})].some((x) => x?.length) &&
+    !real.modules.some((m) => m.origin === 'manual' || m.origin === undefined) &&
+    !real.lectures.some((l) => l.done || l.manualFraction !== undefined || l.source === 'manual') &&
+    !real.sheets.some((x) => x.done || x.source === 'manual' || x.progress > 0 || x.questions?.some((q) => q.activeSec > 0 || q.status !== 'not-started'))
+  );
 }
 
 /** What Replace would do, as a state ready to save. Incoming is migrated; the sample flag is cleared. */
@@ -705,7 +878,7 @@ export function parseProgressFile(text: string): ProgressRow[] {
     try {
       j = JSON.parse(t);
     } catch {
-      throw new MigrationError('That file is not valid JSON.');
+      throw new MigrationError('This file is damaged or was cut off, so it cannot be read. Nothing has changed.');
     }
     const arr = Array.isArray(j) ? j : ((j as Record<string, unknown>).rows ?? (j as Record<string, unknown>).lectures ?? (j as Record<string, unknown>).progress);
     if (!Array.isArray(arr)) throw new MigrationError('Expected a JSON list of rows with module and lecture fields.');
@@ -938,27 +1111,20 @@ function dosDateTime(d: Date): { time: number; date: number } {
   };
 }
 
-/** Make a ZIP archive with no compression (PDFs are already compressed). UTF-8 names. Up to 65535 files, 4 GB. */
-export function zipStore(entries: ZipEntry[]): Uint8Array {
-  const enc = new TextEncoder();
-  const parts: Uint8Array[] = [];
-  const central: Uint8Array[] = [];
-  let offset = 0;
-  const seen = new Set<string>();
-  for (const e of entries) {
-    let name = e.name.replace(/\\/g, '/').replace(/^\/+/, '');
-    // unique names
-    if (seen.has(name)) {
-      const dot = name.lastIndexOf('.');
-      let i = 2;
-      const mk = (n: number) => (dot > 0 ? `${name.slice(0, dot)} (${n})${name.slice(dot)}` : `${name} (${n})`);
-      while (seen.has(mk(i))) i++;
-      name = mk(i);
-    }
-    seen.add(name);
-    const nameBytes = enc.encode(name);
-    const crc = crc32(e.data);
-    const { time, date } = dosDateTime(e.date ?? new Date());
+/**
+ * Writes a ZIP archive with no compression (PDFs are already compressed) piece by piece, so that a large one never
+ * has to be in memory: put `header(...)`, then that file's bytes, for each file, and `end()` last. UTF-8 names.
+ * Up to 65535 files and 4 GB.
+ */
+export class ZipWriter {
+  /** Bytes written so far. */
+  offset = 0;
+  private central: Uint8Array[] = [];
+  private names = new Set<string>();
+
+  header(wanted: string, crc: number, size: number, when = new Date()): Uint8Array {
+    const nameBytes = new TextEncoder().encode(this.unique(wanted.replace(/\\/g, '/').replace(/^\/+/, '')));
+    const { time, date } = dosDateTime(when);
     const local = new Uint8Array(30 + nameBytes.length);
     const lv = new DataView(local.buffer);
     lv.setUint32(0, 0x04034b50, true);
@@ -968,40 +1134,63 @@ export function zipStore(entries: ZipEntry[]): Uint8Array {
     lv.setUint16(10, time, true);
     lv.setUint16(12, date, true);
     lv.setUint32(14, crc, true);
-    lv.setUint32(18, e.data.length, true);
-    lv.setUint32(22, e.data.length, true);
+    lv.setUint32(18, size, true);
+    lv.setUint32(22, size, true);
     lv.setUint16(26, nameBytes.length, true);
     lv.setUint16(28, 0, true);
     local.set(nameBytes, 30);
-    parts.push(local, e.data);
 
     const cen = new Uint8Array(46 + nameBytes.length);
     const cv = new DataView(cen.buffer);
     cv.setUint32(0, 0x02014b50, true);
     cv.setUint16(4, 20, true);
-    cv.setUint16(6, 20, true);
-    cv.setUint16(8, 0x0800, true);
-    cv.setUint16(10, 0, true);
-    cv.setUint16(12, time, true);
-    cv.setUint16(14, date, true);
-    cv.setUint32(16, crc, true);
-    cv.setUint32(20, e.data.length, true);
-    cv.setUint32(24, e.data.length, true);
-    cv.setUint16(28, nameBytes.length, true);
-    cv.setUint32(42, offset, true);
+    // The same fields, from "version needed" to the name length.
+    cen.set(local.subarray(4, 28), 6);
+    cv.setUint32(42, this.offset, true);
     cen.set(nameBytes, 46);
-    central.push(cen);
-    offset += local.length + e.data.length;
+    this.central.push(cen);
+    this.offset += local.length + size;
+    return local;
   }
-  const cenSize = central.reduce((n, c) => n + c.length, 0);
-  const end = new Uint8Array(22);
-  const ev = new DataView(end.buffer);
-  ev.setUint32(0, 0x06054b50, true);
-  ev.setUint16(8, entries.length, true);
-  ev.setUint16(10, entries.length, true);
-  ev.setUint32(12, cenSize, true);
-  ev.setUint32(16, offset, true);
-  const all = [...parts, ...central, end];
+
+  end(): Uint8Array[] {
+    const size = this.central.reduce((n, c) => n + c.length, 0);
+    const end = new Uint8Array(22);
+    const ev = new DataView(end.buffer);
+    ev.setUint32(0, 0x06054b50, true);
+    ev.setUint16(8, this.central.length, true);
+    ev.setUint16(10, this.central.length, true);
+    ev.setUint32(12, size, true);
+    ev.setUint32(16, this.offset, true);
+    return [...this.central, end];
+  }
+
+  private unique(name: string): string {
+    const dot = name.lastIndexOf('.');
+    let out = name;
+    for (let i = 2; this.names.has(out.toLowerCase()); i++) out = dot > 0 ? `${name.slice(0, dot)} (${i})${name.slice(dot)}` : `${name} (${i})`;
+    this.names.add(out.toLowerCase());
+    return out;
+  }
+}
+
+/** The header before a file's bytes in an archive that ZipWriter wrote. `size` bytes follow it. Null if it is not one. */
+export function readZipHeader(b: Uint8Array): { name: string; crc: number; size: number; length: number } | null {
+  if (b.length < 30) return null;
+  const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  if (v.getUint32(0, true) !== 0x04034b50 || v.getUint16(8, true) !== 0 || v.getUint16(6, true) & 8) return null;
+  const nameLength = v.getUint16(26, true);
+  const length = 30 + nameLength + v.getUint16(28, true);
+  if (b.length < length) return null;
+  return { name: new TextDecoder().decode(b.subarray(30, 30 + nameLength)), crc: v.getUint32(14, true), size: v.getUint32(18, true), length };
+}
+
+/** A small ZIP archive in one go. */
+export function zipStore(entries: ZipEntry[]): Uint8Array {
+  const zip = new ZipWriter();
+  const all: Uint8Array[] = [];
+  for (const e of entries) all.push(zip.header(e.name, crc32(e.data), e.data.length, e.date), e.data);
+  all.push(...zip.end());
   const out = new Uint8Array(all.reduce((n, p) => n + p.length, 0));
   let o = 0;
   for (const p of all) {

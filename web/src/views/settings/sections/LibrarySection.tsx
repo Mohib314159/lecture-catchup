@@ -9,6 +9,7 @@ import { toast } from '../../../lib/toast';
 import {
   clearCached,
   downloadLibraryDiagnostics,
+  getLibrary,
   setAutoCacheForModule,
   setLibraryPrefs,
   syncLibraryNow,
@@ -17,7 +18,7 @@ import {
 import { useAppState } from '../../../state/store';
 import { setSheetOpenMode, useSheetOpenMode } from '../../../state/libraryOpen';
 import { ConfirmModal } from '../../library/dialogs';
-import { formatBytes, relativeTime } from '../../library/present';
+import { formatBytes, ownPdfsGone, relativeTime } from '../../library/present';
 import { Row, Section, Switch } from '../parts';
 
 const TONE: Record<string, string> = { ok: 'text-good', syncing: 'text-accent', idle: 'text-ink-3', 'signed-out': 'text-warn', offline: 'text-warn', error: 'text-bad' };
@@ -164,7 +165,7 @@ export default function LibrarySection() {
       {confirm && (
         <ConfirmModal
           title="Clear all offline copies?"
-          body={`${status.usage.count} file${status.usage.count === 1 ? '' : 's'} (${formatBytes(status.usage.bytes)}) will be removed from this computer. Imported PDFs are deleted.${allOn ? ' Automatic downloads save Moodle PDFs again after the next sync.' : ''}`}
+          body={`${status.usage.count} file${status.usage.count === 1 ? '' : 's'} (${formatBytes(status.usage.bytes)}) will be removed from this computer. Files on Moodle can be downloaded again.${ownPdfsGone(getLibrary({ includeHidden: true }).filter((r) => r.cached && r.id.startsWith('local:')).length)}${allOn ? ' Automatic downloads save Moodle PDFs again after the next sync.' : ''}`}
           confirm="Clear"
           onConfirm={() => void clearCached().then((n) => toast(`Cleared ${n} offline cop${n === 1 ? 'y' : 'ies'}.`))}
           onClose={() => setConfirm(false)}
