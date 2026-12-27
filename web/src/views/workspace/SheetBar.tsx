@@ -1,16 +1,15 @@
 /** The one bar over a sheet at full size: which question, how long on it, what to do with it. Everything else is under ⋯. */
 import { useEffect, useRef, type RefObject } from 'react';
-import { ArrowLeft, MoreHorizontal, Pause, Play } from 'lucide-react';
+import { ArrowLeft, BookOpen, MoreHorizontal, Pause, Play } from 'lucide-react';
 import type { ProblemSheet, SheetQuestion } from '@core';
 import { isFresh } from '@core/questions';
-import { useRelevantNotes } from '../../components/notes/RelevantNotes';
+import { openPlace, useQuestionNotes } from '../../components/notes/QuestionNotes';
 import { Menu, type MenuItem } from '../../components/ui/Menu';
 import { openAssistant } from '../../state/assistant';
 import { lapTimer, type SheetRun } from '../../state/questions';
-import { HelpChips } from './HelpChips';
 import { PRESSES } from './LapCard';
 import type { PaneHandle } from './PdfPane';
-import { useRating } from './hooks';
+import { Said } from './Said';
 import { STATUS_SHORT, clock } from './labels';
 import './sheetbar.css';
 
@@ -35,8 +34,8 @@ interface Props {
 export function SheetBar({ sheet, run, current, running, lapSec, pane, back, onPause, onResume, onPick, solutions, onExit }: Props) {
   const qs = sheet.questions ?? [];
   const pressed = qs.filter((q) => !isFresh(q.status)).length;
-  const own = current?.notesLink?.resourceId;
-  const notes = useRelevantNotes({ kind: 'sheet', id: sheet.id, ...(own ? { questionId: current.id } : {}) }, sheet.moduleId, own ?? sheet.notesLink?.resourceId);
+  const notes = useQuestionNotes(sheet, current);
+  const [best] = notes.places;
   const here = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     here.current?.scrollIntoView({ block: 'nearest', inline: 'center' });
@@ -55,7 +54,13 @@ export function SheetBar({ sheet, run, current, running, lapSec, pane, back, onP
             { label: 'Fit to the window', onSelect: () => viewer.fit() },
           ]
         : []),
-      ...(notes.available ? [{ label: own ? `Open the notes for ${current.label}` : 'Open relevant notes', onSelect: () => void notes.open() }] : []),
+      ...notes.places.map((p) => ({ label: `Notes, page ${p.page}`, title: `${p.title}. Mentions ${p.words.join(', ')}`, onSelect: () => openPlace(p) })),
+      ...(notes.available
+        ? [
+            { label: notes.own ? `Open the notes for ${current!.label}` : 'Open relevant notes', onSelect: () => void notes.open() },
+            { label: notes.hasLink ? 'Change notes' : 'Choose notes', onSelect: notes.change },
+          ]
+        : []),
       ...(current ? [{ label: `Hint for ${current.label}`, onSelect: () => openAssistant({ action: 'hint', questionId: current.id }) }] : []),
       ...(solutions ? [{ label: solutions.label, title: solutions.title, onSelect: solutions.go }] : []),
       ...(pane.current?.files ?? []).map(({ icon: _, ...f }) => f),
@@ -106,6 +111,18 @@ export function SheetBar({ sheet, run, current, running, lapSec, pane, back, onP
             </button>
           </div>
         )}
+        {notes.available && (
+          <button
+            type="button"
+            className="sb-notes"
+            disabled={notes.busy}
+            onClick={() => (best ? openPlace(best) : void notes.open())}
+            title={best ? `Open relevant notes: ${best.title}, page ${best.page}. Mentions ${best.words.join(', ')}` : 'Open relevant notes'}
+          >
+            <BookOpen size={20} strokeWidth={2.25} aria-hidden />
+            <span>Notes{best ? `, page ${best.page}` : ''}</span>
+          </button>
+        )}
         <Menu label="Tools" triggerClassName="sb-icon" trigger={<MoreHorizontal size={22} strokeWidth={2.5} />} items={tools} />
       </div>
       <div className="sb-done" role="progressbar" aria-label="Questions done" aria-valuemin={0} aria-valuemax={qs.length} aria-valuenow={pressed}>
@@ -113,69 +130,5 @@ export function SheetBar({ sheet, run, current, running, lapSec, pane, back, onP
       </div>
       {notes.modal}
     </header>
-  );
-}
-
-/** What just happened, for a few seconds: undo it, or say how hard it was. In the bar when it fits, else along the bottom. */
-function Said({ sheet, run, solutions }: Pick<Props, 'sheet' | 'run' | 'solutions'>) {
-  const { open, last, question } = useRating(sheet, run);
-  const slept = run?.slept;
-  if (!slept && !(open && last && question)) return null;
-  return (
-    <div className="sb-said" role="status">
-      {slept && (
-        <p>
-          Paused while your computer was asleep. {Math.round(slept.sec / 60)} min not counted.
-          <button type="button" onClick={() => lapTimer.countSleep(sheet.id)}>
-            Count it
-          </button>
-          <button type="button" onClick={() => lapTimer.dismissNote(sheet.id)}>
-            OK
-          </button>
-        </p>
-      )}
-      {open && last && question && (
-        <>
-          <p>
-            <span className="sb-what">
-              {question.label} {last.outcome} in {clock(last.sec)}.
-            </span>
-            <button type="button" onClick={() => lapTimer.undo(sheet.id)} title="Undo (U)">
-              Undo
-            </button>
-          </p>
-          {last.outcome !== 'skipped' && (
-            <div role="radiogroup" aria-label={`How hard was ${question.label}?`}>
-              <span>How hard?</span>
-              {([1, 2, 3, 4, 5] as const).map((n) => (
-                <button
-                  key={n}
-                  type="button"
-                  role="radio"
-                  aria-checked={question.difficulty === n}
-                  title={`${n} of 5${n === 1 ? ' (easy)' : n === 5 ? ' (very hard)' : ''}`}
-                  onClick={() => lapTimer.rate(sheet.id, question.id, question.difficulty === n ? undefined : n)}
-                >
-                  {n}
-                </button>
-              ))}
-            </div>
-          )}
-          {/* Along the bottom at every width: the bar has no room for three more. */}
-          {last.outcome === 'solved' && (
-            <p className="sb-help">
-              <HelpChips sheetId={sheet.id} question={question} pressed={last.outcome} className="sb-chip" />
-            </p>
-          )}
-          {last.outcome === 'attempted' && solutions && (
-            <p>
-              <button type="button" title={solutions.title} onClick={solutions.go}>
-                {solutions.label}
-              </button>
-            </p>
-          )}
-        </>
-      )}
-    </div>
   );
 }

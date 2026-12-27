@@ -1,0 +1,130 @@
+/* The panel beside the sheet. The block on top is the full-size bar's twin and takes its four colours from sheetbar.css. */
+.sp { container-type: inline-size; }
+.sp-now { padding: 20px 24px 0; background: var(--sb-bg); color: var(--sb-ink); font-family: var(--sb-font); }
+.sp-now button { cursor: pointer; }
+.sp-now :focus-visible { outline: 3px solid var(--sb-ink); outline-offset: 2px; border-radius: 5px; }
+.sp-where { font-size: 14px; line-height: 20px; font-weight: 600; letter-spacing: 0; overflow-wrap: anywhere; }
+/* On one line whatever it is called: a long name is set smaller. */
+.sp-q { margin-top: 2px; font-size: clamp(17px, calc((100cqw - 48px) / (var(--n) * 0.56)), 30px); line-height: 38px; font-weight: 800; letter-spacing: -0.035em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sp-q[data-own] { font-size: 22px; line-height: 28px; white-space: normal; overflow-wrap: anywhere; }
+
+.sp-count { font-size: 17px; line-height: 24px; font-weight: 600; }
+
+.sp-main { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 12px; }
+.sp-time { margin-left: -0.04em; font-size: 64px; line-height: 68px; font-weight: 300; letter-spacing: -0.045em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* Past an hour there are three more figures to fit beside the button (126px without its key). */
+.sp-time[data-long] { font-size: min(64px, calc((100cqw - 60px - 126px) / (var(--n) * 0.47))); }
+.sp-go { display: inline-flex; height: 48px; align-items: center; gap: 10px; padding-inline: 18px; border-radius: 5px; font-size: 16px; font-weight: 700; }
+/* As wide with the short word as with the long one. */
+.sp-word { display: inline-grid; text-align: left; }
+.sp-word::after { content: 'Resume'; height: 0; overflow: hidden; visibility: hidden; }
+.sp-go:hover { background: var(--sb-btn); }
+.sp-quiet { grid-column: 1 / -1; display: flex; min-height: 32px; align-items: center; justify-content: space-between; gap: 12px; font-size: 14px; line-height: 20px; font-weight: 600; }
+.sp-quiet button { flex: none; height: 32px; margin-right: -8px; padding-inline: 8px; border-radius: 5px; }
+.sp-quiet button:hover { background: var(--sb-btn); }
+.sp-key { margin-left: 4px; font-weight: 500; opacity: 0.7; }
+.sp-presses { grid-column: 1 / -1; display: flex; gap: 8px; margin-top: 8px; }
+.sp-presses button { flex: 1 1 auto; height: 52px; border-radius: 5px; background: var(--sb-btn); font-size: 16px; font-weight: 700; white-space: nowrap; }
+.sp-presses button:hover { filter: brightness(1.06); }
+.sp-presses [data-press='solved'] { flex-grow: 1.6; background: var(--sb-ink); color: var(--sb-on); }
+.sp-presses [data-press='solved']:hover { filter: none; opacity: 0.86; }
+
+/* Paused: one thing to do. The three presses stay where they were and give up their colour. */
+.sp-main[data-paused] .sp-time { opacity: 0.6; }
+.sp-main[data-paused] .sp-go { background: var(--sb-ink); color: var(--sb-on); }
+.sp-main[data-paused] .sp-go:hover { opacity: 0.86; }
+.sp-main[data-paused] .sp-presses button { background: color-mix(in srgb, var(--sb-btn) 45%, transparent); color: var(--sb-ink); font-weight: 600; }
+.sp-main[data-paused] .sp-presses button:hover { background: var(--sb-btn); filter: none; opacity: 1; }
+
+.sp-done { height: 6px; margin: 20px -24px 0; background: var(--sb-left); }
+.sp-done i { display: block; height: 100%; background: var(--sb-done, #fff); transition: width 0.3s; }
+
+@container (max-width: 520px) { .sp-time[data-long] + .sp-go .sp-key { display: none; } }
+@container (max-width: 440px) {
+  .sp-time { font-size: 52px; }
+  .sp-presses .sp-key { display: none; }
+}
+@container (max-width: 371px) { .sp-go .sp-key { display: none; } }
+@container (max-width: 340px) {
+  .sp-now { padding-inline: 20px; }
+  .sp-done { margin-inline: -20px; }
+  .sp-go { padding-inline: 14px; }
+  .sp-presses { gap: 6px; }
+  .sp-presses button { font-size: 15px; }
+}
+
+/* LaTeX: boxes instead of blocks */
+html[data-look='proof'] .sp-now { border-bottom: 1px solid var(--sb-line); }
+html[data-look='proof'] .sp-now button { border-radius: 0; }
+html[data-look='proof'] .sp .sp-now h2.sp-where { font-family: var(--sb-font); font-size: 16px; font-weight: 500; }
+html[data-look='proof'] .sp-q { letter-spacing: 0; font-weight: 700; }
+html[data-look='proof'] .sp-time { font-weight: 500; letter-spacing: -0.02em; }
+html[data-look='proof'] :is(.sp-quiet, .sp-quiet button) { font-weight: 400; }
+html[data-look='proof'] :is(.sp-go, .sp-presses button) { font-weight: 500 !important; }
+html[data-look='proof'] .sp-go:hover, html[data-look='proof'] .sp-quiet button:hover { background: var(--sb-hover); }
+html[data-look='proof'] .sp-presses button { height: 44px; border: 1.5px solid var(--sb-red); font-size: 18px; }
+html[data-look='proof'] .sp-presses [data-press='solved'] { border-color: var(--sb-ink); }
+html[data-look='proof'] .sp-presses [data-press='skipped'] { border-color: var(--sb-skip); }
+html[data-look='proof'] .sp-main[data-paused] .sp-presses button { border-width: 1px; }
+html[data-look='proof'] .sp-main[data-paused] .sp-go:hover { background: var(--sb-ink); }
+html[data-look='proof'] .sp-done { height: 3px; background: transparent; }
+html[data-look='proof'] .sp-done i { background: var(--sb-red); }
+
+/* ---- everything under the block ---- */
+.sp-body { display: flex; flex-direction: column; gap: 20px; padding: 16px 24px 24px; }
+@container (max-width: 340px) { .sp-body { padding-inline: 20px; } }
+
+/* The questions. The words line up with everything above; the row's own colour runs a little wider. */
+.sp-sum span { white-space: nowrap; }
+.sp-sum { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 16px; font-size: 14px; line-height: 20px; color: rgb(var(--c-ink-3)); font-variant-numeric: tabular-nums; }
+.sp-link { min-height: 36px; text-decoration: underline; text-decoration-color: rgb(var(--c-ink-4)); text-underline-offset: 4px; }
+.sp-link:hover { color: rgb(var(--c-ink)); text-decoration-color: currentColor; }
+.sp-list { margin: 6px -12px 0; }
+.sp-row { position: relative; display: flex; height: 44px; align-items: center; gap: 12px; padding-inline: 12px; border-radius: 8px; font-size: 14px; color: rgb(var(--c-ink-2)); }
+.sp-row:hover { background: rgb(var(--c-raised) / 0.7); }
+.sp-row[data-now] { background: rgb(var(--c-raised)); color: rgb(var(--c-ink)); }
+.sp-pick { display: flex; min-width: 0; flex: 1; height: 100%; align-items: center; gap: 12px; text-align: left; }
+/* The whole row picks the question; the hint sits on top of that. */
+.sp-pick::before { content: ''; position: absolute; inset: 0; border-radius: inherit; }
+.sp-label { flex: none; min-width: calc(var(--n) * 0.56em); max-width: 8em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+/* What doesn't fit after the status goes onto a second line that isn't shown. */
+.sp-was { display: flex; min-width: 0; height: 20px; flex-wrap: wrap; align-items: center; gap: 0 8px; overflow: hidden; line-height: 20px; }
+/* The status itself always shows, cut short when even that doesn't fit. */
+.sp-was > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sp-was i { display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 99px; vertical-align: 1px; }
+.sp-more { font-size: 13px; color: rgb(var(--c-ink-3)); }
+.sp-row[data-todo] .sp-was { color: rgb(var(--c-ink-3)); }
+.sp-took { flex: none; min-width: 44px; text-align: right; color: rgb(var(--c-ink-3)); font-variant-numeric: tabular-nums; }
+.sp-row[data-now] .sp-took { color: inherit; }
+.sp-hint { position: relative; flex: none; display: none; height: 32px; align-items: center; gap: 4px; padding-inline: 8px; border-radius: 6px; font-size: 13px; color: rgb(var(--c-ink-3)); }
+.sp-hint:hover { background: rgb(var(--c-overlay)); color: rgb(var(--c-ink)); }
+.sp-row:is(:hover, :focus-within, [data-now]) .sp-hint { display: inline-flex; }
+@container (max-width: 340px) {
+  .sp-row, .sp-pick { gap: 8px; }
+  .sp-label { font-size: 14px; }
+  .sp-was i, .sp-hint > span { display: none; }
+  .sp-hint { padding-inline: 4px; }
+}
+
+/* Afterwards: the time per question. */
+.sp-spent { display: flex; width: 100%; height: 36px; align-items: center; gap: 12px; text-align: left; font-size: 14px; }
+.sp-how { flex: none; width: 80px; color: rgb(var(--c-ink-3)); }
+.sp-long { flex: none; min-width: 56px; text-align: right; color: rgb(var(--c-ink-2)); font-variant-numeric: tabular-nums; }
+@container (max-width: 340px) {
+  .sp-spent { gap: 8px; }
+  .sp-how { width: 68px; }
+  .sp-long { min-width: 40px; }
+}
+
+/* What just happened, along the bottom for a few seconds, so the list never moves for it. */
+.sp-said { position: sticky; bottom: 12px; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 0 16px; margin: 0 12px; padding: 6px 14px; border-radius: 6px; background: #141517; box-shadow: 0 0 0 1px rgb(255 255 255 / 0.14); color: #fff; font-family: var(--sb-font); font-size: 15px; line-height: 22px; font-weight: 600; }
+.sp-said button { height: 40px; margin-left: 8px; font-weight: 700; text-decoration: underline; text-underline-offset: 4px; }
+.sp-said p:last-child > button:only-child { margin-left: 0; }
+.sp-said [role='radiogroup'] { display: flex; align-items: center; }
+.sp-said [role='radio'] { width: 32px; height: 36px; margin: 0; border-radius: 4px; text-decoration: none; }
+.sp-said span + [role='radio'] { margin-left: 6px; }
+.sp-said :is([role='radio'], .sb-help button):hover { background: #33363b; }
+.sp-said [role='radio'][aria-checked='true'], .sp-said .sb-help button[aria-pressed='true'] { background: #fff; color: #141517; }
+.sp-said .sb-help { position: static; translate: none; display: flex; flex-wrap: wrap; gap: 0; width: 100%; margin-left: -8px; padding: 0; background: none; }
+.sp-said .sb-help button { height: 36px; margin: 0; padding-inline: 8px; border-radius: 4px; font-size: 14px; font-weight: 600; text-decoration: none; }
+.sp-said :focus-visible { outline: 2px solid #fff; outline-offset: 0; }

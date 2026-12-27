@@ -42,8 +42,8 @@ export function NextSteps({ sheet }: { sheet: ProblemSheet }) {
           </button>
         )}
         {sameModule && task?.refId !== sameModule.id && (
-          <button type="button" className={`max-w-full min-w-0 [&>svg]:shrink-0 ${task || inSession ? 'btn h-10' : 'btn-primary'}`} onClick={() => navigate('sheet', sameModule.id)} title={sameModule.title}>
-            <span className="truncate">Next sheet in {moduleName?.code || moduleName?.name || 'this module'}: {sameModule.title}</span>
+          <button type="button" className={`max-w-full [&>svg]:shrink-0 ${task || inSession ? 'btn' : 'btn-primary'} h-auto min-h-10 py-2 text-left`} onClick={() => navigate('sheet', sameModule.id)} title={sameModule.title}>
+            <span className="min-w-0 break-words">Next sheet in {moduleName?.code || moduleName?.name || 'this module'}: {sameModule.title}</span>
             <ArrowRight size={16} strokeWidth={2} />
           </button>
         )}

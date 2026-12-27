@@ -774,7 +774,7 @@ export default function PdfViewer({ data, initialPage = 1, onPageChange, onSelec
         </div>
       )}
       {!plain && (
-      <div className="flex items-center gap-1 h-10 px-2 shrink-0 border-b border-line bg-surface text-ink-2" role="toolbar" aria-label="PDF controls">
+      <div className="flex items-center gap-1 h-10 px-2 shrink-0 border-b border-line bg-surface text-ink-2 [container-type:inline-size]" role="toolbar" aria-label="PDF controls">
         {start}
         <button className="btn-ghost !px-1.5" onClick={() => goToPage(page - 1)} disabled={!doc || page <= 1} title="Previous page (PgUp)" aria-label="Previous page">
           <ChevronUp size={16} />

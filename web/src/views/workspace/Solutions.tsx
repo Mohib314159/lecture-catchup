@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { BookOpenCheck, Search } from 'lucide-react';
+import { Search } from 'lucide-react';
 import type { LibraryResource, ProblemSheet } from '@core';
 import type { SolutionMatch } from '@core/library';
 import { useLibrary } from '../../state/library';
@@ -58,27 +58,25 @@ export function SolutionsOffer({ sheet, match, mode, onReveal }: Props) {
   }
 
   return (
-    <div className="rounded-lg bg-canvas/40 px-4 py-3">
-      <div className="flex flex-wrap items-center gap-3">
-        <BookOpenCheck size={18} strokeWidth={1.75} className="shrink-0 text-ink-3" />
-        <div className="min-w-0 flex-1 text-sm">
-          {guess ? (
-            <>
-              <span className="text-ink-3">Possibly the solutions: </span>
-              <span className="text-ink">{item.title}</span>
-            </>
-          ) : (
-            <span className="text-ink-2">Solutions are released for this sheet.</span>
-          )}
-        </div>
+    <div className="text-sm text-ink-3">
+      <p>
+        {guess ? (
+          <>
+            Possibly the solutions: <span className="text-ink">{item.title}</span>.
+          </>
+        ) : (
+          <span className="text-ink-2">Solutions are released for this sheet.</span>
+        )}{' '}
+        {warning}
+      </p>
+      <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
         <button type="button" className="btn h-9" onClick={() => onReveal(item.id)}>
           {guess ? 'Use these' : 'Reveal solutions'}
         </button>
-        <button type="button" className="text-sm text-ink-3 hover:text-ink-2" onClick={() => setPicking(true)}>
+        <button type="button" className="min-h-9 hover:text-ink-2" onClick={() => setPicking(true)}>
           Not these
         </button>
       </div>
-      <p className="mt-2 text-xs text-ink-3">{warning}</p>
     </div>
   );
 }

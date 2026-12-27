@@ -225,14 +225,14 @@ export function PdfPane({ sheet, onSelectText, fullscreen, onFullscreen, handle,
       <Menu label="PDF options" triggerClassName="btn-ghost !px-1.5" trigger={<MoreHorizontal size={16} strokeWidth={1.75} />} items={files} />
       <button type="button" className="btn-ghost shrink-0 !px-2 font-medium text-ink" onClick={onFullscreen} aria-label="Full screen PDF" title="Just the sheet, as big as it goes, with the timer on top">
         <Maximize2 size={14} strokeWidth={2} />
-        <span className="hidden xl:inline">Full size</span>
+        <span className="hidden [@container_(min-width:660px)]:inline">Full size</span>
       </button>
     </>
   );
   const showing = !picking && source.state === 'ready';
   // One row of controls: the viewer's own, with these added. Without a PDF on screen they get a row to themselves.
   const toolbar = !fullscreen && (showSolutions || !showing) && (
-    <div className="flex h-10 shrink-0 items-center gap-1 px-2">
+    <div className="flex h-10 shrink-0 items-center gap-1 px-2 [container-type:inline-size]">
       {tabs}
       <div className="min-w-0 flex-1 truncate text-sm text-ink-2">{showSolutions ? solution!.title : (resource?.title ?? (resourceId ? 'Linked PDF' : 'No PDF linked'))}</div>
       {end}

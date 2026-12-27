@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 
 vi.mock('../../integrations/pdf/detect-questions', () => ({ detectQuestionsForResource: async () => null }));
 
@@ -53,6 +53,22 @@ describe('sheet workspace', () => {
     expect(sheet().questions![1].status).toBe('stuck');
     fireEvent.keyDown(window, { key: 'u' });
     expect(sheet().questions![1].status).toBe('attempting');
+  });
+
+  it('keeps every control while paused, and says why it stopped', () => {
+    questionActions.quickSetup(sheetId, 3);
+    render(<SheetWorkspace />);
+    fireEvent.keyDown(window, { key: 's' });
+    fireEvent.keyDown(window, { key: ' ' });
+    const panel = within(screen.getByRole('region', { name: 'Question timer' }));
+    expect(panel.getByText('Paused')).toBeTruthy();
+    for (const title of ['Resume (Space)', 'Solved (S)', 'Attempted (A)', 'Skip (K)', 'Undo the last press (U)']) expect(panel.getByTitle(title)).toBeTruthy();
+    fireEvent.click(panel.getByTitle('Resume (Space)'));
+    act(() => lapTimer.pause(sheetId, 'switched', 'Lecture 4'));
+    expect(panel.getByText('Paused: timing Lecture 4')).toBeTruthy();
+    // A press while paused still counts, for this question.
+    fireEvent.click(panel.getByTitle('Attempted (A)'));
+    expect(sheet().questions![1].status).toBe('stuck');
   });
 
   it('starts the question named by ?q= instead of the first one', () => {

@@ -26,6 +26,12 @@ describe('itemsToLines', () => {
     expect(lines.map((l) => l.text)).toEqual(['1. Show that f is bounded', '2.']);
     expect(lines[0].x).toBe(72);
   });
+
+  it('keeps words apart where the letters are narrow, by the width the PDF gives', () => {
+    // "limit" is 20 wide here; guessed from the size of the letters it would be 25 and touch the next word.
+    const lines = itemsToLines([{ ...it_('limit', 72, 700), width: 20 }, { ...it_('of', 95, 700), width: 8 }, { ...it_('f(x', 107, 700), width: 12 }, { ...it_(')', 119.4, 700), width: 3 }]);
+    expect(lines[0].text).toBe('limit of f(x)');
+  });
 });
 
 describe('detectQuestionsForResource', () => {
