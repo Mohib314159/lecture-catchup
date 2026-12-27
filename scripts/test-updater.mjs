@@ -231,6 +231,10 @@ async function ps(command) {
   await new Promise((r) => p.on('close', r));
   return out.trim();
 }
+/** Double-click a shortcut. Windows then starts it with nothing attached: a console given an empty input closes at once. */
+const openShortcut = (path) => ps(`Start-Process -FilePath '${path}'`);
+/** The updater's own processes, not the ones asking. */
+const updaters = () => ps("(Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -ne $PID -and $_.Name -match '^(powershell|conhost)' -and $_.CommandLine -like '*-File*catch-up-update.ps1*' } | ForEach-Object { \"$($_.ProcessId) $($_.CommandLine)\" }) -join '; '");
 /** Press a button in the updater's window, as a person would. */
 function pressIn(button) {
   return ps(`Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes; $E=[Windows.Automation.AutomationElement]; $by={ param($n) New-Object Windows.Automation.PropertyCondition($E::NameProperty, $n) }; $w=$E::RootElement.FindFirst('Children', (& $by 'Update Catch-up')); if ($w) { $b=$w.FindFirst('Descendants', (& $by "${button}")); if ($b) { $b.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); 'pressed' } }`);
@@ -280,6 +284,10 @@ async function onWindows() {
     console.log(readFileSync(join(usual, 'updates.log'), 'utf8').trim().replace(/^/gm, '      '));
     await ps("Get-Process powershell | Where-Object { $_.MainWindowTitle -eq 'Update Catch-up' } | ForEach-Object { [void]$_.CloseMainWindow() }");
     check('the window closes when asked', await until(async () => (await title()) === '0', 20_000));
+    await openShortcut(join(await ps("[Environment]::GetFolderPath('DesktopDirectory')"), 'Update Catch-up.lnk'));
+    check('"Update Catch-up" on the desktop opens the window', await until(async () => /newest version/.test(await textIn()), 60_000), `${await textIn()} running: ${await updaters()}`);
+    await pressIn('Close');
+    check('and its Close button closes it', await until(async () => (await textIn()) === '' && (await updaters()) === '', 20_000), `${await textIn()} running: ${await updaters()}`);
     data = usual; install = dist;
     const gone = await run('-Remove');
     check('and it can be taken away again', gone.code === 0 && !existsSync(usual), gone.out);
@@ -297,18 +305,17 @@ async function onWindows() {
     check('an Edge window counts as open', shown, await windows());
     { // the way it is meant to be used: Catch-up goes off and on, the browser stays
       const before = await windows();
-      // Started the way the shortcut does it. (windowsHide would hide the window itself, not only the console.)
-      const win = spawn('conhost.exe', ['--headless', 'powershell.exe', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script, '-DataDir', data, '-Feed', FEED, '-Browsers', 'msedge'], { env, stdio: 'ignore' });
-      const done = new Promise((r) => win.on('close', r));
-      check('with Edge open it says how, and changes nothing yet', (await until(async () => /turn Catch-up off with its switch/.test(await textIn()), 60_000)) && same(tree(install), b), `${await textIn()} log: ${existsSync(join(data, 'updates.log')) ? readFileSync(join(data, 'updates.log'), 'utf8') : 'none'}`);
+      const lnk = join(work, 'Update Catch-up.lnk');
+      await ps(`$s=(New-Object -ComObject WScript.Shell).CreateShortcut('${lnk}'); $s.TargetPath=(Join-Path $env:SystemRoot 'System32\\conhost.exe'); $s.Arguments='--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File "${script}" -DataDir "${data}" -Feed ${FEED} -Browsers msedge'; $s.Save()`);
+      await openShortcut(lnk);
+      check('with Edge open it says how, and changes nothing yet', (await until(async () => /turn Catch-up off with its switch/.test(await textIn()), 60_000)) && same(tree(install), b), `${await textIn()} log: ${existsSync(join(data, 'updates.log')) ? readFileSync(join(data, 'updates.log'), 'utf8') : 'none'} running: ${await updaters()}`);
       await picture('updater-steps.png');
       await pressIn("It's off, install");
       check('one press puts it in with Edge still open', (await until(() => version() === '0.14.0' && status().ready === null, 40_000)) && p.exitCode === null && (await windows()) === before, `${version()} ${p.exitCode} ${await windows()}/${before}`);
       check('then it says to turn Catch-up on again', await until(async () => /turn Catch-up on again/.test(await textIn()), 10_000), await textIn());
       await picture('updater-done.png');
       await pressIn('Close');
-      check('and closes', (await Promise.race([done, sleep(20_000).then(() => 'open')])) !== 'open' && (await textIn()) === '');
-      win.kill();
+      check('and closes', await until(async () => (await textIn()) === '' && (await updaters()) === '', 20_000), await updaters());
     }
     const b2 = laptop();
     publish('0.14.0', build('0.14.0'));
