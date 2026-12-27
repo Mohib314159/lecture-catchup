@@ -78,6 +78,20 @@ describe('opening the app in the extension', () => {
     expect(names(c.data[KEY] as AppState)).toEqual(['new', 'added']);
   });
 
+  it('takes a full copy that has no date over an empty one, and never the other way round', async () => {
+    const undated = (id: string): AppState => ({ ...saved(id, ''), updatedAt: undefined });
+    localStorage.setItem(KEY, JSON.stringify({ ...emptyState('2026-10-01'), updatedAt: '2026-11-03T10:00:00Z' }));
+    const c = fakeChrome({ [KEY]: undated('mine') });
+    await openWindow();
+    await settle();
+    expect(names(c.data[KEY] as AppState)).toEqual(['mine']);
+    localStorage.setItem(KEY, JSON.stringify(saved('here', '2026-11-03T10:00:00Z')));
+    const d = fakeChrome({ [KEY]: { ...emptyState('2026-10-01'), updatedAt: undefined } });
+    await openWindow();
+    await settle();
+    expect(names(d.data[KEY] as AppState)).toEqual(['here']);
+  });
+
   it('keeps an edit that only reached localStorage before the page was closed', async () => {
     localStorage.setItem(KEY, JSON.stringify(saved('last edit', '2026-11-03T10:00:00Z')));
     const c = fakeChrome({ [KEY]: saved('before', '2026-11-02T10:00:00Z') });

@@ -2,12 +2,15 @@ import { Fragment } from 'react';
 import type { ProblemSheet } from '@core';
 import { summarize } from '@core/questions';
 import { formatDate, formatMin, pct } from '../../lib/format';
+import { ModuleDot } from '../../components/ui';
 import { questionActions } from '../../state/questions';
+import { useAppState } from '../../state/store';
 
 /** One quiet line over the question list: how far along the sheet is, and when it is due. */
 export function SheetProgress({ sheet, today, liveSec }: { sheet: ProblemSheet; today: string; liveSec: number }) {
   const qs = sheet.questions ?? [];
   const sum = summarize(qs);
+  const color = useAppState((s) => s.modules.find((m) => m.id === sheet.moduleId)?.color);
   const overdue = !!sheet.dueDate && !sheet.done && sheet.dueDate < today;
   const spentMin = qs.length ? Math.floor(liveSec / 60) : (sheet.actualMin ?? 0);
 
@@ -19,6 +22,7 @@ export function SheetProgress({ sheet, today, liveSec }: { sheet: ProblemSheet; 
     <div>
       <div className="sp-sum">
         <div>
+          {color && <ModuleDot color={color} className="mr-2" />}
           {bits.map((b, i) => (
             <Fragment key={b}>
               <span>

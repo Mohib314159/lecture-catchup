@@ -877,7 +877,7 @@ export default function PdfViewer({ data, initialPage = 1, onPageChange, onSelec
                   current={isCurPage && perPage.has(n) ? matchIdx - perPage.get(n)! : -1}
                   token={token}
                   crop={plain ? crops[i] : undefined}
-                  marks={on && <PdfMarks marks={on} scale={scale} x={cut.x} y={cut.y} width={cut.w} />}
+                  marks={on && <PdfMarks marks={on} scale={scale} x={cut.x} y={cut.y} width={cut.w} full={plain} />}
                 />
               );
             })}

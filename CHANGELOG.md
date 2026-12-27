@@ -10,7 +10,10 @@ Transcripts
 - They stay on your computer.
 
 Problem sheets
-- PANEL
+- The panel beside a sheet is redrawn. Pausing shows one clear Resume with your time next to it, and nothing moves or overlaps.
+- "Open relevant notes" is its own box under the timer. It looks for the words of the question you're on in your notes, and names the page and the words they share. When nothing fits well enough it opens the sheet's notes as before. It's in the full-size bar too.
+- Questions are found on more sheets: words that some PDFs ran together are now read apart.
+- Long question names and times over an hour fit, and the times written on the page shrink to fit its margin.
 
 Planning
 - Un-ticking something, or Undo, gives back the plan you had. A day off keeps what you had already finished.
@@ -20,6 +23,7 @@ Planning
 Files and backups
 - An older Catch-up window can no longer write over newer data, and a save that fails says so.
 - Restoring, importing, clearing and resetting wait until a backup is stored. If there is no room for one, nothing is changed.
+- An empty copy of your data can never replace a full one that has no date on it.
 - Export can include your PDFs. Importing brings back the file list, and doesn't make a second copy of a module you already have.
 - A PDF that has gone missing says so. Relevant notes open from a bookmark or a confused mark too.
 

@@ -294,7 +294,10 @@ async function readExtension() {
   const stored = got[STORAGE_KEYS.state];
   // The stored copy is from an older schema: write the upgraded one back (the Echo360 overlay reads it).
   const storedOld = !!stored && stored.version !== SCHEMA_VERSION;
-  const adopt = !!stored && (!localOpened || isNewer(stored.updatedAt, (opening ?? state).updatedAt));
+  const mine = opening ?? state;
+  // A copy with no date can't be compared: a full one is still taken over an empty one.
+  const fuller = !!stored && !stored.updatedAt && !mine.modules.length && !!stored.modules?.length;
+  const adopt = !!stored && (!localOpened || fuller || isNewer(stored.updatedAt, mine.updatedAt));
   if (stored && (adopt || storedOld)) {
     const opened = openStored(stored);
     await opened.saved;

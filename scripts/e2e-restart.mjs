@@ -53,8 +53,10 @@ async function open(name, again = false) {
   await page.goto(`${app}#/backlog`);
   await until(() => page.evaluate(() => !!document.querySelector('main')), 8000);
   if (again) return { dir, ctx, sw, app, page };
+  // Put in from the popup, while the app is not running: an app with nothing in it may save that over this at any moment.
+  await page.goto(app.replace('/app/index.html', '/popup/popup.html'));
   await page.evaluate(async (s) => { localStorage.setItem('lc:state', JSON.stringify(s)); await chrome.storage.local.set({ 'lc:state': s }); }, STATE);
-  await page.reload();
+  await page.goto(`${app}#/backlog`);
   const ready = await until(() => page.evaluate(() => !!document.querySelector('main [aria-label^="Play lecture"]')), 25_000);
   if (!ready) throw new Error(`${name}: Backlog never showed the lectures: ${(await page.evaluate(() => document.body.innerText)).slice(0, 300)}`);
   return { dir, ctx, sw, app, page };

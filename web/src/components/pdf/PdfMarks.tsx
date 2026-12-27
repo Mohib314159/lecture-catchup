@@ -19,8 +19,11 @@ const PEN = {
   skipped: 'M6 16h24',
 };
 
-/** `x` and `y`: what was cut off the page's left and top. `width`: what is left of it. */
-export function PdfMarks({ marks, scale, x, y, width }: { marks: PdfMark[]; scale: number; x: number; y: number; width: number }) {
+/** Pen marks are written smaller when the page's margin is too narrow for them (17px letters and a 24px tick, pdf.css). */
+const penSize = (note: string | undefined, room: number) => Math.max(0.55, Math.min(1, room / ((note?.length ?? 0) * 8.5 + 33)));
+
+/** `x` and `y`: what was cut off the page's left and top. `width`: what is left of it. `full`: the full-size sheet, which has room beside the page. */
+export function PdfMarks({ marks, scale, x, y, width, full }: { marks: PdfMark[]; scale: number; x: number; y: number; width: number; full: boolean }) {
   return (
     <div className="lc-pdf-marks" aria-hidden>
       {marks.map((m) => {
@@ -32,7 +35,7 @@ export function PdfMarks({ marks, scale, x, y, width }: { marks: PdfMark[]; scal
           return <span key={key} className="lc-hi" data-kind={m.kind} style={{ top: top - 4, left: left - 12, width: right - left + 24, height: (m.bottom - m.top) * scale + 8 }} />;
         }
         return (
-          <span key={key} className="lc-pen" data-kind={m.kind} style={{ top: top + 3, left: left - 6 }}>
+          <span key={key} className="lc-pen" data-kind={m.kind} style={{ top: top + 3, left: left - 6, transform: `translateX(-100%) scale(${full ? 1 : penSize(m.note, left - 6)})` }}>
             {m.note && <b>{m.note}</b>}
             <svg viewBox="0 0 36 31">
               <path d={PEN[m.kind]} />

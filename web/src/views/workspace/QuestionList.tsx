@@ -63,6 +63,7 @@ export function QuestionList({ sheet, currentId, running, liveSec, onRevisit }: 
                 <span className="sp-was">
                   <span>
                     <i className={cur && running ? 'animate-pulse' : ''} style={{ backgroundColor: STATUS_TINT[q.status], opacity: q.status === 'not-started' ? 0.45 : undefined }} aria-hidden />
+                    {cur && running && <span className="sr-only">timing, </span>}
                     {statusShort(q)}
                   </span>
                   {laps > 1 && <span className="sp-more">{laps} laps</span>}

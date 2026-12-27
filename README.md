@@ -29,13 +29,13 @@ Built by a Warwick mathematics student.
 - Use playback speeds up to 4×, configurable intro skipping and optional completion near the end of a recording.
 - See the time remaining at your chosen speed. Actual viewing coverage is tracked separately from completion.
 - Bookmark a moment, flag something confusing or capture a note without leaving the lecture.
-- Optionally save a lecture's transcript on your device and search it by timestamp (off by default).
+- Optionally save lecture transcripts on your device (off by default): read, search, copy or download them, fetch the rest of a module, or ask ChatGPT about a passage you select.
 
 ### Your course materials in one place
 
 - Discover and download authorised Moodle PDFs into a searchable offline library: problem sheets, lecture notes and solutions.
 - Find newly uploaded materials on the daily check, without manually visiting every module.
-- Open the relevant notes, including a suggested page when the match is confident. Review or correct uncertain matches.
+- Open the relevant notes for the question you're on, with the page that shares its words when the match is confident. Review or correct uncertain matches.
 - Keep solutions out of sight until you're ready to use them. PDFs can be viewed inside Catch-up.
 
 ### Work through problem sheets question by question

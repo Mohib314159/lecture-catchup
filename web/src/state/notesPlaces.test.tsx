@@ -19,6 +19,8 @@ vi.mock('../integrations/pdf/detect-questions', () => ({ detectQuestionsForResou
 import { QuestionNotes } from '../components/notes/QuestionNotes';
 
 const file = (id: string, over: object = {}) => ({ id, moduleId: 'm', title: `Notes ${id}`, kind: 'notes', cached: { hash: `${id}-${n}` }, ...over });
+/** The box when no page stands out: it still opens the sheet's notes. */
+const PLAIN = 'Open relevant notesFinds the notes for this sheet';
 const q = (label: string, over: object = {}): any => ({ id: `q${label}`, label, status: 'not-started', activeSec: 0, ...over });
 let n = 0;
 let sheet: any;
@@ -49,7 +51,7 @@ const main = () => screen.getByRole('button', { name: /Open relevant notes/ });
 describe('the notes for the question on screen', () => {
   it('names the page and the words, and a press opens it there', async () => {
     render(<QuestionNotes sheet={sheet} question={sheet.questions[0]} />);
-    expect(main().textContent).toBe('Open relevant notes');
+    expect(main().textContent).toBe(PLAIN);
     await settle();
     expect(main().textContent).toContain('page 2');
     expect(main().textContent).toContain('Notes a');
@@ -67,7 +69,7 @@ describe('the notes for the question on screen', () => {
     rerender(<QuestionNotes sheet={sheet} question={sheet.questions[2]} />);
     expect(main().textContent).toContain('page 1');
     rerender(<QuestionNotes sheet={sheet} question={sheet.questions[1]} />);
-    expect(main().textContent).toBe('Open relevant notes');
+    expect(main().textContent).toBe(PLAIN);
     await settle();
     expect(h.asked).toBe(asked);
   });
@@ -106,7 +108,7 @@ describe('the notes for the question on screen', () => {
     h.texts = {};
     render(<QuestionNotes sheet={sheet} question={sheet.questions[0]} />);
     await settle();
-    expect(main().textContent).toBe('Open relevant notes');
+    expect(main().textContent).toBe(PLAIN);
     h.texts = { [`a-${n}`]: text };
     await settle(6000);
     expect(main().textContent).toContain('page 2');
@@ -120,6 +122,6 @@ describe('the notes for the question on screen', () => {
     h.lines = null;
     render(<QuestionNotes sheet={sheet} question={sheet.questions[0]} />);
     await settle();
-    expect(main().textContent).toBe('Open relevant notes');
+    expect(main().textContent).toBe(PLAIN);
   });
 });

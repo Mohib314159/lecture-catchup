@@ -150,7 +150,7 @@ try {
   const question = async (label) => (await sheet()).questions?.find((q) => q.label === label);
   const running = () => app.evaluate(() => Object.values(JSON.parse(localStorage.getItem('lc:laps') || '{}').sheets ?? {}).some((r) => r.since));
   const timer = () => app.getByRole('region', { name: 'Question timer' });
-  const current = async () => (await timer().locator('[title]').first().getAttribute('title'));
+  const current = async () => (await timer().locator('.sp-q').innerText()).replace(/^Question\s+/, '');
   const onQuestion = async (label) => !!(await waitFor(async () => (await current()) === label));
   const shot = async (name) => { if (shots) await app.screenshot({ path: join(shots, `${name}.png`) }); };
   const press = (title) => app.locator(`button[title="${title}"]`).first().click();

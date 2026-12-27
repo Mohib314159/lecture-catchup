@@ -13,7 +13,7 @@
 .qn-words span { display: inline-block; max-width: calc(100% - 66px); overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; white-space: nowrap; }
 /* As tall with a place in it as without, so nothing below moves when one is found. */
 .qn[data-may] .qn-go { min-height: 86px; align-items: center; }
-.qn-go:has(.qn-file) > svg { align-self: flex-start; }
+.qn-go:has(.qn-words) > svg { align-self: flex-start; }
 .qn-more { display: flex; height: 36px; align-items: center; gap: 12px; font-size: 13px; line-height: 20px; color: rgb(var(--c-ink-3)); white-space: nowrap; }
 .qn-more > span { display: flex; min-width: 0; align-items: center; gap: 10px; }
 .qn-more button { flex: none; height: 32px; overflow: hidden; text-overflow: ellipsis; text-decoration: underline; text-decoration-color: rgb(var(--c-ink-4)); text-underline-offset: 4px; }
