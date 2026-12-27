@@ -1,0 +1,26 @@
+/* The way into the notes from a question (QuestionNotes.tsx). */
+.qn-go { display: flex; width: 100%; gap: 12px; padding: 12px 14px; border-radius: 8px; background: rgb(var(--c-raised)); text-align: left; font-size: 14px; line-height: 20px; color: rgb(var(--c-ink-3)); }
+.qn-go:hover { background: rgb(var(--c-overlay)); }
+.qn-go > svg { flex: none; margin-top: 1px; color: rgb(var(--c-accent)); }
+.qn-text { min-width: 0; flex: 1; }
+.qn-text > span { display: block; }
+.qn-text > .qn-name { display: flex; justify-content: space-between; gap: 12px; font-size: 15px; line-height: 22px; color: rgb(var(--c-ink)); font-variant-numeric: tabular-nums; }
+.qn-name b { font-weight: 600; }
+.qn-name span { flex: none; }
+.qn-file { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* One line: a word that doesn't fit is left out whole. */
+.qn-text > .qn-words { height: 20px; overflow: hidden; }
+.qn-words span { display: inline-block; max-width: calc(100% - 66px); overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; white-space: nowrap; }
+/* As tall with a place in it as without, so nothing below moves when one is found. */
+.qn[data-may] .qn-go { min-height: 86px; align-items: center; }
+.qn-go:has(.qn-file) > svg { align-self: flex-start; }
+.qn-more { display: flex; height: 36px; align-items: center; gap: 12px; font-size: 13px; line-height: 20px; color: rgb(var(--c-ink-3)); white-space: nowrap; }
+.qn-more > span { display: flex; min-width: 0; align-items: center; gap: 10px; }
+.qn-more button { flex: none; height: 32px; overflow: hidden; text-overflow: ellipsis; text-decoration: underline; text-decoration-color: rgb(var(--c-ink-4)); text-underline-offset: 4px; }
+.qn-more button:hover { color: rgb(var(--c-ink)); text-decoration-color: currentColor; }
+/* The best of the others; more of them where there is room. */
+.qn-more .qn-place { flex: 0 1 auto; min-width: 0; }
+.qn-more .qn-place + .qn-place { display: none; }
+@container (min-width: 440px) { .qn-more .qn-place + .qn-place { display: block; } }
+.qn-more .qn-change { margin-left: auto; }
+@container (max-width: 340px) { .qn-go > svg, .qn-also { display: none; } }
