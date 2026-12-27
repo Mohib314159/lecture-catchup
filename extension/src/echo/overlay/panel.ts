@@ -60,6 +60,8 @@ export interface PanelHandlers {
   /** "Ask ChatGPT about this frame" (ask.ts). The button is shown only when this is set. */
   ask?(): void;
   edge?(which: 'start' | 'end' | 'usual'): void;
+  /** "Transcript" under More: offers to view or copy it. */
+  transcript?(): void;
 }
 
 export interface LineAction {
@@ -266,6 +268,7 @@ export class OverlayPanel {
       previousLecture,
       nextLecture,
       nextTask,
+      handlers.transcript ? btn('transcript', 'Transcript', 'View or copy the transcript of this lecture') : null,
       btn('back', 'Catch-up', 'Go to the Catch-up window (this lecture stays open)'),
       btn('keys', 'Keys', 'Keyboard shortcuts'),
       this.closeButton('Back to the other buttons', () => this.showMore(false)),
@@ -832,6 +835,10 @@ export class OverlayPanel {
       case 'ask':
         this.setOpen(false);
         this.handlers.ask?.();
+        break;
+      case 'transcript':
+        this.showMore(false);
+        this.handlers.transcript?.();
         break;
       case 'complete':
         this.handlers.toggleComplete();

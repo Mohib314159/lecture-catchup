@@ -235,6 +235,10 @@ export interface AssistantContext {
   moduleName?: string;
   sheetTitle?: string;
   questionLabel?: string;
+  /** The lecture being read, when the conversation is about its transcript. */
+  lectureTitle?: string;
+  /** Transcript the student chose to share with THIS message. */
+  passage?: string;
   /** Detected or selected question text. Only what the user can see in the context chip. */
   questionText?: string;
   /** Names of files the user explicitly attached to THIS message. */
@@ -304,11 +308,19 @@ export function contextBlock(ctx: AssistantContext): string {
   if (ctx.moduleName) lines.push(`Module: ${ctx.moduleName}`);
   if (ctx.sheetTitle) lines.push(`${studyKind(ctx.studyLevel) === 'other' ? 'Sheet' : 'Problem sheet'}: ${ctx.sheetTitle}`);
   if (ctx.questionLabel) lines.push(`Question: ${ctx.questionLabel}`);
+  if (ctx.lectureTitle) lines.push(`Lecture: ${ctx.lectureTitle}`);
   const qt = clip(ctx.questionText, MAX_FIELD);
   if (qt) lines.push('Question text (read from the PDF, may be incomplete):', '"""', qt, '"""');
   else if (ctx.questionLabel) lines.push("I have not typed out the question. If you can't see it in an image or file here, ask me for it before answering.");
   if (ctx.attachments?.length) lines.push(`I have attached: ${ctx.attachments.join(', ')}.`);
   return lines.length ? ['Context:', ...lines].join('\n') : '';
+}
+
+/** Shared transcript, marked as the lecturer's words. Sent with first messages and follow-ups alike. */
+export function passageBlock(ctx: AssistantContext): string {
+  const t = ctx.passage?.trim();
+  if (!t) return '';
+  return [`From the transcript of ${ctx.lectureTitle ?? 'the lecture'} (automatic captions, so expect small errors):`, '"""', t, '"""'].join('\n');
 }
 
 export interface ActionOptions {
@@ -319,6 +331,8 @@ export interface ActionOptions {
   hintDepth?: 1 | 2;
   /** Which subject's words to use. */
   studyLevel?: string;
+  /** Some transcript goes with this message. */
+  hasPassage?: boolean;
 }
 
 /** The message body for an action. `text` is exactly what the user typed (may be empty). */
@@ -353,7 +367,7 @@ export function actionRequest(action: AssistantAction, text: string, opts: Actio
       if (!t) lines.push('', '(I will paste my reasoning in my next message.)');
       break;
     case 'concept':
-      lines.push(t ? `Explain this concept: ${t}` : `Explain the main concept ${opts.hasQuestion ? 'this question relies on' : 'in what I have attached'}.`);
+      lines.push(t ? `Explain this concept: ${t}` : `Explain the main concept ${opts.hasQuestion ? 'this question relies on' : opts.hasPassage ? 'in this part of the lecture' : 'in what I have attached'}.`);
       lines.push('Give the definition, the intuition, a small example and a common pitfall.');
       if (hintOnly && opts.hasQuestion) lines.push('Do not apply it to my exercise beyond saying why it might be relevant.');
       break;
@@ -424,7 +438,10 @@ export function recentHistory(turns: readonly ChatTurn[], max = MAX_HISTORY): Ch
 export function buildHandoffPrompt(input: HandoffInput): string {
   const mode = effectiveMode(input.action, input.mode);
   const hasQuestion = !!(input.ctx.questionLabel || input.ctx.questionText);
-  const request = actionRequest(input.action, input.text, { mode, hasQuestion, hintDepth: input.hintDepth, studyLevel: input.ctx.studyLevel });
+  const passage = passageBlock(input.ctx);
+  const request =
+    actionRequest(input.action, input.text, { mode, hasQuestion, hintDepth: input.hintDepth, studyLevel: input.ctx.studyLevel, hasPassage: !!passage }) ||
+    (passage ? 'Help me understand this part of the lecture.' : '');
   const parts: string[] = [];
   if (!input.followUp) {
     parts.push(systemInstructions(mode, input.ctx));
@@ -442,6 +459,7 @@ export function buildHandoffPrompt(input: HandoffInput): string {
     }
     if (input.ctx.attachments?.length) parts.push(`I have attached: ${input.ctx.attachments.join(', ')}.`);
   }
+  if (passage) parts.push(passage);
   if (request) parts.push(input.followUp ? request : `My request:\n${request}`);
   return parts.join('\n\n').trim();
 }

@@ -5,7 +5,7 @@
  * here attaches or sends anything.
  */
 import { useMemo } from 'react';
-import { studyLevelOf, type LibraryItem, type Module, type ProblemSheet, type SheetQuestion } from '@core';
+import { displayLectureTitle, studyLevelOf, type LibraryItem, type Module, type ProblemSheet, type SheetQuestion } from '@core';
 import { useRoute, useRouteParam } from '../../router';
 import { useAppState } from '../store';
 import { useLibrary, useResourceForSheet } from '../library';
@@ -20,6 +20,9 @@ export interface AssistantScope {
   sheet?: ProblemSheet;
   question?: SheetQuestion;
   moduleName?: string;
+  /** Set on a lecture's transcript page. */
+  lectureTitle?: string;
+  lectureId?: string;
   /** "second-year mathematics", read from module codes; undefined when they don't say. */
   studyLevel?: string;
   /** Question statement: PDF selection pushed by the workspace, else the detected text. */
@@ -61,8 +64,12 @@ export function useAssistantScope(): AssistantScope {
   const param = useRouteParam();
   const sheetId = route === 'sheet' ? param : undefined;
   const sheet = useAppState((s) => (sheetId ? s.sheets.find((x) => x.id === sheetId) : undefined));
-  const moduleName = useAppState((s) => (sheet ? s.modules.find((m) => m.id === sheet.moduleId)?.name : undefined));
-  const studyLevel = useAppState((s) => studyLevelFor(s.modules, sheet?.moduleId));
+  const lecture = useAppState((s) => (route === 'transcript' ? s.lectures.find((x) => x.id === param) : undefined));
+  const moduleId = sheet?.moduleId ?? lecture?.moduleId;
+  const module = useAppState((s) => s.modules.find((m) => m.id === moduleId));
+  const moduleName = module?.name;
+  const lectureTitle = lecture && module ? displayLectureTitle(lecture, module) : undefined;
+  const studyLevel = useAppState((s) => studyLevelFor(s.modules, moduleId));
   const lap = useLapTimer();
   const asked = useAssistantPanel().questionId;
   const selectedId = sheet
@@ -83,13 +90,15 @@ export function useAssistantScope(): AssistantScope {
     () => (sheet ? library.filter((r) => r.moduleId === sheet.moduleId && NOTE_KINDS.has(r.kind) && !!r.cached && !r.removed) : []),
     [library, sheet],
   );
-  const { key, title } = scopeKey(sheet, question);
+  const { key, title } = lecture ? { key: `lecture:${lecture.id}`, title: lectureTitle ?? lecture.title } : scopeKey(sheet, question);
   return {
     threadKey: key,
     title,
     sheet,
     question,
     moduleName,
+    lectureTitle,
+    lectureId: lecture?.id,
     studyLevel,
     questionText: pushed || detectedText(question),
     activeSec,

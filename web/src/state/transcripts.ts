@@ -8,13 +8,19 @@ import {
   TranscriptIndex,
   idbTranscriptStore,
   memoryTranscriptStore,
+  paragraphsOf,
   prefsOf,
+  transcriptKeyOf,
+  transcriptText,
+  type Lecture,
   type TranscriptFetchReply,
   type TranscriptRecord,
   type TranscriptStore,
 } from '@core';
 import { getState, isExtension, mutate, useAppState } from './store';
 import { sendToWorker } from './workspace';
+import { copyText } from './assistant/handoff';
+import { navigate } from '../router';
 import { toast } from '../lib/toast';
 
 let store: TranscriptStore | null = null;
@@ -28,14 +34,20 @@ const subscribe = (l: () => void) => {
   return () => void listeners.delete(l);
 };
 
+/** False until storage has been read once, so a page does not say "not saved" before it knows. */
+let loaded = false;
+
 export async function reloadTranscripts(): Promise<void> {
   try {
     records = new Map((await db().all()).map((r) => [r.lessonId, r]));
   } catch {
     records = NONE; // storage unavailable: search and settings just show nothing saved
   }
+  loaded = true;
   listeners.forEach((l) => l());
 }
+
+export const useTranscriptsLoaded = (): boolean => useSyncExternalStore(subscribe, () => loaded, () => loaded);
 
 /** The transcripts saved right now, read from storage. */
 export async function savedTranscripts(): Promise<ReadonlyMap<string, TranscriptRecord>> {
@@ -102,7 +114,14 @@ export async function transcriptMinutes(...args: Parameters<TranscriptIndex['min
 export const useSaveTranscripts = (): boolean => prefsOf({ prefs: useAppState((s) => s.prefs) }).transcripts?.save === true;
 
 export function setSaveTranscripts(save: boolean): void {
-  mutate((s) => ({ ...s, prefs: { ...prefsOf(s), transcripts: { save } } }));
+  mutate((s) => ({ ...s, prefs: { ...prefsOf(s), transcripts: { ...prefsOf(s).transcripts, save } } }));
+}
+
+/** The reader's "Times" switch: whether copied and downloaded text carries its times. */
+export const useTranscriptTimes = (): boolean => prefsOf({ prefs: useAppState((s) => s.prefs) }).transcripts?.times === true;
+
+export function setTranscriptTimes(times: boolean): void {
+  mutate((s) => ({ ...s, prefs: { ...prefsOf(s), transcripts: { save: prefsOf(s).transcripts?.save === true, times } } }));
 }
 
 export async function deleteTranscripts(lessonIds: string[]): Promise<void> {
@@ -115,6 +134,9 @@ export async function deleteAllTranscripts(): Promise<void> {
   await reloadTranscripts();
 }
 
+/** Whether there is a recording a transcript could come from. */
+export const canHaveTranscript = (l: Pick<Lecture, 'url'>): boolean => !!l.url?.includes('/lesson/');
+
 const MESSAGES: Record<TranscriptFetchReply['status'], string> = {
   ok: 'Transcript saved on this device',
   none: 'No transcript available for this lecture',
@@ -123,6 +145,27 @@ const MESSAGES: Record<TranscriptFetchReply['status'], string> = {
   error: 'Could not fetch the transcript. Open the lecture and try again',
   off: 'Saving transcripts is turned off in Settings',
 };
+
+export const sizeWords = (text: string): string => {
+  const n = text.split(/\s+/).filter(Boolean).length;
+  return `${n.toLocaleString('en-GB')} ${n === 1 ? 'word' : 'words'}`;
+};
+
+/** Put some of a transcript on the clipboard and say what happened. */
+export async function copyTranscript(text: string): Promise<boolean> {
+  const ok = await copyText(text);
+  toast(ok ? `Copied ${sizeWords(text)}` : 'Copying was blocked by the browser');
+  return ok;
+}
+
+/** "Copy full transcript" in a lecture's menu. With none saved it offers the page, which can fetch it. */
+export async function copyFullTranscript(lectureId: string): Promise<void> {
+  const l = getState().lectures.find((x) => x.id === lectureId);
+  const key = l && transcriptKeyOf(l);
+  const rec = key ? (await savedTranscripts()).get(key) : undefined;
+  if (rec?.status === 'ok') await copyTranscript(transcriptText(paragraphsOf(rec.cues), prefsOf(getState()).transcripts?.times === true));
+  else toast(rec ? 'No transcript available for this lecture' : 'No transcript saved yet', { label: 'View', run: () => navigate('transcript', lectureId) });
+}
 
 /** The explicit "Fetch transcript" on one lecture. */
 export async function fetchTranscript(lectureId: string): Promise<TranscriptFetchReply['status'] | undefined> {
