@@ -1,0 +1,212 @@
+/**
+ * One lecture's saved transcript to read, search, copy and download (#/transcript/<lectureId>).
+ * Everything here works on what is already on this device (docs/TRANSCRIPTS.md).
+ */
+import { memo, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { ArrowLeft, ChevronDown, ChevronUp, Search } from 'lucide-react';
+import { findInText, paragraphsOf, searchCues, stampOf, transcriptKeyOf, type Lecture, type Module, type Paragraph, type Range } from '@core';
+import { navigate, useRouteParam } from '../../router';
+import { useAppState } from '../../state/store';
+import { openLecture } from '../../state/workspace';
+import { useTranscripts, useTranscriptsLoaded } from '../../state/transcripts';
+import { EmptyState, ModuleDot } from '../../components/ui';
+import { formatDate, formatMin } from '../../lib/format';
+import { cleanLectureTitle } from '../backlog/present';
+import NoTranscript from './NoTranscript';
+
+export default function TranscriptView() {
+  const id = useRouteParam();
+  const lecture = useAppState((s) => s.lectures.find((l) => l.id === id));
+  const module = useAppState((s) => s.modules.find((m) => m.id === lecture?.moduleId));
+  if (!lecture || !module) {
+    return (
+      <Page>
+        <h1 className="heading">Transcript</h1>
+        <EmptyState title="This lecture is not in your list" body="Open a lecture's menu in Backlog and choose View transcript." action={<button type="button" className="btn" onClick={() => navigate('backlog')}>Go to Backlog</button>} />
+      </Page>
+    );
+  }
+  return <Reader key={lecture.id} lecture={lecture} module={module} />;
+}
+
+const Page = ({ children }: { children: ReactNode }) => (
+  <div className="w-full px-6 py-6">
+    <div className="mx-auto w-full max-w-[820px]">{children}</div>
+  </div>
+);
+
+/** Back to where the reader was opened from; Backlog when the page was opened directly. */
+const back = () => (history.length > 1 ? history.back() : navigate('backlog'));
+
+interface Match {
+  paragraph: number;
+  /** Which match inside that paragraph; -1 = the whole paragraph (words said apart). */
+  n: number;
+}
+
+/** What was typed, where it is written that way; else the places the app's search finds those words said. */
+function useFind(paras: Paragraph[], cues: Parameters<typeof searchCues>[0], query: string) {
+  return useMemo(() => {
+    const ranges = new Map<number, Range[]>();
+    const matches: Match[] = [];
+    paras.forEach((p, i) => {
+      const found = findInText(p.text, query);
+      if (!found.length) return;
+      ranges.set(i, found);
+      found.forEach((_, n) => matches.push({ paragraph: i, n }));
+    });
+    let apart = false;
+    if (!matches.length && query.trim().length > 2) {
+      const seen = new Set<number>();
+      for (const hit of searchCues(cues, query)) {
+        let i = paras.length - 1;
+        while (i > 0 && paras[i].start > hit.sec) i--;
+        if (i >= 0 && !seen.has(i)) matches.push({ paragraph: i, n: -1 });
+        seen.add(i);
+      }
+      apart = matches.length > 0;
+    }
+    return { ranges, matches, apart };
+  }, [paras, cues, query]);
+}
+
+function Reader({ lecture: l, module: m }: { lecture: Lecture; module: Module }) {
+  const key = transcriptKeyOf(l);
+  const record = useTranscripts().get(key ?? '');
+  const loaded = useTranscriptsLoaded();
+  const saved = record?.status === 'ok' && record.cues.length > 0 ? record : undefined;
+  const paras = useMemo(() => (saved ? paragraphsOf(saved.cues) : []), [saved?.fetchedAt, saved?.cues.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  const title = cleanLectureTitle(l, m);
+  const text = useRef<HTMLDivElement>(null);
+
+  const [query, setQuery] = useState('');
+  const [at, setAt] = useState(0);
+  const found = useFind(paras, saved?.cues ?? [], query);
+  const current = found.matches[Math.min(at, found.matches.length - 1)];
+  const step = (d: number) => found.matches.length && setAt((i) => (Math.min(i, found.matches.length - 1) + d + found.matches.length) % found.matches.length);
+  useEffect(() => setAt(0), [query]);
+  useEffect(() => {
+    if (current) text.current?.querySelector(`[data-p="${current.paragraph}"]`)?.scrollIntoView?.({ block: 'center' });
+  }, [current]);
+
+  const meta = [l.recordedAt ? formatDate(l.recordedAt, 'short') : '', formatMin(l.durationMin)].filter(Boolean).join(' · ');
+
+  return (
+    <Page>
+      <button type="button" className="btn-ghost -ml-2.5" onClick={back}>
+        <ArrowLeft size={16} strokeWidth={1.75} /> Back
+      </button>
+      <h1 className="heading mt-2">{title}</h1>
+      <p className="num mt-1 flex items-center gap-2 text-sm text-ink-3">
+        <ModuleDot color={m.color} />
+        <span className="truncate">
+          {m.name}
+          {meta && ` · ${meta}`}
+        </span>
+      </p>
+
+      {!saved ? (
+        loaded && <NoTranscript lecture={l} none={record?.status === 'none' ? record.fetchedAt : undefined} />
+      ) : (
+        <>
+          <Bar>
+            <div className="flex w-full items-center gap-1.5">
+              <label className="relative min-w-0 flex-1">
+                <span className="sr-only">Find in this transcript</span>
+                <Search size={14} strokeWidth={1.75} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-3" />
+                <input
+                  type="search"
+                  className="input w-full pl-9"
+                  placeholder="Find in this transcript"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') step(e.shiftKey ? -1 : 1);
+                    if (e.key === 'Escape') setQuery('');
+                  }}
+                />
+              </label>
+              <span className="num min-w-[92px] text-right text-xs text-ink-3" role="status">
+                {!query.trim() ? '' : found.matches.length ? `${Math.min(at, found.matches.length - 1) + 1} of ${found.matches.length}${found.apart ? ' places' : ''}` : 'Not found'}
+              </span>
+              <button type="button" className="btn-ghost w-9 justify-center px-0" aria-label="Previous match" disabled={!found.matches.length} onClick={() => step(-1)}>
+                <ChevronUp size={16} />
+              </button>
+              <button type="button" className="btn-ghost w-9 justify-center px-0" aria-label="Next match" disabled={!found.matches.length} onClick={() => step(1)}>
+                <ChevronDown size={16} />
+              </button>
+            </div>
+          </Bar>
+          <Text paras={paras} ranges={found.ranges} current={current} innerRef={text} onTime={l.url ? (sec) => openLecture(l.id, sec) : undefined} />
+        </>
+      )}
+    </Page>
+  );
+}
+
+/** Stays in reach while the text scrolls under it. */
+const Bar = ({ children }: { children: ReactNode }) => <div className="lc-bar sticky top-0 z-20 -mx-3 mt-4 flex flex-wrap items-center gap-2 border-b border-line px-3 py-2.5 md:top-16">{children}</div>;
+
+function Text({
+  paras,
+  ranges,
+  current,
+  innerRef,
+  onTime,
+}: {
+  paras: Paragraph[];
+  ranges: Map<number, Range[]>;
+  current: Match | undefined;
+  innerRef: RefObject<HTMLDivElement>;
+  onTime?: (sec: number) => void;
+}) {
+  const time = useRef(onTime);
+  time.current = onTime;
+  return (
+    <div ref={innerRef} className="card mt-3 py-2" onClick={(e) => {
+      const at = (e.target as HTMLElement).closest<HTMLElement>('[data-sec]');
+      if (at) time.current?.(Number(at.dataset.sec));
+    }}>
+      {paras.map((p, i) => (
+        <Row key={i} i={i} start={p.start} text={p.text} playable={!!onTime} ranges={ranges.get(i)} current={current?.paragraph === i ? current.n : undefined} />
+      ))}
+    </div>
+  );
+}
+
+/** Only rows whose highlights change are drawn again, and rows off screen are not laid out. */
+const Row = memo(function Row({ i, start, text, playable, ranges, current }: { i: number; start: number; text: string; playable: boolean; ranges?: Range[]; current?: number }) {
+  let body: ReactNode = text;
+  if (ranges) {
+    const parts: ReactNode[] = [];
+    let end = 0;
+    ranges.forEach(([a, b], n) => {
+      parts.push(
+        text.slice(end, a),
+        <mark key={n} data-current={current === n || undefined} className={`rounded-sm ${current === n ? 'bg-accent text-accent-ink' : 'bg-accent/30 text-ink'}`}>
+          {text.slice(a, b)}
+        </mark>,
+      );
+      end = b;
+    });
+    parts.push(text.slice(end));
+    body = parts;
+  }
+  return (
+    <div className={`grid grid-cols-[76px_minmax(0,1fr)] gap-x-3 px-3 py-2.5 [content-visibility:auto] [contain-intrinsic-size:auto_96px] ${current === -1 ? 'bg-accent/10' : ''}`}>
+      <button
+        type="button"
+        data-sec={start}
+        disabled={!playable}
+        title={playable ? 'Play the lecture from here' : undefined}
+        aria-label={`Play from ${stampOf(start)}`}
+        className="num h-7 select-none justify-self-end rounded px-1.5 text-xs text-ink-3 hover:bg-raised hover:text-accent disabled:hover:bg-transparent disabled:hover:text-ink-3"
+      >
+        {stampOf(start)}
+      </button>
+      <p data-p={i} className="max-w-[68ch] text-[15px] leading-7 text-ink">
+        {body}
+      </p>
+    </div>
+  );
+});

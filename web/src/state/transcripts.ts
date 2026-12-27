@@ -9,6 +9,7 @@ import {
   idbTranscriptStore,
   memoryTranscriptStore,
   prefsOf,
+  type Lecture,
   type TranscriptFetchReply,
   type TranscriptRecord,
   type TranscriptStore,
@@ -28,14 +29,20 @@ const subscribe = (l: () => void) => {
   return () => void listeners.delete(l);
 };
 
+/** False until storage has been read once, so a page does not say "not saved" before it knows. */
+let loaded = false;
+
 export async function reloadTranscripts(): Promise<void> {
   try {
     records = new Map((await db().all()).map((r) => [r.lessonId, r]));
   } catch {
     records = NONE; // storage unavailable: search and settings just show nothing saved
   }
+  loaded = true;
   listeners.forEach((l) => l());
 }
+
+export const useTranscriptsLoaded = (): boolean => useSyncExternalStore(subscribe, () => loaded, () => loaded);
 
 /** The transcripts saved right now, read from storage. */
 export async function savedTranscripts(): Promise<ReadonlyMap<string, TranscriptRecord>> {
@@ -102,7 +109,14 @@ export async function transcriptMinutes(...args: Parameters<TranscriptIndex['min
 export const useSaveTranscripts = (): boolean => prefsOf({ prefs: useAppState((s) => s.prefs) }).transcripts?.save === true;
 
 export function setSaveTranscripts(save: boolean): void {
-  mutate((s) => ({ ...s, prefs: { ...prefsOf(s), transcripts: { save } } }));
+  mutate((s) => ({ ...s, prefs: { ...prefsOf(s), transcripts: { ...prefsOf(s).transcripts, save } } }));
+}
+
+/** The reader's "Times" switch: whether copied and downloaded text carries its times. */
+export const useTranscriptTimes = (): boolean => prefsOf({ prefs: useAppState((s) => s.prefs) }).transcripts?.times === true;
+
+export function setTranscriptTimes(times: boolean): void {
+  mutate((s) => ({ ...s, prefs: { ...prefsOf(s), transcripts: { save: prefsOf(s).transcripts?.save === true, times } } }));
 }
 
 export async function deleteTranscripts(lessonIds: string[]): Promise<void> {
@@ -114,6 +128,9 @@ export async function deleteAllTranscripts(): Promise<void> {
   await db().clear();
   await reloadTranscripts();
 }
+
+/** Whether there is a recording a transcript could come from. */
+export const canHaveTranscript = (l: Pick<Lecture, 'url'>): boolean => !!l.url?.includes('/lesson/');
 
 const MESSAGES: Record<TranscriptFetchReply['status'], string> = {
   ok: 'Transcript saved on this device',

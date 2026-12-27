@@ -458,6 +458,8 @@ export interface Preferences {
   /** Local lecture transcript library (docs/TRANSCRIPTS.md). Opt-in: a missing value means off. */
   transcripts?: {
     save: boolean;
+    /** Times go with copied and downloaded text. A missing value means off. */
+    times?: boolean;
   };
   /** Look of the dashboard. Optional: a missing value means look 'band' and palette 'night'. */
   appearance?: {
