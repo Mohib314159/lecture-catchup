@@ -33,8 +33,8 @@ describe('backupNow', () => {
     const r = await backupNow('manual');
     expect(r.added).toBe(true);
     const [e] = read();
-    expect(e).toMatchObject({ reason: 'manual', schema: SCHEMA_VERSION, appVersion: expect.stringMatching(/^\d+\.\d+\.\d+$/) });
-    expect(e.appVersion).toBe(runningVersion());
+    expect(e).toMatchObject({ reason: 'manual', schema: SCHEMA_VERSION, appVersion: runningVersion() });
+    expect(runningVersion()).toMatch(/^\d+\.\d+\.\d+$/);
     expect(e.bytes).toBeGreaterThan(1000);
     expect(e.state).toEqual(current);
   });

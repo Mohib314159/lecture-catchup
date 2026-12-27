@@ -56,9 +56,16 @@
 .dm[data-look='pad'] .dm-sheet .dm-link { text-decoration-color: rgb(28 26 23 / 0.4); }
 .dm[data-look='pad'] .dm-lines > div { border-bottom: 2px dotted rgb(var(--c-line-strong)); }
 
+/* and dark: one of the deep papers of that look */
+html[data-palette='night'] .dm[data-look='pad'] .dm-binding { background: #55453f; }
+html[data-palette='night'] .dm[data-look='pad'] .dm-sheet { --focus: 239 230 219; border-top-color: rgb(239 230 219 / 0.55); background: #81282f; color: #efe6db; }
+html[data-palette='night'] .dm[data-look='pad'] .dm-go { background: #efe6db; color: #1d1513; }
+html[data-palette='night'] .dm[data-look='pad'] .dm-go:hover { background: #fff8ee; }
+html[data-palette='night'] .dm[data-look='pad'] .dm-sheet .dm-link { text-decoration-color: rgb(239 230 219 / 0.45); }
+
 /* LaTeX: a page of a paper, the lines as a table of contents */
-html[data-look='proof']:has(.dm) { --c-canvas: 255 255 255; }
-.dm[data-look='proof'] { font-family: 'CMU Serif', 'Latin Modern Roman', Cambria, Georgia, serif; font-weight: 500; }
+html[data-look='proof'][data-palette='paper']:has(.dm) { --c-canvas: 255 255 255; }
+.dm[data-look='proof'] { --dm-go: #111; --dm-go-ink: #fff; --dm-go-hover: #333; --dm-box: #c40000; --dm-box-hover: #fbecec; --dm-dots: #111; --dm-soft: #454545; font-family: 'CMU Serif', 'Latin Modern Roman', Cambria, Georgia, serif; font-weight: 500; }
 .dm[data-look='proof'] :is(.dm-head .dm-title, .dm-bar h2) { font-family: inherit; font-weight: 500; letter-spacing: 0; }
 .dm[data-look='proof'] :is(.dm-head, .dm-in) { max-width: 1120px; }
 .dm[data-look='proof'] .dm-head { padding-top: clamp(16px, 4vh, 40px); text-align: center; }
@@ -66,16 +73,16 @@ html[data-look='proof']:has(.dm) { --c-canvas: 255 255 255; }
 .dm[data-look='proof'] .dm-title { font-size: clamp(36px, 4.4vw, 60px); }
 .dm[data-look='proof'] .dm-detail { font-style: italic; color: inherit; }
 .dm[data-look='proof'] .dm-acts { justify-content: center; }
-.dm[data-look='proof'] .dm-go { border-radius: 0; background: #111; color: #fff; }
-.dm[data-look='proof'] .dm-go:hover { background: #333; filter: none; }
-.dm[data-look='proof'] :is(.dm-link, .dm-note a, .dm-small a) { min-height: 0; padding: 0 4px; border: 1px solid #c40000; font-weight: 500; text-decoration: none; }
-.dm[data-look='proof'] :is(.dm-link, .dm-note a, .dm-small a):hover { background: #fbecec; }
+.dm[data-look='proof'] .dm-go { border-radius: 0; background: var(--dm-go); color: var(--dm-go-ink); }
+.dm[data-look='proof'] .dm-go:hover { background: var(--dm-go-hover); filter: none; }
+.dm[data-look='proof'] :is(.dm-link, .dm-note a, .dm-small a) { min-height: 0; padding: 0 4px; border: 1px solid var(--dm-box); font-weight: 500; text-decoration: none; }
+.dm[data-look='proof'] :is(.dm-link, .dm-note a, .dm-small a):hover { background: var(--dm-box-hover); }
 .dm[data-look='proof'] .dm-lines > div { border-bottom: 0; padding-block: 8px; }
-.dm[data-look='proof'] .dm-lines > div::before { content: ''; grid-area: 1 / 2; border-bottom: 2px dotted #111; } /* the leader of a table of contents */
+.dm[data-look='proof'] .dm-lines > div::before { content: ''; grid-area: 1 / 2; border-bottom: 2px dotted var(--dm-dots); } /* the leader of a table of contents */
 .dm[data-look='proof'] .dm-lines { max-width: 660px; margin-left: auto; }
 .dm[data-look='proof'] .dm-lines dt { font-weight: 700; }
 .dm[data-look='proof'] .dm-value { font-size: 28px; font-weight: 500; letter-spacing: 0; }
-.dm[data-look='proof'] .dm-note { font-style: italic; color: #454545; }
+.dm[data-look='proof'] .dm-note { font-style: italic; color: var(--dm-soft); }
 .dm[data-look='proof'] .dm-thumb { font-weight: 500; }
 .dm[data-look='proof'] :is(.pm-go) { border-radius: 0; }
 
@@ -97,4 +104,5 @@ html[data-look='proof']:has(.dm) { --c-canvas: 255 255 255; }
   .dm-body { grid-template-columns: minmax(0, 1fr); }
 }
 html[data-look='proof']:has(.dm) .tn-title { font-family: inherit; }
+html[data-palette='night'] .dm[data-look='proof'] { --dm-go: rgb(var(--c-ink)); --dm-go-ink: rgb(var(--c-canvas)); --dm-go-hover: #fff; --dm-box: rgb(var(--px-on)); --dm-box-hover: rgb(var(--px-on) / 0.14); --dm-dots: rgb(var(--c-ink-3)); --dm-soft: rgb(var(--c-ink-3)); }
 .dm[data-look='proof'] .dm-small { max-width: 660px; margin-left: auto; }
