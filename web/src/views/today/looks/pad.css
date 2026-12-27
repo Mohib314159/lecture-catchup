@@ -56,9 +56,11 @@
 .pd-what { overflow: hidden; text-overflow: ellipsis; font-weight: 700; }
 .pd-mod { overflow: hidden; text-overflow: ellipsis; font-size: 14px; flex-shrink: 1000; }
 .pd-tools { display: flex; align-items: center; opacity: 0; font-family: theme('fontFamily.sans'); }
-.pd-tools button { height: 24px; min-width: 32px; width: auto; color: var(--pd-ink); }
-.pd-tools button:hover { background: rgb(255 255 255 / 0.45); color: var(--pd-ink); }
+.pd-tools button:not([role="menuitem"]) { height: 24px; min-width: 32px; width: auto; color: var(--pd-ink); }
+.pd-tools button:not([role="menuitem"]):hover { background: rgb(255 255 255 / 0.45); color: var(--pd-ink); }
 .pd-strip:hover .pd-tools, .pd-strip:focus-within .pd-tools, .pd-strip[data-row-selected] .pd-tools, .pd-strip[data-live] .pd-tools { opacity: 1; }
+.pd-strip:has([aria-expanded='true']) { z-index: 5; }
+.pd-strip:has([aria-expanded='true']) .pd-tools { opacity: 1; }
 .pd-min { font-weight: 700; white-space: nowrap; }
 .pd-tick { display: flex; flex-shrink: 0; width: 32px; height: 24px; align-items: center; justify-content: center; }
 .pd-tick span { display: flex; width: 17px; height: 17px; align-items: center; justify-content: center; border: 2px solid currentColor; border-radius: 50%; color: inherit; }
@@ -121,7 +123,7 @@
   .pd-mod { max-width: 100%; }
   .pd-tools { display: none; order: 5; width: 100%; }
   .pd-strip[data-row-selected] .pd-tools, .pd-strip[data-live] .pd-tools { display: flex; }
-  .pd-tools button { height: 36px; min-width: 44px; }
+  .pd-tools button:not([role="menuitem"]) { height: 36px; min-width: 44px; }
   .pd-tick { height: 36px; }
   .pd-foot { grid-template-columns: minmax(0, 1fr); gap: 10px; }
   .pd-offer { flex-wrap: wrap; white-space: normal; gap: 0 14px; }

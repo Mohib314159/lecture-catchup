@@ -52,6 +52,8 @@ html[data-palette='paper'] .tb-top .tb-bar i { background: var(--tb-ink); } /* o
 .tb-row { position: relative; display: grid; grid-template-columns: 32px minmax(0, 1fr) minmax(0, 200px) 108px 76px; align-items: center; height: var(--tb-row); cursor: default; }
 .tb-row::before { content: ''; position: absolute; inset: 1px -12px; border-radius: 6px; z-index: -1; }
 .tb-row { isolation: isolate; }
+/* A row's open menu lies over the rows below it. */
+.tb-row:has([aria-expanded='true']) { z-index: 5; }
 .tb-row:hover::before { background: rgb(var(--c-ink) / 0.045); }
 .tb-row[data-row-selected]::before { background: rgb(var(--c-ink) / 0.09); }
 .tb-tick { display: flex; width: 32px; height: 32px; margin-left: -9px; align-items: center; justify-content: center; }
