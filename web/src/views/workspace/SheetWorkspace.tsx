@@ -15,16 +15,19 @@ import { leaveSheet, noteSheet } from '../../state/resume';
 import { getSession, session } from '../../state/session';
 import { leaveSheetScreen, sheetOrigin, useViewState } from '../../state/viewState';
 import { useAppState } from '../../state/store';
-import { LapCard } from './LapCard';
+import { QuestionNotes } from '../../components/notes/QuestionNotes';
+import { LapCard, PanelTop } from './LapCard';
 import { PdfPane, type PaneHandle } from './PdfPane';
 import { QuestionDetail } from './QuestionDetail';
 import { QuestionList, QuestionSetup } from './QuestionList';
 import { SheetBar } from './SheetBar';
-import { SheetHeader } from './SheetHeader';
-import { SheetSummary } from './SheetSummary';
+import { Said } from './Said';
+import { SheetProgress } from './SheetProgress';
+import { DoneTop, SheetSummary } from './SheetSummary';
 import { SolutionsOffer } from './Solutions';
 import { useAutoDetect, useElementWidth, useFillHeight, useSolutionMatch, useSplitter } from './hooks';
 import { clock } from './labels';
+import './panel.css';
 import { TITLES } from '../../components/shell/nav';
 
 /** Below this width the PDF and the work panel become two tabs instead of two columns. */
@@ -83,6 +86,23 @@ function resumeSheet(sheetId: string) {
   const s = getSession();
   if ((s.phase === 'paused' || s.phase === 'break') && s.current?.kind === 'sheet' && s.current.refId === sheetId) session.resume();
   lapTimer.resume(sheetId);
+}
+
+/** Time the computer slept through was left out. Stays until it is answered. */
+function SleepNote({ sheetId, sec }: { sheetId: string; sec: number }) {
+  return (
+    <div className="text-sm text-ink-2" role="status">
+      Paused while your computer was asleep. {Math.round(sec / 60)} min were not counted.
+      <span className="flex gap-4">
+        <button type="button" className="sp-link" onClick={() => lapTimer.countSleep(sheetId)}>
+          I was working, count it
+        </button>
+        <button type="button" className="sp-link" onClick={() => lapTimer.dismissNote(sheetId)}>
+          Leave it out
+        </button>
+      </span>
+    </div>
+  );
 }
 
 function Workspace({ sheet }: { sheet: ProblemSheet }) {
@@ -293,10 +313,27 @@ function Workspace({ sheet }: { sheet: ProblemSheet }) {
     />
   );
 
+  const solutions = !match.item
+    ? undefined
+    : revealed
+      ? { label: pdfView === 'solutions' ? 'Back to the sheet' : 'Show solutions', go: () => (pdfView === 'solutions' ? setPdfView('sheet') : showSolutions()) }
+      : {
+          label: match.confidence === 'high' ? 'Show solutions' : 'Show solutions (a guess)',
+          title: `${match.item.title}. The page may show answers to other questions too.`,
+          go: reveal,
+        };
+
   const panel = (
-    <div data-sheet-panel className="h-full overflow-y-auto">
-      <div className="mx-auto max-w-[620px] space-y-6 px-6 py-6">
-        <SheetHeader sheet={sheet} module={module} today={today} liveSec={totalSec} />
+    <div data-sheet-panel className="sp h-full overflow-y-auto">
+      {current ? (
+        <LapCard sheet={sheet} module={module} run={run} question={current} running={!!running} lapSec={lapSec} onPause={() => pauseSheet(sheet.id)} onResume={() => resumeSheet(sheet.id)} />
+      ) : done ? (
+        <DoneTop sheet={sheet} module={module} run={run} />
+      ) : (
+        <PanelTop sheet={sheet} module={module} title={sheet.title} />
+      )}
+      <div className="sp-body">
+        {current && run?.slept && <SleepNote sheetId={sheet.id} sec={run.slept.sec} />}
 
         {detect.stale && (
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-ink-2" role="status">
@@ -307,20 +344,11 @@ function Workspace({ sheet }: { sheet: ProblemSheet }) {
           </div>
         )}
 
+        {current && <QuestionNotes sheet={sheet} question={current} />}
+
         {qs.length === 0 ? (
           <QuestionSetup sheet={sheet} detecting={detect.working} last={detect.last} onDetect={() => detectAgain(true)} />
-        ) : current ? (
-          <LapCard
-            sheet={sheet}
-            run={run}
-            question={current}
-            running={!!running}
-            lapSec={lapSec}
-            onPause={() => pauseSheet(sheet.id)}
-            onResume={() => resumeSheet(sheet.id)}
-            solutionsOffer={solutionsOffer}
-          />
-        ) : (
+        ) : !current ? (
           <SheetSummary
             sheet={sheet}
             onRevisit={revisit}
@@ -330,9 +358,16 @@ function Workspace({ sheet }: { sheet: ProblemSheet }) {
               )
             }
           />
-        )}
+        ) : null}
 
-        {qs.length > 0 && <QuestionList sheet={sheet} currentId={current?.id} running={!!running} liveSec={liveSec} onRevisit={revisit} />}
+        {current && run?.lastPress?.outcome === 'attempted' && solutionsOffer}
+
+        {!current && <QuestionNotes sheet={sheet} />}
+
+        <div>
+          <SheetProgress sheet={sheet} today={today} liveSec={totalSec} />
+          {qs.length > 0 && <QuestionList sheet={sheet} currentId={current?.id} running={!!running} liveSec={liveSec} onRevisit={revisit} />}
+        </div>
 
         {current && <QuestionDetail key={current.id} sheet={sheet} question={current} index={currentIndex} total={qs.length} totalSec={liveSec(current)} />}
 
@@ -374,6 +409,7 @@ function Workspace({ sheet }: { sheet: ProblemSheet }) {
           </footer>
         )}
       </div>
+      <Said sheet={sheet} run={run} solutions={solutions} sleep={false} className="sp-said" />
     </div>
   );
 
@@ -384,16 +420,6 @@ function Workspace({ sheet }: { sheet: ProblemSheet }) {
   // Beside the ChatGPT panel, not under it.
   const chat = useBarRoom();
   if (fullscreen) {
-    const showing = revealed && pdfView === 'solutions';
-    const solutions = !match.item
-      ? undefined
-      : revealed
-        ? { label: showing ? 'Back to the sheet' : 'Show solutions', go: () => (showing ? setPdfView('sheet') : showSolutions()) }
-        : {
-            label: match.confidence === 'high' ? 'Show solutions' : 'Show solutions (a guess)',
-            title: `${match.item.title}. The page may show answers to other questions too.`,
-            go: reveal,
-          };
     return (
       <div ref={rootRef} style={heightStyle}>
         <div className="fixed inset-y-0 left-0 z-[55] flex flex-col bg-canvas" style={{ right: chat.right }}>

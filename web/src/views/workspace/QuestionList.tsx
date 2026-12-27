@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { MessageCircle, Plus } from 'lucide-react';
 import type { ProblemSheet, SheetQuestion } from '@core';
 import { STATUS_LABEL } from '@core/questions';
@@ -39,63 +39,58 @@ export function QuestionList({ sheet, currentId, running, liveSec, onRevisit }: 
     curRef.current?.scrollIntoView({ block: 'nearest' });
   }, [currentId]);
 
+  // Every row's words start in the same place, however long the longest number is.
+  const longest = Math.max(3, ...qs.map((q) => q.label.length));
+
   return (
     <section ref={listRef} aria-label="Questions">
-      <ul role="list" className="space-y-px">
+      <ul role="list" className="sp-list" style={{ '--n': longest } as CSSProperties}>
         {qs.map((q) => {
           const cur = q.id === currentId;
           const sec = liveSec(q);
           const laps = q.laps?.length ?? 0;
           return (
-            <li key={q.id} className="group/row relative">
+            <li key={q.id} className="sp-row" data-now={cur || undefined} data-todo={q.status === 'not-started' || undefined}>
               <button
                 ref={cur ? curRef : undefined}
                 type="button"
+                className="sp-pick"
                 aria-current={cur ? 'true' : undefined}
                 onClick={() => onRevisit(q.id)}
                 title={cur ? `Question ${q.label}: ${STATUS_LABEL[q.status]}` : `Work on ${q.label} now`}
-                className={`group relative flex h-12 w-full items-center gap-3 rounded-lg pr-3 text-left transition-colors duration-150 ${
-                  q.parentLabel ? 'pl-7' : 'pl-3'
-                } ${cur ? 'bg-overlay' : 'hover:bg-raised/70'}`}
               >
-                {cur && <span className="absolute inset-y-2 left-0 w-[3px] rounded-full bg-accent" aria-hidden />}
-                <span className={`num min-w-[44px] shrink-0 truncate text-[15px] font-semibold ${cur ? 'text-ink' : 'text-ink-2'}`}>{q.label}</span>
-                <span className="flex min-w-0 flex-1 items-center gap-2">
-                  <span
-                    className="h-2 w-2 shrink-0 rounded-full"
-                    style={{ backgroundColor: STATUS_TINT[q.status], opacity: q.status === 'not-started' ? 0.45 : 1 }}
-                    aria-hidden
-                  />
-                  <span className={`truncate text-sm ${q.status === 'not-started' ? 'text-ink-3' : 'text-ink-2'}`}>{statusShort(q)}</span>
-                  {laps > 1 && <span className="shrink-0 text-xs text-ink-3">{laps} laps</span>}
+                <span className="sp-label">{q.label}</span>
+                <span className="sp-was">
+                  <span>
+                    <i className={cur && running ? 'animate-pulse' : ''} style={{ backgroundColor: STATUS_TINT[q.status], opacity: q.status === 'not-started' ? 0.45 : undefined }} aria-hidden />
+                    {statusShort(q)}
+                  </span>
+                  {laps > 1 && <span className="sp-more">{laps} laps</span>}
                   {q.difficulty && (
-                    <span className="num shrink-0 text-xs text-ink-3" title={`Difficulty ${q.difficulty} of 5`}>
+                    <span className="sp-more" title={`Difficulty ${q.difficulty} of 5`}>
                       D{q.difficulty}
                     </span>
                   )}
                 </span>
-                {cur && running && <span className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-accent" aria-label="timing" />}
-                <span className={`num w-14 shrink-0 text-right text-sm ${cur ? 'text-ink' : 'text-ink-3'}`}>{shortTime(sec)}</span>
               </button>
               {/* Opens the assistant for this question only. Does not revisit, change status or touch the timer. */}
               <button
                 type="button"
+                className="sp-hint"
                 aria-label={`Hint for question ${q.label}`}
                 title="Hint: opens ChatGPT with this question's page ready"
                 onClick={() => openAssistant({ action: 'hint', questionId: q.id, viaHint: true })}
-                className={`absolute right-[84px] top-1/2 inline-flex h-9 -translate-y-1/2 items-center gap-1 rounded-md px-2.5 text-[13px] font-medium text-ink-3 transition-opacity duration-150 hover:bg-raised hover:text-ink focus-visible:opacity-100 ${
-                  cur ? 'opacity-100' : 'opacity-0 group-hover/row:opacity-100'
-                }`}
               >
-                <MessageCircle size={13} strokeWidth={1.75} className="shrink-0" />
-                Hint
+                <MessageCircle size={14} strokeWidth={1.75} aria-hidden />
+                <span>Hint</span>
               </button>
+              <span className="sp-took">{shortTime(sec)}</span>
             </li>
           );
         })}
       </ul>
       <form
-        className="mt-2 flex items-center gap-2 pl-3"
+        className="mt-1 flex items-center gap-2"
         onSubmit={(e) => {
           e.preventDefault();
           questionActions.addQuestion(sheet.id, label);
@@ -125,7 +120,7 @@ export function QuestionSetup({ sheet, detecting, last, onDetect }: { sheet: Pro
   const [count, setCount] = useState(6);
   if (detecting) {
     return (
-      <div className="rounded-xl border border-line bg-raised/40 px-5 py-6">
+      <div role="status">
         <div className="text-[15px] font-medium text-ink">Reading the questions from the PDF…</div>
         <p className="mt-1 text-sm text-ink-3">The first question's timer starts as soon as they are found.</p>
       </div>
@@ -139,10 +134,10 @@ export function QuestionSetup({ sheet, detecting, last, onDetect }: { sheet: Pro
         ? 'The PDF is not saved on this computer yet. Its questions are found once it has downloaded.'
         : 'Set up the questions on this sheet.';
   return (
-    <div className="rounded-xl border border-line bg-raised/40 px-5 py-5">
+    <div>
       <p className="text-[15px] text-ink-2">{msg}</p>
       <form
-        className="mt-4 flex flex-wrap items-center gap-2"
+        className="mt-3 flex flex-wrap items-center gap-2"
         onSubmit={(e) => {
           e.preventDefault();
           questionActions.quickSetup(sheet.id, count);
