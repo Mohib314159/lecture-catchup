@@ -51,6 +51,7 @@ function demoFiles(): Plugin {
     },
     generateBundle(_options, bundle) {
       for (const f of Object.keys(FILES)) this.emitFile({ type: 'asset', fileName: `fixtures/${f}`, source: readFileSync(fixture(f)) });
+      this.emitFile({ type: 'asset', fileName: 'privacy.html', source: readFileSync(path('demo/privacy.html')) });
       const page = bundle['lecture.html'];
       if (!page || page.type !== 'asset') this.error('lecture.html missing from the demo build');
       const html = nested(String(page.source));

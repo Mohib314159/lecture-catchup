@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { isHistoryPending, MSG_ECHO_REFRESH, pendingHistory, type Module } from '@core';
+import { isHistoryPending, MSG_ECHO_REFRESH, pendingHistory, STORE_EDITION, type Module } from '@core';
 import { isExtension, useAppState, useExtensionData } from '../../state/store';
 import { confirmEchoHistoryAll } from '../../state/completion';
 import { sendToWorkerDetailed } from '../../state/workspace';
@@ -115,9 +115,9 @@ export default function EchoHistorySummary({ modules, onOpen }: { modules: Modul
         {parts.length > 0 && <span>{parts.join(' · ')}</span>}
         {rows.length === 0 && stats.read > 0 && <span>· no suggestions</span>}
         {reply && <span className="text-ink-2">· {reply}</span>}
-        <button type="button" className="ml-auto text-ink-2 underline-offset-2 hover:text-ink hover:underline disabled:opacity-50" disabled={busy || echo?.state === 'syncing'} onClick={() => void sync()}>
+        {!STORE_EDITION && <button type="button" className="ml-auto text-ink-2 underline-offset-2 hover:text-ink hover:underline disabled:opacity-50" disabled={busy || echo?.state === 'syncing'} onClick={() => void sync()}>
           Sync Echo360 now
-        </button>
+        </button>}
       </div>
     </div>
   );

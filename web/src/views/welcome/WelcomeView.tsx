@@ -4,10 +4,11 @@
  * bottom already work the way the app does. Every step can be skipped, and Settings opens them again.
  */
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
-import { prefsOf, targetDateOf, today, withCourseDiscovery, type Module, type WeeklyMinutes } from '@core';
+import { prefsOf, STORE_EDITION, targetDateOf, today, withCourseDiscovery, type Module, type WeeklyMinutes } from '@core';
 import { LookPicker } from '../../components/shell/LookPicker';
 import { retrySources } from '../../components/status/retry';
 import { finishSignIn, signIn, useSigningIn } from '../../components/status/signin';
+import { AddByHand, ECHO_NEXT } from '../../components/status/StoreStart';
 import { stateText } from '../../components/status/SyncStatusPill';
 import { useSyncStatus } from '../../components/status/useSyncStatus';
 import { startTour } from '../../components/tour/tourState';
@@ -17,6 +18,7 @@ import { useOverallProgress } from '../../lib/progress';
 import { navigate, useRouteParam } from '../../router';
 import { useBridgeStatus } from '../../state/bridge';
 import { canConnect, markWelcomeSeen } from '../../state/onboarding';
+import { useSiteAccess } from '../../state/siteAccess';
 import { actions, isExtension, mutate, useAppState, useExtensionData, usePlan } from '../../state/store';
 import ModulesSection from '../settings/sections/ModulesSection';
 import { Top } from '../today/looks/Band';
@@ -94,6 +96,33 @@ function ConnectStep() {
   );
 }
 
+/** Store copy: each site is asked for here, and leaving both out is fine. */
+function StoreConnectStep() {
+  const site = useSiteAccess();
+  const status = useSyncStatus();
+  const signingIn = useSigningIn();
+  const ext = useExtensionData();
+  const courses = ext?.moodle?.courses.filter((c) => !c.unfetched).length ?? 0;
+  const classes = Object.keys(ext?.echoSections ?? {}).length;
+  const connect = (key: 'moodle' | 'echo', label: string) => (
+    <button type="button" className="btn" onClick={() => signIn(key)}>
+      {label}
+    </button>
+  );
+  const moodle = !site.moodle ? 'Not connected' : courses ? count(courses, 'course') : signingIn.includes('moodle') ? 'Waiting for you to sign in' : status.moodle ? stateText(status.moodle) : 'Connected';
+  return (
+    <>
+      <ul className="wl-list">
+        <Source label="Echo360" help="Recordings, at any uni that has it" ok={classes > 0} text={!site.echo ? 'Not connected' : classes ? `${classes} ${classes === 1 ? 'class' : 'classes'} added` : 'No classes added yet'} action={connect('echo', site.echo ? 'Open Echo360' : 'Connect')} />
+        <Source label="Moodle" help="Sheets and deadlines, only at Warwick" ok={courses > 0} text={moodle} action={site.moodle && status.moodle?.state !== 'signed-out' ? undefined : connect('moodle', site.moodle ? 'Sign in' : 'Connect')} />
+      </ul>
+      <p className="wl-finish" role="status">
+        {site.echo && !classes ? ECHO_NEXT : 'Your uni not here? Carry on, and add your modules by hand on the next step.'}
+      </p>
+    </>
+  );
+}
+
 /* ---------------- modules ---------------- */
 
 function NameField({ m }: { m: Module }) {
@@ -146,7 +175,9 @@ function ModulesStep() {
     <>
       {sample && canConnect() && <p className="wl-warn">These are sample modules. Yours replace them when they arrive.</p>}
       {shown.length === 0 ? (
-        <p className="wl-text">Nothing here yet. They turn up once Moodle has been read, which can take a few minutes, so you can carry on without them.</p>
+        <p className="wl-text">
+          {STORE_EDITION ? 'Nothing here yet. Add one now, or do it later from Backlog.' : 'Nothing here yet. They turn up once Moodle has been read, which can take a few minutes, so you can carry on without them.'}
+        </p>
       ) : (
         <ul className="wl-list">
           {shown.map((m) => (
@@ -173,7 +204,8 @@ function ModulesStep() {
           ))}
         </ul>
       )}
-      {isExtension && (
+      {STORE_EDITION && <AddByHand className={shown.length ? 'btn' : 'btn-primary'} />}
+      {isExtension && !STORE_EDITION && (
         <div>
           <button type="button" className={quiet} aria-expanded={more} onClick={() => setMore(!more)}>
             {more ? 'Hide Moodle courses' : 'Missing one? Choose from your Moodle courses'}
@@ -265,7 +297,7 @@ function useHoursHead(): Head {
 
 /* ---------------- the frame ---------------- */
 
-const VIEWS: Record<StepId, () => JSX.Element> = { look: () => <LookPicker large />, connect: ConnectStep, modules: ModulesStep, hours: HoursStep };
+const VIEWS: Record<StepId, () => JSX.Element> = { look: () => <LookPicker large />, connect: STORE_EDITION ? StoreConnectStep : ConnectStep, modules: ModulesStep, hours: HoursStep };
 
 export default function WelcomeView() {
   const steps: StepId[] = canConnect() ? ['look', 'connect', 'modules', 'hours'] : ['look', 'modules', 'hours'];
@@ -290,8 +322,12 @@ export default function WelcomeView() {
 
   const heads: Record<StepId, Head> = {
     look: { title: 'Pick your look', detail: 'The same day, drawn your way. Swap whenever you like in Settings.', next: 'Looks good' },
-    connect: { title: 'Connect your uni', detail: 'Catch-up reads the pages you are already signed in to. It never sees your password.', next: 'Next' },
-    modules: { title: mine ? 'Are these yours?' : 'Your modules', detail: mine ? 'Click a name to change it, and take out anything you do not study.' : 'They come from Moodle on their own. There is nothing to type in.', next: mine ? 'All mine' : 'Next' },
+    connect: {
+      title: 'Connect your uni',
+      detail: STORE_EDITION ? 'Only if you want to. It never sees your password, and what it reads stays on this computer.' : 'Catch-up reads the pages you are already signed in to. It never sees your password.',
+      next: 'Next',
+    },
+    modules: { title: mine ? 'Are these yours?' : 'Your modules', detail: mine ? 'Click a name to change it, and take out anything you do not study.' : STORE_EDITION ? 'A name is enough. Lectures and sheets can come later.' : 'They come from Moodle on their own. There is nothing to type in.', next: mine ? 'All mine' : 'Next' },
     hours,
   };
   const { next, ...head } = heads[id];

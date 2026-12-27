@@ -1,6 +1,6 @@
 /** Settings > Data: export, import with preview, automatic backups, prior-progress import, danger zone. OWNER: data agent. */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { migrateState, today, type AppState } from '@core';
+import { STORE_EDITION, migrateState, today, type AppState } from '@core';
 import {
   applyProgressImport,
   diffStates,
@@ -281,7 +281,7 @@ export default function DataSection() {
       </p>
 
       <Sub>Export</Sub>
-      <p className="text-sm text-ink-2 max-w-xl">A backup file does not include your PDFs or saved transcripts. To keep the PDFs too, export with PDFs.</p>
+      <p className="text-sm text-ink-2 max-w-xl">A backup file does not include your PDFs{STORE_EDITION ? '' : ' or saved transcripts'}. To keep the PDFs too, export with PDFs.</p>
       <Row label="Backup file" help="Everything else as readable JSON. Contains no cookies or login details.">
         <button className="btn" onClick={() => void downloadBackupFile(date).catch((e) => setError({ at: 'export', text: errText(e) }))}>Export JSON</button>
       </Row>
@@ -342,7 +342,7 @@ export default function DataSection() {
       <Row label="Reset to sample data" help="Replaces everything with the built-in example. A backup is saved first.">
         <button className="btn" onClick={() => setDanger('reset')}>Reset</button>
       </Row>
-      <Row label="Clear everything" help="Removes all modules, lectures, sheets, history and saved transcripts. A backup is saved first.">
+      <Row label="Clear everything" help={`Removes all modules, lectures, sheets${STORE_EDITION ? ' and history' : ', history and saved transcripts'}. A backup is saved first.`}>
         <button className="btn text-bad" onClick={() => setDanger('clear')}>Clear</button>
       </Row>
 
@@ -351,7 +351,7 @@ export default function DataSection() {
       {restore && <RestoreModal entry={restore} onClose={() => setRestore(null)} />}
       <Modal open={danger !== null} onClose={endDanger} title={danger === 'reset' ? 'Reset to sample data?' : 'Clear everything?'}>
         <p className="text-sm text-ink-2">
-          {danger === 'reset' ? 'This replaces your data with the sample data.' : 'This deletes all modules, lectures, sheets and history. Saved transcripts are deleted too, and they are not in the backup.'} A backup is saved first, and you can restore it from
+          {danger === 'reset' ? 'This replaces your data with the sample data.' : `This deletes all modules, lectures, sheets and history.${STORE_EDITION ? '' : ' Saved transcripts are deleted too, and they are not in the backup.'}`} A backup is saved first, and you can restore it from
           the list above.
         </p>
         {safely.warning}

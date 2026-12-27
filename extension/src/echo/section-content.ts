@@ -7,6 +7,8 @@ import { findRows, iconState, isFutureRow, isLoadedSection, parseSection, readVi
 import { classifyColor, parseCssColor } from './icon-tone';
 import { onRouteChange } from './route';
 import { MSG_SECTION_SEEN } from './seen';
+import { STORE_EDITION } from '../../../core/src/edition';
+import { hideOffer, resetOffer, showOffer } from './add-button';
 
 const DEBOUNCE_MS = 800;
 /** An empty list is only believed once the page has stayed empty this long (the SPA renders lessons late). */
@@ -83,6 +85,31 @@ async function scrape(): Promise<void> {
     void chrome.runtime.sendMessage({ type: MSG_SECTION_SEEN, sectionId: snap.sectionId }).catch(() => undefined);
     return;
   }
+  if (!STORE_EDITION) return void (await keep(snap, rows, cur));
+  // Store copy: this page is only kept when its button is pressed, and then only if it says something new.
+  const known = await storedSection(snap.sectionId);
+  if (known && says(known) === says(snap)) return hideOffer();
+  if (offered === cur && document.getElementById('lc-add')) return;
+  offered = cur;
+  showOffer({ lectures: snap.lessons.length, known: !!known, add: () => keep(snap, rows, cur) });
+}
+
+/** What a list says, however the browser ordered its fields when it stored it. */
+const says = (s: EchoSectionSnapshot) => sig({ ...s, markers: s.markers && (Object.fromEntries(Object.entries(s.markers).sort(([a], [b]) => (a < b ? -1 : 1))) as typeof s.markers) });
+
+/** Store copy: what the button showing now is about. */
+let offered: string | undefined;
+
+async function storedSection(id: string): Promise<EchoSectionSnapshot | undefined> {
+  try {
+    return ((await chrome.storage.local.get(STORAGE_KEYS.echoSections))[STORAGE_KEYS.echoSections] as Record<string, EchoSectionSnapshot> | undefined)?.[id];
+  } catch {
+    return undefined;
+  }
+}
+
+/** Hand the list to the app. False when it could not be saved. */
+async function keep(snap: EchoSectionSnapshot, rows: Element[], cur: string): Promise<boolean> {
   try {
     const store = await chrome.storage.local.get([STORAGE_KEYS.echoSections, STORAGE_KEYS.diagnostics]);
     const sections: Record<string, EchoSectionSnapshot> = store[STORAGE_KEYS.echoSections] ?? {};
@@ -105,7 +132,10 @@ async function scrape(): Promise<void> {
     writtenSig = cur;
     // Tell the worker which section this tab showed (it knows which course link it opened here).
     void chrome.runtime.sendMessage({ type: MSG_SECTION_SEEN, sectionId: snap.sectionId }).catch(() => undefined);
-  } catch { /* extension context invalidated etc. */ }
+    return true;
+  } catch {
+    return false; // extension context invalidated etc.
+  }
 }
 
 function iconSamples(rows: Element[]): Array<{ state: string; html: string }> {
@@ -231,7 +261,7 @@ async function start(): Promise<void> {
   chrome.storage.onChanged.addListener(onStorage);
   observer = new MutationObserver((muts) => {
     // Ignore our own pill insertions to avoid loops.
-    const ours = (n: Node) => n instanceof Element && (n.classList.contains('lc-pill') || !!n.closest('.lc-pill'));
+    const ours = (n: Node) => n instanceof Element && (n.id === 'lc-add' || n.classList.contains('lc-pill') || !!n.closest('.lc-pill'));
     if (muts.every((m) => {
       if (m.type === 'attributes') return ours(m.target);
       const nodes = Array.from(m.addedNodes).concat(Array.from(m.removedNodes));
@@ -257,6 +287,10 @@ function stop(): void {
   observer = null;
   try { chrome.storage.onChanged.removeListener(onStorage); } catch { /* ignore */ }
   document.querySelectorAll('.lc-pill').forEach((p) => p.remove());
+  if (STORE_EDITION) {
+    offered = undefined;
+    resetOffer();
+  }
 }
 
 function init(): void {

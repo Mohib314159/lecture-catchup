@@ -3,7 +3,7 @@
  * Edge starts, background Moodle/Echo360, and the lecture study window (prefs.desktop).
  */
 import { useState } from 'react';
-import { MSG_ECHO_REFRESH, MSG_OPEN_APP, MSG_PREPARE_SITES, prefsOf, type Preferences, type WorkspaceReply } from '@core';
+import { MSG_ECHO_REFRESH, MSG_OPEN_APP, MSG_PREPARE_SITES, prefsOf, STORE_EDITION, type Preferences, type WorkspaceReply } from '@core';
 import { isExtension, mutate, useAppState } from '../../../state/store';
 import { sendToWorker, toggleFullscreen } from '../../../state/workspace';
 import { downloadLauncher, isExtensionId, shortcutTarget, type LauncherKind } from '../../../components/status/launcher';
@@ -127,7 +127,7 @@ export default function DesktopSection() {
   };
 
   return (
-    <Section title="Desktop" hint="Catch-up as its own window: lectures in one study window, Moodle and Echo360 kept ready in the background.">
+    <Section title="Desktop" hint={STORE_EDITION ? 'Catch-up as its own window, with lectures in one study window.' : 'Catch-up as its own window: lectures in one study window, Moodle and Echo360 kept ready in the background.'}>
       {isExtension && (
         <Row label="Catch-up window" help="Its own maximised window, separate from your browser tabs. Alt+Shift+C opens it from anywhere in Edge.">
           <button type="button" className="btn" onClick={() => void sendToWorker({ type: MSG_OPEN_APP, reason: 'manual' })}>
@@ -150,14 +150,14 @@ export default function DesktopSection() {
         </Row>
       )}
 
-      <Row
+      {!STORE_EDITION && <Row
         label="Prepare Moodle and Echo360 on launch"
         help="Keeps you signed in: reuses Moodle/Echo360 tabs you already have, otherwise opens them in one minimised window. Then checks every Echo360 course for new recordings. Your own tabs are never moved or closed."
       >
         <OnOff label="Prepare Moodle and Echo360 on launch" value={d.prepareSitesOnLaunch} onChange={(v) => setDesktop({ prepareSitesOnLaunch: v })} />
-      </Row>
+      </Row>}
 
-      {isExtension && (
+      {isExtension && !STORE_EDITION && (
         <Row label="Check now" help="Runs the sign-in check and the Echo360 course refresh straight away.">
           <button
             type="button"

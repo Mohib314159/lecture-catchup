@@ -1,5 +1,6 @@
 // Builds the extension into extension/dist. Usage: node build.mjs
 // The code is minified, as in the store copy. LC_READABLE=1 keeps it readable for debugging.
+// LC_STORE=1 builds the copy for the browser stores (core/src/edition.ts); use scripts/make-store.mjs, which builds both halves.
 // Env: LC_OUT=<dir> builds somewhere else; LC_WEB_DIST=<dir> bundles that dashboard build instead of web/dist.
 import { build } from 'esbuild';
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -22,6 +23,9 @@ const ENTRIES = {
   'bridge/content.js': 'iife',
 };
 
+const store = process.env.LC_STORE === '1';
+const source = JSON.parse(readFileSync(join(root, 'manifest.json'), 'utf8'));
+
 const built = [];
 const skipped = [];
 
@@ -42,12 +46,13 @@ for (const [out, format] of Object.entries(ENTRIES)) {
     legalComments: 'none',
     loader: { '.woff2': 'binary' },
     minify: !process.env.LC_READABLE,
+    define: store ? { __LC_STORE__: 'true', __LC_SCRIPTS__: JSON.stringify(source.content_scripts) } : {},
   });
   built.push(out);
 }
 
 // Manifest: drop content scripts whose entry was skipped.
-const manifest = JSON.parse(readFileSync(join(root, 'manifest.json'), 'utf8'));
+const manifest = source;
 manifest.content_scripts = manifest.content_scripts.filter((cs) => cs.js.every((f) => built.includes(f)));
 // The website bridge is off in the shipped build: injecting it on a wildcard host (e.g. *.onrender.com) would hand the
 // user's data to any site there. To pair a hosted copy of the dashboard, build with its exact origin(s), e.g.
@@ -64,6 +69,16 @@ if (bridgeOrigins.length && built.includes('bridge/content.js')) {
   });
   manifest.content_scripts.push({ matches, js: ['bridge/content.js'], run_at: 'document_start' });
   console.log(`  bridge : ${matches.join(', ')}`);
+}
+if (store) {
+  // Sites are asked for when they are connected, and their page scripts registered then (background/site-access.ts).
+  manifest.name = 'Catch-up: lecture and problem sheet planner';
+  manifest.short_name = 'Catch-up';
+  manifest.description = "Plans your lecture and problem sheet backlog around your week, keeps your place, and tells you when you'll be caught up.";
+  manifest.optional_host_permissions = manifest.host_permissions;
+  delete manifest.host_permissions;
+  delete manifest.content_scripts;
+  manifest.permissions.push('scripting');
 }
 writeFileSync(join(dist, 'manifest.json'), JSON.stringify(manifest, null, 2));
 // The Windows updater writes its news here. Empty until then, so that looking for it is not an error in the console.

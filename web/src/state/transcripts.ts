@@ -16,6 +16,7 @@ import {
   type TranscriptFetchReply,
   type TranscriptRecord,
   type TranscriptStore,
+  STORE_EDITION,
 } from '@core';
 import { getState, isExtension, mutate, useAppState } from './store';
 import { sendToWorker } from './workspace';
@@ -135,7 +136,7 @@ export async function deleteAllTranscripts(): Promise<void> {
 }
 
 /** Whether there is a recording a transcript could come from. */
-export const canHaveTranscript = (l: Pick<Lecture, 'url'>): boolean => !!l.url?.includes('/lesson/');
+export const canHaveTranscript = (l: Pick<Lecture, 'url'>): boolean => !STORE_EDITION && !!l.url?.includes('/lesson/');
 
 const MESSAGES: Record<TranscriptFetchReply['status'], string> = {
   ok: 'Transcript saved on this device',

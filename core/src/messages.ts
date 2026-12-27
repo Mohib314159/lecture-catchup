@@ -209,6 +209,7 @@ export type RuntimeMsg =
   | TranscriptOpenMsg
   | SeekMsg
   | { type: typeof MSG_TAB_URL }
+  | { type: typeof MSG_SITE_ACCESS }
   | { type: typeof MSG_OPEN_DASHBOARD };
 
 
@@ -423,6 +424,9 @@ export interface SeekMsg {
   lessonId: string;
   sec: number;
 }
+
+/** App page -> service worker (store copy only): a site was allowed or not any more; put its page scripts in place. */
+export const MSG_SITE_ACCESS = 'lc/site-access';
 
 /** Echo360 lecture player -> service worker: this lesson's saved transcript, to copy (only for the sender's own lesson). */
 export const MSG_TRANSCRIPT_READ = 'lc/transcript-read';

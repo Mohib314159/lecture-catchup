@@ -10,6 +10,7 @@
  * (except the one-time resume, the fresh-start intro skip and the Skip intro button) or closes the video.
  * Intro / outro minutes come from trackingFor (per-module overrides); coverage is content coverage.
  */
+import { STORE_EDITION } from '../../../../core/src/edition';
 import { STORAGE_KEYS, type AppState, type CaptureEvent, type EchoWatchRecord, type Lecture, type WatchEvent } from '../../../../core/src/types';
 import type { NavAction } from '../../../../core/src/messages';
 import { lectureForLesson, previousLectureInModule } from '../../../../core/src/next';
@@ -145,7 +146,7 @@ export class LessonOverlayController {
       currentSec: () => this.deps.getVideo()?.currentTime ?? 0,
       ask: () => this.ask.toggle(),
       edge: (which) => this.markEdge(which),
-      transcript: () => offerTranscript( this.deps.lessonId, this.deps.send, () => this.ctx.prefs.transcripts?.times === true, (spec) => this.panel.showBanner(spec)),
+      transcript: STORE_EDITION ? undefined : () => offerTranscript(this.deps.lessonId, this.deps.send, () => this.ctx.prefs.transcripts?.times === true, (spec) => this.panel.showBanner(spec)),
     });
     this.ask = new AskController({
       getVideo: () => this.deps.getVideo(),

@@ -12,6 +12,7 @@ import {
   type TranscriptReadReply,
   type TranscriptRunReply,
 } from '../../../core/src/messages';
+import { STORE_EDITION } from '../../../core/src/edition';
 import { within } from '../../../core/src/limit';
 import { idbTranscriptStore, type TranscriptStore } from '../../../core/src/transcript-store';
 import { MAX_CUES, NONE_RETRY_MS, tidyCues, transcriptKeyOf } from '../../../core/src/transcripts';
@@ -29,7 +30,7 @@ export function _setTranscriptStore(s: TranscriptStore | null): void {
   store = s;
 }
 
-const enabled = async () => (await readPrefs()).transcripts?.save === true;
+const enabled = async () => !STORE_EDITION && (await readPrefs()).transcripts?.save === true;
 
 /** A content script may only ask about, or save, the lesson its own page is on. */
 function ownLesson(msg: Msg, sender: Sender): string | undefined {

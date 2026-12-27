@@ -1,9 +1,11 @@
 // Generates icon16/48/128.png (rounded square #8B9CF7 with a dark play triangle). Run: node icons/gen.mjs
+// The store copy has them in purple, with a 300 px one for the listing: node icons/gen.mjs store <folder>
 import { deflateSync } from 'node:zlib';
 import { writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+const STORE = process.argv[2] === 'store';
 const crcTable = Array.from({ length: 256 }, (_, n) => {
   let c = n;
   for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
@@ -23,7 +25,7 @@ const chunk = (type, data) => {
 
 function png(size) {
   const SS = 4; // supersampling
-  const bg = [0x8b, 0x9c, 0xf7], fg = [0x11, 0x13, 0x18];
+  const [bg, fg] = STORE ? [[0xbb, 0x91, 0xff], [0x12, 0x0c, 0x1c]] : [[0x8b, 0x9c, 0xf7], [0x11, 0x13, 0x18]];
   const r = size * 0.22;
   const tri = [[0.38, 0.28], [0.38, 0.72], [0.72, 0.5]].map(([x, y]) => [x * size, y * size]);
   const sign = (p, a, b) => (p[0] - b[0]) * (a[1] - b[1]) - (a[0] - b[0]) * (p[1] - b[1]);
@@ -57,6 +59,7 @@ function png(size) {
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
 }
 
-const dir = dirname(fileURLToPath(import.meta.url));
+const dir = STORE ? process.argv[3] : dirname(fileURLToPath(import.meta.url));
 for (const s of [16, 48, 128]) writeFileSync(join(dir, `icon${s}.png`), png(s));
+if (STORE && process.argv[4]) writeFileSync(process.argv[4], png(300));
 console.log('icons written');

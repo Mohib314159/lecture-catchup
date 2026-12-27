@@ -30,11 +30,14 @@ import {
   MSG_TRANSCRIPT_SAVE,
   TRANSCRIPT_RUN_PORT,
   MSG_WINDOW_STATE,
+  MSG_SITE_ACCESS,
   type AppFollowMsg,
   type AppHelloReply,
   type NavAction,
   type NavReply,
 } from '../../../core/src/messages';
+import { STORE_EDITION } from '../../../core/src/edition';
+import { installSiteAccess, syncSiteScripts } from './site-access';
 import { resolveNav, lessonContext } from './nav';
 import { onTranscriptFetch, onTranscriptHave, onTranscriptOpen, onTranscriptRead, onTranscriptSave, seekStudy, serveTranscriptRun } from './transcripts';
 import { installAssistantWindow, onAssistantHandoff, onAssistantWindow } from './assistant-window';
@@ -150,11 +153,15 @@ async function onLessonContext(msg: Msg): Promise<unknown> {
   return lessonContext(await readState(), msg.lessonId, today());
 }
 
+const NOT_BY_ITSELF = { ok: true, skipped: true, reason: 'store' };
+
 async function onPrepare(msg: Msg): Promise<unknown> {
+  if (STORE_EDITION) return NOT_BY_ITSELF; // the store copy opens no pages by itself
   return prepareSites(msg.force === true);
 }
 
 async function onEchoRefresh(msg: Msg): Promise<unknown> {
+  if (STORE_EDITION) return NOT_BY_ITSELF;
   const urls = msg.sectionUrls;
   if (urls !== undefined && (!Array.isArray(urls) || urls.some((u) => typeof u !== 'string'))) return bad('bad-payload');
   return echoRefresh(urls as string[] | undefined, msg.force === true);
@@ -190,6 +197,7 @@ const ROUTES: Record<string, { from: SenderKind[]; handle: Handler }> = {
   [MSG_PREPARE_SITES]: { from: ['extension-page'], handle: onPrepare },
   [MSG_ECHO_REFRESH]: { from: ['extension-page'], handle: onEchoRefresh },
   [MSG_MOODLE_SESSION]: { from: ['extension-page'], handle: onMoodleSession },
+  ...(STORE_EDITION ? { [MSG_SITE_ACCESS]: { from: ['extension-page'] as SenderKind[], handle: () => syncSiteScripts().then(() => ({ ok: true })) } } : {}),
   [MSG_SECTION_SEEN]: { from: ['echo-content'], handle: onSectionSeenMsg },
   [MSG_NAV]: { from: ['echo-content'], handle: onNav },
   [MSG_LESSON_CONTEXT]: { from: ['echo-content', 'extension-page'], handle: onLessonContext },
@@ -255,8 +263,9 @@ export async function finishUpdate(): Promise<boolean> {
 /** Register everything at the top level of the service worker (MV3 needs listeners on the first turn). */
 export function installWorkspace(): void {
   chrome.runtime.onMessage.addListener(onMessage);
+  if (STORE_EDITION) installSiteAccess();
   // "Fetch all transcripts" (our own app page only).
-  chrome.runtime.onConnect?.addListener((port) => {
+  if (!STORE_EDITION) chrome.runtime.onConnect?.addListener((port) => {
     if (port.name === TRANSCRIPT_RUN_PORT && classifySender(port.sender, chrome.runtime.id, chrome.runtime.getURL('')) === 'extension-page') serveTranscriptRun(port);
   });
   installRegistryCleanup();
