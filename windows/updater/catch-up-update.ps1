@@ -157,8 +157,11 @@ function Show-Window {
   $script:Go = $go
   $script:Tick = $tick
   $script:Copy = $copy
+  # Over the browser at first, then an ordinary window like any other.
+  $f.TopMost = $true
   $f.Show()
   $f.Activate()
+  $f.TopMost = $false
 }
 
 # The browser is open, and it stays open. True once the student has turned Catch-up off, or it has been closed anyway.
