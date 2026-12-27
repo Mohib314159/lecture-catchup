@@ -33,6 +33,20 @@ async function toClipboard(text: string): Promise<boolean> {
   }
 }
 
+/** "Transcript" under More: the two things to do with it, in the same line. Nothing happens until one is pressed. */
+export function offerTranscript(lessonId: string, send: Send, times: () => boolean, say: (b: BannerSpec) => void): void {
+  const run = (what: 'view' | 'copy') => () => void transcriptAction(what, lessonId, send, times(), say);
+  say({
+    id: 'transcript',
+    text: 'Transcript',
+    timeoutMs: 10_000,
+    actions: [
+      { label: 'View transcript', title: 'Read it in the Catch-up window (this lecture stays open)', run: run('view') },
+      { label: 'Copy full transcript', title: 'Copy what is saved for this lecture', run: run('copy') },
+    ],
+  });
+}
+
 export async function transcriptAction(what: 'view' | 'copy', lessonId: string, send: Send, times: boolean, say: (b: BannerSpec) => void): Promise<void> {
   const tell = (text: string, actions?: BannerSpec['actions']) => say({ id: 'transcript', text, timeoutMs: 6000, ...(actions ? { actions } : {}) });
   const view = async () => {

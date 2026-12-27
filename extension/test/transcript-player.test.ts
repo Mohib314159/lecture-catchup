@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MSG_TRANSCRIPT_OPEN, MSG_TRANSCRIPT_READ } from '../../core/src/messages';
 import { memoryTranscriptStore } from '../../core/src/transcript-store';
 import { _setTranscriptStore, onTranscriptOpen, onTranscriptRead } from '../src/background/transcripts';
-import { transcriptAction } from '../src/echo/overlay/transcript';
+import { offerTranscript, transcriptAction } from '../src/echo/overlay/transcript';
 import { OverlayPanel, type BannerSpec } from '../src/echo/overlay/panel';
 
 const LESSON = 'G_one';
@@ -25,12 +25,14 @@ describe('transcript in the lecture player', () => {
     return msg.type === MSG_TRANSCRIPT_READ ? onTranscriptRead(msg, sender) : { ok: true };
   });
 
-  it('has both buttons under More', () => {
-    const what: string[] = [];
-    const panel = new OverlayPanel({ toggleComplete: () => {}, capture: () => '', amend: () => {}, nav: () => {}, currentSec: () => 0, transcript: (w) => what.push(w) });
+  it('offers View and Copy from Transcript under More, and asks for nothing until one is pressed', () => {
+    let panel!: OverlayPanel;
+    const asked = send.mock.calls.length;
+    panel = new OverlayPanel({ toggleComplete: () => {}, capture: () => '', amend: () => {}, nav: () => {}, currentSec: () => 0, transcript: () => offerTranscript(LESSON, send, () => false, (b) => panel.showBanner(b)) });
     const root = panel.host.shadowRoot!;
-    for (const act of ['view-transcript', 'copy-transcript']) root.querySelector<HTMLButtonElement>(`.more [data-act="${act}"]`)!.click();
-    expect(what).toEqual(['view', 'copy']);
+    root.querySelector<HTMLButtonElement>('.more [data-act="transcript"]')!.click();
+    expect([...root.querySelectorAll('.banner button.b')].map((b) => b.textContent).filter(Boolean)).toEqual(['View transcript', 'Copy full transcript']);
+    expect(send.mock.calls.length).toBe(asked);
   });
 
   it('copies what is saved, says when nothing is, and opens nothing by itself', async () => {

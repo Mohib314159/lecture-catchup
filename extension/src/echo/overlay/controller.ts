@@ -21,7 +21,7 @@ import { hasPendingSeek } from '../seek';
 import { decideIntroSkip, decideOutro, introButtonTarget, introSkipSec, skipSettings } from '../skip-rules';
 import { formatActive, lessonIdFromUrl, type TrackedWatchRecord } from '../watch-tracker';
 import { amendCapture, appendCapture, makeCapture, type CapturePatch } from './captures';
-import { transcriptAction } from './transcript';
+import { offerTranscript } from './transcript';
 import { buildContext, type OverlayContext } from './context';
 import { aheadBehindText, completionLabel, fmtClock, fmtMin, studyEtaText, videoLeft } from './format';
 import { commandForKey, isTypingTarget } from './keys';
@@ -145,7 +145,7 @@ export class LessonOverlayController {
       currentSec: () => this.deps.getVideo()?.currentTime ?? 0,
       ask: () => this.ask.toggle(),
       edge: (which) => this.markEdge(which),
-      transcript: (what) => void transcriptAction(what, this.deps.lessonId, this.deps.send, this.ctx.prefs.transcripts?.times === true, (spec) => this.panel.showBanner(spec)),
+      transcript: () => offerTranscript( this.deps.lessonId, this.deps.send, () => this.ctx.prefs.transcripts?.times === true, (spec) => this.panel.showBanner(spec)),
     });
     this.ask = new AskController({
       getVideo: () => this.deps.getVideo(),

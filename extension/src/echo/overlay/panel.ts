@@ -58,8 +58,8 @@ export interface PanelHandlers {
   /** "Ask ChatGPT about this frame" (ask.ts). The button is shown only when this is set. */
   ask?(): void;
   edge?(which: 'start' | 'end' | 'usual'): void;
-  /** "View transcript" and "Copy full transcript", under More. */
-  transcript?(what: 'view' | 'copy'): void;
+  /** "Transcript" under More: offers to view or copy it. */
+  transcript?(): void;
 }
 
 export interface LineAction {
@@ -266,8 +266,7 @@ export class OverlayPanel {
       previousLecture,
       nextLecture,
       nextTask,
-      handlers.transcript ? btn('view-transcript', 'View transcript', 'Read it in the Catch-up window (this lecture stays open)') : null,
-      handlers.transcript ? btn('copy-transcript', 'Copy full transcript', 'Copy what is saved for this lecture') : null,
+      handlers.transcript ? btn('transcript', 'Transcript', 'View or copy the transcript of this lecture') : null,
       btn('back', 'Catch-up', 'Go to the Catch-up window (this lecture stays open)'),
       btn('keys', 'Keys', 'Keyboard shortcuts'),
       this.closeButton('Back to the other buttons', () => this.showMore(false)),
@@ -834,9 +833,9 @@ export class OverlayPanel {
         this.setOpen(false);
         this.handlers.ask?.();
         break;
-      case 'view-transcript':
-      case 'copy-transcript':
-        this.handlers.transcript?.(act === 'copy-transcript' ? 'copy' : 'view');
+      case 'transcript':
+        this.showMore(false);
+        this.handlers.transcript?.();
         break;
       case 'complete':
         this.handlers.toggleComplete();
