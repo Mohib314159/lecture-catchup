@@ -4,6 +4,7 @@ import {
   Check,
   CornerDownLeft,
   Download,
+  Contrast,
   ExternalLink,
   Play,
   Plus,
@@ -26,6 +27,8 @@ import { openLecture } from '../../state/workspace';
 import { openSearchTarget, useSearch } from '../../state/search';
 import { TYPE_META } from '../../views/search/SearchView';
 import { Modal, ModuleDot } from '../ui';
+import { PAPER_LOOKS, useLook, useShade } from '../shell/appearance';
+import { chooseShade } from '../shell/LookPicker';
 import { NAV } from '../shell/nav';
 
 const RECENT_KEY = 'lc:palette-recent';
@@ -127,6 +130,8 @@ function PaletteBody() {
   const t = useTimer();
   const [query, setQuery] = useState('');
   const [sel, setSel] = useState(0);
+  const look = useLook();
+  const shade = useShade();
   const [mode, setMode] = useState<Mode>({ kind: 'list' });
   const [confirm, setConfirm] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -224,6 +229,19 @@ function PaletteBody() {
       });
     }
 
+    // The pad and LaTeX looks are light or dark
+    if (PAPER_LOOKS.includes(look)) {
+      const to = shade === 'dark' ? 'light' : 'dark';
+      out.push({
+        id: 'shade',
+        group: 'Look',
+        title: `Switch to ${to}`,
+        icon: Contrast,
+        keywords: 'dark light mode night colours appearance theme',
+        run: () => chooseShade(to),
+      });
+    }
+
     // Data
     out.push({
       id: 'export',
@@ -255,7 +273,7 @@ function PaletteBody() {
       },
     });
     return out;
-  }, [state, plan, t.running, t.task, t.elapsedSec, confirm, today]);
+  }, [state, plan, t.running, t.task, t.elapsedSec, confirm, today, look, shade]);
 
   // Filter + group
   const groups = useMemo(() => {
@@ -263,7 +281,7 @@ function PaletteBody() {
     if (!q) {
       const recentItems = recent.map((id) => items.find((i) => i.id === id)).filter((i): i is Item => !!i && !i.disabled);
       const recentIds = new Set(recentItems.map((i) => i.id));
-      const order = ['Recent', 'Next up', 'Go to', 'Modules', 'Data'];
+      const order = ['Recent', 'Next up', 'Go to', 'Modules', 'Look', 'Data'];
       const map = new Map<string, { item: Item; indices: number[] }[]>();
       if (recentItems.length) map.set('Recent', recentItems.map((item) => ({ item, indices: [] })));
       for (const item of items) {

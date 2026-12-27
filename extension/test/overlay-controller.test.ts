@@ -129,6 +129,42 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+describe('the app look, light and dark', () => {
+  const dot = (look: 'pad' | 'proof' | 'band', shade?: 'light' | 'dark') => {
+    const state = linkedState((s) => (s.prefs!.appearance = { look, palette: 'night', ...(shade ? { shade } : {}) }));
+    const h = setup(state);
+    h.ctl.tick();
+    const seen = () => ({ dark: h.shadow.querySelector('[data-look]')!.hasAttribute('data-dark'), drawn: q(h, '.rest svg')!.innerHTML });
+    return { h, state, seen };
+  };
+
+  it('draws the pad and the box dark once dark is chosen, and back', () => {
+    for (const look of ['pad', 'proof'] as const) {
+      const { h, state, seen } = dot(look);
+      const light = seen();
+      expect(light.dark).toBe(false);
+      state.prefs!.appearance!.shade = 'dark';
+      h.ctl.refreshContext();
+      h.ctl.tick();
+      const dark = seen();
+      expect(dark.dark).toBe(true);
+      expect(dark.drawn).toContain(look === 'pad' ? '#55453F' : '#0D0D0D');
+      expect(dark.drawn).not.toBe(light.drawn);
+      state.prefs!.appearance!.shade = 'light';
+      h.ctl.refreshContext();
+      h.ctl.tick();
+      expect(seen()).toEqual(light);
+      h.ctl.destroy();
+    }
+  });
+
+  it('leaves the round dot alone', () => {
+    const { h, seen } = dot('band', 'dark');
+    expect(seen().dark).toBe(false);
+    h.ctl.destroy();
+  });
+});
+
 describe('intro skip and outro advance', () => {
   it('fresh start of a long recording seeks to 5:00 with a chip; Watch from start undoes it for the lesson', () => {
     const h = setup(linkedState((s) => (s.prefs!.tracking.skipIntroMin = 5)));

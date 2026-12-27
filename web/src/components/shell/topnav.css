@@ -39,6 +39,71 @@ html[data-look='band'][data-palette='night'] {
   --focus: 187 145 255;
 }
 
+/* The dark pad and the dark LaTeX (Settings > Appearance). Picked in OKLCH: one hue for all the greys, even steps of
+   lightness, the module colours all about as light as each other and never vivid. appearance.contrast.test.ts holds
+   every ink on every paper to 4.5 to 1.
+   Pad: a warm, nearly black desk; the coloured sheets are in core/src/looks.ts. No green or teal among them. */
+html[data-look='pad'][data-palette='night'] {
+  --c-canvas: 19 13 11;
+  --c-surface: 29 21 19;
+  --c-raised: 40 31 29;
+  --c-overlay: 51 41 38;
+  --c-line: 62 50 48;
+  --c-line-strong: 113 98 94;
+  --c-ink: 239 230 219;
+  --c-ink-2: 205 194 184;
+  --c-ink-3: 171 159 151;
+  --c-ink-4: 124 110 104;
+  --c-accent: 187 145 255; /* #bb91ff */
+  --c-accent-ink: 18 12 28;
+  --c-good: var(--c-ink);
+  --c-warn: 229 184 122;
+  --c-bad: 237 139 139;
+  --c-mod1: 138 162 228;
+  --c-mod2: 230 123 110;
+  --c-mod3: 228 175 108;
+  --c-mod4: 230 161 179;
+  --c-mod5: 189 134 207;
+  --c-mod6: 166 193 221;
+  --c-mod7: 192 157 131;
+  --focus: 187 145 255;
+}
+/* LaTeX: a page typeset on black. Off-white and greys do the work; the one red is for links, late things and boxes. */
+html[data-look='proof'][data-palette='night'] {
+  --c-canvas: 13 13 13;
+  --c-surface: 13 13 13;
+  --c-raised: 27 27 27;
+  --c-overlay: 36 36 36;
+  --c-line: 48 48 48;
+  --c-line-strong: 99 99 99;
+  --c-ink: 229 225 216;
+  --c-ink-2: 193 189 182;
+  --c-ink-3: 161 158 152;
+  --c-ink-4: 115 113 111;
+  --c-accent: var(--c-ink);
+  --c-accent-ink: 13 13 13;
+  --c-good: var(--c-ink);
+  --c-warn: 219 179 124;
+  --c-bad: 233 120 113;
+  --c-mod1: 140 162 228;
+  --c-mod2: 230 136 103;
+  --c-mod3: 224 183 113;
+  --c-mod4: 223 153 180;
+  --c-mod5: 173 142 209;
+  --c-mod6: 158 195 222;
+  --c-mod7: 205 194 142;
+  --focus: var(--c-ink);
+  --pane-bg: rgb(var(--c-canvas));
+  --card-border: rgb(var(--c-line));
+  --px-off: 168 74 70;
+  --px-on: var(--c-bad);
+  --px-two: 115 113 111;
+}
+/* The month in Insights: numbers on its second darkest square stay readable. */
+html[data-look='proof'][data-palette='night'] .bg-accent\/60 { color: rgb(var(--c-accent-ink)); }
+html[data-look='pad'][data-palette='night'] .bg-accent\/60 { background-color: rgb(var(--c-accent) / 0.55); }
+html[data-look='proof'][data-palette='night'] :is(a, button).text-accent, html[data-look='proof'][data-palette='night'] .lc-md a { color: rgb(var(--c-bad)); }
+
 .tn { position: sticky; top: 0; z-index: 30; display: none; height: 64px; flex-shrink: 0; font-family: theme('fontFamily.display'); font-size: 14px; container-type: inline-size; }
 @media (min-width: 768px) { .tn { display: block; } }
 .tn-in { display: flex; height: 100%; max-width: 1720px; margin-inline: auto; padding-inline: var(--lc-edge); align-items: center; }

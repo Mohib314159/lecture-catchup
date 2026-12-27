@@ -14,6 +14,18 @@
 .tour-acts .tour-next:hover { background: #2b2d31; }
 .tour-card button:focus-visible { outline-color: #6b3fc9; }
 .tour-acts > span { margin-left: auto; font-weight: 500; color: #5e6066; font-variant-numeric: tabular-nums; }
+/* The dark pad and the dark LaTeX: a dark card, so the tour is not the one bright thing at night. */
+html:is([data-look='pad'], [data-look='proof'])[data-palette='night'] {
+  .tour-card { background: rgb(var(--c-raised)); color: rgb(var(--c-ink)); box-shadow: 0 0 0 1px rgb(var(--c-line-strong)); }
+  .tour-card p { color: rgb(var(--c-ink-2)); }
+  .tour-acts > span { color: rgb(var(--c-ink-3)); }
+  .tour-acts button { text-decoration-color: rgb(var(--c-ink) / 0.35); }
+  .tour-acts .tour-next { background: rgb(var(--c-ink)); color: rgb(var(--c-canvas)); }
+  .tour-acts .tour-next:hover { background: #fff; }
+  .tour-card button:focus-visible { outline-color: rgb(var(--focus)); }
+  .tour-mini p { color: #2b2d31; }
+}
+html[data-look='proof'][data-palette='night'] .tour-hole:not([data-none]) { box-shadow: 0 0 0 2px rgb(var(--px-on)), 0 0 0 200vmax rgb(0 0 0 / 0.74); }
 @media (prefers-reduced-motion: reduce) { .tour-hole, .tour-card { transition: none; } }
 
 /* The mini window on a lecture, drawn small on a slide. */

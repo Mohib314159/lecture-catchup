@@ -1,17 +1,19 @@
 /* The tear-off pad (Pad.tsx). The sheet takes whatever height the strips and the footer leave, so on a laptop
    the whole day and the finish date are on screen; type shrinks with the window but never under 14px. */
-.pd { --pd-ink: #1c1a17; font-family: 'Albert Sans', system-ui, sans-serif; font-variant-numeric: lining-nums tabular-nums; color: rgb(var(--c-ink)); container-type: inline-size; overflow-x: clip; }
+.pd { --pd-rgb: 28 26 23; --pd-ink: rgb(var(--pd-rgb)); --pd-on: #fff; --pd-go-hover: #3a3630; --pd-bind: var(--pd-ink); --pd-fold: #fff; --pd-fold-blank: #ece9e2; --pd-fold-ink: var(--pd-ink); --pd-tool: rgb(255 255 255 / 0.45); font-family: 'Albert Sans', system-ui, sans-serif; font-variant-numeric: lining-nums tabular-nums; color: rgb(var(--c-ink)); container-type: inline-size; overflow-x: clip; }
+/* Dark: deep papers (core/src/looks.ts) with light ink on a dark desk. The button and the back of the paper are cream. */
+html[data-palette='night'] .pd { --pd-rgb: 239 230 219; --pd-on: #1d1513; --pd-go-hover: #fff8ee; --pd-bind: #55453f; --pd-fold: #d9cdbe; --pd-fold-blank: #d9cdbe; --pd-fold-ink: #1d1513; --pd-tool: rgb(0 0 0 / 0.3); }
 .pd button, .pd a { cursor: pointer; }
 .pd-page, .pd-below { margin-inline: auto; max-width: 1720px; padding-inline: var(--lc-edge, 16px); }
 .pd-page { display: flex; flex-direction: column; min-height: calc(100vh - var(--lc-head, 0px)); padding-block: 12px 14px; }
 .pd-below { display: flex; flex-direction: column; gap: 28px; padding-block: 24px 80px; max-width: calc(880px + 2 * var(--lc-edge, 16px)); margin-left: max(0px, calc((100% - 1720px) / 2)); font-family: theme('fontFamily.sans'); }
 
-.pd-binding { display: flex; flex-shrink: 0; height: 36px; align-items: center; justify-content: space-around; border-radius: 6px 6px 0 0; background: var(--pd-ink); }
+.pd-binding { display: flex; flex-shrink: 0; height: 36px; align-items: center; justify-content: space-around; border-radius: 6px 6px 0 0; background: var(--pd-bind); }
 .pd-binding i { width: 22px; height: 22px; border-radius: 50%; background: rgb(var(--c-canvas)); }
 
 /* ---- the sheet ---- */
 .pd-top { position: relative; display: flex; flex: 1 0 auto; }
-.pd-sheet { --focus: 28 26 23; position: relative; display: flex; flex: 1; min-width: 0; min-height: 280px; flex-direction: column; border-top: 4px dotted rgb(28 26 23 / 0.55); padding: 22px 48px 30px; color: var(--pd-ink); }
+.pd-sheet { --focus: var(--pd-rgb); position: relative; display: flex; flex: 1; min-width: 0; min-height: 280px; flex-direction: column; border-top: 4px dotted rgb(var(--pd-rgb) / 0.55); padding: 22px 48px 30px; color: var(--pd-ink); }
 .pd-sheet *:focus-visible { outline-color: var(--pd-ink); }
 .pd-place { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 24px; font-size: 18px; line-height: 26px; font-weight: 600; }
 .pd-main { display: flex; flex: 1; align-items: flex-end; justify-content: space-between; gap: 40px; padding-top: 10px; }
@@ -23,33 +25,33 @@
 .pd-clock span { display: block; font-family: 'Besley', Georgia, serif; font-weight: 900; font-size: clamp(56px, 12vh, 112px); line-height: 1.05; }
 .pd-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 30px; margin-top: 18px; font-size: 17px; font-weight: 600; }
 .pd-sheet[data-corner] .pd-acts { padding-right: 130px; }
-.pd-go { display: inline-flex; min-height: 62px; align-items: center; justify-content: center; gap: 16px; padding-inline: 32px 38px; border-radius: 4px; background: var(--pd-ink); color: #fff; font-size: 21px; font-weight: 700; }
-.pd-go:hover { background: #3a3630; }
+.pd-go { display: inline-flex; min-height: 62px; align-items: center; justify-content: center; gap: 16px; padding-inline: 32px 38px; border-radius: 4px; background: var(--pd-ink); color: var(--pd-on); font-size: 21px; font-weight: 700; }
+.pd-go:hover { background: var(--pd-go-hover); }
 .pd-go:active { transform: translateY(1px); }
 .pd-link { min-height: 44px; text-underline-offset: 6px; }
 .pd-link:hover { text-decoration: underline; }
 .pd .pd-link:disabled { cursor: not-allowed; font-weight: 400; text-decoration: none; }
 .pd-flash { font-size: 16px; }
-.pd-corner { position: absolute; right: 0; bottom: 0; width: 150px; height: 150px; font-size: 20px; font-weight: 700; }
+.pd-corner { position: absolute; right: 0; bottom: 0; width: 150px; height: 150px; color: var(--pd-fold-ink); font-size: 20px; font-weight: 700; }
 .pd-corner svg { position: absolute; inset: 0; width: 100%; height: 100%; transform-origin: 100% 100%; transition: transform 0.15s; }
-.pd-fold { fill: #fff; }
-.pd-sheet[style*='rgb(255, 255, 255)'] .pd-fold { fill: #ece9e2; }
+.pd-fold { fill: var(--pd-fold); }
+.pd-sheet[data-blank] .pd-fold { fill: var(--pd-fold-blank); }
 .pd-corner:hover svg { transform: scale(1.1); }
 .pd-corner span { position: absolute; left: 31px; top: 36px; }
 .pd-corner:focus-visible { outline-offset: -4px; }
-.pd-bar { position: absolute; left: 0; bottom: 0; width: 100%; height: 8px; background: rgb(28 26 23 / 0.2); }
+.pd-bar { position: absolute; left: 0; bottom: 0; width: 100%; height: 8px; background: rgb(var(--pd-rgb) / 0.2); }
 .pd-sheet[data-corner] .pd-bar { width: calc(100% - 150px); }
 .pd-bar i { display: block; height: 100%; background: var(--pd-ink); transition: width 0.4s; }
 
 /* the finished sheet, coming away */
-.pd-tear { position: absolute; inset: 0; z-index: 5; display: flex; align-items: center; padding-inline: 48px; border-top: 4px dotted rgb(28 26 23 / 0.55); color: var(--pd-ink); pointer-events: none; transform-origin: 0 0; animation: pd-tear 0.42s cubic-bezier(0.5, 0, 0.9, 0.6) forwards; }
+.pd-tear { position: absolute; inset: 0; z-index: 5; display: flex; align-items: center; padding-inline: 48px; border-top: 4px dotted rgb(var(--pd-rgb) / 0.55); color: var(--pd-ink); pointer-events: none; transform-origin: 0 0; animation: pd-tear 0.42s cubic-bezier(0.5, 0, 0.9, 0.6) forwards; }
 .pd-tear span { font-family: 'Besley', Georgia, serif; font-weight: 900; font-size: clamp(32px, 6cqw, 96px); line-height: 1.05; letter-spacing: -0.035em; }
 @keyframes pd-tear { 45% { opacity: 1; } to { transform: translate(-6%, 70%) rotate(-11deg); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .pd-tear { display: none; } .pd-corner svg, .pd-bar i { transition: none; } }
 
 /* ---- the paper underneath ---- */
 .pd-stack { display: flex; flex-wrap: wrap; align-items: center; column-gap: 18px; }
-.pd-strip { --focus: 28 26 23; position: relative; display: flex; flex: 0 0 auto; width: calc(100% - var(--pd-i) * 14px); height: var(--pd-h); margin-inline: calc(var(--pd-i) * 7px); align-items: center; gap: 16px; border-top: 2px solid rgb(var(--c-canvas)); padding: 0 10px 0 26px; color: var(--pd-ink); font-size: 15px; line-height: 18px; cursor: default; }
+.pd-strip { --focus: var(--pd-rgb); position: relative; display: flex; flex: 0 0 auto; width: calc(100% - var(--pd-i) * 14px); height: var(--pd-h); margin-inline: calc(var(--pd-i) * 7px); align-items: center; gap: 16px; border-top: 2px solid rgb(var(--c-canvas)); padding: 0 10px 0 26px; color: var(--pd-ink); font-size: 15px; line-height: 18px; cursor: default; }
 .pd-strip[data-row-selected] { box-shadow: inset 0 0 0 2px var(--pd-ink); }
 .pd-strip *:focus-visible { outline-color: var(--pd-ink); outline-offset: -3px; }
 .pd-name { display: flex; flex: 1; min-width: 0; align-items: baseline; gap: 14px; white-space: nowrap; }
@@ -57,7 +59,7 @@
 .pd-mod { overflow: hidden; text-overflow: ellipsis; font-size: 14px; flex-shrink: 1000; }
 .pd-tools { display: flex; align-items: center; opacity: 0; font-family: theme('fontFamily.sans'); }
 .pd-tools button { height: 24px; min-width: 32px; width: auto; color: var(--pd-ink); }
-.pd-tools button:hover { background: rgb(255 255 255 / 0.45); color: var(--pd-ink); }
+.pd-tools button:hover { background: var(--pd-tool); color: var(--pd-ink); }
 .pd-strip:hover .pd-tools, .pd-strip:focus-within .pd-tools, .pd-strip[data-row-selected] .pd-tools, .pd-strip[data-live] .pd-tools { opacity: 1; }
 .pd-min { font-weight: 700; white-space: nowrap; }
 .pd-tick { display: flex; flex-shrink: 0; width: 32px; height: 24px; align-items: center; justify-content: center; }
@@ -65,7 +67,7 @@
 .pd-tick svg { opacity: 0; }
 .pd-tick:hover svg { opacity: 0.6; }
 .pd-tick[aria-checked='true'] span { background: rgb(var(--c-ink)); border-color: rgb(var(--c-ink)); }
-.pd-tick[aria-checked='true'] svg { opacity: 1; color: #fff; }
+.pd-tick[aria-checked='true'] svg { opacity: 1; color: var(--pd-on); }
 .pd-more { width: 100%; text-align: center; font-size: 14px; line-height: 26px; font-weight: 700; }
 .pd-more button { width: 100%; }
 .pd-more button:hover { text-decoration: underline; }
@@ -90,6 +92,7 @@
 .pd-mods a { display: inline-flex; align-items: center; gap: 6px; }
 .pd-mods a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .pd-mods i { width: 9px; height: 9px; }
+html[data-palette='night'] .pd-mods i { box-shadow: 0 0 0 1px rgb(var(--pd-rgb) / 0.45); } /* a deep paper is hard to find on a dark desk */
 
 /* ---- narrower ---- */
 @container (max-width: 1000px) {

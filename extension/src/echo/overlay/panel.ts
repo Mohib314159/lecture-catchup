@@ -20,6 +20,8 @@ export interface PanelVM {
   title: string;
   /** The app's look, so the two match. */
   look?: string;
+  /** That look in its dark colours. */
+  dark?: boolean;
   color: string;
   /** The recording at this speed; null while its length is unknown or once it is over. */
   left: VideoLeft | null;
@@ -343,6 +345,7 @@ export class OverlayPanel {
       this.wrap.dataset.look = restLook(vm.look);
       this.fit();
     }
+    this.wrap.toggleAttribute('data-dark', !!vm.dark);
     const e = this.els;
     const time = vm.left ? `${vm.left.num} ${vm.left.unit}, ${vm.left.short}` : vm.ended ? 'Finished' : 'Waiting for the video';
     if (setText(e.eta, time)) this.fit();
@@ -390,7 +393,7 @@ export class OverlayPanel {
     const sec = vm.left?.sec;
     const mood: Mood =
       this.form?.kind === 'note' ? 'note' : (this.mood ?? (vm.ended && vm.done ? 'happy' : sec !== undefined && sec < 60 ? 'nearly' : vm.ended ? 'nearly' : 'awake'));
-    this.face.set({ look: restLook(vm.look), color: vm.color, mood, digits: eyeDigits(sec), paused: !vm.playing, watched: vm.done && vm.ended ? 1 : (vm.watched ?? 0) });
+    this.face.set({ look: restLook(vm.look), dark: vm.dark, color: vm.color, mood, digits: eyeDigits(sec), paused: !vm.playing, watched: vm.done && vm.ended ? 1 : (vm.watched ?? 0) });
   }
 
   /** Make a face for a moment. */

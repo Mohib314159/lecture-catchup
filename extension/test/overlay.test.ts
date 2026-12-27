@@ -5,7 +5,9 @@ import { eyeDigits } from '../src/echo/overlay/face';
 import { pictureIn } from '../src/echo/overlay/picture';
 import { commandForKey, isTypingTarget } from '../src/echo/overlay/keys';
 import { isEchoUrl, navFailureMessage, navigate } from '../src/echo/overlay/nav';
-import { NEUTRAL_COLOR, buildContext, readState, shownColor } from '../src/echo/overlay/context';
+import { NEUTRAL_COLOR, buildContext, darkLook, readState, shownColor } from '../src/echo/overlay/context';
+import { OVERLAY_CSS } from '../src/echo/overlay/styles';
+import { DARK_PAPERS } from '../../core/src/looks';
 import { resumeTarget } from '../src/echo/overlay/controller';
 import { sampleState } from '../../core/src/sample';
 import { migrateState } from '../../core/src/migrate';
@@ -218,6 +220,47 @@ describe('lesson context from lc:state', () => {
     expect(buildContext(undefined, 'X', '2026-12-18').linked).toBe(false);
     // The app draws the second module coral; only the original look keeps its stored teal.
     expect([shownColor('#5FC4B4', 'band'), shownColor('#5FC4B4', undefined), shownColor('#5FC4B4', 'classic'), shownColor('#8B9CF7', 'band'), shownColor('teal', 'band')]).toEqual(['#FF754A', '#FF754A', '#5FC4B4', '#8B9CF7', NEUTRAL_COLOR]);
+  });
+});
+
+describe('the dot in the dark looks', () => {
+  const paper = (appearance: NonNullable<AppState['prefs']>['appearance'], lesson = 'LESSON-1') => {
+    const s = migrateState(sampleState('2026-12-18'));
+    s.lectures.find((l) => l.moduleId === s.modules[1].id)!.echoLessonId = 'LESSON-1';
+    s.prefs!.appearance = appearance;
+    return buildContext(s, lesson, '2026-12-18').color;
+  };
+
+  it('the dark pad rests on the paper Today gives that module; everything else keeps the colour it had', () => {
+    expect(paper({ look: 'pad', palette: 'night', shade: 'dark' })).toBe(DARK_PAPERS[1]);
+    expect(paper({ look: 'pad', palette: 'night', shade: 'light' })).toBe('#FF754A');
+    expect(paper({ look: 'pad', palette: 'night' })).toBe('#FF754A');
+    expect(paper({ look: 'band', palette: 'night', shade: 'dark' })).toBe('#FF754A');
+    expect(paper({ look: 'pad', palette: 'night' }, 'OTHER')).toBe(NEUTRAL_COLOR);
+    expect(paper({ look: 'pad', palette: 'night', shade: 'dark' }, 'OTHER')).not.toBe(NEUTRAL_COLOR);
+  });
+
+  it('is dark only for the pad and LaTeX', () => {
+    expect((['band', 'pad', 'proof', 'classic'] as const).filter((look) => darkLook({ look, palette: 'night', shade: 'dark' }))).toEqual(['pad', 'proof']);
+    expect(darkLook({ look: 'pad', palette: 'night' })).toBe(false);
+    expect(darkLook(undefined)).toBe(false);
+  });
+
+  it('its text reads at 4.5 to 1 or better, light and dark', () => {
+    const lum = (h: string) => {
+      const [r, g, b] = (h.length === 4 ? [...h.slice(1)].map((c) => c + c) : [h.slice(1, 3), h.slice(3, 5), h.slice(5)]).map((x) => parseInt(x, 16) / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const contrast = (a: string, b: string) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
+    for (const look of ['pad', 'proof'])
+      for (const dark of ['', '[data-dark]']) {
+        const at = OVERLAY_CSS.indexOf(`[data-look="${look}"]${dark} { --bg`);
+        expect(at).toBeGreaterThan(-1);
+        const c = Object.fromEntries([...OVERLAY_CSS.slice(at, OVERLAY_CSS.indexOf('}', at)).matchAll(/--(\w+): (#\w+)/g)].map((m) => [m[1], m[2]]));
+        const pairs = [['ink', 'bg'], ['ink2', 'bg'], ['ink', 'raise'], ['on', 'ink'], ...(look === 'pad' ? [['ink', 'field'], ['ink', 'p1'], ['ink', 'p2'], ['ink', 'p3'], ['ink', 'p4']] : [])];
+        for (const [ink, ground] of pairs) expect(contrast(c[ink], c[ground]), `${look}${dark}: ${ink} on ${ground}`).toBeGreaterThanOrEqual(4.5);
+        if (look === 'proof') for (const line of ['box', 'box2', 'edge']) expect(contrast(c[line], c.bg), `${look}${dark}: ${line}`).toBeGreaterThanOrEqual(3);
+      }
   });
 });
 

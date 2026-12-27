@@ -1,5 +1,11 @@
 /* The first screens (WelcomeView.tsx), under Today's band (looks/band.css). */
 .wl { min-height: 100vh; }
+/* The band in the dark pad and the dark LaTeX: a plum sheet, and plain black with a rule under it. */
+html[data-look='pad'][data-palette='night'] .wl .tb-top { --tb-band: #673477; --tb-ink: #efe6db; --tb-track: #40204b; --focus: var(--c-ink); }
+html[data-look='proof'][data-palette='night'] .wl .tb-top { --tb-band: rgb(var(--c-raised)); --tb-ink: rgb(var(--c-ink)); --tb-track: rgb(var(--c-line)); --focus: var(--c-ink); }
+html:is([data-look='pad'], [data-look='proof'])[data-palette='night'] .wl .tb-go { color: rgb(var(--c-canvas)); }
+html:is([data-look='pad'], [data-look='proof'])[data-palette='night'] .wl .tb-go:hover { filter: brightness(1.06); }
+html[data-look='proof'][data-palette='night'] .wl .tb-bar i { background: rgb(var(--px-on)); }
 .wl .tb-bar i { transition: width 0.4s cubic-bezier(0.2, 0.8, 0.2, 1); }
 .wl-body { padding-block: 34px 72px; animation: wl-in 0.28s ease-out both; }
 .wl-body > * + * { margin-top: 26px; }

@@ -21,7 +21,7 @@ import { hasPendingSeek } from '../seek';
 import { decideIntroSkip, decideOutro, introButtonTarget, introSkipSec, skipSettings } from '../skip-rules';
 import { formatActive, lessonIdFromUrl, type TrackedWatchRecord } from '../watch-tracker';
 import { amendCapture, appendCapture, makeCapture, type CapturePatch } from './captures';
-import { buildContext, type OverlayContext } from './context';
+import { buildContext, darkLook, type OverlayContext } from './context';
 import { aheadBehindText, completionLabel, fmtClock, fmtMin, studyEtaText, videoLeft } from './format';
 import { commandForKey, isTypingTarget } from './keys';
 import { isEchoUrl, navFailureMessage, navigate, type NavDeps } from './nav';
@@ -406,6 +406,7 @@ export class LessonOverlayController {
     const vm: PanelVM = {
       title: this.ctx.title,
       look: this.ctx.prefs.appearance?.look,
+      dark: darkLook(this.ctx.prefs.appearance),
       color: this.ctx.color,
       left: videoLeft(playback, now),
       ended: !!video?.ended,

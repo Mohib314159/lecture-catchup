@@ -468,6 +468,8 @@ export interface Preferences {
     look?: 'band' | 'pad' | 'proof' | 'classic';
     /** Colour palette: 'night' (dark violet, default), 'stone' (warm graphite, teal accent), 'paper' (light). */
     palette?: 'night' | 'stone' | 'paper';
+    /** Light or dark version of the pad and LaTeX looks, which leave `palette` alone. Missing = light. */
+    shade?: 'light' | 'dark';
   };
 }
 

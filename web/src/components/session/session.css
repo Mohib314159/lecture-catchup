@@ -11,6 +11,8 @@ html:not([data-look='classic']) .lc-run-line { display: block; position: absolut
 
 html:not([data-look='classic']) .lc-done { padding: 0 18px 18px; border: 0; border-radius: 10px; overflow: hidden; }
 html:not([data-look='classic']) .lc-done-top { margin-inline: -18px; padding: 16px 18px 16px; background: #bb91ff; color: #120c1c; }
+html[data-look='pad'][data-palette='night'] .lc-done-top { background: #673477; color: rgb(var(--c-ink)); }
+html[data-look='proof'][data-palette='night'] .lc-done-top { background: rgb(var(--c-ink)); color: rgb(var(--c-canvas)); }
 html:not([data-look='classic']) .lc-done-top :is(.label, .num, .text-ink, .text-sm) { color: inherit !important; }
 html:not([data-look='classic']) .lc-done-top > .label { font-size: 14px; font-weight: 600; }
 html:not([data-look='classic']) .lc-done-top > .label + div { margin-top: 0; }
