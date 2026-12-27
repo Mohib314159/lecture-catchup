@@ -41,7 +41,7 @@ import { closeOrphanRefreshTabs, ensureApp, installRegistryCleanup, openApp, ope
 import { echoRefresh, ensureMoodleSession, installSignInWatcher, onSectionSeen, prepareSites } from './sites';
 import { MSG_SECTION_SEEN } from '../echo/seen';
 import { OPEN_LIMIT_MS } from '../../../core/src/limit';
-import { RESTART_KEY, reopenAt, type RestartNote } from '../../../core/src/updates';
+import { RESTART_KEY, isVersion, reopenAt, type RestartNote } from '../../../core/src/updates';
 import { allowedForPurpose, classifySender, isAppHash, isId, isLectureUrl, isPurpose, isResumeSec, type SenderKind } from './validate';
 
 type Sender = chrome.runtime.MessageSender;
@@ -225,6 +225,28 @@ async function reopenAfterRestart(): Promise<void> {
   await openApp(isAppHash(hash) ? hash : undefined);
 }
 
+/** chrome.storage.session: gone once Catch-up is switched off or restarted, kept while this part only slept. */
+const ALIVE_KEY = 'lc:alive';
+
+/**
+ * Catch-up was switched off, its files were updated, and it is on again. The browser then runs the new files but still
+ * goes by the old manifest (version, permissions, content scripts) until the extension restarts, so do that now: its
+ * pages were closed when it went off, and nothing can be lost. Only on the first start, and once per version.
+ */
+export async function finishUpdate(): Promise<boolean> {
+  if ((await chrome.storage.session.get(ALIVE_KEY))[ALIVE_KEY]) return false;
+  await chrome.storage.session.set({ [ALIVE_KEY]: true });
+  const { version, update_url } = chrome.runtime.getManifest();
+  if (update_url) return false;
+  const disk = ((await (await fetch(chrome.runtime.getURL('manifest.json'), { cache: 'no-store' })).json()) as { version?: unknown }).version;
+  if (!isVersion(disk) || disk === version) return false;
+  const last = (await chrome.storage.local.get(RESTART_KEY))[RESTART_KEY] as RestartNote | undefined;
+  if (last?.version === disk) return false;
+  await chrome.storage.local.set({ [RESTART_KEY]: { at: Date.now(), hash: '#/today', version: disk } satisfies RestartNote });
+  chrome.runtime.reload();
+  return true;
+}
+
 /** Register everything at the top level of the service worker (MV3 needs listeners on the first turn). */
 export function installWorkspace(): void {
   chrome.runtime.onMessage.addListener(onMessage);
@@ -248,7 +270,10 @@ export function installWorkspace(): void {
     if (command === 'open-catch-up') void openApp().catch(() => undefined);
   });
 
-  void reopenAfterRestart().catch(() => undefined);
+  void finishUpdate()
+    .catch(() => false)
+    .then((restarting) => (restarting ? undefined : reopenAfterRestart()))
+    .catch(() => undefined);
 
   // A worker that stopped mid-refresh leaves its temporary tabs behind; they are ours, so close them.
   void closeOrphanRefreshTabs().catch(() => undefined);

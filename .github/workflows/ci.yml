@@ -123,6 +123,14 @@ jobs:
       # With Windows PowerShell, the real shortcuts and hourly task, and the real Edge.
       - name: Updater test
         run: node scripts/test-updater.mjs
+        env:
+          SHOT_DIR: ${{ runner.temp }}\updater-shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: updater-window
+          path: ${{ runner.temp }}\updater-shots
+          if-no-files-found: ignore
 
   # A new version number on the main branch becomes a release, made from the very build that passed above. The Windows
   # updater (windows/updater) installs from it, and the zip is also what a store takes.

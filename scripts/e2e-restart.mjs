@@ -55,7 +55,8 @@ async function open(name, again = false) {
   if (again) return { dir, ctx, sw, app, page };
   await page.evaluate(async (s) => { localStorage.setItem('lc:state', JSON.stringify(s)); await chrome.storage.local.set({ 'lc:state': s }); }, STATE);
   await page.reload();
-  await until(() => page.evaluate(() => !!document.querySelector('main [aria-label^="Play lecture"]')), 8000);
+  const ready = await until(() => page.evaluate(() => !!document.querySelector('main [aria-label^="Play lecture"]')), 25_000);
+  if (!ready) throw new Error(`${name}: Backlog never showed the lectures: ${(await page.evaluate(() => document.body.innerText)).slice(0, 300)}`);
   return { dir, ctx, sw, app, page };
 }
 const appPages = (ctx) => ctx.pages().filter((p) => p.url().includes('/app/index.html'));
@@ -107,7 +108,33 @@ async function newFiles() {
   await ctx.close();
 }
 
-/** What the updater does: the browser is closed, the files change, the browser is opened again. */
+/** The updater with the browser open: Catch-up is switched off, the files change, it is switched on again. */
+async function offAndOn() {
+  const { dir, ctx, app, page } = await open('switch');
+  const id = new URL(app).host;
+  const mine = await ctx.newPage();
+  await mine.goto('data:text/html,<title>mine</title>my own tab');
+  const ext = await ctx.newPage();
+  await ext.goto('chrome://extensions');
+  const turn = (on) => ext.evaluate(([i, v]) => chrome.management.setEnabled(i, v), [id, on]);
+  await turn(false);
+  await until(() => page.isClosed(), 5000);
+  const f = join(dir, 'manifest.json');
+  writeFileSync(f, JSON.stringify({ ...JSON.parse(readFileSync(f, 'utf8')), version: '99.2.0' }));
+  await turn(true);
+  const got = await until(async () => {
+    for (const p of appPages(ctx)) {
+      const v = await p.evaluate(async () => ({ v: chrome.runtime.getManifest().version, lectures: (await chrome.storage.local.get('lc:state'))['lc:state'].lectures.length }));
+      if (v.v === '99.2.0') return v;
+    }
+  }, 12_000);
+  check('switched off, updated and on again: the new version opens by itself with everything saved', got?.lectures === 5, JSON.stringify(got));
+  await sleep(2500);
+  check('once, and no other tab was touched', appPages(ctx).length === 1 && !mine.isClosed() && (await mine.title()) === 'mine', ctx.pages().map((p) => p.url().slice(0, 60)).join(' ; '));
+  await ctx.close();
+}
+
+/** What the updater does when nothing is open: the browser is closed, the files change, the browser is opened again. */
 async function whileClosed() {
   const first = await open('closed');
   await first.ctx.close();
@@ -125,7 +152,7 @@ async function whileClosed() {
 }
 
 try {
-  await Promise.all([silence(), newFiles(), whileClosed()]);
+  await Promise.all([silence(), newFiles(), whileClosed(), offAndOn()]);
 } catch (e) {
   check('finished', false, e.stack);
 } finally {

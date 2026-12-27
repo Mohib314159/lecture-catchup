@@ -1,6 +1,6 @@
 /**
  * One line under the header when Catch-up needs restarting or an update needs you: the background part stopped
- * answering, new files are in place, a download is waiting for the browser to close, or an update failed.
+ * answering, new files are in place, an update is ready to go in, or one failed.
  */
 import { useState } from 'react';
 import { restartCatchUp, useRunning, type Running } from '../../state/restart';
@@ -23,7 +23,7 @@ export function restartNotice(r: Running): Notice | null {
   const u = r.updater;
   if (u?.failed) return { text: `Version ${u.failed.version} could not be installed, so you still have ${r.version}. To try again, open Update Catch-up on your desktop.`, restart: false, hide: `failed ${u.failed.version}` };
   if (u?.ready && u.asks) return { text: `Version ${u.ready} asks for access this one doesn't have. Open Update Catch-up on your desktop to see it and decide.`, restart: false, hide: `asks ${u.ready}` };
-  if (u?.ready) return { text: `Version ${u.ready} is downloaded. It goes in when you close all your Edge windows. Ctrl+Shift+T brings your tabs back.`, restart: false, hide: `ready ${u.ready}` };
+  if (u?.ready) return { text: `Version ${u.ready} is ready. Open Update Catch-up on your desktop to put it in. Your windows and tabs stay open.`, restart: false, hide: `ready ${u.ready}` };
   return null;
 }
 

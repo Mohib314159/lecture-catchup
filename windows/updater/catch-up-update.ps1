@@ -6,12 +6,14 @@
 # this folder) are not touched. If anything fails it stops, puts the old files back and says so.
 #
 #   catch-up-update.ps1 -Setup    once: remembers the folder, adds the shortcuts and the hourly check, then updates
-#   catch-up-update.ps1           check and update now (the "Update Catch-up" shortcut)
-#   catch-up-update.ps1 -Auto     the hourly check: installs only while no browser window is open. While one is, it
-#                                 watches until the next check, so that closing Edge for a moment is enough
+#   catch-up-update.ps1           check and update now (the "Update Catch-up" shortcut). With the browser open it says how
+#                                 to turn Catch-up off and on around it. No other window or tab is touched
+#   catch-up-update.ps1 -Auto     the hourly check: downloads and checks, so that a new version is ready when you want
+#                                 it. If no browser window happens to be open it also puts it in, unless that is unticked
 #   catch-up-update.ps1 -Remove   takes the shortcuts, the hourly check and the updater away. Catch-up stays.
 #
-# Exit codes: 0 up to date or updated, 1 failed (nothing changed, or put back), 2 waiting for the browser or for a yes.
+# It never closes the browser and never needs it closed.
+# Exit codes: 0 up to date or updated, 1 failed (nothing changed, or put back), 2 ready and waiting for you.
 # Plain ASCII and Windows PowerShell 5.1, which every Windows 10 and 11 has.
 param(
   [switch]$Setup,
@@ -86,7 +88,25 @@ function Clear-Folder([string]$path) {
 
 $script:Form = $null
 $script:Label = $null
+$script:Go = $null
+$script:Tick = $null
+$script:Copy = $null
 $script:Closed = $false
+$script:Pressed = $false
+
+# In the student's words: may it install by itself while the browser is closed? Kept next to the folder's name.
+function Test-WhenClosed {
+  try { return ((Get-Field (Read-Json $ConfigPath) 'whenClosed') -ne $false) } catch { return $true }
+}
+
+function Set-Config([string]$dir, [bool]$whenClosed) {
+  Write-Json $ConfigPath @{ installDir = $dir; whenClosed = $whenClosed }
+}
+
+function Get-ExtensionsPage {
+  if (@(Get-Process -Name 'msedge' -ErrorAction SilentlyContinue).Count) { return 'edge://extensions' }
+  return 'chrome://extensions'
+}
 
 function Show-Window {
   Add-Type -AssemblyName System.Windows.Forms
@@ -94,27 +114,72 @@ function Show-Window {
   [System.Windows.Forms.Application]::EnableVisualStyles()
   $f = New-Object System.Windows.Forms.Form
   $f.Text = 'Update Catch-up'
-  $f.ClientSize = New-Object System.Drawing.Size(460, 170)
+  $f.AutoScaleDimensions = New-Object System.Drawing.SizeF(96, 96)
+  $f.AutoScaleMode = 'Dpi'
+  $f.ClientSize = New-Object System.Drawing.Size(500, 296)
   $f.FormBorderStyle = 'FixedDialog'
   $f.MaximizeBox = $false
   $f.StartPosition = 'CenterScreen'
+  $f.BackColor = [System.Drawing.Color]::White
   $f.Font = New-Object System.Drawing.Font('Segoe UI', 10)
   $l = New-Object System.Windows.Forms.Label
-  $l.Location = New-Object System.Drawing.Point(20, 18)
-  $l.Size = New-Object System.Drawing.Size(420, 100)
+  $l.Location = New-Object System.Drawing.Point(24, 20)
+  $l.Size = New-Object System.Drawing.Size(452, 184)
+  $tick = New-Object System.Windows.Forms.CheckBox
+  $tick.Text = 'Also install by itself if the browser happens to be closed'
+  $tick.Location = New-Object System.Drawing.Point(24, 210)
+  $tick.Size = New-Object System.Drawing.Size(452, 26)
+  $tick.ForeColor = [System.Drawing.Color]::FromArgb(90, 90, 90)
+  $tick.Checked = (Test-WhenClosed)
+  $tick.Visible = (Test-Path -LiteralPath $ConfigPath)
+  $tick.Add_CheckedChanged({ try { Set-Config $InstallDir $this.Checked } catch { Write-Log "The tick could not be saved: $($_.Exception.Message)" } })
+  $copy = New-Object System.Windows.Forms.Button
+  $copy.Location = New-Object System.Drawing.Point(24, 250)
+  $copy.Size = New-Object System.Drawing.Size(170, 30)
+  $copy.Visible = $false
+  $copy.Add_Click({ try { [System.Windows.Forms.Clipboard]::SetText((Get-ExtensionsPage)); $this.Text = 'Copied. Paste it in Edge' } catch { Write-Log 'The address could not be copied.' } })
+  $go = New-Object System.Windows.Forms.Button
+  $go.Text = "It's off, install"
+  $go.Location = New-Object System.Drawing.Point(244, 250)
+  $go.Size = New-Object System.Drawing.Size(130, 30)
+  $go.Visible = $false
+  $go.Add_Click({ $script:Pressed = $true })
   $b = New-Object System.Windows.Forms.Button
   $b.Text = 'Close'
-  $b.Location = New-Object System.Drawing.Point(350, 128)
-  $b.Size = New-Object System.Drawing.Size(90, 28)
+  $b.Location = New-Object System.Drawing.Point(384, 250)
+  $b.Size = New-Object System.Drawing.Size(92, 30)
   $b.Add_Click({ $script:Closed = $true })
   $f.Add_FormClosing({ $script:Closed = $true })
-  $f.Controls.Add($l)
-  $f.Controls.Add($b)
+  foreach ($c in @($l, $tick, $copy, $go, $b)) { $f.Controls.Add($c) }
   $f.CancelButton = $b
   $script:Form = $f
   $script:Label = $l
+  $script:Go = $go
+  $script:Tick = $tick
+  $script:Copy = $copy
   $f.Show()
   $f.Activate()
+}
+
+# The browser is open, and it stays open. True once the student has turned Catch-up off, or it has been closed anyway.
+function Confirm-Off([string]$version) {
+  $page = Get-ExtensionsPage
+  $steps = "Version $version is ready. Your windows and tabs stay as they are.`n`n1.  Open $page and turn Catch-up off with its switch.`n2.  Press `"It's off, install`".`n3.  Turn Catch-up on again. It opens by itself on the new version.`n`nNothing is lost: your progress, PDFs and settings stay in the browser."
+  if ($Yes) { return $true }
+  Say $steps
+  if ($Console) { return $false }
+  $script:Copy.Text = "Copy $page"
+  $script:Copy.Visible = $true
+  $script:Go.Visible = $true
+  $script:Closed = $false
+  $script:Pressed = $false
+  while (-not $script:Closed -and -not $script:Pressed) {
+    [System.Windows.Forms.Application]::DoEvents()
+    Start-Sleep -Milliseconds 60
+  }
+  $script:Copy.Visible = $false
+  $script:Go.Visible = $false
+  return $script:Pressed
 }
 
 function Say([string]$text) {
@@ -429,21 +494,23 @@ function Update-CatchUp {
       return 2
     }
   }
-  if (Test-BrowserOpen) {
+  $open = Test-BrowserOpen
+  if ($open -or ($Auto -and -not (Test-WhenClosed))) {
     Set-Status @{ ready = $version; failed = $null }
-    if ($Auto -or $Console) { Say "Version $version is ready and goes in once no browser window is open."; $script:Waiting = $true; return 2 }
-    Say "Version $version is ready.`n`nClose your Edge windows and it goes in by itself. When you open Edge again, Ctrl+Shift+T brings your tabs back."
-    $script:Closed = $false
-    while ((Test-BrowserOpen) -and -not $script:Closed) {
-      for ($i = 0; $i -lt 15 -and -not $script:Closed; $i++) { [System.Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 60 }
+    if ($Auto) {
+      Say "Version $version is ready."
+      $script:Waiting = (Test-WhenClosed)
+      return 2
     }
-    if ($script:Closed) { Write-Log 'Closed before the browser was. It stays ready.'; return 2 }
-    Start-Sleep -Seconds 1
+    if (-not (Confirm-Off $version)) { Write-Log "$version stays ready."; return 2 }
   }
   Install-Package $files $from $version
   Set-Status @{ ready = $null; asks = $null; failed = $null }
   Write-Log "Updated from $from to $version."
-  if (-not $Auto) { Say-Last "Catch-up is now version $version.`n`nOpen it as usual. Your progress, PDFs and settings are as you left them." }
+  if (-not $Auto) { 
+    if ($open) { Say-Last "Version $version is in.`n`nNow turn Catch-up on again. It opens by itself, and the top of Settings says $version.`n`nRefresh any lecture you have open." }
+    else { Say-Last "Catch-up is now version $version.`n`nOpen it as usual. Your progress, PDFs and settings are as you left them." }
+  }
   return 0
 }
 
@@ -453,13 +520,13 @@ $code = 1
 $lock = New-Object System.Threading.Mutex($false, 'Local\CatchUpUpdater')
 $mine = $false
 
-# Ready, but a browser window is open. Look every two seconds until there is none, without holding the lock, so that
+# Ready, but a browser window is open. Look every ten seconds until there is none, without holding the lock, so that
 # Update Catch-up works meanwhile. Returns once it is worth trying again, or gives up when the next check is due.
 function Wait-ForClose {
   $end = (Get-Date).AddMinutes($WatchMinutes)
   while ((Get-Date) -lt $end) {
     if (-not (Test-BrowserOpen)) { return $true }
-    Start-Sleep -Seconds 2
+    Start-Sleep -Seconds 10
   }
   return $false
 }
@@ -477,12 +544,14 @@ try {
     if (-not (Test-Path -LiteralPath $InstallDir)) { throw "There is no copy of Catch-up in $InstallDir. Run npm run build once, load that folder in Edge, then set up updates again." }
     $InstallDir = (Resolve-Path -LiteralPath $InstallDir).ProviderPath
     [void](Get-Installed)
-    Write-Json $ConfigPath @{ installDir = $InstallDir }
+    Set-Config $InstallDir (Test-WhenClosed)
+    if ($null -ne $script:Tick) { $script:Tick.Visible = $true }
   } else {
     if (-not (Test-Path -LiteralPath $ConfigPath)) { throw 'Updates are not set up yet. Open the windows folder of Catch-up and double-click "Set up updates".' }
     $InstallDir = [string](Get-Field (Read-Json $ConfigPath) 'installDir')
   }
   if ($Remove) {
+    if ($null -ne $script:Tick) { $script:Tick.Visible = $false }
     Remove-Updater
     Say-Last 'Automatic updates are off. Catch-up itself is still there, with everything in it.'
     $code = 0

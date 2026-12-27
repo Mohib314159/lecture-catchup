@@ -31,7 +31,7 @@ export const isVersion = (v: unknown): v is string => typeof v === 'string' && V
 export interface UpdaterStatus {
   /** When GitHub was last asked and answered (epoch ms). */
   checkedAt?: number;
-  /** Downloaded and checked, waiting for the browser to be closed. */
+  /** Downloaded and checked, waiting to be put in. */
   ready?: string;
   /** What `ready` asks for that this version does not have: it waits for a yes in the updater. */
   asks?: string[];

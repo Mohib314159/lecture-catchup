@@ -19,7 +19,7 @@ export function updateLine(r: Running, now: number): string {
   const u = r.updater;
   if (!u) return 'Automatic updates are not set up here. In the Catch-up folder, open windows and double-click "Set up updates".';
   if (u.failed) return `Version ${u.failed.version} could not be installed: ${u.failed.message || 'no reason given'} Open Update Catch-up on your desktop to try again.`;
-  if (u.ready) return u.asks ? `Version ${u.ready} asks for new access (${u.asks.join(', ')}). Open Update Catch-up on your desktop to decide.` : `Version ${u.ready} is downloaded and goes in when you close all your browser windows.`;
+  if (u.ready) return u.asks ? `Version ${u.ready} asks for new access (${u.asks.join(', ')}). Open Update Catch-up on your desktop to decide.` : `Version ${u.ready} is ready. Open Update Catch-up on your desktop to put it in. Your windows and tabs stay open.`;
   if (u.checkedAt === undefined) return 'Automatic updates are on. GitHub has not been reached yet.';
   if (now - u.checkedAt > STALE_MS) return `Automatic updates have not reached GitHub since ${ago(u.checkedAt, now)}. Open Update Catch-up on your desktop to check now.`;
   return `This is the newest version. Checked ${ago(u.checkedAt, now)}.`;

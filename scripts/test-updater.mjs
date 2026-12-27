@@ -159,6 +159,17 @@ try {
     const y = await run('-Yes');
     check('and goes in after one', y.code === 0 && version() === '0.14.0' && status().asks === null, y.out);
   });
+  await part('installing by itself is optional', async () => {
+    const b = laptop();
+    writeFileSync(join(data, 'config.json'), JSON.stringify({ installDir: install, whenClosed: false }));
+    publish('0.14.0', build('0.14.0'));
+    const a = await run('-Auto');
+    check('unticked: the hourly check only gets it ready, even with the browser closed', a.code === 2 && same(tree(install), b) && status().ready === '0.14.0', `${a.code} ${a.out}`);
+    hits = [];
+    const m = await run();
+    check('and Update Catch-up puts it in without another download', m.code === 0 && version() === '0.14.0' && !hits.some((h) => h.endsWith('.zip')), m.out);
+    check('the choice is kept', json(join(data, 'config.json')).whenClosed === false);
+  });
   await part('no internet', async () => {
     const b = laptop();
     server.closeAllConnections?.(); feed = {};
@@ -220,6 +231,15 @@ async function ps(command) {
   await new Promise((r) => p.on('close', r));
   return out.trim();
 }
+/** Press a button in the updater's window, as a person would. */
+const pressIn = (button) => ps(`Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes; $E=[Windows.Automation.AutomationElement]; $by={ param($n) New-Object Windows.Automation.PropertyCondition($E::NameProperty, $n) }; $w=$E::RootElement.FindFirst('Children', (& $by 'Update Catch-up')); if ($w) { $b=$w.FindFirst('Descendants', (& $by "${button}")); if ($b) { $b.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); 'pressed' } }`);
+const textIn = () => ps("Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes; $E=[Windows.Automation.AutomationElement]; $w=$E::RootElement.FindFirst('Children', (New-Object Windows.Automation.PropertyCondition($E::NameProperty, 'Update Catch-up'))); if ($w) { ($w.FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name }) -join ' | ' }");
+/** A picture of the screen, for a person to look at afterwards. */
+async function picture(name) {
+  if (!process.env.SHOT_DIR) return;
+  mkdirSync(process.env.SHOT_DIR, { recursive: true });
+  await ps(`Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $r=[Windows.Forms.Screen]::PrimaryScreen.Bounds; $b=New-Object Drawing.Bitmap $r.Width,$r.Height; [Drawing.Graphics]::FromImage($b).CopyFromScreen(0,0,0,0,$b.Size); $b.Save('${join(process.env.SHOT_DIR, name)}')`);
+}
 async function until(fn, ms) { const end = Date.now() + ms; while (Date.now() < end) { try { if (await fn()) return true; } catch {} await sleep(500); } return false; }
 
 async function onWindows() {
@@ -271,8 +291,24 @@ async function onWindows() {
     const windows = () => ps('@(Get-Process msedge -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero }).Count');
     const shown = await until(async () => Number(await windows()) > 0, 40_000);
     check('an Edge window counts as open', shown, await windows());
+    { // the way it is meant to be used: Catch-up goes off and on, the browser stays
+      const before = await windows();
+      const win = spawn(shell, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script, '-DataDir', data, '-Feed', FEED, '-Browsers', 'msedge'], { windowsHide: true, env });
+      const done = new Promise((r) => win.on('close', r));
+      check('with Edge open it says how, and changes nothing yet', (await until(async () => /turn Catch-up off with its switch/.test(await textIn()), 60_000)) && same(tree(install), b), await textIn());
+      await picture('updater-steps.png');
+      await pressIn("It's off, install");
+      check('one press puts it in with Edge still open', (await until(() => version() === '0.14.0' && status().ready === null, 40_000)) && p.exitCode === null && (await windows()) === before, `${version()} ${p.exitCode} ${await windows()}/${before}`);
+      check('then it says to turn Catch-up on again', await until(async () => /turn Catch-up on again/.test(await textIn()), 10_000), await textIn());
+      await picture('updater-done.png');
+      await pressIn('Close');
+      check('and closes', (await Promise.race([done, sleep(20_000).then(() => 'open')])) === 0);
+      win.kill();
+    }
+    const b2 = laptop();
+    publish('0.14.0', build('0.14.0'));
     const auto = start('-Auto', '-WatchMinutes', '3', '-Browsers', 'msedge');
-    check('with Edge open the new version only waits', (await until(() => status().ready === '0.14.0', 60_000)) && (await sleep(5000), same(tree(install), b)) && auto.exitCode === null, auto.out);
+    check('with Edge open the new version only waits', (await until(() => status().ready === '0.14.0', 60_000)) && (await sleep(5000), same(tree(install), b2)) && auto.exitCode === null, auto.out);
     await ps('Get-Process msedge -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero } | ForEach-Object { [void]$_.CloseMainWindow() }');
     const r = await Promise.race([auto.done, sleep(90_000).then(() => ({ code: 'still waiting', out: auto.out }))]);
     check('and goes in once Edge is closed', r.code === 0 && version() === '0.14.0' && status().ready === null, `${r.code} ${r.out} windows left: ${await windows()}`);
