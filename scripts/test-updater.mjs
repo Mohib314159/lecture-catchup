@@ -297,16 +297,17 @@ async function onWindows() {
     check('an Edge window counts as open', shown, await windows());
     { // the way it is meant to be used: Catch-up goes off and on, the browser stays
       const before = await windows();
-      const win = spawn(shell, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script, '-DataDir', data, '-Feed', FEED, '-Browsers', 'msedge'], { windowsHide: true, env });
+      // Started the way the shortcut does it. (windowsHide would hide the window itself, not only the console.)
+      const win = spawn('conhost.exe', ['--headless', 'powershell.exe', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script, '-DataDir', data, '-Feed', FEED, '-Browsers', 'msedge'], { env, stdio: 'ignore' });
       const done = new Promise((r) => win.on('close', r));
-      check('with Edge open it says how, and changes nothing yet', (await until(async () => /turn Catch-up off with its switch/.test(await textIn()), 60_000)) && same(tree(install), b), await textIn());
+      check('with Edge open it says how, and changes nothing yet', (await until(async () => /turn Catch-up off with its switch/.test(await textIn()), 60_000)) && same(tree(install), b), `${await textIn()} log: ${existsSync(join(data, 'updates.log')) ? readFileSync(join(data, 'updates.log'), 'utf8') : 'none'}`);
       await picture('updater-steps.png');
       await pressIn("It's off, install");
       check('one press puts it in with Edge still open', (await until(() => version() === '0.14.0' && status().ready === null, 40_000)) && p.exitCode === null && (await windows()) === before, `${version()} ${p.exitCode} ${await windows()}/${before}`);
       check('then it says to turn Catch-up on again', await until(async () => /turn Catch-up on again/.test(await textIn()), 10_000), await textIn());
       await picture('updater-done.png');
       await pressIn('Close');
-      check('and closes', (await Promise.race([done, sleep(20_000).then(() => 'open')])) === 0);
+      check('and closes', (await Promise.race([done, sleep(20_000).then(() => 'open')])) !== 'open' && (await textIn()) === '');
       win.kill();
     }
     const b2 = laptop();
