@@ -27,10 +27,25 @@ Nothing here has been run against Warwick's Echo360 yet. Sources are third-party
 3. The service worker is the only writer. It checks the setting, and that a content script is saving
    its own page's lesson.
 4. "No transcript" answers are remembered for a week. Errors are not remembered.
-5. Search (keyword, all words or a "quoted phrase") runs locally. A hit opens the lecture at that time.
+5. "Fetch all transcripts" (a module's page) does this for each lecture that has none yet, one at a time with a
+   pause, through one background tab on the course page. No lesson page is opened in it and no player runs. Three
+   failures in a row stop it, and it can carry on from there.
+6. Search (keyword, all words or a "quoted phrase") runs locally. A hit opens the lecture at that time.
    "possible definition/theorem/proof/lemma" only means the word was said.
 
+## Reading and sharing
+
+- `#/transcript/<lectureId>` shows one lecture's text in paragraphs, with times that play the lecture from there. It is
+  opened from a lecture's menu, or from More in the player. Copy, TXT and Markdown work on what is stored; "Times"
+  applies to all three.
+- "Ask ChatGPT" only fills the panel. What is in it is copied when you press Ask there, together with the lecture's
+  name, the module and the chosen prompt. Over 60,000 characters it goes in parts, because a longer paste may be cut
+  off; that limit is our own guess, not one ChatGPT publishes.
+- Nothing about a transcript is written to Echo360, and fetching one changes no watching record in Catch-up.
+
 ## To verify on a real account
+
+- After "Fetch all transcripts", check Echo360 still shows those lectures as not viewed, and that Resume is where it was.
 
 - Open a lecture with captions, with the setting on; check Settings shows 1 lecture.
 - Note whether "Fetch transcript" works on a lecture not opened yet (media id in raw HTML).
