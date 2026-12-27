@@ -11,7 +11,7 @@ import { hours } from '../../share/words';
 import { actions, mutate } from '../../state/store';
 import { remainingNow } from '../insights/data';
 import InsightsView from '../insights/InsightsView';
-import { ForecastSummary } from '../plan/Forecast';
+import { PlanHeadline } from '../plan/Forecast';
 import { finishWords } from '../today/looks/words';
 import { damageOf, extrasOf, factsOf } from './damage';
 import DamageView from './DamageView';
@@ -85,7 +85,7 @@ describe('the page', () => {
   it('shows the same figures as Insights and Plan side by side', () => {
     const demo = demoState(T);
     const plan = buildPlan(demo, T);
-    render(<ForecastSummary plan={plan} state={demo} preview={false} />);
+    render(<PlanHeadline plan={plan} preview={false} dayLabel="Day 1" />);
     const forecast = document.body.textContent!;
     cleanup();
     render(<InsightsView />);

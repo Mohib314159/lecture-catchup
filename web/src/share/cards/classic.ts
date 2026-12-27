@@ -1,4 +1,4 @@
-/** The original look's pictures: a night sky with one star for every lecture, and not much said. */
+/** The original look's pictures: a star chart with one star for every lecture, and not much said. */
 import { block, clip, DISPLAY, seeded, setFont, wrap, fitPx, type Ctx, type Size, type TextStyle } from '../draw';
 import { ADDRESS, type DamageFacts } from '../types';
 import { hours, plural } from '../words';
@@ -120,6 +120,38 @@ function constellations(c: Ctx, mods: { label: string; left: number }[], sky: Bo
   return all;
 }
 
+/** A constellation in the shape of a recording nobody has started: the screen, the play button, and the bar with its
+ *  handle still at the beginning. In a box 1 wide and 0.7 high, in the order the stars are handed out. */
+const PLAYER: [number, number][] = [
+  [0.1, 0.585], // the handle
+  [0.41, 0.17], [0.41, 0.43], [0.63, 0.3], // play
+  [0.9, 0.57], // the end of the bar
+  [0.015, 0.02], [0.985, 0], [1, 0.69], [0, 0.7], // the screen
+];
+const PLAYER_LINES: [number, number][] = [[0, 4], [1, 2], [2, 3], [3, 1], [5, 6], [6, 7], [7, 8], [8, 5]];
+
+function player(c: Ctx, sky: Box, n: number, rnd: () => number) {
+  const w = Math.min(sky.w * 0.86, sky.h / 0.86);
+  const x = sky.x + (sky.w - w) / 2;
+  const y = sky.y + (sky.h - w * 0.7) / 2;
+  const at = PLAYER.slice(0, n).map(([a, b]) => ({ x: x + a * w, y: y + b * w }));
+  c.strokeStyle = 'rgb(169 157 255 / 0.5)';
+  c.lineWidth = 2.6;
+  for (const [i, j] of PLAYER_LINES) {
+    if (i >= at.length || j >= at.length) continue;
+    c.beginPath();
+    c.moveTo(at[i].x, at[i].y);
+    c.lineTo(at[j].x, at[j].y);
+    c.stroke();
+  }
+  // The other lectures are the rest of the sky.
+  for (const s of scatter(n - at.length, sky, rnd, at)) star(c, s, starSize(n, rnd) * 0.8, INK, 0.35 + rnd() * 0.45);
+  at.forEach((p, i) => star(c, p, i ? 8.5 : 13, i ? INK : ACCENT, 1));
+}
+
+/** Like the bear: there is a small one and a large one. */
+export const constellation = (lectures: number) => (lectures < 15 ? 'Backlog Minor' : 'Backlog Major');
+
 export function damage(c: Ctx, size: Size, f: DamageFacts) {
   const { w, h } = size;
   night(c, size);
@@ -130,41 +162,26 @@ export function damage(c: Ctx, size: Size, f: DamageFacts) {
   setFont(c, 31, plain);
   const rows = extra.map((l) => Math.min(2, wrap(c, l, wide).length));
   const need = rows.reduce((a, b) => a + b, 0) * 42 + (rows.length ? 12 : 0);
-  const base = h - 296 - need;
+  const base = h - 344 - need;
 
-  const sky = { x: M, y: M + 6, w: wide, h: base - 130 - M };
+  const sky = { x: M, y: M + 6, w: wide, h: base - 150 - M };
   const mods = d.modules?.filter((m) => m.left > 0) ?? [];
-  let first: Star;
-  if (mods.length) first = constellations(c, mods, sky, f.lectures, rnd)[0];
-  else {
-    const stars = scatter(f.lectures, sky, rnd);
-    // The one to start with sits where its words have room beside it.
-    const want = { x: sky.x + sky.w * 0.42, y: sky.y + sky.h * 0.58 };
-    first = stars.reduce((a, b) => ((a.x - want.x) ** 2 + (a.y - want.y) ** 2 <= (b.x - want.x) ** 2 + (b.y - want.y) ** 2 ? a : b));
-    setFont(c, 34, plain);
-    const clear = { x0: first.x - 26, x1: first.x + 60 + c.measureText('start with this one').width, y0: first.y - 34, y1: first.y + 34 };
-    for (const s of stars) {
-      if (s === first) continue;
-      // Words are never written over a star: one in the way moves up.
-      if (s.x > clear.x0 && s.x < clear.x1 && s.y > clear.y0 && s.y < clear.y1) s.y = clear.y0 - 12;
-      star(c, s, starSize(f.lectures, rnd), INK, 0.5 + rnd() * 0.5);
-    }
-    star(c, first, 11, ACCENT, 1);
-    c.fillStyle = ACCENT;
-    c.fillText('start with this one', first.x + 34, first.y + 11);
-  }
+  if (mods.length) constellations(c, mods, sky, f.lectures, rnd);
+  else player(c, sky, f.lectures, rnd);
 
   c.fillStyle = INK;
-  const text = `${plural(f.lectures, 'lecture')} behind.`;
-  setFont(c, fitPx(c, text, wide, bold, 92), bold);
-  c.fillText(text, M, base);
+  const name = constellation(f.lectures);
+  setFont(c, fitPx(c, name, wide, bold, 132), bold);
+  c.fillText(name, M - 4, base);
+  setFont(c, 50, { ...plain, weight: 700, track: -0.02 });
+  c.fillText(`${plural(f.lectures, 'lecture')}. Best viewed at 2\u00d7.`, M, base + 82);
   c.fillStyle = SOFT;
-  setFont(c, 41, plain);
-  c.fillText(`About ${hours(f.studyMin)} of work.`, M, base + 74);
-  c.fillText(f.caughtUp ? `All gone by ${f.caughtUp}, in theory.` : 'No end date yet.', M, base + 128);
+  setFont(c, 38, plain);
+  c.fillText(`About ${hours(f.studyMin)} of work.`, M, base + 144);
+  c.fillText(f.caughtUp ? `All gone by ${f.caughtUp}, in theory.` : 'No end date yet.', M, base + 194);
   setFont(c, 31, plain);
   c.fillStyle = QUIET;
-  let y = base + 188;
+  let y = base + 250;
   extra.forEach((l, i) => {
     block(c, l, M, y, wide, 42, 2);
     y += rows[i] * 42;
