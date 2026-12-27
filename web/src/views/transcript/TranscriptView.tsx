@@ -3,13 +3,15 @@
  * Everything here works on what is already on this device (docs/TRANSCRIPTS.md).
  */
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { ArrowLeft, ChevronDown, ChevronUp, Search } from 'lucide-react';
-import { findInText, paragraphsOf, searchCues, stampOf, transcriptKeyOf, type Lecture, type Module, type Paragraph, type Range } from '@core';
+import { ArrowLeft, ChevronDown, ChevronUp, Copy, Download, Search } from 'lucide-react';
+import { findInText, paragraphsOf, searchCues, stampOf, transcriptFileName, transcriptKeyOf, transcriptMarkdown, transcriptText, transcriptTxt, type Lecture, type Module, type Paragraph, type Range, type TranscriptHeading } from '@core';
 import { navigate, useRouteParam } from '../../router';
 import { useAppState } from '../../state/store';
 import { openLecture } from '../../state/workspace';
-import { useTranscripts, useTranscriptsLoaded } from '../../state/transcripts';
-import { EmptyState, ModuleDot } from '../../components/ui';
+import { copyTranscript, setTranscriptTimes, useTranscripts, useTranscriptsLoaded, useTranscriptTimes } from '../../state/transcripts';
+import { saveBlob } from '../../state/backup';
+import { toast } from '../../lib/toast';
+import { EmptyState, Menu, ModuleDot } from '../../components/ui';
 import { formatDate, formatMin } from '../../lib/format';
 import { cleanLectureTitle } from '../backlog/present';
 import NoTranscript from './NoTranscript';
@@ -136,11 +138,46 @@ function Reader({ lecture: l, module: m }: { lecture: Lecture; module: Module })
                 <ChevronDown size={16} />
               </button>
             </div>
+            <Actions paras={paras} heading={{ title, module: m.name }} />
           </Bar>
           <Text paras={paras} ranges={found.ranges} current={current} innerRef={text} onTime={l.url ? (sec) => openLecture(l.id, sec) : undefined} />
         </>
       )}
     </Page>
+  );
+}
+
+/** Copy and download the whole thing. "Times" applies to both, and to copying a selection. */
+function Actions({ paras, heading }: { paras: Paragraph[]; heading: TranscriptHeading }) {
+  const times = useTranscriptTimes();
+  const download = (ext: 'txt' | 'md') => {
+    const file = transcriptFileName(heading.title, ext);
+    saveBlob(file, ext === 'md' ? transcriptMarkdown(heading, paras, times) : transcriptTxt(heading, paras, times), ext === 'md' ? 'text/markdown' : 'text/plain');
+    toast(`Saved ${file} to your downloads`);
+  };
+  return (
+    <div className="flex w-full flex-wrap items-center gap-2">
+      <button type="button" className="btn" onClick={() => void copyTranscript(transcriptText(paras, times))}>
+        <Copy size={16} strokeWidth={1.75} /> Copy
+      </button>
+      <label className="flex h-9 cursor-pointer items-center gap-2 px-2 text-sm text-ink-2" title="Keep the times in copied and downloaded text">
+        <input type="checkbox" role="switch" className="h-4 w-4 accent-accent" checked={times} onChange={(e) => setTranscriptTimes(e.target.checked)} />
+        Times
+      </label>
+      <Menu
+        label="Download"
+        align="left"
+        trigger={
+          <>
+            <Download size={16} strokeWidth={1.75} /> Download
+          </>
+        }
+        items={[
+          { label: 'Text file (.txt)', onSelect: () => download('txt') },
+          { label: 'Markdown (.md)', onSelect: () => download('md') },
+        ]}
+      />
+    </div>
   );
 }
 

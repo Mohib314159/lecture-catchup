@@ -8,7 +8,10 @@ import {
   TranscriptIndex,
   idbTranscriptStore,
   memoryTranscriptStore,
+  paragraphsOf,
   prefsOf,
+  transcriptKeyOf,
+  transcriptText,
   type Lecture,
   type TranscriptFetchReply,
   type TranscriptRecord,
@@ -16,6 +19,8 @@ import {
 } from '@core';
 import { getState, isExtension, mutate, useAppState } from './store';
 import { sendToWorker } from './workspace';
+import { copyText } from './assistant/handoff';
+import { navigate } from '../router';
 import { toast } from '../lib/toast';
 
 let store: TranscriptStore | null = null;
@@ -140,6 +145,27 @@ const MESSAGES: Record<TranscriptFetchReply['status'], string> = {
   error: 'Could not fetch the transcript. Open the lecture and try again',
   off: 'Saving transcripts is turned off in Settings',
 };
+
+export const sizeWords = (text: string): string => {
+  const n = text.split(/\s+/).filter(Boolean).length;
+  return `${n.toLocaleString('en-GB')} ${n === 1 ? 'word' : 'words'}`;
+};
+
+/** Put some of a transcript on the clipboard and say what happened. */
+export async function copyTranscript(text: string): Promise<boolean> {
+  const ok = await copyText(text);
+  toast(ok ? `Copied ${sizeWords(text)}` : 'Copying was blocked by the browser');
+  return ok;
+}
+
+/** "Copy full transcript" in a lecture's menu. With none saved it offers the page, which can fetch it. */
+export async function copyFullTranscript(lectureId: string): Promise<void> {
+  const l = getState().lectures.find((x) => x.id === lectureId);
+  const key = l && transcriptKeyOf(l);
+  const rec = key ? (await savedTranscripts()).get(key) : undefined;
+  if (rec?.status === 'ok') await copyTranscript(transcriptText(paragraphsOf(rec.cues), prefsOf(getState()).transcripts?.times === true));
+  else toast(rec ? 'No transcript available for this lecture' : 'No transcript saved yet', { label: 'View', run: () => navigate('transcript', lectureId) });
+}
 
 /** The explicit "Fetch transcript" on one lecture. */
 export async function fetchTranscript(lectureId: string): Promise<TranscriptFetchReply['status'] | undefined> {
