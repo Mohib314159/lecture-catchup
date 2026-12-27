@@ -15,6 +15,7 @@ import { EmptyState, Menu, ModuleDot } from '../../components/ui';
 import { formatDate, formatMin } from '../../lib/format';
 import { cleanLectureTitle } from '../backlog/present';
 import NoTranscript from './NoTranscript';
+import SelectionBar from './SelectionBar';
 
 export default function TranscriptView() {
   const id = useRouteParam();
@@ -141,6 +142,7 @@ function Reader({ lecture: l, module: m }: { lecture: Lecture; module: Module })
             <Actions paras={paras} heading={{ title, module: m.name }} />
           </Bar>
           <Text paras={paras} ranges={found.ranges} current={current} innerRef={text} onTime={l.url ? (sec) => openLecture(l.id, sec) : undefined} />
+          <SelectionBar container={text} paras={paras} />
         </>
       )}
     </Page>

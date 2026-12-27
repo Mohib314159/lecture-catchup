@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { memoryTranscriptStore, transcriptKeyOf } from '@core';
 import TranscriptView from './TranscriptView';
 import { actions, getState, mutate } from '../../state/store';
@@ -73,6 +73,21 @@ describe('transcript page', () => {
     expect(await read(files[0].blob)).toContain('[12:34] Then the quuxoid');
     expect(await read(files[1].blob)).toContain('**12:34** Then the quuxoid');
     click.mockRestore();
+    setTranscriptTimes(false);
+  });
+
+  it('copies a selected passage, timed by where it starts', async () => {
+    const copied: string[] = [];
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (t: string) => void copied.push(t) } });
+    setTranscriptTimes(true);
+    const { container } = render(<TranscriptView />);
+    await waitFor(() => screen.getByText('12:34'));
+    const [a, b] = [...container.querySelectorAll('[data-p]')].map((p) => p.firstChild!);
+    window.getSelection()!.setBaseAndExtent(a, 6, b, 8);
+    fireEvent(document, new Event('selectionchange'));
+    const bar = await waitFor(() => screen.getByRole('toolbar', { name: 'Selected text' }));
+    fireEvent.click(within(bar).getByRole('button', { name: 'Copy' }));
+    await waitFor(() => expect(copied).toEqual(['[0:05] we bound the sum.\n[12:34] Then the']));
     setTranscriptTimes(false);
   });
 
