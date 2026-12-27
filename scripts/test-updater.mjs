@@ -232,9 +232,13 @@ async function ps(command) {
   return out.trim();
 }
 /** Double-click a shortcut. Windows then starts it with nothing attached: a console given an empty input closes at once. */
-const openShortcut = (path) => ps(`Start-Process -FilePath '${path}'`);
+function openShortcut(path) {
+  return ps(`Start-Process -FilePath '${path}'`);
+}
 /** The updater's own processes, not the ones asking. */
-const updaters = () => ps("(Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -ne $PID -and $_.Name -match '^(powershell|conhost)' -and $_.CommandLine -like '*-File*catch-up-update.ps1*' } | ForEach-Object { \"$($_.ProcessId) $($_.CommandLine)\" }) -join '; '");
+function updaters() {
+  return ps("(Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -ne $PID -and $_.Name -match '^(powershell|conhost)' -and $_.CommandLine -like '*-File*catch-up-update.ps1*' } | ForEach-Object { \"$($_.ProcessId) $($_.CommandLine)\" }) -join '; '");
+}
 /** Press a button in the updater's window, as a person would. */
 function pressIn(button) {
   return ps(`Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes; $E=[Windows.Automation.AutomationElement]; $by={ param($n) New-Object Windows.Automation.PropertyCondition($E::NameProperty, $n) }; $w=$E::RootElement.FindFirst('Children', (& $by 'Update Catch-up')); if ($w) { $b=$w.FindFirst('Descendants', (& $by "${button}")); if ($b) { $b.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); 'pressed' } }`);
