@@ -282,6 +282,11 @@ export class SearchIndex {
     return { docs: this.docs.size, byType };
   }
 
+  /** How many documents contain a term. */
+  spread(term: string): number {
+    return this.post.get(term)?.size ?? 0;
+  }
+
   /** Add or replace a document. Unchanged documents are skipped. */
   add(doc: SearchDoc): void {
     const f = { title: clean(doc.title), body: clean(doc.body), text: clean(doc.text) };

@@ -30,6 +30,7 @@ export * from './history';
 export * from './academic-year';
 export * from './question-extract';
 export * from './notes-match';
+export * from './notes-places';
 export * from './revisit';
 export * from './transcripts';
 export * from './answer';
