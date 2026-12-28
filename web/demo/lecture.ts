@@ -7,11 +7,12 @@ import './demo.css';
 import './lecture.css';
 import { lectureForLesson, nextLectureInModule, nextPlannedTask, sheetForLecture } from '../../core/src/next';
 import { today } from '../../core/src/dates';
+import { idbTranscriptStore } from '../../core/src/transcript-store';
 import { STORAGE_KEYS, type AppState } from '../../core/src/types';
-import { MSG_ASSISTANT_HANDOFF, MSG_NAV, MSG_OPEN_DASHBOARD, MSG_TRANSCRIPT_HAVE, MSG_TRANSCRIPT_OPEN, MSG_TRANSCRIPT_READ } from '../../core/src/messages';
+import { MSG_ASSISTANT_HANDOFF, MSG_NAV, MSG_OPEN_DASHBOARD, MSG_SEEK, MSG_TRANSCRIPT_HAVE, MSG_TRANSCRIPT_OPEN, MSG_TRANSCRIPT_READ } from '../../core/src/messages';
 import { lessonIdFromUrl } from '../../extension/src/echo/watch-tracker';
 import { demoNotice, showBar, showForeignData } from './bar';
-import { installChrome } from './chrome';
+import { installChrome, tellPlayer } from './chrome';
 import { demoBase, lectureHref } from './links';
 import { inspect, seed } from './seed';
 
@@ -25,6 +26,7 @@ async function boot() {
   showBar(base);
 
   const lessonId = lessonIdFromUrl(location.href) ?? '';
+  const transcripts = idbTranscriptStore();
   const state = (): AppState => JSON.parse(localStorage.getItem(STORAGE_KEYS.state)!);
   const lecture = lectureForLesson(state(), lessonId);
   const module = state().modules.find((m) => m.id === lecture?.moduleId);
@@ -65,8 +67,9 @@ async function boot() {
       demoNotice('Needs the installed extension to open ChatGPT beside the player. The frame is on your clipboard.');
       return { ok: false, reason: 'no-window' };
     }
-    if (msg?.type === MSG_TRANSCRIPT_HAVE) return { enabled: false, have: false };
-    if (msg?.type === MSG_TRANSCRIPT_READ) return { status: 'missing' };
+    // Nothing to fetch from here: the transcripts there are were put in with the made-up data.
+    if (msg?.type === MSG_TRANSCRIPT_HAVE) return { enabled: true, have: true };
+    if (msg?.type === MSG_TRANSCRIPT_READ) return transcripts.get(lessonId).then((t) => t ?? { status: 'missing' });
     if (msg?.type === MSG_TRANSCRIPT_OPEN) {
       const l = lectureForLesson(state(), lessonId);
       return l ? go(`#/transcript/${l.id}`) : { ok: false };
@@ -82,6 +85,9 @@ async function boot() {
   await import('../../extension/src/speed/injector');
   await import('../../extension/src/speed/content');
   await import('../../extension/src/echo/lesson-content');
+  // Opened at a moment, from a transcript, a bookmark or a note.
+  const at = /^#t=(\d+)$/.exec(location.hash);
+  if (at) tellPlayer({ type: MSG_SEEK, lessonId, sec: Number(at[1]) });
 
   const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
   const time = document.getElementById('player-controls')!;

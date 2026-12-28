@@ -1,12 +1,15 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from 'vitest';
 import { classifyOpen, demoBase, lectureHref } from './links';
-import { adoptCaptures, inspect, MARK_KEY, RESET_KEY, startState, startWatch } from './seed';
+import { adoptCaptures, inspect, MARK_KEY, RESET_KEY, startState, startWatch, VERSION } from './seed';
+import { classesOn, recordingOf } from '../../core/src/ics';
+import { comebackOf } from '../src/views/damage/comeback';
+import { startTranscripts } from './transcripts';
 import { lessonIdFromUrl } from '../../extension/src/echo/watch-tracker';
 
 const base = 'https://example.github.io/lecture-catchup/';
 const day = '2026-03-02';
-const mark = () => localStorage.setItem(MARK_KEY, JSON.stringify({ v: 1, day, base }));
+const mark = () => localStorage.setItem(MARK_KEY, JSON.stringify({ v: VERSION, day, base }));
 
 beforeEach(() => {
   localStorage.clear();
@@ -49,6 +52,37 @@ describe('demo storage', () => {
   it('gives the half-watched lecture a player record to resume from', () => {
     const state = startState(base, day);
     expect(Object.values(startWatch(state, base, `${day}T09:00:00Z`)).map((r) => r.positionSec)).toEqual([1260]);
+  });
+  it('has something to show on the pages that need more than lectures', () => {
+    const now = new Date(`${day}T13:30:00`);
+    const state = startState(base, day, now);
+    // Exam priorities: every question was read, with its marks, and has a lecture.
+    const papers = Object.values(state.exams!).flatMap((e) => e.papers);
+    expect(papers).toHaveLength(5);
+    for (const p of papers) {
+      expect(p.questions.reduce((a, q) => a + (q.marks ?? 0), 0)).toBe(100);
+      expect(p.questions.every((q) => Object.keys(q.lectures).length > 0)).toBe(true);
+    }
+    // The comeback card: a real day to compare with, and fewer lectures left since.
+    const c = comebackOf(state, day)!;
+    expect(c.now).toBeLessThan(c.from.left);
+    // Recordings are never later than now, in order, and today's class finds its own.
+    for (const m of state.modules) {
+      const at = state.lectures.filter((l) => l.moduleId === m.id).map((l) => l.recordedAt!);
+      expect(at).toEqual([...at].sort());
+      expect(new Date(at.at(-1)!) < now).toBe(true);
+    }
+    const classes = classesOn(state.calendars, day);
+    expect(classes.map((x) => x.type)).toContain('lecture');
+    expect(recordingOf(state, classes[0])?.id).toBe('demo-m1-l30');
+  });
+  it('has transcripts for lectures that exist, in time order and inside the recording', () => {
+    const ids = new Set(startState(base, day).lectures.map((l) => l.echoLessonId));
+    for (const t of startTranscripts(day)) {
+      expect(ids.has(t.lessonId)).toBe(true);
+      t.cues.forEach((c, i) => expect(c.start).toBeGreaterThanOrEqual(t.cues[i - 1]?.end ?? 0));
+      expect(t.cues.at(-1)!.end).toBeLessThan(3000);
+    }
   });
   it('brings player bookmarks into the dashboard', () => {
     localStorage.setItem('lc:state', JSON.stringify(startState(base, day)));

@@ -59,10 +59,16 @@ if (typeof window !== 'undefined') {
   });
 }
 
+const ID = 'catch-up-demo';
+type Receiver = (msg: unknown, sender: { id: string }, reply: () => void) => unknown;
+const receivers: Receiver[] = [];
+/** A message from the service worker to the player scripts. */
+export const tellPlayer = (msg: unknown) => receivers.forEach((l) => l(msg, { id: ID }, () => undefined));
+
 /** Installs window.chrome for the player scripts. `answer` plays the service worker. */
 export function installChrome(answer: (msg: any) => unknown): void {
   const runtime = {
-    id: 'catch-up-demo',
+    id: ID,
     lastError: undefined,
     sendMessage(msg: unknown, callback?: (reply: unknown) => void): Promise<unknown> {
       const reply = Promise.resolve().then(() => answer(msg));
@@ -71,7 +77,7 @@ export function installChrome(answer: (msg: any) => unknown): void {
     },
     // The speed control adds a script tag for its page-world half; here that half is already bundled.
     getURL: () => 'data:text/javascript,',
-    onMessage: { addListener: () => undefined, removeListener: () => undefined },
+    onMessage: { addListener: (l: Receiver) => void receivers.push(l), removeListener: () => undefined },
   };
   Object.defineProperty(window, 'chrome', { configurable: true, value: { runtime, storage } });
 }

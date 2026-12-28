@@ -5,14 +5,21 @@
 import { DEMO_ID_PREFIX, DEMO_RESOURCES, DEMO_SHEET_ID, demoState } from '../../core/src/demo';
 import { today as todayISO } from '../../core/src/dates';
 import { mergeCaptures } from '../../core/src/captures';
+import { prefsOf } from '../../core/src/migrate';
 import { LIBRARY_DB, STORAGE_KEYS, type AppState, type EchoWatchRecord, type LibrarySnapshot } from '../../core/src/types';
+import { recomputeBusy } from '../../core/src/ics';
+import { idbTranscriptStore, TRANSCRIPTS_DB } from '../../core/src/transcript-store';
 import { idbFileStore } from '../src/lib/idb';
 import { lectureHref, lessonIdOf } from './links';
+import { startExams } from './papers';
+import { codeOf, recordedDates, startCalendar } from './timetable';
+import { startTranscripts } from './transcripts';
 
 export const MARK_KEY = 'lcdemo:seed';
 export const RESET_KEY = 'lcdemo:reset';
-const VERSION = 1;
-const DATABASES = [LIBRARY_DB.name, 'lc-assistant'];
+/** Raise it when the start state changes, so a tab from an older demo starts again. */
+export const VERSION = 2;
+const DATABASES = [LIBRARY_DB.name, 'lc-assistant', TRANSCRIPTS_DB.name];
 /** Everything the product and this demo write to web storage. */
 const OURS = /^(lc[:-]|lcdemo:|speed_echo360$)/;
 
@@ -67,7 +74,7 @@ function deleteDatabase(name: string): Promise<void> {
   });
 }
 
-export function startState(base: string, day = todayISO()): AppState {
+export function startState(base: string, day = todayISO(), now = new Date()): AppState {
   const state = demoState(day, {
     lectureUrl: (l) => lectureHref(l.id, base),
     lessonId: (l) => lessonIdOf(l.id),
@@ -75,11 +82,24 @@ export function startState(base: string, day = todayISO()): AppState {
   const sheet = state.sheets.find((s) => s.id === DEMO_SHEET_ID)!;
   sheet.resourceId = DEMO_RESOURCES[0].id;
   sheet.resourceLink = 'manual';
-  return state;
+
+  const modules = state.modules.map((m) => ({ ...m, code: codeOf(m.id) }));
+  const calendars = [startCalendar(state, day)];
+  return {
+    ...state,
+    modules,
+    lectures: recordedDates(state.lectures, now, day),
+    exams: startExams(state.lectures),
+    calendars,
+    // Watching from the recordings, so only the seminars take study time.
+    availability: { ...state.availability, busy: recomputeBusy(calendars, undefined, day, true) },
+    prefs: { ...prefsOf(state), workFromHome: true, transcripts: { save: true } },
+  };
 }
 
 export function startLibrary(pdfs: typeof __DEMO_PDFS__, now: string): LibrarySnapshot {
   const resources: LibrarySnapshot['resources'] = {};
+  const earlier = (hours: number) => new Date(Date.parse(now) - hours * 3600_000).toISOString();
   DEMO_RESOURCES.forEach((r, i) => {
     const pdf = pdfs.find((p) => p.file === r.file)!;
     resources[r.id] = {
@@ -95,7 +115,8 @@ export function startLibrary(pdfs: typeof __DEMO_PDFS__, now: string): LibrarySn
       mimeType: 'application/pdf',
       week: r.week,
       position: i,
-      firstSeenAt: now,
+      // The solutions came out yesterday, so the Inbox has something new in it.
+      firstSeenAt: earlier(r.kind === 'solutions' ? 20 : 200),
       lastSeenAt: now,
       cached: { hash: pdf.hash, size: pdf.size, mimeType: 'application/pdf', cachedAt: now },
     };
@@ -138,6 +159,8 @@ export async function seed(base: string, pdfs: typeof __DEMO_PDFS__): Promise<vo
   localStorage.setItem(STORAGE_KEYS.watch, JSON.stringify(startWatch(state, base, now)));
   localStorage.setItem(STORAGE_KEYS.library, JSON.stringify(startLibrary(pdfs, now)));
   localStorage.setItem('lc:welcomeSeen', '1');
+  const transcripts = idbTranscriptStore();
+  await Promise.all(startTranscripts(now).map((t) => transcripts.put(t)));
 }
 
 /** The three PDFs into the library's offline store, as if they had been downloaded. */

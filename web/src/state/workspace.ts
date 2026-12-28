@@ -86,13 +86,17 @@ function openPlain(url: string): void {
   else window.open(url, '_blank', 'noopener,noreferrer');
 }
 
+/** The public demo has no extension to pass the moment on, so its own lecture page takes it from the address. */
+let addressAt = (url: string, _sec?: number): string => url;
+export const withMomentInAddress = (): void => void (addressAt = (url, sec) => (sec === undefined ? url : `${url}#t=${Math.floor(sec)}`));
+
 /** Open a lecture's recording in the study window (fallback: new tab). `seekSec` jumps to that moment. */
 export function openLecture(lectureId: string, seekSec?: number): void {
   const l = getState().lectures.find((x) => x.id === lectureId);
   if (!l?.url) return;
   const url = l.url;
   if (!isExtension) {
-    openPlain(url);
+    openPlain(addressAt(url, seekSec));
     return;
   }
   const seek = seekSec !== undefined ? { seekSec: Math.max(0, seekSec) } : {};

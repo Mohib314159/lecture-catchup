@@ -40,6 +40,7 @@ async function boot() {
   if (first) await pdfs();
   // There is nothing to connect to here, so the first screens skip that step.
   (await import('../src/state/onboarding')).withoutConnecting();
+  (await import('../src/state/workspace')).withMomentInAddress();
   await import('../src/main');
   showBar(base);
   if (!first) void pdfs();

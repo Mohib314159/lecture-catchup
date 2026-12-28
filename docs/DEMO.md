@@ -64,6 +64,9 @@ demo shows a message and changes nothing.
 Product code, unchanged:
 
 - The dashboard: every screen, the planner, the sheet workspace, PDF viewing, question detection and timing.
+- Reading the past papers: the questions, their marks and which lecture each is about are worked out by the same code
+  that reads a PDF, so it can pick a wrong lecture here as well.
+- The timetable: a made-up calendar file, read by the calendar import.
 - On lecture pages, the extension's content scripts: speed control, watch tracking, resume, intro skip, the
   study panel and its Ask card.
 - The bridge the extension uses to report watched lectures to a hosted copy of the dashboard.
@@ -71,13 +74,18 @@ Product code, unchanged:
 Stood in by the demo (all in `web/demo`):
 
 - The extension APIs those scripts call. Storage is this site's `localStorage`; the service worker's job of
-  opening the next lecture or going back is a small function.
+  opening the next lecture, going back or jumping to a moment is a small function.
 - The lecture page. A plain video with speed buttons takes the place of the Echo360 player.
 - The files "downloaded from Moodle": three PDFs placed in the browser's offline store on first visit.
+- The transcripts "fetched from Echo360": four, placed in the transcript store on first visit.
 
-Synthetic: the modules, lectures, sheets, study history, notes, the three PDFs and the one video that every
-lecture plays. All of it is in `core/src/demo.ts` and `demo/fixtures`. No real course, person or university
-material. Dates are set relative to the day you open it.
+Synthetic: the modules, lectures, sheets, study history, notes, timetable, transcripts, past papers, the three PDFs
+and the one video that every lecture plays. The transcript of Compactness I follows that video's slides. All of it
+is in `core/src/demo.ts`, `demo/fixtures` and `web/demo` (`transcripts.ts`, `papers.ts`, `timetable.ts`). No real
+course, person or university material. Dates are set relative to the day you open it.
+
+The build also makes two pages of their own: `privacy.html`, and `cooked/` ("How cooked are you?") when
+`vite.cooked.config.ts` is built after it.
 
 Needs the installed extension, and says so: Moodle and Echo360 sync, the desktop launcher and the ChatGPT
 window.
