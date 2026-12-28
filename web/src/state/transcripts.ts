@@ -170,6 +170,7 @@ export async function copyFullTranscript(lectureId: string): Promise<void> {
 
 /** The explicit "Fetch transcript" on one lecture. */
 export async function fetchTranscript(lectureId: string): Promise<TranscriptFetchReply['status'] | undefined> {
+  if (STORE_EDITION) return undefined;
   const state = getState();
   const lecture = state.lectures.find((l) => l.id === lectureId);
   if (!lecture?.url || !isExtension) return undefined;

@@ -7,6 +7,7 @@
  * Service worker for handling communication between popup and content scripts
  */
 import { installWorkspace } from './router';
+import { speedStore } from '../lib/speed-store';
 
 // Workspace listeners (app/study/helper windows, navigation, background sites). Registered first,
 // at the top level, so MV3 delivers events that woke the worker.
@@ -36,7 +37,7 @@ chrome.runtime.onInstalled.addListener((d) => {
 
 chrome.runtime.onInstalled.addListener(async (_details: chrome.runtime.InstalledDetails) => {
   try {
-    const all = await chrome.storage.sync.get(null);
+    const all = await speedStore().get(null);
 
     const legacyKeys = Object.keys(all).filter(
       k => k.startsWith('speed_') && k !== 'speed_echo360'
@@ -47,7 +48,7 @@ chrome.runtime.onInstalled.addListener(async (_details: chrome.runtime.Installed
     if (canonicalAlreadyPresent) {
       if (legacyKeys.length > 0) {
         console.log(`[Catch-up] Removing ${legacyKeys.length} stale legacy speed key(s).`);
-        await chrome.storage.sync.remove(legacyKeys);
+        await speedStore().remove(legacyKeys);
       }
       return;
     }
@@ -72,8 +73,8 @@ chrome.runtime.onInstalled.addListener(async (_details: chrome.runtime.Installed
       `selected ${winner.value} from ${winner.key}.`
     );
 
-    await chrome.storage.sync.set({ 'speed_echo360': winner.value });
-    await chrome.storage.sync.remove(legacyKeys);
+    await speedStore().set({ 'speed_echo360': winner.value });
+    await speedStore().remove(legacyKeys);
   } catch (err) {
     console.warn('[Catch-up] Migration failed:', err);
   }

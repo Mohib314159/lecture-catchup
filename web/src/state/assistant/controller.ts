@@ -179,6 +179,7 @@ export async function sendMessage(input: SendInput, provider: AssistantProvider,
     attachments: input.attachments,
     resumeUrl: input.fresh ? undefined : getThread(key)?.chatUrl,
     fresh: input.fresh,
+    threadKey: key,
     pageImage: input.pageImage,
   };
 

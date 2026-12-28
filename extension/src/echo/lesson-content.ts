@@ -12,6 +12,7 @@
  */
 // Relative core import (not @core) so vitest resolves it.
 import { STORAGE_KEYS } from '../../../core/src/types';
+import { STORE_EDITION } from '../../../core/src/edition';
 import type { AppState, EchoWatchRecord, WatchEvent } from '@core';
 import { getTabUrl, send } from '../lib/messages';
 import {
@@ -525,7 +526,7 @@ function init(): void {
   if (window.__lcLessonTracker) return;
   window.__lcLessonTracker = true;
   void loadStored();
-  installTranscripts(send);
+  if (!STORE_EDITION) installTranscripts(send);
   try {
     chrome.storage.onChanged.addListener(onStorageChanged);
   } catch {

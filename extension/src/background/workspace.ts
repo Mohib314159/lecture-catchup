@@ -15,6 +15,7 @@ import { isLoginUrl, samePage } from './validate';
 import { planAppReturn } from './app-return';
 import { MSG_APP_NAVIGATE } from '../../../core/src/messages';
 import { within } from '../../../core/src/limit';
+import { STORE_EDITION } from '../../../core/src/edition';
 
 export const APP_PATH = 'app/index.html';
 export const appUrl = (): string => chrome.runtime.getURL(APP_PATH);
@@ -243,6 +244,12 @@ export async function openStudy(reg: WorkspaceRegistry, url: string, lectureId: 
 
 async function createHelperWindow(urls: string[]): Promise<chrome.windows.Window> {
   const list = urls.length ? urls : ['about:blank'];
+  if (STORE_EDITION) {
+    // Never a window that nobody can see: it is there because Sign in was pressed, and closes when that is done.
+    const shown = await chrome.windows.create({ url: list, type: 'popup', focused: true, ...WORK_SIZE });
+    if (shown?.id === undefined) throw new Error('sign-in window was not created');
+    return shown;
+  }
   let w: chrome.windows.Window | undefined;
   try {
     w = await chrome.windows.create({ url: list, type: 'normal', state: 'minimized', focused: false });
@@ -341,6 +348,10 @@ export function openMoodleHelper(url: string): Promise<ManagedRef & { hidden: bo
         const hidden = win.state === 'minimized';
         const onMoodle = !!tab.url && new URL(tab.url).hostname === new URL(url).hostname && !isLoginUrl(tab.url);
         if (hidden || !onMoodle) await chrome.tabs.update(existing.tabId, { url });
+        if (STORE_EDITION) {
+          await showHelperForUser(existing); // Sign in was pressed again: the same window, in front
+          return { ...existing, hidden: true };
+        }
         return { ...existing, hidden };
       }
       delete reg.tabs.moodle;
@@ -364,6 +375,7 @@ export async function showHelperForUser(ref: ManagedRef): Promise<void> {
 /** Put a helper window we showed for sign-in back to minimised. */
 export async function hideHelper(ref: ManagedRef): Promise<void> {
   shownOnPurpose.delete(ref.windowId);
+  if (STORE_EDITION) return void (await chrome.windows.remove(ref.windowId).catch(() => undefined));
   await minimizeWindow(ref.windowId).catch(() => undefined);
 }
 

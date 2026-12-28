@@ -1,4 +1,5 @@
 /** Top of Settings: which one is running, whether it is the newest, and how it gets updated. */
+import { STORE_EDITION } from '@core';
 import { restartCatchUp, useRunning, type Running } from '../../../state/restart';
 import { isExtension } from '../../../state/store';
 
@@ -15,7 +16,7 @@ const STALE_MS = 3 * 86_400_000;
 /** What to say about updates. Never "newest" unless GitHub was asked and answered lately. Pure. */
 export function updateLine(r: Running, now: number): string {
   if (r.onDisk) return `Version ${r.onDisk} is in place and starts with a restart.`;
-  if (r.store) return 'Your browser updates this copy by itself.';
+  if (STORE_EDITION || r.store) return 'Your browser updates this copy by itself.';
   const u = r.updater;
   if (!u) return 'Automatic updates are not set up here. In the Catch-up folder, open windows and double-click "Set up updates".';
   if (u.failed) return `Version ${u.failed.version} could not be installed: ${u.failed.message || 'no reason given'} Open Update Catch-up on your desktop to try again.`;

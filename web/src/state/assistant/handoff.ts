@@ -5,7 +5,7 @@
  * ChatGPT, nothing is sent for the user, no token or cookie is touched. Approved files are offered as
  * files to save or drag; they are never uploaded by Catch-up.
  */
-import { MSG_ASSISTANT_WINDOW, type AssistantWindowReply } from '@core';
+import { MSG_ASSISTANT_WINDOW, STORE_EDITION, type AssistantWindowReply } from '@core';
 import { isExtension } from '../store';
 import { sendToWorkerDetailed } from '../workspace';
 import { getResourceBlob } from '../library';
@@ -111,6 +111,18 @@ export interface HandoffSettings {
   dock: 'side' | 'float';
 }
 
+/**
+ * The store copy cannot see which chat the ChatGPT window shows. It keeps the page as it is for more on the question it
+ * was last opened for (everything is in the copied text each time, so nothing depends on it), and starts a new chat otherwise.
+ */
+let lastThread: string | undefined;
+export function chatPageFor(req: Pick<ProviderRequest, 'fresh' | 'resumeUrl' | 'threadKey'>, store = STORE_EDITION): string | undefined {
+  const same = store && !req.fresh && !!req.threadKey && req.threadKey === lastThread;
+  lastThread = req.threadKey;
+  if (same) return undefined;
+  return req.fresh || !req.resumeUrl ? CHATGPT_HOME : req.resumeUrl;
+}
+
 export function createHandoffProvider(getSettings: () => HandoffSettings, deps: WindowDeps & { copy?: (t: string) => Promise<boolean>; render?: (resourceId: string, page: number) => Promise<Blob> } = {}): AssistantProvider {
   return {
     id: 'handoff',
@@ -123,7 +135,7 @@ export function createHandoffProvider(getSettings: () => HandoffSettings, deps: 
         ? await copyPromptWithImage(req.handoffText, req.pageImage, deps)
         : { copied: await (deps.copy ?? copyText)(req.handoffText), withImage: false };
       if (target === 'desktop') return { kind: 'handoff', target, copied, opened: false, withImage };
-      const url = req.fresh || !req.resumeUrl ? CHATGPT_HOME : req.resumeUrl;
+      const url = chatPageFor(req);
       const res = await openChatWindow({ url, dock }, deps).catch(() => ({ ok: false, open: false }) as AssistantWindowReply);
       return { kind: 'handoff', target, copied, opened: res.ok, withImage };
     },

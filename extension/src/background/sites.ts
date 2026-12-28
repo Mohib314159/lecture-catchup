@@ -12,12 +12,16 @@ import { STORAGE_KEYS, type EchoSectionSnapshot, type MoodleSnapshot, type Sourc
 import { initialStatus, mergeSourceStatus, reduceSource, statusFromStore, SYNC_STATUS_LOCK, type MachineStatus } from '../../../core/src/syncstate';
 import type { WorkspaceReply } from '@core/messages';
 import { within } from '../../../core/src/limit';
+import { STORE_EDITION } from '../../../core/src/edition';
 import { addHelperTabs, appUrl, closeRefreshTab, openRefreshTab, readPrefs, readState, tidyHelper, withRegistry } from './workspace';
 import { ownedTabIds } from './registry';
 import { courseOfLinks, gatherRefreshTargets, undiscoveredLinks, type RefreshTarget } from './sections';
 import { moodleSession, MOODLE_HOME } from './moodle-session';
 import type { MoodleSessionReply } from '../../../core/src/messages';
 import { classifySiteUrl, echoSectionIdFromUrl, isLoginUrl, refreshableUrl, type SiteKey } from './validate';
+
+/** What the store copy answers here, whoever asks: it opens no pages by itself. */
+export const NOT_BY_ITSELF: WorkspaceReply = { ok: true, skipped: true, reason: 'store' };
 
 export { MOODLE_HOME };
 export const ECHO_HOME = 'https://echo360.org.uk/';
@@ -166,6 +170,7 @@ let preparing: Promise<WorkspaceReply> | null = null;
 
 /** Keep Moodle and Echo360 signed in with as little visible clutter as possible. */
 export function prepareSites(force = false): Promise<WorkspaceReply> {
+  if (STORE_EDITION) return Promise.resolve(NOT_BY_ITSELF);
   if (preparing && !force) return preparing;
   // A forced check ("Check sign-in") runs after any check already under way, so its answer is fresh.
   const after = preparing ? preparing.then(() => undefined, () => undefined) : Promise.resolve();
@@ -465,6 +470,7 @@ async function runJob(j: Job, full: boolean): Promise<void> {
  * Requests that arrive while a job runs are added to it.
  */
 export async function echoRefresh(sectionUrls: string[] | undefined, force = false): Promise<WorkspaceReply & { total?: number; queued?: boolean }> {
+  if (STORE_EDITION) return NOT_BY_ITSELF;
   const meta = await readMeta();
   const now = Date.now();
   const full = !sectionUrls;
@@ -556,8 +562,10 @@ export function echoRefreshIdle(): Promise<void> {
  * "signed out" state (the app shows it as a Sign in prompt).
  */
 export function installSignInWatcher(): void {
-  chrome.storage.onChanged.addListener(noteParse);
-  installDiscoveryWatcher();
+  if (!STORE_EDITION) {
+    chrome.storage.onChanged.addListener(noteParse);
+    installDiscoveryWatcher();
+  }
   chrome.tabs.onUpdated.addListener((tabId, info, tab) => {
     if (info.status !== 'complete' || !tab.url) return;
     const site: SiteKey | undefined = classifySiteUrl(tab.url, 'moodle') === 'signed-in' ? 'moodle' : classifySiteUrl(tab.url, 'echo') === 'signed-in' ? 'echo' : undefined;

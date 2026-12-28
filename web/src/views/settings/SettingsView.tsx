@@ -247,7 +247,7 @@ export function AvailabilitySection() {
   );
 }
 
-const STEPS = [
+const STEPS: ReactNode[] = STORE_EDITION ? [] : [
   <>Download or clone the repo and run <code className="font-mono text-ink">npm run install:all && npm run build</code>. If the GitHub release has an extension zip, download and unzip that instead.</>,
   <>Open <code className="font-mono text-ink">chrome://extensions</code>, turn on Developer mode, choose Load unpacked and select the <code className="font-mono text-ink">extension/dist</code> folder.</>,
   <>Click the extension icon, then Open dashboard.</>,
@@ -256,6 +256,7 @@ const STEPS = [
 ];
 
 function Steps() {
+  if (STORE_EDITION) return null;
   return (
     <ol className="space-y-2.5 max-w-xl">
       {STEPS.map((step, i) => (

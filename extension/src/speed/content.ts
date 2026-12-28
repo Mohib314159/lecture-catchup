@@ -9,6 +9,7 @@ import { STORAGE_KEYS } from '@core';
 import { onRouteChange, parseEchoRoute } from '../echo/route';
 import { readState } from '../echo/overlay/context';
 import { getTabUrl } from '../lib/messages';
+import { speedStore } from '../lib/speed-store';
 import { parseSavedSpeed, startSpeed } from './module-speed';
 
 (function() {
@@ -135,7 +136,7 @@ import { parseSavedSpeed, startSpeed } from './module-speed';
     script.remove();
 
     const key = getDomainKey();
-    chrome.storage.sync.get([key, 'shortcutsEnabled', 'hideSlowSpeeds'], (result) => {
+    speedStore().get([key, 'shortcutsEnabled', 'hideSlowSpeeds'], (result) => {
       void applyStartSpeed(result[key]);
 
       // Send shortcuts setting to injected script
@@ -190,7 +191,7 @@ import { parseSavedSpeed, startSpeed } from './module-speed';
       const sp = Number(event.data.speed);
       if (!Number.isFinite(sp) || sp < 0.1 || sp > 16) return;
       const key = getDomainKey();
-      chrome.storage.sync.set({ [key]: sp });
+      speedStore().set({ [key]: sp });
 
       // Notify the popup if it's open
       chrome.runtime.sendMessage({
@@ -198,7 +199,7 @@ import { parseSavedSpeed, startSpeed } from './module-speed';
         speed: sp
       });
     } else if (event.data?.type === 'HIDE_SLOW_SPEEDS_CHANGED') {
-      chrome.storage.sync.set({ hideSlowSpeeds: event.data.hideSlowSpeeds === true });
+      speedStore().set({ hideSlowSpeeds: event.data.hideSlowSpeeds === true });
     } else if (event.data.type === 'TIME_SAVED_DELTA') {
       // Page-exposed channel: validate before forwarding (D3, M1).
       const claimed = event.data.sampledWallSeconds;
@@ -241,7 +242,7 @@ import { parseSavedSpeed, startSpeed } from './module-speed';
         speed: request.speed
       } as SpeedMessage, '*');
       const key = getDomainKey();
-      chrome.storage.sync.set({ [key]: request.speed });
+      speedStore().set({ [key]: request.speed });
 
       sendResponse({ success: true } as SpeedResponse);
       return true;

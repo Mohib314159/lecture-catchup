@@ -2,6 +2,8 @@
  * Speed wiring adapted from echo360-speed-control by WeiChongDevelops, MIT licence,
  * https://github.com/WeiChongDevelops/echo360-speed-control
  */
+import { speedStore } from '../lib/speed-store';
+
 const SPEED_KEY = 'speed_echo360';
 const slider = document.getElementById('speedSlider') as HTMLInputElement;
 const speedEl = document.getElementById('currentSpeed')!;
@@ -21,7 +23,7 @@ function render(speed: number): void {
 
 function setSpeed(speed: number): void {
   render(speed);
-  void chrome.storage.sync.set({ [SPEED_KEY]: speed });
+  void speedStore().set({ [SPEED_KEY]: speed });
   chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
     const id = tabs[0]?.id;
     if (id === undefined) return;
@@ -42,7 +44,7 @@ chrome.runtime.onMessage.addListener((req: { action?: string; speed?: number }) 
   if (req.action === 'updateSpeed' && typeof req.speed === 'number') render(req.speed);
 });
 
-chrome.storage.sync.get(SPEED_KEY, (r) => {
+speedStore().get(SPEED_KEY, (r) => {
   const v = parseFloat(String(r[SPEED_KEY]));
   render(Number.isFinite(v) ? v : 1);
 });

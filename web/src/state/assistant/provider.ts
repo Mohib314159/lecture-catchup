@@ -22,6 +22,8 @@ export interface ProviderRequest {
   resumeUrl?: string;
   /** Start a new ChatGPT chat. */
   fresh?: boolean;
+  /** The question or topic this belongs to. */
+  threadKey?: string;
   /** The student chose to include a question's page: it goes on the clipboard as an image with the prompt. */
   pageImage?: { resourceId: string; page: number };
 }

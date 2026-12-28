@@ -142,7 +142,8 @@ export default function DesktopSection() {
         </Row>
       )}
 
-      <StartWithWindows />
+      {/* The store copy hands out no script files: "Open when Edge starts" does this job there. */}
+      {!STORE_EDITION && <StartWithWindows />}
 
       {isExtension && (
         <Row

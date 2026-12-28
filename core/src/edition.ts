@@ -1,7 +1,8 @@
 /**
- * The copy built for the browser stores (`LC_STORE=1`, scripts/make-store.mjs). It does what a stranger installing it
+ * The copy built for the browser stores (`LC_STORE=1`, scripts/make-store.mjs; the builds replace the line below). It does what a stranger installing it
  * can be asked to agree to: it asks for a site only when you connect it, reads an Echo360 class list only when you open
- * that page and press the button on it, and never fetches transcripts. The copy installed from the folder is unaffected.
+ * that page and press the button on it, and never fetches transcripts. It opens no window that was not asked for and none
+ * that cannot be seen, cannot see other tabs, and hands out no script files. The copy installed from the folder is unaffected.
  */
 declare const __LC_STORE__: boolean | undefined;
 export const STORE_EDITION: boolean = typeof __LC_STORE__ !== 'undefined' && __LC_STORE__ === true;

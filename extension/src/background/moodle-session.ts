@@ -14,6 +14,7 @@ import { MSG_MOODLE_PING } from '../moodle/proxy';
 import { hideHelper, openMoodleHelper, showHelperForUser } from './workspace';
 import { classifySiteUrl } from './validate';
 import { within } from '../../../core/src/limit';
+import { STORE_EDITION } from '../../../core/src/edition';
 
 export const MOODLE_HOME = 'https://moodle.warwick.ac.uk/my/';
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -46,7 +47,8 @@ async function watch(d: SessionDeps, ref: Ref, limitMs: number, graceMs: number,
     const tab = await d.getTab(ref.tabId);
     if (!tab) return 'gone';
     if (tab.status !== 'complete') continue;
-    const c = classifySiteUrl(tab.url, 'moodle');
+    // The store copy sees an address only on a site it was allowed onto. Not seeing one means a sign-in page elsewhere.
+    const c = STORE_EDITION && !tab.url ? 'signed-out' : classifySiteUrl(tab.url, 'moodle');
     if (c === 'signed-in') {
       await d.sleep(1200); // a script redirect to sign-in would happen now
       const again = await d.getTab(ref.tabId);
@@ -72,8 +74,11 @@ export async function moodleSessionCore(interactive: boolean, d: SessionDeps): P
     return { ok: false, state: 'error', detail: 'could not open the background tab' };
   }
   const first = await watch(d, ref, SETTLE_MS, LOGIN_GRACE_MS, true);
-  if (first === 'signed-in') return { ok: true, state: 'signed-in', tabId: ref.tabId };
-  if (first === 'gone') return { ok: false, state: 'error', detail: 'the background tab was closed' };
+  if (first === 'signed-in') {
+    if (STORE_EDITION && ref.hidden) await d.hide(ref); // the student was looking at that window: done with it
+    return { ok: true, state: 'signed-in', tabId: ref.tabId };
+  }
+  if (first === 'gone') return { ok: false, state: STORE_EDITION ? 'signed-out' : 'error', detail: 'the background tab was closed' };
   if (first === 'unknown') return { ok: false, state: d.online() ? 'error' : 'offline', detail: 'Moodle did not finish loading' };
   if (!interactive) return { ok: false, state: 'signed-out', tabId: ref.tabId };
   await d.show(ref);

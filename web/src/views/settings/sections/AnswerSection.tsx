@@ -8,6 +8,8 @@ export default function AnswerSection() {
   const model = useAnswerModel();
   const ready = model === 'available';
   const can = ready || model === 'downloadable' || model === 'downloading';
+  // Switching it on means changing the browser's hidden settings, which a copy from a store should not ask of anyone.
+  if (STORE_EDITION && !can) return null;
   return (
     <Section title="Answers on this device (experimental)" hint={`Ask a whole question in Search and your browser can answer it from your own pages${STORE_EDITION ? '' : ' and transcripts'}, with the line it came from and a link. Free, no account, nothing sent.`}>
       <Row

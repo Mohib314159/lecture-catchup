@@ -45,7 +45,7 @@ import { installAssistantWindow, onAssistantHandoff, onAssistantWindow } from '.
 import { installCaptureCommand, MSG_CAPTURE_TAB, onCaptureTab } from './capture';
 import { APP_WINDOW_TYPES } from './registry';
 import { closeOrphanRefreshTabs, ensureApp, installRegistryCleanup, openApp, openManaged, openStudy, readState, withRegistry } from './workspace';
-import { echoRefresh, ensureMoodleSession, installSignInWatcher, onSectionSeen, prepareSites, resumeCutOff } from './sites';
+import { echoRefresh, ensureMoodleSession, installSignInWatcher, NOT_BY_ITSELF, onSectionSeen, prepareSites, resumeCutOff } from './sites';
 import { MSG_SECTION_SEEN } from '../echo/seen';
 import { OPEN_LIMIT_MS } from '../../../core/src/limit';
 import { RESTART_KEY, isVersion, reopenAt, type RestartNote } from '../../../core/src/updates';
@@ -154,21 +154,19 @@ async function onLessonContext(msg: Msg): Promise<unknown> {
   return lessonContext(await readState(), msg.lessonId, today());
 }
 
-const NOT_BY_ITSELF = { ok: true, skipped: true, reason: 'store' };
-
 async function onPrepare(msg: Msg): Promise<unknown> {
-  if (STORE_EDITION) return NOT_BY_ITSELF; // the store copy opens no pages by itself
   return prepareSites(msg.force === true);
 }
 
 async function onEchoRefresh(msg: Msg): Promise<unknown> {
-  if (STORE_EDITION) return NOT_BY_ITSELF;
   const urls = msg.sectionUrls;
   if (urls !== undefined && (!Array.isArray(urls) || urls.some((u) => typeof u !== 'string'))) return bad('bad-payload');
   return echoRefresh(urls as string[] | undefined, msg.force === true);
 }
 
 async function onMoodleSession(msg: Msg): Promise<unknown> {
+  // The store copy opens a Moodle window only for the Sign in button.
+  if (STORE_EDITION && msg.interactive !== true) return { ok: false, state: navigator.onLine === false ? 'offline' : 'signed-out' };
   return ensureMoodleSession(msg.interactive === true);
 }
 
@@ -189,11 +187,15 @@ const ROUTES: Record<string, { from: SenderKind[]; handle: Handler }> = {
   [MSG_OPEN_LECTURE]: { from: ['extension-page'], handle: onOpenLecture },
   [MSG_OPEN_MANAGED]: { from: ['extension-page'], handle: onOpenManaged },
   // Opt-in transcript library (background/transcripts.ts).
-  [MSG_TRANSCRIPT_HAVE]: { from: ['echo-content'], handle: onTranscriptHave },
-  [MSG_TRANSCRIPT_SAVE]: { from: ['echo-content'], handle: onTranscriptSave },
-  [MSG_TRANSCRIPT_FETCH]: { from: ['extension-page'], handle: (m) => onTranscriptFetch(m) },
-  [MSG_TRANSCRIPT_READ]: { from: ['echo-content'], handle: onTranscriptRead },
-  [MSG_TRANSCRIPT_OPEN]: { from: ['echo-content'], handle: onTranscriptOpen },
+  ...(STORE_EDITION
+    ? {}
+    : ({
+        [MSG_TRANSCRIPT_HAVE]: { from: ['echo-content'], handle: onTranscriptHave },
+        [MSG_TRANSCRIPT_SAVE]: { from: ['echo-content'], handle: onTranscriptSave },
+        [MSG_TRANSCRIPT_FETCH]: { from: ['extension-page'], handle: (m) => onTranscriptFetch(m) },
+        [MSG_TRANSCRIPT_READ]: { from: ['echo-content'], handle: onTranscriptRead },
+        [MSG_TRANSCRIPT_OPEN]: { from: ['echo-content'], handle: onTranscriptOpen },
+      } satisfies Record<string, { from: SenderKind[]; handle: Handler }>)),
   [MSG_WINDOW_STATE]: { from: ['extension-page'], handle: onWindowState },
   [MSG_PREPARE_SITES]: { from: ['extension-page'], handle: onPrepare },
   [MSG_ECHO_REFRESH]: { from: ['extension-page'], handle: onEchoRefresh },
@@ -249,6 +251,7 @@ const ALIVE_KEY = 'lc:alive';
  * pages were closed when it went off, and nothing can be lost. Only on the first start, and once per version.
  */
 export async function finishUpdate(): Promise<boolean> {
+  if (STORE_EDITION) return false; // the browser updates that copy
   if ((await chrome.storage.session.get(ALIVE_KEY))[ALIVE_KEY]) return false;
   await chrome.storage.session.set({ [ALIVE_KEY]: true });
   const { version, update_url } = chrome.runtime.getManifest();

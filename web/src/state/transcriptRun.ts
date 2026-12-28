@@ -5,7 +5,7 @@
  * closes the connection, which ends the run.
  */
 import { useSyncExternalStore } from 'react';
-import { NONE_RETRY_MS, TRANSCRIPT_RUN_PORT, transcriptKeyOf, type Lecture, type TranscriptRecord, type TranscriptRunReply, type TranscriptRunStep } from '@core';
+import { NONE_RETRY_MS, STORE_EDITION, TRANSCRIPT_RUN_PORT, transcriptKeyOf, type Lecture, type TranscriptRecord, type TranscriptRunReply, type TranscriptRunStep } from '@core';
 import { getState } from './store';
 import { canHaveTranscript, reloadTranscripts, savedTranscripts } from './transcripts';
 
@@ -94,6 +94,7 @@ export async function startTranscriptRun(
   moduleId: string,
   opts: { only?: string[]; link?: () => RunLink; pause?: number } = {},
 ): Promise<void> {
+  if (STORE_EDITION) return;
   if (run?.running) return;
   const { link: connect = portLink, pause = PAUSE_MS } = opts;
   let stopped = false;

@@ -1,5 +1,5 @@
 // Builds the extension into extension/dist. Usage: node build.mjs
-// The code is minified, as in the store copy. LC_READABLE=1 keeps it readable for debugging.
+// The code is minified. LC_READABLE=1 keeps it readable for debugging, and the store copy is always readable, for its reviewers.
 // LC_STORE=1 builds the copy for the browser stores (core/src/edition.ts); use scripts/make-store.mjs, which builds both halves.
 // Env: LC_OUT=<dir> builds somewhere else; LC_WEB_DIST=<dir> bundles that dashboard build instead of web/dist.
 import { build } from 'esbuild';
@@ -26,6 +26,17 @@ const ENTRIES = {
 const store = process.env.LC_STORE === '1';
 const source = JSON.parse(readFileSync(join(root, 'manifest.json'), 'utf8'));
 
+/** Says "this is the store copy" in a way the bundler can act on, so that what that copy never uses is not in it at all. */
+const storeEdition = {
+  name: 'store-edition',
+  setup: (b) => b.onLoad({ filter: /[\\/]core[\\/]src[\\/]edition\.ts$/ }, (a) => {
+    const text = readFileSync(a.path, 'utf8');
+    const contents = text.replace(/export const STORE_EDITION\b.*/, 'export const STORE_EDITION = true;');
+    if (contents === text) throw new Error('core/src/edition.ts has no STORE_EDITION line');
+    return { contents, loader: 'ts' };
+  }),
+};
+
 const built = [];
 const skipped = [];
 
@@ -33,21 +44,33 @@ rmSync(dist, { recursive: true, force: true });
 mkdirSync(dist, { recursive: true });
 
 for (const [out, format] of Object.entries(ENTRIES)) {
+  if (store && out.startsWith('bridge/')) continue; // for pairing a hosted website, which the store copy never does
   const entry = src(out.replace(/\.js$/, '.ts'));
   if (!existsSync(entry)) { skipped.push(out); continue; }
-  await build({
-    entryPoints: [entry],
-    outfile: join(dist, out),
+  const options = {
     bundle: true,
-    format,
     target: 'chrome110',
-    alias: { '@core': join(root, '..', 'core', 'src') },
     logLevel: 'warning',
     legalComments: 'none',
+    ...(store ? { minifySyntax: true } : { minify: !process.env.LC_READABLE }),
+  };
+  const first = {
+    ...options,
+    entryPoints: [entry],
+    alias: { '@core': join(root, '..', 'core', 'src') },
     loader: { '.woff2': 'binary' },
-    minify: !process.env.LC_READABLE,
-    define: store ? { __LC_STORE__: 'true', __LC_SCRIPTS__: JSON.stringify(source.content_scripts) } : {},
-  });
+  };
+  if (!store) await build({ ...first, outfile: join(dist, out), format });
+  else {
+    // The bundler decides what is used before it knows that this is the store copy, so what that switched off goes in later rounds.
+    const define = { __LC_SCRIPTS__: JSON.stringify(source.content_scripts) };
+    let code = (await build({ ...first, format: 'esm', define, plugins: [storeEdition], write: false })).outputFiles[0].text;
+    for (let before = ''; before !== code; ) {
+      before = code;
+      code = (await build({ ...options, format: 'esm', stdin: { contents: code, loader: 'js' }, write: false })).outputFiles[0].text;
+    }
+    await build({ ...options, format, stdin: { contents: code, loader: 'js' }, outfile: join(dist, out) });
+  }
   built.push(out);
 }
 
@@ -78,11 +101,12 @@ if (store) {
   manifest.optional_host_permissions = manifest.host_permissions;
   delete manifest.host_permissions;
   delete manifest.content_scripts;
-  manifest.permissions.push('scripting');
+  // Without "tabs" it sees the address of a tab only on a site it was allowed onto, and installing it warns of nothing.
+  manifest.permissions = [...manifest.permissions.filter((p) => p !== 'tabs'), 'scripting'];
 }
 writeFileSync(join(dist, 'manifest.json'), JSON.stringify(manifest, null, 2));
 // The Windows updater writes its news here. Empty until then, so that looking for it is not an error in the console.
-writeFileSync(join(dist, 'update.json'), 'null\n');
+if (!store) writeFileSync(join(dist, 'update.json'), 'null\n');
 
 // Static files.
 for (const f of ['popup.html', 'popup.css']) cpSync(src('popup', f), join(dist, 'popup', f));

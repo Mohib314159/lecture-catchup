@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { prefsOf } from '@core';
+import { STORE_EDITION, prefsOf } from '@core';
 import { DEFAULT_UNLOCK_MIN, normalizeUnlockMin } from '@core/tutor';
 import { mutate, useAppState } from '../../../state/store';
 import { setAssistantSettings, useAssistantSettings } from '../../../state/assistant/settings';
@@ -144,7 +144,7 @@ export default function TutorSection() {
         )}
       </div>
       <p className="text-2xs leading-5 text-ink-3">
-        Replies show up in ChatGPT itself. Paste one back to keep it with the question. Getting replies directly inside Catch-up through Sign in with ChatGPT needs a small helper app, which isn't installed.
+        Replies show up in ChatGPT itself. Paste one back to keep it with the question.{STORE_EDITION ? '' : " Getting replies directly inside Catch-up through Sign in with ChatGPT needs a small helper app, which isn't installed."}
       </p>
     </Section>
   );

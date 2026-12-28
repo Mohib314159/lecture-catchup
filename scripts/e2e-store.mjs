@@ -1,7 +1,8 @@
 // The copy for the browser stores, in a real Chromium against a made-up Echo360 page:
 //  1. just installed: it runs on no site and reads nothing;
-//  2. with Echo360 allowed: the class list is kept only once the button on the page is pressed, and nothing opens by itself.
-// The browser's own "allow" question cannot be pressed by a test, so part 2 uses a copy whose manifest already has the site.
+//  2. with Echo360 allowed: the class list is kept only once the button on the page is pressed, and nothing opens by itself;
+//  3. with both allowed: a Moodle that wants a sign-in, and course lists full of Echo360 links, open no window until asked.
+// The browser's own "allow" question cannot be pressed by a test, so parts 2 and 3 use a copy whose manifest already has the sites.
 // Usage: node scripts/make-store.mjs && node scripts/e2e-store.mjs   (SHOT_DIR=<dir> also takes pictures)
 import { createRequire } from 'node:module';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -23,13 +24,14 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function until(fn, ms) { const end = Date.now() + ms; while (Date.now() < end) { try { const v = await fn(); if (v) return v; } catch {} await sleep(200); } return undefined; }
 const CHROME = (() => { try { for (const d of readdirSync('/opt/pw-browsers').filter((x) => /^chromium-\d+$/.test(x))) { const p = join('/opt/pw-browsers', d, 'chrome-linux64', 'chrome'); if (existsSync(p)) return p; } } catch {} return undefined; })();
 
-async function open(dist) {
+async function open(dist, routes) {
   const dir = mkdtempSync(join(tmpdir(), 'lc-store-'));
   const ctx = await chromium.launchPersistentContext(dir, {
     ...(CHROME ? { executablePath: CHROME } : { channel: 'chromium' }), headless: true, ignoreDefaultArgs: ['--headless'], viewport: { width: 1366, height: 768 },
-    args: [`--disable-extensions-except=${dist}`, `--load-extension=${dist}`, '--headless=new', '--no-proxy-server', '--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost'],
+    args: [`--disable-extensions-except=${dist}`, `--load-extension=${dist}`, '--headless=new', '--screen-info={1536x864}', '--window-size=1366,768', '--no-proxy-server', '--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost'],
   });
   await ctx.route(/^https:\/\/echo360\.org\.uk\//, (r) => (new URL(r.request().url()).pathname.startsWith('/section/') ? r.fulfill({ status: 200, contentType: 'text/html', body: html }) : r.fulfill({ status: 404, body: '' })));
+  await routes?.(ctx);
   const sw = ctx.serviceWorkers()[0] ?? (await ctx.waitForEvent('serviceworker', { timeout: 15_000 }));
   const id = new URL(sw.url()).host;
   return { ctx, sw, app: `chrome-extension://${id}/app/index.html`, stored: () => sw.evaluate(() => chrome.storage.local.get(null)), close: async () => { await ctx.close(); rmSync(dir, { recursive: true, force: true, maxRetries: 3 }); } };
@@ -37,13 +39,14 @@ async function open(dist) {
 const watchErrors = (page, list) => page.on('pageerror', (e) => list.push(e.message));
 
 /** Words that only make sense for the copy installed from a folder. */
-const OURS = /transcript|Prepare Moodle|Refresh Echo360|:\/\/extensions|npm run|Load unpacked|Catch-up folder|extension folder|Set up updates|GitHub/i;
+const OURS = /transcript|Prepare Moodle|Refresh Echo360|:\/\/extensions|npm run|Load unpacked|Catch-up folder|extension folder|Set up updates|GitHub|helper app/i;
 async function justInstalled() {
   const b = await open(built);
   const errors = [];
   try {
     const m = await b.sw.evaluate(() => chrome.runtime.getManifest());
     check('it asks for no site when it is installed', !m.host_permissions?.length && !m.content_scripts?.length, JSON.stringify(m.host_permissions));
+    check('it cannot see other tabs, history, downloads or cookies', JSON.stringify([...m.permissions].sort()) === '["activeTab","scripting","storage","unlimitedStorage"]', m.permissions.join());
     const echo = await b.ctx.newPage();
     await echo.goto(PAGE);
     await sleep(6000);
@@ -111,6 +114,67 @@ async function echoAllowed() {
     check('even when asked, it reads no class by itself', r?.skipped === true && r?.reason === 'store', JSON.stringify(r));
   } finally { await b.close(); rmSync(dist, { recursive: true, force: true }); }
 }
-await Promise.all([justInstalled(), echoAllowed()]);
+
+/** Everything that is open, and every address that was asked for, while Moodle wants a sign-in and its courses link to Echo360. */
+async function bothAllowed() {
+  const dist = mkdtempSync(join(tmpdir(), 'lc-store-both-'));
+  cpSync(built, dist, { recursive: true });
+  const m = JSON.parse(readFileSync(join(dist, 'manifest.json'), 'utf8'));
+  m.host_permissions = m.optional_host_permissions;
+  writeFileSync(join(dist, 'manifest.json'), JSON.stringify(m));
+  const site = { signedIn: false, typed: false, hits: [] };
+  const LTI = 'https://moodle.warwick.ac.uk/mod/lti/view.php?id=77';
+  const b = await open(dist, async (ctx) => {
+    const answer = (r, body, title) => r.fulfill({ status: 200, contentType: 'text/html', body: `<!doctype html><title>${title}</title><body id="page-my-index">${body}</body>` });
+    await ctx.route(/^https:\/\/(moodle|websignon)\.warwick\.ac\.uk\//, (r) => {
+      const u = new URL(r.request().url());
+      site.hits.push(`${r.request().isNavigationRequest() ? 'page ' : ''}${u.hostname}${u.pathname}`);
+      if (u.hostname.startsWith('websignon')) return answer(r, '<form><input type="password"></form>', 'Sign in');
+      // Signed out: the page goes to the sign-on site, as Moodle does. The app's own request cannot follow it there.
+      if (!site.signedIn) return r.request().isNavigationRequest() ? answer(r, '<script>location.href="https://websignon.warwick.ac.uk/origin/hs"</script>', 'Moving') : r.abort();
+      return answer(r, '<h1>Dashboard</h1>', 'Dashboard');
+    });
+  });
+  try {
+    const app = await b.ctx.newPage();
+    await app.goto(b.app);
+    await sleep(1500);
+    // What a finished Moodle sync leaves behind: courses with links to their Echo360 lists.
+    await b.sw.evaluate((links) => chrome.storage.local.set({ 'lc:moodle': { scrapedAt: new Date().toISOString(), courses: [{ id: '5', name: 'Geography of Cities', url: 'https://moodle.warwick.ac.uk/course/view.php?id=5', echoLinks: links, resources: [], assignments: [] }] } }), [PAGE, LTI]);
+    await sleep(9000);
+    const urls = () => b.ctx.pages().map((x) => x.url());
+    check('Echo360 links from Moodle open nothing', !urls().some((u) => /^https:/.test(u)), urls().join());
+    check('and no hidden window is waiting anywhere', (await b.sw.evaluate(() => chrome.windows.getAll())).every((w) => w.state !== 'minimized'));
+    check('the background part made no request for Echo360', !site.hits.some((h) => /lti/.test(h)), site.hits.join());
+    const ask = (interactive) => app.evaluate((i) => new Promise((ok) => chrome.runtime.sendMessage({ type: 'lc/moodle-session', interactive: i }, ok)), interactive);
+    const quiet = await ask(false);
+    check('a check nobody asked for says "signed out" and opens nothing', quiet?.state === 'signed-out' && !urls().some((u) => /^https:/.test(u)), JSON.stringify(quiet));
+
+    const before = (await b.sw.evaluate(() => chrome.windows.getAll())).length;
+    const pressed = ask(true);
+    const shown = await until(async () => b.ctx.pages().find((x) => x.url().includes('websignon')), 8000);
+    const wins = await b.sw.evaluate(() => chrome.windows.getAll());
+    check('Sign in opens one window, in plain sight', !!shown && wins.length === before + 1 && wins.every((w) => w.state !== 'minimized'), JSON.stringify(wins.map((w) => w.state)));
+    check('it cannot see the address of the sign-in page', await b.sw.evaluate(async (id) => (await chrome.tabs.query({ windowId: id })).every((t) => !t.url && !t.title), wins.at(-1).id));
+    await sleep(10_000); // longer than it waits before deciding that this is a sign-in page
+    check('and leaves the student alone while signing in', shown.url().includes('websignon') && !shown.isClosed());
+    site.signedIn = true;
+    await shown.goto('https://moodle.warwick.ac.uk/my/');
+    const done = await Promise.race([pressed, sleep(15_000)]);
+    check('it notices when that is done', done?.state === 'signed-in', JSON.stringify(done));
+    check('and closes its window again', !!(await until(async () => shown.isClosed(), 5000)));
+
+    // More on the same question must not throw away the chat; the address of that window cannot be seen.
+    await b.ctx.route(/^https:\/\/chatgpt\.com\//, (r) => r.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>Chat</title>' }));
+    const chat = (url) => app.evaluate((u) => new Promise((ok) => chrome.runtime.sendMessage({ type: 'lc/assistant-window', action: 'open', dock: 'float', ...(u ? { url: u } : {}) }, ok)), url);
+    await chat('https://chatgpt.com/');
+    const chatPage = await until(async () => b.ctx.pages().find((x) => x.url().startsWith('https://chatgpt.com')), 8000);
+    await chatPage?.goto('https://chatgpt.com/c/abc');
+    await chat();
+    await sleep(1200);
+    check('the ChatGPT window keeps its chat', chatPage?.url() === 'https://chatgpt.com/c/abc' && b.ctx.pages().filter((x) => x.url().startsWith('https://chatgpt.com')).length === 1, chatPage?.url());
+  } finally { await b.close(); rmSync(dist, { recursive: true, force: true }); }
+}
+await Promise.all([justInstalled(), echoAllowed(), bothAllowed()]);
 console.log(failed ? `\n${failed} failed` : '\nall passed');
 process.exit(failed ? 1 : 0);
