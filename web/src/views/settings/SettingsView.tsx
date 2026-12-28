@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { targetDateOf, today, type WeeklyMinutes } from '@core';
+import { STORE_EDITION, targetDateOf, today, type WeeklyMinutes } from '@core';
 import { actions, isExtension, useAppState, useExtensionData } from '../../state/store';
 import { formatDate } from '../../lib/format';
 import { Segmented } from '../../components/ui';
@@ -316,11 +316,17 @@ function ExtensionSection() {
       {isExtension ? (
         <>
           <p className="max-w-xl text-sm text-ink-2">
-            Lectures, sheets and deadlines are read by themselves. If a module is missing, open its Echo360 page from Moodle once, or press Sync Moodle now.
+            {STORE_EDITION
+              ? 'To add a class, open its Echo360 page and press the button on it. Once Moodle is connected, its sheets and deadlines are read by themselves. If one is missing, press Sync Moodle now.'
+              : 'Lectures, sheets and deadlines are read by themselves. If a module is missing, open its Echo360 page from Moodle once, or press Sync Moodle now.'}
           </p>
           <Disclosure label="Install it on another laptop">
             <div className="pt-2">
-              <Steps />
+              {STORE_EDITION ? (
+                <p className="max-w-xl text-sm text-ink-2">Get Catch-up from the same store page there. To bring your plan with you, export a backup under Data here and import it there.</p>
+              ) : (
+                <Steps />
+              )}
             </div>
           </Disclosure>
         </>

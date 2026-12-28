@@ -277,7 +277,7 @@ export default function DataSection() {
   return (
     <Section title="Data" hint="Export, import and automatic backups.">
       <p className="text-sm text-ink-2 max-w-xl">
-        Your data lives in this browser profile. Export a backup before reinstalling or moving the extension folder.
+        Your data lives in this browser profile. {STORE_EDITION ? 'Removing Catch-up from the browser deletes it, so export a backup first.' : 'Export a backup before reinstalling or moving the extension folder.'}
       </p>
 
       <Sub>Export</Sub>

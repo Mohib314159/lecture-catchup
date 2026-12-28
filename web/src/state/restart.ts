@@ -5,7 +5,7 @@
  * A restart is chrome.runtime.reload(): saved data stays, and the background part opens the app at the same page again.
  */
 import { useSyncExternalStore } from 'react';
-import { isVersion, readUpdaterStatus, RESTART_KEY, type RestartNote, type UpdaterStatus } from '@core';
+import { isVersion, readUpdaterStatus, RESTART_KEY, STORE_EDITION, type RestartNote, type UpdaterStatus } from '@core';
 import { isExtension } from './store';
 
 declare const __APP_VERSION__: string;
@@ -29,7 +29,7 @@ let now: Running = {
   version: manifest()?.version ?? (typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : ''),
   updater: null,
   stuck: false,
-  store: !!manifest()?.update_url,
+  store: STORE_EDITION || !!manifest()?.update_url,
 };
 /** The version on screen, on the website too. */
 export const runningVersion = () => now.version;

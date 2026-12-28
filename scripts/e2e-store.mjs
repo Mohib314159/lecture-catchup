@@ -36,6 +36,8 @@ async function open(dist) {
 }
 const watchErrors = (page, list) => page.on('pageerror', (e) => list.push(e.message));
 
+/** Words that only make sense for the copy installed from a folder. */
+const OURS = /transcript|Prepare Moodle|Refresh Echo360|:\/\/extensions|npm run|Load unpacked|Catch-up folder|extension folder|Set up updates|GitHub/i;
 async function justInstalled() {
   const b = await open(built);
   const errors = [];
@@ -62,9 +64,11 @@ async function justInstalled() {
     check('a module can be added by hand', await until(async () => (await b.stored())['lc:state']?.modules?.some((x) => x.name === 'Geography of Cities'), 8000));
     if (shots) (await sleep(900)), await p.screenshot({ path: join(shots, 'welcome-3.png') });
     await p.goto(`${b.app}#/settings`);
-    await p.getByText('Your browser updates this copy by itself').waitFor({ timeout: 8000 }).catch(() => undefined);
+    const updates = p.getByText('Your browser updates this copy by itself');
+    check('Settings says the browser updates it', await updates.waitFor({ timeout: 8000 }).then(() => true, () => false));
+    await p.getByRole('button', { name: 'Install it on another laptop' }).click();
     const text = await p.locator('body').innerText();
-    check('Settings offers nothing this copy does not do', !/transcript|Prepare Moodle|Refresh Echo360|chrome:\/\/extensions|npm run/i.test(text), (text.match(/.*(transcript|Prepare Moodle|Refresh Echo360|chrome:\/\/extensions|npm run).*/gi) ?? []).join(' / '));
+    check('Settings offers nothing this copy does not do', !OURS.test(text), text.split('\n').filter((l) => OURS.test(l)).join(' / '));
     if (shots) await p.screenshot({ path: join(shots, 'settings.png'), fullPage: true });
     check('no page of a site was opened by itself', b.ctx.pages().filter((x) => x.url().startsWith('https:')).length === 1, b.ctx.pages().map((x) => x.url()).join());
     check('no errors', errors.length === 0, errors.join(' | '));
