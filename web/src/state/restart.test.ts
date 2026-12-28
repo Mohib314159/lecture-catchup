@@ -54,9 +54,26 @@ describe('when the background part stops answering', () => {
     await vi.advanceTimersByTimeAsync(OPEN_LIMIT_MS + 10);
     expect(opened).toEqual(['https://echo360.org.uk/lesson/x/classroom']);
     expect(restart.running().stuck).toBe(true);
-    // It came back by itself: nothing left to say.
+    // Another part answering at that moment says nothing about opening lectures.
     answer = (_m, reply) => reply({ ok: true });
     await workspace.sendToWorker({ type: 'lc/echo-refresh' });
+    expect(restart.running().stuck).toBe(true);
+    // A lecture opens again: nothing left to say.
+    workspace.openLecture('l1');
+    await vi.advanceTimersByTimeAsync(10);
+    expect(restart.running().stuck).toBe(false);
+  });
+
+  it('stops saying it once anything asked a while later is answered', async () => {
+    const { restart } = await load();
+    vi.useFakeTimers();
+    const asked = Date.now();
+    restart.heard(false, 'lc/open-lecture');
+    await vi.advanceTimersByTimeAsync(9_000);
+    restart.heard(true, 'lc/echo-refresh', asked);
+    expect(restart.running().stuck).toBe(true);
+    await vi.advanceTimersByTimeAsync(2_000);
+    restart.heard(true, 'lc/echo-refresh');
     expect(restart.running().stuck).toBe(false);
   });
 

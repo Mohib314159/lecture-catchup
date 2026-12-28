@@ -6,6 +6,9 @@
 - Make a picture of it to send to someone. It has no lecture or module names on it unless you switch module names on, and nothing is sent anywhere by itself.
 - Time saved: Catch-up now adds up the time you save by playing lectures faster than normal speed. It counts each part of a recording once, so watching something again doesn't add to it, and skipping doesn't either. For lectures you watched before this version it is an estimate on the low side.
 - "I'm cooked" on Today, for when the plan doesn't fit: it says how bad it is, gives you the one thing to start with, and works out changes that would make it fit, such as more hours a day or a later date. One button uses a change, and Undo takes it back.
+- Fixed: every saved PDF is now checked for a newer version on Moodle. Before, only the first 30 in the list were asked about each time, so with a lot of PDFs the later ones never were. Sheets you still have to do are checked every day, everything else every three days.
+- Fixed: when opening lectures stops working, the line offering Restart Catch-up now stays until it works again. Another check answering at the same moment could make it vanish.
+- In Chrome, Catch-up now says Chrome instead of Edge, and "Start with Windows" opens Chrome.
 
 ## 0.15.3 (lectures run to their real end, and a calmer dot)
 

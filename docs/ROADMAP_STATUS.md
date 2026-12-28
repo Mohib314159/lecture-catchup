@@ -26,7 +26,7 @@ BLOCKED needs a real account, real devices or a decision. Tests named here were 
 
 | # | Requirement | Status | Evidence / what is missing |
 |---|---|---|---|
-| R8 | Downloads, de-duplication, replaced files, stale links, offline reopen, original link | PARTIAL | SHA-256 blobs and old versions kept (`cache.ts:44`, test `saveVersion`). Replaced files are re-checked only after 3 days, 30 per run (`library.ts:53`, `:1137`). After a replacement the question list is updated without losing work (`workspace/hooks.ts`, `SheetSolutions.test.tsx`). |
+| R8 | Downloads, de-duplication, replaced files, stale links, offline reopen, original link | PARTIAL | SHA-256 blobs and old versions kept (`cache.ts:44`, test `saveVersion`). Sheets still to do are re-checked daily and other files every 3 days, 30 per run, longest unchecked first (`updateCheckIds` in `core/src/library.ts`). After a replacement the question list is updated without losing work (`workspace/hooks.ts`, `SheetSolutions.test.tsx`). |
 | R9 | Search opens the right lecture, sheet, solution or notes, showing source and offline state | DONE | `core/src/search.ts`; `SearchView`, command palette. But see R11 on solution text. |
 | R10 | Q1 auto-start, Solved/Attempted/Skip, auto-next, subparts, manual fix, timing, resume, revisit | DONE | `state/questions.ts:256`, `question-extract.ts:236`; tests `automatic lap timer`, `sheet workspace`. Two questions can be merged, with Undo (`QuestionDetail.tsx`). |
 | R11 | Solutions hidden by default, deliberate reveal, right question or page, fallback when unsure | DONE | Hidden until revealed, also from Search (`hiddenSolutionIds` in `state/search.ts`). Opens at the current question when the numbering matches exactly, else page 1 with a plain message (`SheetSolutions.test.tsx`, `scripts/e2e-sheet.mjs`). |
@@ -149,7 +149,7 @@ BLOCKED needs a real account, real devices or a decision. Tests named here were 
 |---|---|---|---|
 | 45 | Daily source check | DONE | Daily check of Moodle and Echo360. `discovery.ts`, `sites.ts:419`. |
 | 46 | Manual refresh, last checked | DONE | Manual refresh and last-checked line. |
-| 47 | Dedup and updated files | PARTIAL | Stable ids and no overwrites. A replaced sheet offers "Update the question list" and keeps worked questions. Updated files are still noticed late (3-day re-check). |
+| 47 | Dedup and updated files | PARTIAL | Stable ids and no overwrites. A replaced sheet offers "Update the question list" and keeps worked questions. Sheets still to do are re-checked daily, other files every 3 days. |
 | 48 | Resume where you left off | DONE | Exact resume. `state/resume.ts`; test `resume record`. |
 | 49 | Learned estimates | DONE | Estimates learned per module. `velocity.ts:56`; test `velocity.test.ts`. |
 | 50 | Unfinished-question queue | DONE | Unfinished-question queue. `revisit.ts:43`; test `unfinishedQuestions`. |

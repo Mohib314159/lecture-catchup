@@ -51,11 +51,12 @@ const SLOW_MS: Partial<Record<string, number>> = {
  * button that needs it doing nothing, with no word about it.
  */
 export function sendToWorkerDetailed<T>(msg: RuntimeMsg): Promise<{ res?: T; error?: string }> {
+  const askedAt = Date.now();
   const sent = new Promise<{ res?: T; error?: string }>((resolve) => {
     try {
       chrome.runtime.sendMessage(msg, (res: T | undefined) => {
         const err = chrome.runtime.lastError?.message;
-        heard(true); // an error is an answer too: the browser starts the background part again by itself
+        heard(true, msg.type, askedAt); // an error is an answer too: the browser starts the background part again by itself
         resolve(err ? { error: err } : res === undefined ? { error: 'No answer from the extension' } : { res });
       });
     } catch (e) {
@@ -64,7 +65,7 @@ export function sendToWorkerDetailed<T>(msg: RuntimeMsg): Promise<{ res?: T; err
   });
   return within(sent, SLOW_MS[msg.type] ?? OPEN_LIMIT_MS, null).then((r) => {
     if (r) return r;
-    heard(false);
+    heard(false, msg.type);
     return { error: 'No answer from the extension' };
   });
 }

@@ -42,6 +42,23 @@ async function open(name, again = false, state = STATE) {
     args: [`--disable-extensions-except=${dir}`, `--load-extension=${dir}`, '--headless=new', '--no-proxy-server', '--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE localhost'],
   });
   await ctx.addInitScript(() => { try { localStorage.setItem('lc:welcomeSeen', '1'); } catch {} });
+  // The check of Moodle and Echo360 at the start is answered at the worst moment: just after the app has said that
+  // opening lectures has stopped answering, which that answer says nothing about.
+  if (name === 'silence') await ctx.addInitScript(() => {
+    if (!location.pathname.startsWith('/app/') || !globalThis.chrome?.runtime?.sendMessage) return;
+    const real = chrome.runtime.sendMessage.bind(chrome.runtime);
+    globalThis.lateAnswers = 0;
+    chrome.runtime.sendMessage = (m, reply) => real(m, (r) => {
+      void chrome.runtime.lastError;
+      if (!/prepare-sites|echo-refresh/.test(m?.type ?? '')) return reply?.(r);
+      const wait = setInterval(() => {
+        if (!/stopped answering/.test(document.body.innerText)) return;
+        clearInterval(wait);
+        reply?.(r);
+        globalThis.lateAnswers++;
+      }, 20);
+    });
+  });
   const sw = ctx.serviceWorkers()[0] ?? (await ctx.waitForEvent('serviceworker', { timeout: 15000 }));
   // An unpacked extension only restarts with Developer mode on, which loading one needs anyway.
   const ext = await ctx.newPage();
@@ -78,6 +95,9 @@ async function silence() {
   await sleep(600);
   await press();
   check('the next one still opens', await opens(3, 8000), (await lessons()).join(' '));
+  await until(() => page.evaluate(() => globalThis.lateAnswers > 0), 3000);
+  await sleep(300);
+  check('another check is answered just then', await page.evaluate(() => globalThis.lateAnswers > 0));
   check('and the page says what is wrong, with a way out', (await notices(page)).some((t) => /stopped answering/.test(t) && /Restart Catch-up/.test(t)), (await notices(page)).join(' / '));
   await page.reload();
   await until(() => page.evaluate(() => !!document.querySelector('main [aria-label^="Play lecture"]')), 8000);

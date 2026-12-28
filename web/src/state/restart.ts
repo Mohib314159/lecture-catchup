@@ -49,8 +49,22 @@ export const useRunning = (): Running =>
     running,
   );
 
-/** Told by every request to the background part: whether it answered in time. */
-export const heard = (answered: boolean): void => set({ stuck: !answered });
+/** Kinds of request that got no answer, and when that was noticed. */
+const silent = new Map<string, number>();
+/** By then a job that never finished has given up its turn, so an answer to anything means it is working again. */
+const CLEAR_MS = 10_000;
+
+/**
+ * Told by every request to the background part: whether it answered in time, what was asked and when. One that got
+ * no answer is settled by an answer to the same kind of request. An answer to another kind only counts when it was
+ * asked a while later: a background check answering at that moment used to wipe the notice as soon as it showed,
+ * while lectures still did not open.
+ */
+export function heard(answered: boolean, kind = '', askedAt = Date.now()): void {
+  if (!answered) silent.set(kind, Date.now());
+  else for (const [k, at] of silent) if (k === kind || askedAt - at >= CLEAR_MS) silent.delete(k);
+  set({ stuck: silent.size > 0 });
+}
 
 async function readFile(name: string): Promise<unknown> {
   try {
