@@ -33,7 +33,7 @@ const STATE = {
   settings: { startDate: new Date().toISOString().slice(0, 10), targetWeeks: 4, lectureBand: [240, 300], sheetBand: [180, 240], minChunkMin: 30, bufferDays: 1 },
 };
 
-async function open(name, again = false) {
+async function open(name, again = false, state = STATE) {
   const dir = join(work, name);
   if (!again) cpSync(dist, dir, { recursive: true });
   const ctx = await chromium.launchPersistentContext(join(work, `${name}-profile`), {
@@ -55,7 +55,7 @@ async function open(name, again = false) {
   if (again) return { dir, ctx, sw, app, page };
   // Put in from the popup, while the app is not running: an app with nothing in it may save that over this at any moment.
   await page.goto(app.replace('/app/index.html', '/popup/popup.html'));
-  await page.evaluate(async (s) => { localStorage.setItem('lc:state', JSON.stringify(s)); await chrome.storage.local.set({ 'lc:state': s }); }, STATE);
+  await page.evaluate(async (s) => { localStorage.setItem('lc:state', JSON.stringify(s)); await chrome.storage.local.set({ 'lc:state': s }); }, state);
   await page.goto(`${app}#/backlog`);
   const ready = await until(() => page.evaluate(() => !!document.querySelector('main [aria-label^="Play lecture"]')), 25_000);
   if (!ready) throw new Error(`${name}: Backlog never showed the lectures: ${(await page.evaluate(() => document.body.innerText)).slice(0, 300)}`);
@@ -153,8 +153,33 @@ async function whileClosed() {
   await ctx.close();
 }
 
+/**
+ * What a read of Echo360 leaves behind when the browser stops the background part halfway: a saved "reading 0 of 3" with
+ * nothing doing it. (The worker cannot really be stopped here: the test's own connection keeps it alive.)
+ */
+async function cutOff() {
+  // Without the read at launch, which would hide one that never carries on.
+  const { ctx, page } = await open('cutoff', false, { ...STATE, prefs: { desktop: { prepareSitesOnLaunch: false } } });
+  for (const p of appPages(ctx)) if (p !== page) await p.close(); // the window that opens at install started before that was set
+  const status = () => page.evaluate(async () => (await chrome.storage.local.get('lc:syncStatus'))['lc:syncStatus']?.echo);
+  const reading = () => page.evaluate(async () => (await chrome.tabs.query({})).filter((t) => (t.url || t.pendingUrl || '').includes('/section/')).length);
+  const at = new Date(Date.now() - 10 * 60_000).toISOString();
+  await page.evaluate(async ([links, at]) => {
+    await chrome.storage.local.set({
+      'lc:moodle': { fetchedAt: at, courses: links.map((l, i) => ({ id: i + 1, name: `Course ${i + 1}`, echoLinks: [l] })) },
+      'lc:syncStatus': { echo: { state: 'syncing', at, attempts: 0, progress: { done: 0, total: 3 } } },
+    });
+  }, [[1, 2, 3].map((n) => `https://echo360.org.uk/section/0000000${n}-0000-4000-8000-000000000000/home`), at]);
+  // Finding new Echo360 links on Moodle also starts a read, a few seconds on. That is not what is tested.
+  await page.evaluate((map) => chrome.storage.local.set({ 'lc:echoCourseMap': map }), Object.fromEntries([1, 2, 3].map((n) => [`0000000${n}-0000-4000-8000-000000000000`, n])));
+  const moved = await until(async () => (await status()).at !== at, 40_000);
+  check('a read of Echo360 that was cut off is not left at 0 of 3', moved, JSON.stringify(await status()));
+  check('and it carries on by itself', await until(async () => (await status()).state === 'syncing' && (await reading()) > 0, 5000), JSON.stringify(await status()));
+  await ctx.close();
+}
+
 try {
-  await Promise.all([silence(), newFiles(), whileClosed(), offAndOn()]);
+  await Promise.all([silence(), newFiles(), whileClosed(), offAndOn(), cutOff()]);
 } catch (e) {
   check('finished', false, e.stack);
 } finally {

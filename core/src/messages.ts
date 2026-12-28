@@ -30,6 +30,8 @@ export const MSG_NAV = 'lc/nav';
 export const MSG_PREPARE_SITES = 'lc/prepare-sites';
 /** Refresh Echo360 course pages in background helper tabs (bounded concurrency), then close them. */
 export const MSG_ECHO_REFRESH = 'lc/echo-refresh';
+/** The saved status has said "reading Echo360" for a while: carry on with it if the worker that was doing it is gone. */
+export const MSG_ECHO_RESUME = 'lc/echo-resume';
 /** Window state of the app window: fullscreen / maximised. */
 export const MSG_WINDOW_STATE = 'lc/window-state';
 /** Ask the SW for the lecture context of the current Echo360 tab (module, lecture, next task, prefs). */
@@ -195,6 +197,7 @@ export type RuntimeMsg =
   | NavMsg
   | PrepareSitesMsg
   | EchoRefreshMsg
+  | { type: typeof MSG_ECHO_RESUME }
   | WindowStateMsg
   | LessonContextMsg
   | MoodleSessionMsg

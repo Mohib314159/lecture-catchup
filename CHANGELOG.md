@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.15.1 (reading Echo360 no longer gets stuck)
+
+- When the browser stopped Catch-up's background part while it was reading Echo360, "Reading Echo360 0 of 5" stayed on screen for good and the sync button stayed grey. Now the reading carries on by itself within about a minute and a half while Catch-up is open, and otherwise when you next open it. Pages that were already read are not read again.
+- One Echo360 page that never opens can't hold up the others any more.
+- An Echo360 page that is still loading after 30 seconds gets another 30 before it is given up on. That helps when a lot of tabs are open.
+
 ## 0.15.0 (transcripts you can read, a calmer problem sheet panel, a plan that gives back)
 
 Transcripts

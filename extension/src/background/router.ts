@@ -15,6 +15,7 @@ import {
   MSG_ASSISTANT_HANDOFF,
   MSG_ASSISTANT_WINDOW,
   MSG_ECHO_REFRESH,
+  MSG_ECHO_RESUME,
   MSG_LESSON_CONTEXT,
   MSG_MOODLE_SESSION,
   MSG_NAV,
@@ -44,7 +45,7 @@ import { installAssistantWindow, onAssistantHandoff, onAssistantWindow } from '.
 import { installCaptureCommand, MSG_CAPTURE_TAB, onCaptureTab } from './capture';
 import { APP_WINDOW_TYPES } from './registry';
 import { closeOrphanRefreshTabs, ensureApp, installRegistryCleanup, openApp, openManaged, openStudy, readState, withRegistry } from './workspace';
-import { echoRefresh, ensureMoodleSession, installSignInWatcher, onSectionSeen, prepareSites } from './sites';
+import { echoRefresh, ensureMoodleSession, installSignInWatcher, onSectionSeen, prepareSites, resumeCutOff } from './sites';
 import { MSG_SECTION_SEEN } from '../echo/seen';
 import { OPEN_LIMIT_MS } from '../../../core/src/limit';
 import { RESTART_KEY, isVersion, reopenAt, type RestartNote } from '../../../core/src/updates';
@@ -196,6 +197,7 @@ const ROUTES: Record<string, { from: SenderKind[]; handle: Handler }> = {
   [MSG_WINDOW_STATE]: { from: ['extension-page'], handle: onWindowState },
   [MSG_PREPARE_SITES]: { from: ['extension-page'], handle: onPrepare },
   [MSG_ECHO_REFRESH]: { from: ['extension-page'], handle: onEchoRefresh },
+  [MSG_ECHO_RESUME]: { from: ['extension-page'], handle: async () => (STORE_EDITION ? NOT_BY_ITSELF : { ok: true, resumed: await resumeCutOff() }) },
   [MSG_MOODLE_SESSION]: { from: ['extension-page'], handle: onMoodleSession },
   ...(STORE_EDITION ? { [MSG_SITE_ACCESS]: { from: ['extension-page'] as SenderKind[], handle: () => syncSiteScripts().then(() => ({ ok: true })) } } : {}),
   [MSG_SECTION_SEEN]: { from: ['echo-content'], handle: onSectionSeenMsg },
@@ -293,6 +295,9 @@ export function installWorkspace(): void {
     .then((restarting) => (restarting ? undefined : reopenAfterRestart()))
     .catch(() => undefined);
 
-  // A worker that stopped mid-refresh leaves its temporary tabs behind; they are ours, so close them.
-  void closeOrphanRefreshTabs().catch(() => undefined);
+  // A worker that stopped mid-refresh leaves its temporary tabs behind; they are ours, so close them. Then carry on.
+  void closeOrphanRefreshTabs()
+    .catch(() => undefined)
+    .then(() => (STORE_EDITION ? undefined : resumeCutOff()))
+    .catch(() => undefined);
 }
