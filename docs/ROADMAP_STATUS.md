@@ -1,11 +1,12 @@
-# Roadmap status (0.15.0)
+# Roadmap status (0.16.0)
 
-Read from the code, not from older docs. Audit base: commit 8839cf7 (0.5.0), updated line by line up to 0.15.0.
+Read from the code, not from older docs. Audit base: commit 8839cf7 (0.5.0), updated line by line up to 0.16.0.
 DONE means implemented and covered by code or tests in simulated pages; it is not proof of behaviour on real Warwick or Edge.
 BLOCKED needs a real account, real devices or a decision. Tests named here were not re-run for this audit.
 
 - Core requirements (R1 to R32): DONE 28, PARTIAL 3, MISSING 0, BLOCKED 1.
-- Roadmap items (1 to 60): DONE 45, PARTIAL 5, MISSING 3, BLOCKED 7.
+- Roadmap items (1 to 60): DONE 46, PARTIAL 5, MISSING 2, BLOCKED 7.
+- On top of these, for sharing and for bad weeks: the damage report and comeback picture (`web/src/views/damage`), "I'm cooked" (`web/src/views/cooked`), the recap of a week, month or term (`web/src/views/recap`), time saved (`core/src/saved.ts`) and the public "How cooked are you?" page (`web/cooked`).
 
 ## Core study loop
 
@@ -139,7 +140,7 @@ BLOCKED needs a real account, real devices or a decision. Tests named here were 
 | 40 | Index notes | DONE | Notes files indexed by week, title and headings. |
 | 41 | Match document and page | PARTIAL | Match by numbers and headings; transcript words not used. |
 | 42 | Open relevant notes action | DONE | From a sheet, Today, Backlog, a bookmark and a confused mark. `components/notes/Rows.tsx`. |
-| 43 | Notes per question | MISSING | Notes link for a single question (`notesLinks.ts:12` covers lecture and sheet only). |
+| 43 | Notes per question | DONE | A note can belong to one question, and the side panel shows that question's notes. `components/notes/QuestionNotes.tsx`. |
 | 44 | No auto-scroll in playback | DONE | Notes never open or scroll during playback. |
 
 ### Daily library, resume, revisit, AI

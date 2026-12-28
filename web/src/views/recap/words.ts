@@ -38,10 +38,9 @@ export function doneOf(r: Recap): string[] {
 export const headline = (r: Recap): string => doneOf(r).join(', ');
 
 export function detail(r: Recap): string {
-  const study = r.studyMin >= 1 && r.lectures + r.sheets > 0 ? `${hours(r.studyMin)} of studying` : '';
-  const days = r.days ? `on ${plural(r.days, 'day')}` : '';
-  const text = [study || (days ? 'Studied' : ''), days].filter(Boolean).join(' ');
-  return text && `${text}.`;
+  if (r.studyMin < 1) return '';
+  const days = `n ${plural(r.days, 'day')}.`;
+  return r.lectures + r.sheets > 0 ? `${hours(r.studyMin)} of studying o${days}` : `O${days}`;
 }
 
 export interface Note {

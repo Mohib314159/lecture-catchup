@@ -14,6 +14,7 @@
 .rk-bar nav button[aria-current] { font-weight: 800; text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 7px; }
 .rk-make { min-height: 36px; margin-left: 22px; font-weight: 700; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 7px; text-decoration-color: color-mix(in srgb, currentColor 35%, transparent); }
 .rk-make:hover { text-decoration-color: currentColor; }
+.rk-say:last-child { padding-bottom: 28px; }
 .rk-say { display: flex; align-items: flex-end; justify-content: space-between; gap: 40px; margin-top: 2px; }
 .rk-title { margin-left: -0.04em; font-size: clamp(40px, calc((100cqw - 2 * var(--lc-edge, 60px) - 420px) / (var(--n) * 0.54)), 92px); line-height: 1.12; white-space: nowrap; font-weight: 800; letter-spacing: -0.045em; }
 .rk-detail { min-height: 28px; font-size: 19px; line-height: 28px; font-weight: 500; }
@@ -22,7 +23,7 @@
 
 /* ---- the blocks ---- */
 .rk-stacks, .rk-days { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); column-gap: var(--rk-gap); }
-.rk-stacks { position: relative; height: calc(var(--rk-high) + 48px); margin-top: 2px; }
+.rk-stacks { position: relative; height: calc(var(--rk-high) * var(--part) + 48px); margin-top: 2px; }
 .rk-stacks li { display: flex; flex-direction: column; justify-content: flex-end; min-width: 0; }
 .rk-block { display: block; flex: none; width: 100%; height: min(calc(var(--h) * var(--rk-high)), 40px); overflow: hidden; container-type: size; border-top: 2px solid transparent; background: var(--rk-ink) padding-box; color: var(--rk-on); font-size: 15px; line-height: 20px; font-weight: 600; text-align: left; animation: rk-drop 0.32s cubic-bezier(0.3, 0, 0.6, 1) both; animation-delay: calc(var(--k) * var(--each)); }
 .rk-block span { display: block; padding-inline: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

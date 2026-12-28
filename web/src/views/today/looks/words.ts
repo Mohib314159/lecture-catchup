@@ -1,8 +1,10 @@
 /** Short lines the looks share: the finish date, yesterday, today's totals and a row's note. Pure functions. */
-import { addDays, diffDays, type AppState, type EchoWatchRecord, type ISODate, type Plan } from '@core';
+import { addDays, diffDays, weekday, type AppState, type EchoWatchRecord, type ISODate, type Plan } from '@core';
 import { dailySummary } from '@core/summary';
 import { formatDate, formatLeft, formatMin, pct } from '../../../lib/format';
 import type { OverallProgress } from '../../../lib/progress';
+import { periodOf, recapOf } from '../../recap/facts';
+import { headline } from '../../recap/words';
 import { progressWords, type Row, type TodayModel } from '../model';
 
 export interface FinishWords {
@@ -48,6 +50,13 @@ export function yesterdayWords(state: AppState, today: ISODate, plan: Plan, watc
   if (lectures) parts.push(`${lectures} ${lectures === 1 ? 'lecture' : 'lectures'}`);
   if (s.sheetsDone.length) parts.push(`${s.sheetsDone.length} ${s.sheetsDone.length === 1 ? 'sheet' : 'sheets'}`);
   return parts.length ? `Yesterday: ${parts.join(' and ')} done` : null;
+}
+
+/** 'Last week: 9 lectures, 2 sheets' on a Monday and Tuesday, the way in to the recap. */
+export function lastWeekWords(state: AppState, today: ISODate): string | null {
+  if ((weekday(today) + 6) % 7 > 1) return null;
+  const r = recapOf(state, periodOf(state, 'week', today, 1)!, today);
+  return r.lectures + r.sheets > 0 ? `Last week: ${headline(r)}` : null;
 }
 
 /** '5h 1m in all, 3h 12m of it lectures', then '37m of 5h 1m done' once something is. */

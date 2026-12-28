@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.16.0 (your week, time saved, and a way out when you're behind)
+
+- Your week, month or term on one page: every lecture and sheet you finished is a block with its name on it, standing on the day you did it. Press a block to open that lecture or sheet. It also shows the time you studied, your most confusing lecture and the question that took longest. Find it on Today at the start of a week, in Insights, or by searching for "recap".
+- Make a picture of it to send to someone. It has no lecture or module names on it unless you switch module names on, and nothing is sent anywhere by itself.
+- Time saved: Catch-up now adds up the time you save by playing lectures faster than normal speed. It counts each part of a recording once, so watching something again doesn't add to it, and skipping doesn't either. For lectures you watched before this version it is an estimate on the low side.
+- "I'm cooked" on Today, for when the plan doesn't fit: it says how bad it is, gives you the one thing to start with, and works out changes that would make it fit, such as more hours a day or a later date. One button uses a change, and Undo takes it back.
+
 ## 0.15.3 (lectures run to their real end, and a calmer dot)
 
 - The last 5 minutes of a lecture no longer count as its outro. Nothing is ticked off and nothing jumps to the next lecture while the lecturer is still teaching. This is switched off for everyone, once. Settings > Lecture tracking has both the outro length and the automatic next lecture if you want them back, and a module can now have no outro while others do.

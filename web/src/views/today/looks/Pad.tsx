@@ -16,7 +16,7 @@ import type { Hero, HeroAction } from './hero';
 import { BLANK, DARK_BLANK, paperOf, stripStack } from './padModel';
 import { Rest, Urgent, useClassCount, useRevisitDue } from './parts';
 import type { TodayLookProps } from './types';
-import { finishWords, lastDone, overWords, rowNote, totalsWords, yesterdayWords } from './words';
+import { finishWords, lastWeekWords, lastDone, overWords, rowNote, totalsWords, yesterdayWords } from './words';
 import '@fontsource/besley/latin-900.css';
 import '@fontsource/albert-sans/latin-400.css';
 import '@fontsource/albert-sans/latin-500.css';
@@ -254,6 +254,7 @@ function Foot({ p }: { p: TodayLookProps }) {
   const { state, model } = p;
   const paper = usePaper(p);
   const yesterday = useMemo(() => yesterdayWords(state, model.today, p.plan, p.watch), [state, model.today, p.plan, p.watch]);
+  const lastWeek = useMemo(() => lastWeekWords(state, model.today), [state, model.today]);
   const revisit = useRevisitDue(state, model.today);
   const classes = useClassCount(state, model.today);
   const card = useResumeOffer(p.heroRef);
@@ -311,6 +312,7 @@ function Foot({ p }: { p: TodayLookProps }) {
         )}
         {yesterday && <p>{yesterday}</p>}
         <p className="pd-links">
+          {lastWeek && <a href="#/recap">{lastWeek}</a>}
           {revisit > 0 && <a href="#/revisit">Revisit, {revisit} due</a>}
           {classes > 0 && (
             <button type="button" className="pd-u" onClick={below}>

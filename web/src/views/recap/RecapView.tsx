@@ -62,7 +62,7 @@ function Stacks({ recap, colorOf }: { recap: Recap; colorOf: (b: Block) => strin
   /** How many blocks have landed before this column's first one. */
   const before = bars.map((_, i) => tall.slice(0, i).reduce((n, x) => n + x, 0));
   return (
-    <ol className="rk-stacks" data-dense={top > 14 || undefined} style={{ '--each': `${Math.min(45, 900 / Math.max(1, all))}ms`, '--all': all, '--h': 1 / Math.max(top, FULL[period.unit]) } as CSSProperties} aria-label="What you finished, by day">
+    <ol className="rk-stacks" data-dense={top > 14 || undefined} style={{ '--each': `${Math.min(45, 900 / Math.max(1, all))}ms`, '--all': all, '--h': 1 / Math.max(top, FULL[period.unit]), '--part': Math.max(top, 3) / Math.max(top, FULL[period.unit]) } as CSSProperties} aria-label="What you finished, by day">
       {bars.map((b, i) => (
         <li key={b.date} aria-label={`${barName(b, period.unit)}: ${b.blocks.length} finished`}>
           {tall[i] === top && tall.indexOf(top) === i && <Face />}
@@ -76,7 +76,7 @@ function Stacks({ recap, colorOf }: { recap: Recap; colorOf: (b: Block) => strin
               title={`${x.title}\n${x.module}`}
               onClick={() => (x.kind === 'lecture' ? openLecture(x.id) : openSheet(x.id))}
             >
-              <span>{x.title}</span>
+              <span>{x.title.replace(/^Problem Sheet\b/i, 'Sheet')}</span>
             </button>
           ))}
         </li>

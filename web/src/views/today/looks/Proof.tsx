@@ -15,7 +15,7 @@ import type { HeroAction } from './hero';
 import { Rest, Urgent, useClassCount, useRevisitDue } from './parts';
 import { sections, statementOf, type Numbered } from './proofModel';
 import type { TodayLookProps } from './types';
-import { finishWords, lastDone, overWords, rowNote, totalsWords, yesterdayWords } from './words';
+import { finishWords, lastWeekWords, lastDone, overWords, rowNote, totalsWords, yesterdayWords } from './words';
 import './proofNav';
 import './proof.css';
 
@@ -212,6 +212,7 @@ function List({ p }: { p: TodayLookProps }) {
 function useNotes(p: TodayLookProps) {
   const { state, model } = p;
   const yesterday = useMemo(() => yesterdayWords(state, model.today, p.plan, p.watch), [state, model.today, p.plan, p.watch]);
+  const lastWeek = useMemo(() => lastWeekWords(state, model.today), [state, model.today]);
   const revisit = useRevisitDue(state, model.today);
   const classes = useClassCount(state, model.today);
   const card = useResumeOffer(p.heroRef);
@@ -234,6 +235,15 @@ function useNotes(p: TodayLookProps) {
       ),
     });
   if (yesterday) notes.push({ key: 'yesterday', body: `${yesterday}.` });
+  if (lastWeek)
+    notes.push({
+      key: 'week',
+      body: (
+        <a href="#/recap" className="pf-ref">
+          {lastWeek}
+        </a>
+      ),
+    });
   if (p.shortDayMin != null)
     notes.push({
       key: 'short',

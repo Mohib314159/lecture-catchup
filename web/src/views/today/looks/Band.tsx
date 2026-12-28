@@ -15,7 +15,7 @@ import { RowActions } from '../TaskList';
 import type { Hero, HeroAction } from './hero';
 import { Rest, Urgent, useClassCount, useRevisitDue } from './parts';
 import type { TodayLookProps } from './types';
-import { finishWords, overWords, totalsWords, yesterdayWords } from './words';
+import { finishWords, lastWeekWords, overWords, totalsWords, yesterdayWords } from './words';
 import './band.css';
 
 const ICONS = { play: Play, check: Check, open: ExternalLink } as const;
@@ -146,6 +146,7 @@ function Aside({ p }: { p: TodayLookProps }) {
   const f = finishWords(p.plan, progress);
   const { state, model } = p;
   const yesterday = useMemo(() => yesterdayWords(state, model.today, p.plan, p.watch), [state, model.today, p.plan, p.watch]);
+  const lastWeek = useMemo(() => lastWeekWords(state, model.today), [state, model.today]);
   const revisit = useRevisitDue(state, model.today);
   const classes = useClassCount(state, model.today);
   return (
@@ -166,6 +167,7 @@ function Aside({ p }: { p: TodayLookProps }) {
       </button>
       <div className="tb-lines">
         {yesterday && <span>{yesterday}</span>}
+        {lastWeek && <a href="#/recap">{lastWeek}</a>}
         {revisit > 0 && <a href="#/revisit">{revisit === 1 ? '1 thing to revisit' : `${revisit} things to revisit`}</a>}
         {classes > 0 && (
           <button type="button" onClick={() => document.getElementById('today-rest')?.scrollIntoView({ block: 'start', behavior: 'smooth' })}>
