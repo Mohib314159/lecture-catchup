@@ -33,6 +33,7 @@ import {
   mergeFileList,
   solutionsForSheet as coreSolutionsForSheet,
   suggestResourcesForSheet,
+  updateCheckIds,
   type FilesNotBack,
   type LibraryItem,
 } from '@core/library';
@@ -56,7 +57,6 @@ export type { FilesNotBack, LibraryItem } from '@core/library';
 export const MOODLE_ORIGIN = 'https://moodle.warwick.ac.uk';
 const SYNC_INTERVAL_MS = 6 * 3_600_000;
 const RETRY_SIGNED_OUT_MS = 30 * 60_000;
-const CHECK_EVERY_MS = 3 * 86_400_000;
 const FAILURE_RETRY_MS = 7 * 86_400_000;
 const DOWNLOAD_PACING_MS = 400;
 /** A download that makes no progress for this long is abandoned (and retried), so one hung file cannot stall the queue. */
@@ -783,6 +783,10 @@ export interface UpdateCheckResult {
   signedOut: boolean;
 }
 
+/** Files whose re-check failed, and when: left out for a while so they don't hold up the rest. */
+const noAnswer = new Map<string, number>();
+const NO_ANSWER_RETRY_MS = 20 * 3_600_000;
+
 /** Conditional re-check (ETag / Last-Modified) of cached copies. A changed file keeps the old version. */
 export async function checkForUpdates(ids?: string[], opts: { signal?: AbortSignal } = {}): Promise<UpdateCheckResult> {
   await ensureLoaded();
@@ -812,6 +816,7 @@ export async function checkForUpdates(ids?: string[], opts: { signal?: AbortSign
           }),
         );
         out.checked++;
+        noAnswer.delete(r.id);
         const now = new Date().toISOString();
         if (res.status === 'not-modified') {
           await patchResource(r.id, (x) => markChecked(x, res, now));
@@ -824,7 +829,8 @@ export async function checkForUpdates(ids?: string[], opts: { signal?: AbortSign
       } catch (e) {
         out.failed++;
         if (e instanceof DownloadError && (e.reason === 'signed-out' || e.reason === 'offline')) out.signedOut = e.reason === 'signed-out';
-        if (e instanceof DownloadError && e.reason === 'offline') return;
+        if (e instanceof DownloadError && (e.reason === 'offline' || e.reason === 'signed-out' || e.reason === 'aborted')) return;
+        noAnswer.set(r.id, Date.now());
       }
     },
     opts.signal,
@@ -1205,11 +1211,8 @@ async function doAutoCache(): Promise<void> {
   const all = items().all;
   const todo = autoCacheCandidates(all, prefs, state.modules, skip);
   const mods = autoCacheModuleIds(prefs, state.modules);
-  const checks = all
-    .filter((r) => r.cached && !r.cached.stale && !r.removed && r.moduleId && mods.has(r.moduleId) && isDownloadable(r))
-    .filter((r) => now - Date.parse(r.cached!.checkedAt ?? r.cached!.cachedAt) > CHECK_EVERY_MS)
-    .slice(0, 30)
-    .map((r) => r.id);
+  for (const [id, at] of noAnswer) if (now - at > NO_ANSWER_RETRY_MS) noAnswer.delete(id);
+  const checks = updateCheckIds(all, mods, state.sheets, now, { skip: new Set(noAnswer.keys()) });
   if (!todo.length && !checks.length) return;
 
   const ctrl = new AbortController();

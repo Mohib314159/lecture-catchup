@@ -80,7 +80,7 @@ export function failureDetail(reason: DownloadFailure, report?: Partial<Download
 
 /** Messages shown to the user. Plain, no URLs or secrets. */
 export const FAILURE_TEXT: Record<DownloadFailure, string> = {
-  'signed-out': 'Moodle needs you to sign in. Open Moodle in Edge, sign in, then try again.',
+  'signed-out': 'Moodle needs you to sign in. Open Moodle in this browser, sign in, then try again.',
   'not-pdf': 'This is not a PDF, so it cannot be saved offline. Open the original on Moodle instead.',
   'foreign-origin': 'This file is hosted outside Moodle, so Catch-up will not download it. Open the original instead.',
   'too-large': 'This file is bigger than your offline storage limit. Open the original, or raise the limit in Settings.',

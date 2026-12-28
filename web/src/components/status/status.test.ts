@@ -1,18 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import { buildLauncher, isExtensionId, launchUrl, launcherFileName, shortcutTarget } from './launcher';
 import { stateText } from './SyncStatusPill';
+import { browser } from '../../lib/browser';
 import { echoLinksOf, newEchoLinks } from '../../state/workspace';
 
 const ID = 'abcdefghijklmnopabcdefghijklmnop';
+const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36';
+const EDGE = browser(`${UA} Edg/158.0.0.0`);
+const CHROME = browser(UA);
 
 describe('Windows launcher', () => {
   it('embeds the real extension id with Windows line endings', () => {
-    const cmd = buildLauncher('cmd', ID);
+    const cmd = buildLauncher('cmd', ID, EDGE);
     expect(cmd).toContain(`start "" msedge "chrome-extension://${ID}/app/index.html?launch=startup"`);
     expect(cmd).not.toContain('__EXTENSION_ID__');
     expect(cmd.split('\r\n').length).toBeGreaterThan(3);
     expect(cmd.replace(/\r\n/g, '')).not.toContain('\n');
-    const vbs = buildLauncher('vbs', ID);
+    const vbs = buildLauncher('vbs', ID, EDGE);
     expect(vbs).toContain(`chrome-extension://${ID}/app/index.html?launch=startup`);
     expect(vbs).toContain('WScript.Shell');
     expect(launcherFileName('cmd')).toBe('Catch-up.cmd');
@@ -25,7 +29,20 @@ describe('Windows launcher', () => {
     }
     expect(() => buildLauncher('cmd', 'x" & calc')).toThrow();
     expect(launchUrl(ID)).toBe(`chrome-extension://${ID}/app/index.html?launch=startup`);
-    expect(shortcutTarget(ID)).toMatch(/^"C:\\Program Files \(x86\)\\Microsoft\\Edge\\Application\\msedge\.exe" "chrome-extension:/);
+    expect(shortcutTarget(ID, EDGE)).toMatch(/^"C:\\Program Files \(x86\)\\Microsoft\\Edge\\Application\\msedge\.exe" "chrome-extension:/);
+  });
+
+  it('starts the browser it was downloaded in', () => {
+    expect(EDGE.name).toBe('Edge');
+    expect(CHROME.name).toBe('Chrome');
+    for (const kind of ['cmd', 'vbs'] as const) {
+      expect(buildLauncher(kind, ID, EDGE)).toMatch(/msedge "+chrome-extension:/);
+      const chrome = buildLauncher(kind, ID, CHROME);
+      expect(chrome).toMatch(/[ "]chrome "+chrome-extension:/);
+      expect(chrome).toContain('Google Chrome');
+      expect(chrome).not.toMatch(/edge/i);
+    }
+    expect(shortcutTarget(ID, CHROME)).toMatch(/^"C:\\Program Files\\Google\\Chrome\\Application\\chrome\.exe" "chrome-extension:/);
   });
 });
 

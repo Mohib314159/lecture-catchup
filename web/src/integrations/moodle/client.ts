@@ -25,7 +25,7 @@ export class MoodleError extends Error {
   }
 }
 
-export const SIGNED_OUT_MESSAGE = 'Moodle needs you to sign in. Open Moodle in Edge, sign in, then press Sync now.';
+export const SIGNED_OUT_MESSAGE = 'Moodle needs you to sign in. Open Moodle in this browser, sign in, then press Sync now.';
 
 export interface RequestLog {
   /** Path only (no query values except ids), safe for diagnostics. */

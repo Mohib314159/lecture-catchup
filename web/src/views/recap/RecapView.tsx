@@ -231,7 +231,7 @@ export default function RecapView() {
           <Days recap={recap} today={today} />
           {look === 'proof' && blocks && <p className="rk-caption">Figure 1: one box for each lecture or sheet finished. Sheets are shaded.</p>}
           <div className="rk-body">
-            <table>
+            {recap.modules.length > 0 && <table>
               <tbody>
                 {recap.modules.map((m) => (
                   <tr key={m.id}>
@@ -244,7 +244,7 @@ export default function RecapView() {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table>}
               {notes.length > 0 && (
                 <dl>
                   {notes.map((n) => (

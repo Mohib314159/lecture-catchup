@@ -1,9 +1,8 @@
 /** Settings, Answers on this device: whether this browser has its own language model, and how to switch it on. */
 import { STORE_EDITION } from '@core';
+import { browser } from '../../../lib/browser';
 import { useAnswerModel } from '../../../state/answer';
 import { Row, Section } from '../parts';
-
-const isEdge = () => /\bEdg\//.test(navigator.userAgent);
 
 export default function AnswerSection() {
   const model = useAnswerModel();
@@ -18,7 +17,7 @@ export default function AnswerSection() {
             ? 'Search works the same without it.'
             : can
               ? 'Ask a question in Search and choose Download and answer. Your browser fetches its own model once. It is large and needs about 20 GB of free space.'
-              : isEdge()
+              : browser().name === 'Edge'
                 ? 'Open edge://flags in a new tab, search for Prompt API, choose Enabled and restart Edge. It needs Edge 158 or later, about 20 GB of free space and a recent graphics card. Search works the same without it.'
                 : 'Your browser or computer doesn’t offer one. Search works the same without it.'
         }

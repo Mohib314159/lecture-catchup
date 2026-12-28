@@ -75,7 +75,7 @@ export function messageFor(source: SourceKey, state: SyncState, detail?: string)
   switch (state) {
     case 'signed-out':
       return {
-        message: `${name} needs you to sign in. Open ${name} once in Edge, then press Sync now.`,
+        message: `${name} needs you to sign in. Open ${name} once in this browser, then press Sync now.`,
         hint: `Sign in to ${name}, then press Sync now.`,
       };
     case 'offline':
@@ -169,7 +169,7 @@ export function combineStatus(online: boolean, statuses: Partial<Record<SourceKe
   const pick = (st: SyncState) => keys.filter((k) => statuses[k]!.state === st);
   if (!online) return { state: 'offline', message: 'You are offline. Showing your saved data; syncing resumes when you reconnect.', affected: keys };
   const so = pick('signed-out');
-  if (so.length) return { state: 'signed-out', message: `${so.map(sourceLabel).join(' and ')} needs you to sign in. Open it once in Edge, then press Sync now.`, affected: so };
+  if (so.length) return { state: 'signed-out', message: `${so.map(sourceLabel).join(' and ')} needs you to sign in. Open it once in this browser, then press Sync now.`, affected: so };
   const off = pick('offline');
   if (off.length) return { state: 'offline', message: 'Some sources could not be reached. They will retry automatically.', affected: off };
   const er = pick('error');

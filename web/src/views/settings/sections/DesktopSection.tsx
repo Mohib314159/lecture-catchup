@@ -1,6 +1,6 @@
 /**
  * Settings > Desktop: the Catch-up window, start with Windows (opt-in launcher file), opening when
- * Edge starts, background Moodle/Echo360, and the lecture study window (prefs.desktop).
+ * the browser starts, background Moodle/Echo360, and the lecture study window (prefs.desktop).
  */
 import { useState } from 'react';
 import { MSG_ECHO_REFRESH, MSG_OPEN_APP, MSG_PREPARE_SITES, prefsOf, STORE_EDITION, type Preferences, type WorkspaceReply } from '@core';
@@ -8,6 +8,7 @@ import { isExtension, mutate, useAppState } from '../../../state/store';
 import { sendToWorker, toggleFullscreen } from '../../../state/workspace';
 import { downloadLauncher, isExtensionId, shortcutTarget, type LauncherKind } from '../../../components/status/launcher';
 import { Segmented } from '../../../components/ui';
+import { browser } from '../../../lib/browser';
 import { Row, Section } from '../parts';
 
 type Desktop = Preferences['desktop'];
@@ -36,12 +37,13 @@ function OnOff({ value, onChange, label }: { value: boolean; onChange: (v: boole
 }
 
 function StartWithWindows() {
+  const { name } = browser();
   const [shown, setShown] = useState(false);
   const [copied, setCopied] = useState(false);
   const id = isExtension ? chrome.runtime?.id : undefined;
   if (!isExtensionId(id)) {
     return (
-      <Row label="Start with Windows" help="Available in the Edge extension (it needs the extension's id).">
+      <Row label="Start with Windows" help="Available in the extension (it needs the extension's id).">
         <span className="text-sm text-ink-3">Extension only</span>
       </Row>
     );
@@ -63,7 +65,7 @@ function StartWithWindows() {
     <>
       <Row
         label="Start with Windows"
-        help="Opt-in. Downloads a small launcher file that opens Catch-up in Edge when you sign in to Windows. Nothing is installed and you can delete it at any time."
+        help={`Opt-in. Downloads a small launcher file that opens Catch-up in ${name} when you sign in to Windows. Nothing is installed and you can delete it at any time.`}
       >
         <button type="button" className="btn-primary" onClick={() => get('cmd')}>
           Set up start with Windows
@@ -73,7 +75,7 @@ function StartWithWindows() {
         <div className="tile space-y-3 p-4 text-sm text-ink-2">
           <ol className="list-decimal space-y-1.5 pl-5">
             <li>
-              Edge may ask whether to keep <span className="font-mono text-ink">Catch-up.cmd</span>. Choose Keep.
+              {name} may ask whether to keep <span className="font-mono text-ink">Catch-up.cmd</span>. Choose Keep.
             </li>
             <li>
               Press <span className="kbd">Win</span> + <span className="kbd">R</span>, type <span className="font-mono text-ink">shell:startup</span> and press Enter. A folder opens.
@@ -111,6 +113,7 @@ function StartWithWindows() {
 }
 
 export default function DesktopSection() {
+  const { name } = browser();
   const prefs = useAppState((s) => s.prefs);
   const d = prefsOf({ prefs }).desktop;
   const [busy, setBusy] = useState<string | null>(null);
@@ -129,7 +132,7 @@ export default function DesktopSection() {
   return (
     <Section title="Desktop" hint={STORE_EDITION ? 'Catch-up as its own window, with lectures in one study window.' : 'Catch-up as its own window: lectures in one study window, Moodle and Echo360 kept ready in the background.'}>
       {isExtension && (
-        <Row label="Catch-up window" help="Its own maximised window, separate from your browser tabs. Alt+Shift+C opens it from anywhere in Edge.">
+        <Row label="Catch-up window" help={`Its own maximised window, separate from your browser tabs. Alt+Shift+C opens it from anywhere in ${name}.`}>
           <button type="button" className="btn" onClick={() => void sendToWorker({ type: MSG_OPEN_APP, reason: 'manual' })}>
             Open window
           </button>
@@ -143,10 +146,14 @@ export default function DesktopSection() {
 
       {isExtension && (
         <Row
-          label="Open when Edge starts"
-          help="Opens the Catch-up window whenever Edge starts. With Edge's Startup boost on, Edge may already be running in the background, so this can fire at sign-in or only when you first open Edge."
+          label={`Open when ${name} starts`}
+          help={
+            name === 'Edge'
+              ? "Opens the Catch-up window whenever Edge starts. With Edge's Startup boost on, Edge may already be running in the background, so this can fire at sign-in or only when you first open Edge."
+              : 'Opens the Catch-up window whenever Chrome starts. Chrome may already be running in the background, so this can fire at sign-in or only when you first open Chrome.'
+          }
         >
-          <OnOff label="Open when Edge starts" value={d.openOnBrowserStart} onChange={(v) => setDesktop({ openOnBrowserStart: v })} />
+          <OnOff label={`Open when ${name} starts`} value={d.openOnBrowserStart} onChange={(v) => setDesktop({ openOnBrowserStart: v })} />
         </Row>
       )}
 

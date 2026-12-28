@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   applyAutoLinks,
   autoCacheCandidates,
+  updateCheckIds,
   autoCacheModuleIds,
   classifyResource,
   compareResources,
@@ -232,6 +233,35 @@ describe('effective resources and auto-cache', () => {
     expect(ids({ ...DEFAULT_PREFS.library, autoCacheExcluded: ['m1'] })).toEqual([]);
     expect([...autoCacheModuleIds({ ...DEFAULT_PREFS.library, autoCacheAll: false, autoCacheModules: ['m2'] }, modules)]).toEqual(['m2']);
     expect(ids({ ...DEFAULT_PREFS.library, autoCacheAll: false, autoCacheModules: [] })).toEqual([]);
+  });
+
+  it('asks about sheets still to do daily and the rest every three days, and every file gets its turn', () => {
+    const now = Date.parse(NOW);
+    const ago = (h: number) => new Date(now - h * 3_600_000).toISOString();
+    const saved = (n: number, h: number) => res(`moodle:1:${n}`, 1, `File ${n}`, { cached: { hash: `h${n}`, size: 1, mimeType: 'application/pdf', cachedAt: ago(500), checkedAt: ago(h) } });
+    const list = (...r: LibraryResource[]) => effectiveResources({ resources: Object.fromEntries(r.map((x) => [x.id, x])) }, {}, modules);
+    const m1 = new Set(['m1']);
+
+    const items = list(saved(1, 80), saved(2, 100), saved(3, 24), saved(4, 24), saved(5, 24), saved(6, 5));
+    const sheets = [
+      { done: false, resourceId: 'moodle:1:3' },
+      { done: true, resourceId: 'moodle:1:4' },
+      { done: false, resourceId: 'moodle:1:6' },
+    ];
+    expect(updateCheckIds(items, m1, sheets, now)).toEqual(['moodle:1:3', 'moodle:1:2', 'moodle:1:1']);
+    expect(updateCheckIds(items, m1, sheets, now, { limit: 1 })).toEqual(['moodle:1:3']);
+    expect(updateCheckIds(items, m1, sheets, now, { skip: new Set(['moodle:1:3']) })).toEqual(['moodle:1:2', 'moodle:1:1']);
+    expect(updateCheckIds(items, new Set(['m2']), sheets, now)).toEqual([]);
+
+    // A big library, 30 a day: nothing waits for ever, wherever it is in the list.
+    const at = new Map(Array.from({ length: 200 }, (_, i) => [i + 1, 80]));
+    const seen = new Set<string>();
+    for (let day = 0; day < 7; day++) {
+      const ids = updateCheckIds(list(...[...at].map(([n, h]) => saved(n, h))), m1, [], now);
+      for (const [n, h] of at) at.set(n, ids.includes(`moodle:1:${n}`) ? 24 : h + 24);
+      ids.forEach((id) => seen.add(id));
+    }
+    expect(seen.size).toBe(200);
   });
 });
 

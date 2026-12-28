@@ -18,7 +18,7 @@ describe('reduceSource', () => {
   it('signed out gives actionable message and blocks retry', () => {
     const s = reduceSource(initialStatus(), { type: 'signedOut', now: T }, 'moodle');
     expect(s.state).toBe('signed-out');
-    expect(s.message).toBe('Moodle needs you to sign in. Open Moodle once in Edge, then press Sync now.');
+    expect(s.message).toBe('Moodle needs you to sign in. Open Moodle once in this browser, then press Sync now.');
     expect(canRetryNow(s, T + 1e9)).toBe(false);
   });
   it('offline then retry', () => {

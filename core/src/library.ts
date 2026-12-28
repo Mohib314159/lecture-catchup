@@ -11,7 +11,7 @@
  *   findDuplicates(resources)                    same bytes (hash) in several places
  *   matchSheetResources(state, resources)        high-confidence auto links + suggestions
  *   suggestResourcesForSheet / solutionsForSheet / applyAutoLinks
- *   autoCacheModuleIds / autoCacheCandidates / offlineStatus
+ *   autoCacheModuleIds / autoCacheCandidates / updateCheckIds / offlineStatus
  *
  * Observed facts (LibraryResource) and user edits (AppState.resourceEdits) are kept apart:
  * nothing here writes an edit, and matching only ever ADDS links (never touches a manual one).
@@ -446,6 +446,27 @@ export function autoCacheCandidates(items: LibraryItem[], prefs: Preferences['li
     .filter((r) => !r.removed && !r.hidden && r.moduleId && mods.has(r.moduleId))
     .filter((r) => (!r.cached || r.cached.stale) && isDownloadable(r) && !skip?.has(r.id))
     .sort((a, b) => (order.get(a.moduleId!) ?? 0) - (order.get(b.moduleId!) ?? 0) || compareResources(a, b));
+}
+
+const HOUR = 3_600_000;
+/** A sheet still to be done is asked about daily: a late correction or an extra question matters before the deadline. */
+const CHECK_OPEN_SHEET_MS = 20 * HOUR;
+const CHECK_OTHER_MS = 72 * HOUR;
+
+/**
+ * Saved copies to ask Moodle about now, in case the lecturer replaced the file: sheets still to be done every day and
+ * everything else every three days. Sheets still to be done come first, then whatever has waited longest, so with
+ * more files than one round takes, every file still gets its turn. `skip`: files that just failed to answer.
+ */
+export function updateCheckIds(items: LibraryItem[], moduleIds: Set<string>, sheets: Pick<ProblemSheet, 'done' | 'resourceId'>[], now: number, opts: { skip?: Set<string>; limit?: number } = {}): string[] {
+  const open = new Set(sheets.filter((s) => !s.done && s.resourceId).map((s) => s.resourceId));
+  return items
+    .filter((r) => r.cached && !r.cached.stale && !r.removed && r.moduleId && moduleIds.has(r.moduleId) && isDownloadable(r) && !opts.skip?.has(r.id))
+    .map((r) => ({ id: r.id, soon: open.has(r.id), at: Date.parse(r.cached!.checkedAt ?? r.cached!.cachedAt) || 0 }))
+    .filter((r) => now - r.at > (r.soon ? CHECK_OPEN_SHEET_MS : CHECK_OTHER_MS))
+    .sort((a, b) => Number(b.soon) - Number(a.soon) || a.at - b.at)
+    .slice(0, opts.limit ?? 30)
+    .map((r) => r.id);
 }
 
 /* ------------------------------------------------------------------ */
