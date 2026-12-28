@@ -12,6 +12,7 @@ import {
   MSG_APP_HELLO,
   MSG_APP_NAVIGATE,
   MSG_ECHO_REFRESH,
+  MSG_ECHO_RESUME,
   MSG_OPEN_LECTURE,
   MSG_OPEN_MANAGED,
   MSG_PREPARE_SITES,
@@ -26,12 +27,16 @@ import {
   type ManagedPurpose,
   type Preferences,
   type RuntimeMsg,
+  type SyncStatus,
   type WorkspaceReply,
 } from '@core';
 import { getState, isExtension } from './store';
 import { ROUTES, navigate, type Route } from '../router';
 import { insertTodayBelow } from './viewState';
 import { heard, useNewFiles, watchFiles } from './restart';
+
+/** One page can take this long. A read that says nothing for longer is asked about; one that is still going is left alone. */
+const ECHO_QUIET_MS = 60_000;
 
 /** Requests that go through several pages before they answer. Everything else answers in well under a second. */
 const SLOW_MS: Partial<Record<string, number>> = {
@@ -298,8 +303,17 @@ export function startWorkspaceEffects(): (() => void) | void {
   };
   chrome.storage.onChanged.addListener(onChanged);
 
+  // "Reading Echo360 0 of 5" that has not moved for a while: the browser may have stopped the background part halfway.
+  const checkEcho = async () => {
+    const echo = ((await chrome.storage.local.get(STORAGE_KEYS.syncStatus))[STORAGE_KEYS.syncStatus] as SyncStatus | undefined)?.echo;
+    if (alive && echo?.state === 'syncing' && !(Date.now() - Date.parse(echo.at ?? '') < ECHO_QUIET_MS)) await sendToWorker({ type: MSG_ECHO_RESUME });
+  };
+  void checkEcho().catch(() => undefined);
+  const echoTimer = setInterval(() => void checkEcho().catch(() => undefined), 30_000);
+
   return () => {
     alive = false;
+    clearInterval(echoTimer);
     stopNav();
     stopFiles();
     if (timer) clearTimeout(timer);

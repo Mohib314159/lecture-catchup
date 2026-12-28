@@ -11,7 +11,8 @@
 import { STORAGE_KEYS, type EchoSectionSnapshot, type MoodleSnapshot, type SourceStatus, type SyncStatus } from '../../../core/src/types';
 import { initialStatus, mergeSourceStatus, reduceSource, statusFromStore, SYNC_STATUS_LOCK, type MachineStatus } from '../../../core/src/syncstate';
 import type { WorkspaceReply } from '@core/messages';
-import { addHelperTabs, closeRefreshTab, openRefreshTab, readPrefs, readState, tidyHelper, withRegistry } from './workspace';
+import { within } from '../../../core/src/limit';
+import { addHelperTabs, appUrl, closeRefreshTab, openRefreshTab, readPrefs, readState, tidyHelper, withRegistry } from './workspace';
 import { ownedTabIds } from './registry';
 import { courseOfLinks, gatherRefreshTargets, undiscoveredLinks, type RefreshTarget } from './sections';
 import { moodleSession, MOODLE_HOME } from './moodle-session';
@@ -35,12 +36,21 @@ interface Meta {
   fullRefreshAt?: number;
   /** Refreshed page URL -> epoch ms, so the same page is not reopened within RECENT_MS. */
   recent?: Record<string, number>;
+  /** When a read that was cut off was last started again. */
+  resumedAt?: number;
 }
 
 export const PREPARE_EVERY_MS = 30 * 60_000;
 export const FULL_REFRESH_EVERY_MS = 30 * 60_000;
 const RECENT_MS = 10 * 60_000;
 export const SECTION_TIMEOUT_MS = 30_000;
+/** A page that is still loading after SECTION_TIMEOUT_MS gets this long: a browser with many tabs open can be slow. */
+export const SLOW_PAGE_MS = 60_000;
+/** Whatever happens, one page never holds up the rest for longer than this. */
+export const PAGE_LIMIT_MS = SLOW_PAGE_MS + 20_000;
+const SESSION_LIMIT_MS = 45_000;
+/** A read that is cut off is started again at most this often. */
+export const RESUME_EVERY_MS = 5 * 60_000;
 const CONCURRENCY = 2;
 const SETTLE_MS = 25_000;
 
@@ -52,9 +62,12 @@ async function readMeta(): Promise<Meta> {
   const m = got[META_KEY];
   return m && typeof m === 'object' ? (m as Meta) : {};
 }
-async function patchMeta(fn: (m: Meta) => Meta): Promise<void> {
-  const m = await readMeta();
-  await chrome.storage.local.set({ [META_KEY]: fn(m) });
+let metaChain: Promise<unknown> = Promise.resolve();
+/** One at a time: two pages are read side by side. */
+function patchMeta(fn: (m: Meta) => Meta): Promise<void> {
+  const p = metaChain.then(async () => chrome.storage.local.set({ [META_KEY]: fn(await readMeta()) }));
+  metaChain = p.catch(() => undefined);
+  return p;
 }
 
 /* ------------------------------------ status ------------------------------------ */
@@ -305,7 +318,7 @@ async function readEcho(): Promise<{ sections: Record<string, EchoSectionSnapsho
 const t = (iso: unknown) => (typeof iso === 'string' ? Date.parse(iso) : NaN);
 
 /** Open one page in the helper window and wait until the section content script has parsed it. */
-async function refreshOnce(target: RefreshTarget, timeoutMs: number): Promise<Outcome> {
+async function refreshOnce(target: RefreshTarget): Promise<Outcome | 'too-slow'> {
   const before = await readEcho();
   const startedAt = Date.now() - 1000; // clock granularity slack
   const ref = await openRefreshTab(target.url);
@@ -316,8 +329,8 @@ async function refreshOnce(target: RefreshTarget, timeoutMs: number): Promise<Ou
   let lastTab: chrome.tabs.Tab | undefined;
   let loginSince: number | undefined;
   try {
-    const end = Date.now() + timeoutMs;
-    while (Date.now() < end) {
+    const opened = Date.now();
+    while (Date.now() - opened < SLOW_PAGE_MS) {
       await sleep(1000);
       const now = await readEcho();
       // Per-tab signal: a section content script in THIS tab (or its LTI iframe) parsed a section.
@@ -337,6 +350,7 @@ async function refreshOnce(target: RefreshTarget, timeoutMs: number): Promise<Ou
       }
       lastTab = await chrome.tabs.get(ref.tabId).catch(() => undefined);
       if (!lastTab) return 'failed'; // closed by the user
+      if (lastTab.status === 'complete' && Date.now() - opened >= SECTION_TIMEOUT_MS) return 'failed';
       if (lastTab.status === 'complete' && isLoginUrl(lastTab.url)) {
         loginSince ??= Date.now();
         if (Date.now() - loginSince > 8000) return 'signed-out';
@@ -344,7 +358,7 @@ async function refreshOnce(target: RefreshTarget, timeoutMs: number): Promise<Ou
     }
     // No parse seen: an error page, a page that never finished, or a section the user cannot open.
     // (A loaded tab is not proof: Chromium keeps the section URL on its own error pages.)
-    return 'failed';
+    return 'too-slow';
   } finally {
     tabSeen.delete(ref.tabId);
     tabCourse.delete(ref.tabId);
@@ -353,10 +367,12 @@ async function refreshOnce(target: RefreshTarget, timeoutMs: number): Promise<Ou
 }
 
 async function refreshTarget(target: RefreshTarget): Promise<Outcome> {
-  const attempt = async () => {
-    let r = await refreshOnce(target, SECTION_TIMEOUT_MS);
-    if (r === 'failed') r = await refreshOnce(target, SECTION_TIMEOUT_MS); // one retry
-    return r;
+  // A browser call that never answers must not stop the other pages, or leave "Reading Echo360" on screen for good.
+  const once = () => within(refreshOnce(target), PAGE_LIMIT_MS, 'too-slow' as const);
+  const attempt = async (): Promise<Outcome> => {
+    let r = await once();
+    if (r === 'failed') r = await once(); // one retry
+    return r === 'too-slow' ? 'failed' : r;
   };
   if (target.sectionId) {
     const id = target.sectionId;
@@ -377,7 +393,11 @@ async function worker(j: Job): Promise<void> {
     const r = await refreshTarget(target);
     if (r === 'signed-out') j.signedOut = true;
     if (r === 'failed') j.failed++;
-    if (r === 'ok') j.succeeded.push(target.url);
+    if (r === 'ok') {
+      j.succeeded.push(target.url);
+      const at = Date.now(); // noted straight away, so a read that is cut off carries on from here
+      await patchMeta((m) => ({ ...m, recent: { ...m.recent, [target.url]: at } })).catch(() => undefined);
+    }
     j.done++;
     await setProgress(j);
   }
@@ -389,7 +409,7 @@ async function runJob(j: Job, full: boolean): Promise<void> {
   await setProgress(j);
   // LTI launches authenticate Echo360 through Moodle: make sure the Moodle session is warm first.
   if (j.queue.some((x) => !x.sectionId)) {
-    const s = await ensureMoodleSession(false).catch(() => undefined);
+    const s = await within(ensureMoodleSession(false).catch(() => undefined), SESSION_LIMIT_MS, undefined);
     if (s?.state === 'signed-out') {
       const dropped = j.queue.filter((x) => !x.sectionId);
       j.queue = j.queue.filter((x) => x.sectionId);
@@ -474,6 +494,26 @@ export async function echoRefresh(sectionUrls: string[] | undefined, force = fal
       }
     });
   return { ok: true, total: j.total };
+}
+
+/**
+ * The browser can stop this worker in the middle of a read (asleep, out of memory, switched off). Its progress stays
+ * saved as "reading 0 of 5" with nothing doing it, which also greys out the sync button. Clear that, and while Catch-up
+ * is open carry on with the read. Pages that were already read are left out by echoRefresh.
+ */
+export async function resumeCutOff(): Promise<boolean> {
+  if (job) return false;
+  let was = false;
+  await updateStatus('echo', (prev) => {
+    was = !job && prev.state === 'syncing';
+    return was ? { ...prev, state: 'idle', progress: undefined, message: 'Reading Echo360 was cut off.', hint: 'Press Sync now.' } : null;
+  });
+  if (!was) return false;
+  const { resumedAt } = await readMeta();
+  if (resumedAt && Date.now() - resumedAt < RESUME_EVERY_MS) return false;
+  if (!(await chrome.tabs.query({ url: `${appUrl()}*` })).length) return false; // the app reads again when it is opened
+  await patchMeta((m) => ({ ...m, resumedAt: Date.now() }));
+  return (await echoRefresh(undefined, false)).ok;
 }
 
 /** For tests/diagnostics: resolves when the current refresh (if any) has finished. */
