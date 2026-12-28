@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.17.0 (jump to the theorem)
+
+- Next to a lecture's transcript there is now a list of where the lecturer states a definition or a theorem, starts a proof or starts an example. Press one to go to that part of the text, or its time to play the lecture from there. It works from the lecturer's words on your device, so it can miss some.
+- Your own bookmarks and the moments you marked as confusing are in the same list, so you can see what was being said when you got lost.
+
 ## 0.16.0 (your week, time saved, and a way out when you're behind)
 
 - Your week, month or term on one page: every lecture and sheet you finished is a block with its name on it, standing on the day you did it. Press a block to open that lecture or sheet. It also shows the time you studied, your most confusing lecture and the question that took longest. Find it on Today at the start of a week, in Insights, or by searching for "recap".

@@ -49,6 +49,45 @@ describe('transcript page', () => {
     await waitFor(() => screen.getByText('Not found'));
   });
 
+  it('lists the definitions, theorems and proofs next to it, and goes to the one pressed', async () => {
+    render(<TranscriptView />);
+    await waitFor(() => screen.getByText('12:34'));
+    expect(screen.queryByRole('navigation', { name: 'In this lecture' })).toBeNull();
+    cleanup();
+
+    await store.put({
+      lessonId: transcriptKeyOf(getState().lectures[0])!,
+      status: 'ok',
+      cues: [
+        { start: 5, end: 9, text: 'Good morning.' },
+        { start: 200, end: 208, text: 'Here is the first definition. A set is open if every point has room around it.' },
+        { start: 500, end: 508, text: 'So we have the following theorem. A union of open sets is open.' },
+        { start: 800, end: 808, text: "So let's prove this. Take a point in the union." },
+      ],
+      fetchedAt: '2026-10-02T00:00:00.000Z',
+    });
+    await _setTranscriptStore(store);
+    mutate((st) => ({
+      ...st,
+      bookmarks: [{ id: 'b1', lectureId: id, sec: 502, createdAt: '2026-10-02T00:00:00.000Z' }],
+      confusions: [
+        { id: 'c1', target: { kind: 'lecture', id, sec: 900 }, text: 'Why the union?', resolved: false, createdAt: '2026-10-02T00:00:00.000Z' },
+        { id: 'c2', target: { kind: 'lecture', id, sec: 10 }, text: 'Clear now', resolved: true, createdAt: '2026-10-02T00:00:00.000Z' },
+        { id: 'c3', target: { kind: 'lecture', id: 'another', sec: 10 }, text: 'Elsewhere', resolved: false, createdAt: '2026-10-02T00:00:00.000Z' },
+      ],
+    }));
+    const page = render(<TranscriptView />);
+    const list = await waitFor(() => screen.getByRole('navigation', { name: 'In this lecture' }));
+    expect(within(list).getAllByRole('listitem').map((x) => x.querySelector('span')!.textContent)).toEqual(['Definition', 'Theorem', 'Your bookmark', 'Proof', 'You were confused']);
+    expect(within(list).getByText('Why the union?')).toBeTruthy();
+    fireEvent.click(within(list).getAllByText(/following theorem/)[0]);
+    await waitFor(() => expect(page.container.querySelector('[class*="bg-accent/10"] [data-p]')?.getAttribute('data-p')).toBe('2'));
+    // Searching takes over from the place that was jumped to.
+    fireEvent.change(screen.getByLabelText('Find in this transcript'), { target: { value: 'room' } });
+    await waitFor(() => screen.getByText('1 of 1'));
+    expect(page.container.querySelector('[class*="bg-accent/10"]')).toBeNull();
+  });
+
   it('copies with or without times, and downloads both files', async () => {
     const copied: string[] = [];
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (t: string) => void copied.push(t) } });

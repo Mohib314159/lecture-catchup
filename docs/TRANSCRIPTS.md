@@ -42,6 +42,10 @@ Nothing here has been run against Warwick's Echo360 yet. Sources are third-party
   name, the module and the chosen prompt. Over 60,000 characters it goes in parts, because a longer paste may be cut
   off; that limit is our own guess, not one ChatGPT publishes.
 - Nothing about a transcript is written to Echo360, and fetching one changes no watching record in Catch-up.
+- Next to the text, "In this lecture" lists where the lecturer states a definition or a theorem, starts a proof or starts
+  an example, together with your own bookmarks and confused moments (`core/src/landmarks.ts`). It goes by the wording that
+  introduces one ("the following theorem", "let's prove"), on this device, and shows the sentence each time because
+  speech is messy.
 
 ## To verify on a real account
 

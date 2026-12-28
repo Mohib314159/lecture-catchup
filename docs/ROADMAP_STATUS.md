@@ -1,11 +1,11 @@
-# Roadmap status (0.16.0)
+# Roadmap status (0.17.0)
 
-Read from the code, not from older docs. Audit base: commit 8839cf7 (0.5.0), updated line by line up to 0.16.0.
+Read from the code, not from older docs. Audit base: commit 8839cf7 (0.5.0), updated line by line up to 0.17.0.
 DONE means implemented and covered by code or tests in simulated pages; it is not proof of behaviour on real Warwick or Edge.
 BLOCKED needs a real account, real devices or a decision. Tests named here were not re-run for this audit.
 
 - Core requirements (R1 to R32): DONE 28, PARTIAL 3, MISSING 0, BLOCKED 1.
-- Roadmap items (1 to 60): DONE 46, PARTIAL 5, MISSING 2, BLOCKED 7.
+- Roadmap items (1 to 60): DONE 48, PARTIAL 4, MISSING 1, BLOCKED 7.
 - On top of these, for sharing and for bad weeks: the damage report and comeback picture (`web/src/views/damage`), "I'm cooked" (`web/src/views/cooked`), the recap of a week, month or term (`web/src/views/recap`), time saved (`core/src/saved.ts`) and the public "How cooked are you?" page (`web/cooked`).
 
 ## Core study loop
@@ -105,8 +105,8 @@ BLOCKED needs a real account, real devices or a decision. Tests named here were 
 |---|---|---|---|
 | 21 | Transcript availability | BLOCKED | Availability on real Echo360 unverified. `docs/TRANSCRIPTS.md`. |
 | 22 | Local transcript library | DONE | Opt-in local library, timestamped search, a page to read, copy and download each one, and fetching a whole module (`views/transcript`, `docs/TRANSCRIPTS.md`). Tried on made-up pages only. |
-| 23 | Chapter and proof markers | MISSING | Chapter and definition/theorem/proof markers. |
-| 24 | Proof bookmarks | PARTIAL | Proof bookmarks exist; no explicit link to confusion points. |
+| 23 | Chapter and proof markers | DONE | Definitions, theorems, proofs and examples listed next to a transcript, from the wording that introduces one (`core/src/landmarks.ts`, test `landmarks.test.ts`). Of 59 read by hand in 13 real analysis lectures not used for the rules, about 49 pointed somewhere useful; how many it misses was not measured. No chapter titles. |
+| 24 | Proof bookmarks | DONE | A bookmark shows the confusion at the same moment (`components/notes/Rows.tsx`), and both stand among the theorems and proofs next to the transcript (`views/transcript/Landmarks.tsx`). |
 | 25 | No uploads, user deletion | DONE | Nothing uploaded; delete per module or all. |
 | 26 | Local extraction and search | DONE | Word search over pages, notes and transcripts, scored in `benchmarks/retrieval`. Optional answers with their source from the browser's own model (`state/answer.ts`), experimental: 10 of 16 shown were right in testing. |
 
