@@ -1,7 +1,8 @@
 /** The LaTeX look's pictures: one page of a very short paper. */
 import { clip, CMU, fitPx, paragraph, setFont, wrap, block, type Ctx, type Size, type TextStyle } from '../draw';
-import { ADDRESS, type ComebackFacts, type DamageFacts } from '../types';
-import { hours, plural } from '../words';
+import { drawStacks } from '../stacks';
+import { ADDRESS, type ComebackFacts, type DamageFacts, type RecapFacts } from '../types';
+import { countedBy, hours, plural } from '../words';
 
 const INK = '#111';
 const SOFT = '#454545';
@@ -42,7 +43,7 @@ function page(c: Ctx, { w, h }: Size, title: string, author: string[], by = 'Est
   c.textBaseline = 'alphabetic';
   c.fillStyle = SOFT;
   c.textAlign = 'center';
-  setFont(c, 29, roman);
+  setFont(c, fitPx(c, `${by}. ${ADDRESS}`, w - 2 * M, roman, 29), roman);
   c.fillText(`${by}. ${ADDRESS}`, w / 2, h - 58);
   c.fillStyle = INK;
   const px = fitPx(c, title, w - 2 * 64, roman, 100);
@@ -195,4 +196,51 @@ export function comeback(c: Ctx, size: Size, f: ComebackFacts) {
   const y = base + (tall ? 110 : 56);
   figure(c, M - 10, y, w - 2 * M + 30, Math.min(cap - 66 - y, 1060), f);
   paragraph(c, `*Figure 1.* Lectures left, ${f.then.day.replace(' ', '~')} to today. No smoothing was applied.`, M, Math.min(cap, y + 1126), w - 2 * M, 38, 50);
+}
+
+/** The results section: a table with three rules, and the days as a histogram. */
+export function recap(c: Ctx, size: Size, f: RecapFacts) {
+  const { w, h } = size;
+  const d = f.details;
+  const tall = h / w > 1.5;
+  const wide = w - 2 * M;
+  const top = page(c, size, `${f.title.replace(/ (.)/, (_, x: string) => ` ${x.toUpperCase()}`)}: Results`, [d.name || '(name withheld)', ...(d.university ? [d.university] : [])], countedBy(f));
+  const low = h - 118 - footnotes(c, size, d.modules?.length ? [`Lectures: ${d.modules.map((m) => `${m.left}\u00a0${m.label.replace(/ /g, '\u00a0')}`).join(', ')}.`] : []);
+  const rows = f.done.map((d) => ({ n: d.slice(0, d.lastIndexOf(' ')), label: `${d.slice(d.lastIndexOf(' ') + 1)}${/studied|tried/.test(d) ? '' : ' finished'}` })).concat(f.items, f.behind ? [{ n: `${f.behind.before} to ${f.behind.after}`, label: 'lectures behind, before and after' }] : []);
+  const chart = f.stacks.some((x) => x.length > 0);
+  const caption = 74;
+  const lead = Math.min(tall ? 104 : 80, (low - top - 60 - caption - (chart ? 330 + caption : 0)) / (rows.length + 0.6));
+  const px = Math.min(50, lead * 0.62);
+
+  let y = top + (tall ? 90 : 48);
+  c.fillStyle = INK;
+  c.fillRect(M, y, wide, 5);
+  for (const [i, r] of rows.entries()) {
+    y += lead;
+    setFont(c, px, roman);
+    const nw = c.measureText(r.n).width;
+    c.fillText(clip(c, r.label[0].toUpperCase() + r.label.slice(1), wide - nw - 50), M + 12, y - lead * 0.2);
+    c.textAlign = 'right';
+    setFont(c, px, { ...roman, weight: i ? 500 : 700 });
+    c.fillText(r.n, M + wide - 12, y - lead * 0.2);
+    c.textAlign = 'left';
+    if (!i && rows.length > 1) c.fillRect(M, y + 6, wide, 2), (y += 8);
+  }
+  y += lead * 0.18;
+  c.fillRect(M, y, wide, 5);
+  const when = f.dates.replace(/^Since/, 'since').replace(/ /g, '~');
+  y = paragraph(c, `*Table 1.* ${f.title}, ${when}.`, M, y + 62, wide, 38, 50).y;
+
+  if (!chart) return;
+  const foot = Math.min(low - caption - 14, y + (tall ? 780 : 1e4));
+  c.strokeStyle = INK;
+  drawStacks(c, f, { x: M + 12, y: y + 40, w: wide - 24, h: foot - y - 40 }, (b, r) => {
+    c.lineWidth = r.h > 12 ? 2.5 : 1.2;
+    c.fillStyle = b.sheet ? '#d4d4d4' : '#fff';
+    c.fillRect(r.x, r.y, r.w, r.h + 4);
+    c.strokeRect(r.x, r.y, r.w, r.h + 4);
+  });
+  c.fillStyle = INK;
+  c.fillRect(M, foot - 1, wide, 3);
+  paragraph(c, '*Figure 1.* One box for each. Sheets are grey.', M, foot + 60, wide, 38, 50);
 }

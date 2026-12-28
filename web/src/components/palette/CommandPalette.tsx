@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
+  CalendarDays,
   ArrowLeft,
   Check,
   CornerDownLeft,
@@ -213,6 +214,15 @@ function PaletteBody() {
       icon: Flame,
       keywords: 'help behind late emergency recover fix deadline stressed panic not enough time too much',
       run: () => navigate('cooked'),
+    });
+    out.push({
+      id: 'go-recap',
+      group: 'Go to',
+      title: 'Recap',
+      subtitle: 'What you finished this week, month or term',
+      icon: CalendarDays,
+      keywords: 'wrapped week month term summary review stats time saved share picture story',
+      run: () => navigate('recap'),
     });
 
     // Modules

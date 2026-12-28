@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { computeVelocity } from '@core';
+import { savedMinutes } from '@core/saved';
 import { useAppState, useExtensionData, usePlan, useToday } from '../../state/store';
 import { formatMin, pct } from '../../lib/format';
 import { Stat } from '../../components/ui';
@@ -20,6 +21,8 @@ import {
   weekCompare,
 } from './data';
 
+const LINK = 'inline-block font-medium text-ink-2 underline decoration-ink-4 underline-offset-4 hover:text-ink';
+
 export default function InsightsView() {
   const state = useAppState((s) => s);
   const ext = useExtensionData();
@@ -31,6 +34,7 @@ export default function InsightsView() {
 
   const week = useMemo(() => weekCompare(state.sessions, today), [state.sessions, today]);
   const video = useMemo(() => videoMinutes(ext?.watch, mondayOf(today), today), [ext?.watch, today]);
+  const saved = useMemo(() => savedMinutes(ext?.watch) ?? 0, [ext?.watch]);
   const comp = useMemo(() => completionBreakdown(state), [state]);
   const qs = useMemo(() => questionStats(state), [state]);
   const last28 = useMemo(() => dailyTotals(state.sessions, today, 28), [state.sessions, today]);
@@ -72,9 +76,15 @@ export default function InsightsView() {
       </section>
 
       {modules.length > 0 && (
-        <a href="#/damage" className="inline-block text-sm font-medium text-ink-2 underline decoration-ink-4 underline-offset-4 hover:text-ink">
-          Damage report: how far behind, in plain numbers
-        </a>
+        <div className="flex flex-wrap items-baseline gap-x-8 gap-y-2 text-sm">
+          <a href="#/recap" className={LINK}>
+            Recap: your week, month or term
+          </a>
+          <a href="#/damage" className={LINK}>
+            Damage report: how far behind, in plain numbers
+          </a>
+          {saved >= 1 && <p className="text-ink-3">About {formatMin(saved)} saved so far by playing faster than normal speed.</p>}
+        </div>
       )}
 
       <BurndownChart data={burn} today={today} />

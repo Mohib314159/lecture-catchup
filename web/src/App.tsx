@@ -41,6 +41,7 @@ import { AssistantHost } from './components/assistant/AssistantPanel';
 // Opened now and then, so it stays out of the first load.
 const DamageView = lazy(() => import('./views/damage/DamageView'));
 const CookedView = lazy(() => import('./views/cooked/CookedView'));
+const RecapView = lazy(() => import('./views/recap/RecapView'));
 
 const VIEWS: Record<Route, ComponentType> = {
   today: TodayView,
@@ -59,6 +60,7 @@ const VIEWS: Record<Route, ComponentType> = {
   welcome: WelcomeView,
   damage: DamageView,
   cooked: CookedView,
+  recap: RecapView,
 };
 
 function useGlobalKeys() {

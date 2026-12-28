@@ -37,4 +37,27 @@ export interface ComebackFacts {
   details: Details;
 }
 
+export interface Stacked {
+  sheet: boolean;
+  /** Which module, only as a number, for its colour. */
+  m: number;
+}
+export interface RecapFacts {
+  /** 'My term', and '21 to 27 December' or 'Since 5 October' */
+  title: string;
+  dates: string;
+  /** '12 lectures' and '3 sheets', or '4h studied' when nothing was finished. */
+  done: string[];
+  /** The rest: '3h 20m' 'saved by playing faster' */
+  items: { n: string; label: string }[];
+  /** What was finished on each day, or in each week, in order. */
+  stacks: Stacked[][];
+  /** Lectures left before and after, only when they fell. */
+  behind: { before: number; after: number } | null;
+  /** Time saved is on it, which is an estimate. */
+  estimate: boolean;
+  /** Here `left` is how many of that module's lectures were finished. */
+  details: Details;
+}
+
 export type { Look };

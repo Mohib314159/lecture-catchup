@@ -1,0 +1,121 @@
+/* The recap (RecapView.tsx): blocks standing on the days they were finished. The head is Today's in every look (looks/band.css, damage.css). */
+.rk { container-type: inline-size; --rk-ink: #120c1c; --rk-on: #fff; --rk-soft: #3a2a57; --rk-gap: 14px; --rk-high: clamp(196px, 100vh - 556px, 420px); }
+.rk[data-unit='term'] { --rk-gap: 6px; }
+.rk :is(.tb-in, .dm-sheet) { position: relative; padding-top: 20px; color: var(--rk-ink); }
+.rk-bar { display: flex; align-items: center; justify-content: space-between; gap: 24px; font-size: 18px; line-height: 26px; font-weight: 600; }
+.rk-when { display: flex; align-items: center; gap: 2px; }
+.rk-when button { width: 32px; height: 36px; margin-top: -3px; font-size: 28px; line-height: 30px; }
+.rk-when button:first-child { margin-left: -10px; }
+.rk-when button:disabled { opacity: 0.3; cursor: default; }
+.rk-when span { margin-left: 8px; }
+.rk-bar nav { display: flex; gap: 26px; margin-left: auto; }
+.rk-bar nav button { min-height: 36px; opacity: 0.72; }
+.rk-bar nav button:is([aria-current], :hover) { opacity: 1; }
+.rk-bar nav button[aria-current] { font-weight: 800; text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 7px; }
+.rk-make { min-height: 36px; margin-left: 22px; font-weight: 700; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 7px; text-decoration-color: color-mix(in srgb, currentColor 35%, transparent); }
+.rk-make:hover { text-decoration-color: currentColor; }
+.rk-say { display: flex; align-items: flex-end; justify-content: space-between; gap: 40px; margin-top: 2px; }
+.rk-title { margin-left: -0.04em; font-size: clamp(40px, calc((100cqw - 2 * var(--lc-edge, 60px) - 420px) / (var(--n) * 0.54)), 92px); line-height: 1.12; white-space: nowrap; font-weight: 800; letter-spacing: -0.045em; }
+.rk-detail { min-height: 28px; font-size: 19px; line-height: 28px; font-weight: 500; }
+.rk-saved { flex-shrink: 0; font-size: 19px; line-height: 28px; font-weight: 600; }
+.rk-saved b { margin-right: 6px; font-size: clamp(44px, 5vw, 72px); line-height: 1; font-weight: 300; letter-spacing: -0.04em; }
+
+/* ---- the blocks ---- */
+.rk-stacks, .rk-days { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); column-gap: var(--rk-gap); }
+.rk-stacks { position: relative; height: calc(var(--rk-high) + 48px); margin-top: 2px; }
+.rk-stacks li { display: flex; flex-direction: column; justify-content: flex-end; min-width: 0; }
+.rk-block { display: block; flex: none; width: 100%; height: min(calc(var(--h) * var(--rk-high)), 40px); overflow: hidden; container-type: size; border-top: 2px solid transparent; background: var(--rk-ink) padding-box; color: var(--rk-on); font-size: 15px; line-height: 20px; font-weight: 600; text-align: left; animation: rk-drop 0.32s cubic-bezier(0.3, 0, 0.6, 1) both; animation-delay: calc(var(--k) * var(--each)); }
+.rk-block span { display: block; padding-inline: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rk-block span::before { content: ''; display: inline-block; width: 11px; height: 11px; margin-right: 9px; background: var(--c); }
+.rk-block[data-sheet] span::before { border: 2px solid var(--c); background: none; }
+.rk-stacks[data-dense] .rk-block { border-top-width: 1px; }
+.rk-block:hover { filter: brightness(1.5); }
+@container (max-height: 17px) { .rk-block span { display: none; } }
+.rk-face { flex: none; width: 46px; height: 46px; margin: 0 auto -2px; animation: rk-land 0.5s cubic-bezier(0.3, 0, 0.5, 1) both; animation-delay: calc(var(--all) * var(--each)); }
+@keyframes rk-drop { from { transform: translateY(-60vh); } }
+@keyframes rk-land { from { transform: translateY(-60vh); } 60% { transform: none; } 72% { transform: scale(1.12, 0.86); transform-origin: 50% 100%; } 86% { transform: scale(0.97, 1.05); transform-origin: 50% 100%; } }
+.rk :is(.tb-top, .dm-sheet) { overflow: hidden; }
+
+.rk-days { padding-top: 10px; }
+.rk-days li { min-width: 0; text-align: center; font-size: 16px; line-height: 22px; white-space: nowrap; }
+.rk-days b { display: block; font-weight: 600; }
+.rk-days span { color: rgb(var(--c-ink-3)); }
+.rk-days [data-ahead] { opacity: 0.45; }
+.rk[data-unit='term'] .rk-days li { font-size: 14px; }
+
+/* ---- below ---- */
+.rk-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 440px); gap: 32px clamp(40px, 8cqw, 130px); padding-block: 26px 56px; }
+.rk-body table { width: 100%; align-self: start; border-collapse: collapse; }
+.rk-body :is(th, td) { padding: 7px 20px 7px 0; text-align: left; font-size: 18px; line-height: 26px; font-weight: 600; white-space: nowrap; }
+.rk-body th { width: 50%; max-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.rk-body th i { display: inline-block; width: 14px; height: 14px; margin-right: 16px; vertical-align: -1px; }
+.rk-body td { font-size: 16px; font-weight: 500; }
+.rk-body td:last-child { padding-right: 0; text-align: right; color: rgb(var(--c-ink-3)); }
+.rk-body dl { margin-bottom: 24px; }
+.rk-body dl > div { display: grid; grid-template-columns: 150px minmax(0, 1fr); padding-block: 7px; line-height: 26px; }
+.rk-body dt { font-size: 16px; color: rgb(var(--c-ink-3)); }
+.rk-body dd { font-size: 17px; font-weight: 600; }
+.rk-body dd span { display: block; font-size: 15px; line-height: 21px; font-weight: 400; color: rgb(var(--c-ink-3)); }
+
+/* original: the module's own colour, on the page itself */
+.rk[data-look='classic'] { --rk-ink: rgb(var(--c-ink)); --rk-high: clamp(190px, 100vh - 560px, 400px); }
+.rk[data-look='classic'] .rk-title { font-size: clamp(34px, calc((100cqw - 480px) / (var(--n) * 0.52)), 60px); font-weight: 700; letter-spacing: -0.03em; }
+.rk[data-look='classic'] .rk-block { border-radius: 6px; background: color-mix(in srgb, var(--c) 30%, rgb(var(--c-canvas))) padding-box; color: rgb(var(--c-ink)); font-weight: 500; }
+.rk[data-look='classic'] .rk-block span::before { display: none; }
+.rk[data-look='classic'] .rk-block[data-sheet] { background: none; box-shadow: inset 0 0 0 1.5px var(--c); }
+.rk[data-look='classic'] .rk-body th i { border-radius: 50%; width: 10px; height: 10px; vertical-align: 1px; }
+.rk[data-look='classic'] .rk-stacks { border-bottom: 1px solid rgb(var(--c-line-strong)); }
+
+/* the pad: sheets of paper in the module's colour, piled up */
+.rk[data-look='pad'] { --rk-ink: #1c1a17; }
+.rk.dm[data-look='pad'] .dm-sheet { padding: 14px 40px 0; background: #fff; }
+.rk[data-look='pad'] :is(.rk-title, .rk-saved b) { font-family: 'Besley', Georgia, serif; font-weight: 900; letter-spacing: -0.03em; font-variant-numeric: normal; }
+.rk[data-look='pad'] .rk-title { font-size: clamp(38px, calc((100cqw - 2 * var(--lc-edge, 60px) - 460px) / (var(--n) * 0.62)), 84px); }
+.rk[data-look='pad'] .rk-saved b { font-size: clamp(36px, 3.6vw, 54px); }
+.rk[data-look='pad'] .rk-block { background: var(--c) padding-box; color: var(--rk-ink); font-weight: 700; }
+.rk[data-look='pad'] .rk-block span::before { display: none; }
+.rk[data-look='pad'] .rk-stacks:not([data-dense]) .rk-block[data-sheet] { background: linear-gradient(225deg, transparent 11px, var(--c) 0) padding-box; }
+.rk[data-look='pad'] .rk-block:hover { filter: brightness(1.06); }
+.rk[data-look='pad'] .rk-days { padding-inline: 40px; }
+.rk[data-look='pad'] .rk-body dl > div { border-bottom: 2px dotted rgb(var(--c-line-strong)); }
+.rk[data-look='pad'] .rk-body dd { font-weight: 700; }
+html[data-palette='night'] .rk[data-look='pad'] { --rk-ink: #efe6db; }
+html[data-palette='night'] .rk.dm[data-look='pad'] .dm-sheet { background: #38302c; }
+
+/* LaTeX: figure 1 and table 1 */
+.rk[data-look='proof'] { --rk-ink: #111; --rk-high: clamp(190px, 100vh - 600px, 400px); }
+html[data-palette='night'] .rk[data-look='proof'] { --rk-ink: rgb(var(--c-ink)); }
+.rk[data-look='proof'] .dm-sheet { padding-top: 0; }
+.rk[data-look='proof'] :is(.rk-title, .rk-saved, .rk-saved b, .rk-bar, .rk-bar nav button, .rk-detail) { font-weight: 500; letter-spacing: 0; }
+.rk[data-look='proof'] .rk-bar { gap: 10px; }
+.rk[data-look='proof'] .rk-bar nav { gap: 10px; }
+.rk[data-look='proof'] :is(.rk-bar nav button, .rk-make) { min-height: 0; text-decoration: none; font-weight: 500; margin-left: 0; padding: 0 5px; border: 1px solid var(--dm-box); opacity: 1; }
+.rk[data-look='proof'] .rk-bar nav button[aria-current] { font-weight: 700; text-decoration: none; }
+.rk[data-look='proof'] .rk-say { display: block; text-align: center; }
+.rk[data-look='proof'] .rk-title { font-size: clamp(34px, 3.4vw, 46px); }
+.rk-caption { padding-top: 6px; text-align: center; font-size: 16px; line-height: 24px; }
+.rk[data-look='proof'] .rk-saved { font-style: italic; }
+.rk[data-look='proof'] .rk-saved b { margin: 0; font-size: inherit; font-style: normal; font-weight: 700; }
+.rk[data-look='proof'] .rk-stacks { border-bottom: 1.5px solid currentColor; }
+.rk[data-look='proof'] .rk-block { border: 1px solid var(--rk-ink); border-bottom-width: 0; background: rgb(var(--c-canvas)); color: var(--rk-ink); font-weight: 500; }
+.rk[data-look='proof'] .rk-block[data-sheet] { background: repeating-linear-gradient(45deg, transparent 0 5px, color-mix(in srgb, var(--rk-ink) 20%, transparent) 5px 6px); }
+.rk[data-look='proof'] .rk-block span::before { display: none; }
+.rk[data-look='proof'] .rk-block:hover { background: var(--dm-box-hover); filter: none; }
+.rk[data-look='proof'] .rk-face { display: none; }
+.rk[data-look='proof'] .rk-body table { border-block: 2px solid currentColor; }
+.rk[data-look='proof'] .rk-body th i { display: none; }
+.rk[data-look='proof'] .rk-body :is(th, td, dd) { font-weight: 500; }
+.rk[data-look='proof'] .rk-body dt { font-weight: 700; color: inherit; }
+.rk[data-look='proof'] .rk-body :is(dd span) { font-style: italic; color: var(--dm-soft); }
+
+@media (max-width: 1100px) {
+  .rk-body { grid-template-columns: minmax(0, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rk-block, .rk-face { animation: none; }
+}
+@container (max-width: 1120px) {
+  .rk-body { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); }
+  .rk-body dl > div { grid-template-columns: minmax(0, 1fr); padding-block: 5px; line-height: 23px; }
+  .rk-body :is(th, td) { padding-right: 12px; }
+}

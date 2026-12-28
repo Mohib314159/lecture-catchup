@@ -1,12 +1,15 @@
 /** The original look's pictures: a star chart with one star for every lecture, and not much said. */
 import { block, clip, DISPLAY, seeded, setFont, wrap, fitPx, type Ctx, type Size, type TextStyle } from '../draw';
-import { ADDRESS, type ComebackFacts, type DamageFacts } from '../types';
-import { hours, plural } from '../words';
+import { drawFace, drawStacks } from '../stacks';
+import { ADDRESS, type ComebackFacts, type DamageFacts, type RecapFacts } from '../types';
+import { countedBy, fellTo, hours, plural, recapNotes } from '../words';
 
 const INK = '#eceef5';
 const SOFT = '#aab1c2';
 const QUIET = '#8c94a9';
 const ACCENT = '#a99dff';
+/** The app's module colours, without the green one. */
+const MODULES = ['#7c8cf8', '#c58cf8', '#f0889c', '#e8b34e', '#6ec1f2', '#d9a27a'];
 const M = 80;
 
 const bold: TextStyle = { family: DISPLAY, weight: 700, track: -0.03 };
@@ -33,7 +36,7 @@ function night(c: Ctx, { w, h }: Size, by = 'Estimated by Catch-up') {
   c.textBaseline = 'alphabetic';
   c.textAlign = 'left';
   c.fillStyle = QUIET;
-  setFont(c, 29, plain);
+  setFont(c, fitPx(c, `${by} __ ${ADDRESS}`, w - 2 * M, plain, 29), plain);
   c.fillText(by, M, h - 60);
   c.textAlign = 'right';
   c.fillText(ADDRESS, w - M, h - 60);
@@ -220,4 +223,71 @@ export function comeback(c: Ctx, size: Size, f: ComebackFacts) {
   c.fillStyle = QUIET;
   setFont(c, 31, plain);
   if (who) c.fillText(clip(c, who, wide), M, base + 250);
+}
+
+/** The blocks under the night sky, each in its module's colour. */
+export function recap(c: Ctx, size: Size, f: RecapFacts) {
+  const { w, h } = size;
+  night(c, size, countedBy(f));
+  const wide = w - 2 * M;
+  const notes = recapNotes(f.details);
+  setFont(c, 31, plain);
+  const noteRows = notes.map((n) => Math.min(2, wrap(c, n, wide).length));
+  const row = 66;
+  const base = h - 200 - (f.items.length + (f.behind ? 1 : 0)) * row - noteRows.reduce((a, b) => a + b, 0) * 42;
+
+  const rnd = seeded(f.stacks.length * 7 + f.items.length);
+  for (const s of scatter(110, { x: 0, y: 0, w, h: base }, rnd)) star(c, s, 1.4 + rnd() * 1.6, INK, 0.16 + rnd() * 0.24);
+
+  c.fillStyle = SOFT;
+  setFont(c, 40, plain);
+  c.fillText(f.title, M, M + 40);
+  c.textAlign = 'right';
+  c.fillText(f.dates, w - M, M + 40);
+  c.textAlign = 'left';
+  c.fillStyle = INK;
+  const longest = f.done.reduce((a, b) => (b.length > a.length ? b : a));
+  const px = fitPx(c, longest, wide, bold, h / w > 1.5 ? 170 : 128);
+  setFont(c, px, bold);
+  f.done.forEach((l, i) => c.fillText(l, M - px * 0.05, M + 76 + px * (0.86 + i * 1.04)));
+
+  const under = M + 76 + px * 1.04 * f.done.length + 140;
+  const at = drawStacks(c, f, { x: M, y: under, w: wide, h: base - under }, (b, r) => {
+    const color = MODULES[(b.m + MODULES.length) % MODULES.length];
+    c.beginPath();
+    c.roundRect(r.x, r.y, r.w, r.h, Math.min(8, r.h / 3));
+    c.globalAlpha = b.sheet ? 1 : 0.42;
+    c.fillStyle = c.strokeStyle = color;
+    c.lineWidth = 3;
+    if (b.sheet && r.h > 12) c.stroke();
+    else c.fill();
+    c.globalAlpha = 1;
+  });
+  if (at) drawFace(c, at, 100);
+  c.fillStyle = 'rgb(236 238 245 / 0.35)';
+  c.fillRect(M, base + 4, wide, 2);
+
+  let y = base + 12 + row;
+  for (const r of f.items) {
+    c.fillStyle = INK;
+    setFont(c, 44, bold);
+    c.fillText(r.n, M, y);
+    const x = c.measureText(r.n).width + 16;
+    c.fillStyle = SOFT;
+    setFont(c, 38, plain);
+    c.fillText(clip(c, r.label, wide - x), M + x, y);
+    y += row;
+  }
+  c.fillStyle = SOFT;
+  if (f.behind) {
+    setFont(c, 38, plain);
+    c.fillText(clip(c, fellTo(f.behind), wide), M, y);
+    y += row;
+  }
+  c.fillStyle = QUIET;
+  setFont(c, 31, plain);
+  notes.forEach((n, i) => {
+    block(c, n, M, y - 8, wide, 42, 2);
+    y += noteRows[i] * 42;
+  });
 }

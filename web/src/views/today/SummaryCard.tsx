@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { ChevronRight, X } from 'lucide-react';
-import type { AppState, EchoWatchRecord, ISODate } from '@core';
+import { weekday, type AppState, type EchoWatchRecord, type ISODate } from '@core';
 import { dailySummary, summaryDue } from '@core/summary';
 import { formatDate, formatHours, formatMin, relativeDay } from '../../lib/format';
 import { mutate } from '../../state/store';
@@ -88,6 +88,11 @@ export function SummaryCard({ state, date, today, watch, onClose }: { state: App
           <span className="text-ink-3">{when === 'Today' ? 'Today so far' : `${when}, ${formatDate(date, 'short')}`} · </span>
           {s.headline}
         </p>
+        {weekday(date) === 0 && (
+          <a href="#/recap" className="btn-ghost h-8 shrink-0 px-2 text-xs">
+            Your week
+          </a>
+        )}
         <button type="button" className="btn-ghost h-8 shrink-0 px-2 text-xs" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
           <ChevronRight size={14} strokeWidth={1.75} className={`transition-transform duration-150 ${open ? 'rotate-90' : ''}`} />
           Details

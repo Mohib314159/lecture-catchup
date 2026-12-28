@@ -1,7 +1,8 @@
 /** The band's pictures: near-black and purple, and one huge thing. */
 import { block, clip, DISPLAY, fitPx, setFont, wrap, type Ctx, type Size, type TextStyle } from '../draw';
-import { ADDRESS, type ComebackFacts, type DamageFacts, type Details } from '../types';
-import { hours, plural } from '../words';
+import { drawFace, drawStacks } from '../stacks';
+import { ADDRESS, type ComebackFacts, type DamageFacts, type Details, type RecapFacts } from '../types';
+import { countedBy, fellTo, hours, plural, recapNotes } from '../words';
 
 export const PURPLE = '#bb91ff';
 export const BLACK = '#141517';
@@ -148,4 +149,54 @@ export function comeback(c: Ctx, size: Size, f: ComebackFacts) {
   c.fillText(`${f.then.left} behind on ${f.then.day}.`, M, top + 62);
   c.fillText(f.now ? `${f.now} today.` : 'None today.', M, top + 132);
   if (extra.length) details(c, extra, top + 192, wide);
+}
+
+/** What was finished, standing on the near-black, and the rest in it. */
+export function recap(c: Ctx, size: Size, f: RecapFacts) {
+  const { w, h } = size;
+  const wide = w - 2 * M;
+  const extra = recapNotes(f.details);
+  const need = extra.length ? details(c, extra, 0, wide, false) + 22 : 0;
+  const row = 86;
+  const strip = 150 + f.items.length * row + (f.behind ? 62 : 0) + need;
+  const top = frame(c, size, strip, ADDRESS, countedBy(f));
+
+  c.fillStyle = INK;
+  setFont(c, 48, bold);
+  c.fillText(f.title, M, M + 40);
+  c.textAlign = 'right';
+  setFont(c, fitPx(c, f.dates, wide * 0.6, plain, 40), plain);
+  c.fillText(f.dates, w - M, M + 40);
+  c.textAlign = 'left';
+
+  const longest = f.done.reduce((a, b) => (b.length > a.length ? b : a));
+  const px = fitPx(c, longest, wide, heavy, h / w > 1.5 ? 196 : 150);
+  setFont(c, px, heavy);
+  f.done.forEach((l, i) => c.fillText(l, M - px * 0.05, M + 80 + px * (0.86 + i)));
+  const under = M + 80 + px * f.done.length + 150;
+  const at = drawStacks(c, f, { x: M, y: under, w: wide, h: top - under }, (b, r) => {
+    c.fillStyle = b.sheet ? '#68459c' : INK;
+    c.fillRect(r.x, r.y, r.w, r.h);
+  });
+  if (at) drawFace(c, at, 104);
+
+  let y = top + 96;
+  setFont(c, 66, heavy);
+  const col = Math.max(...f.items.map((r) => c.measureText(r.n).width), 0) + 28;
+  for (const r of f.items) {
+    c.fillStyle = PURPLE;
+    setFont(c, 66, heavy);
+    c.fillText(r.n, M, y);
+    c.fillStyle = WHITE;
+    setFont(c, 42, plain);
+    c.fillText(clip(c, r.label, wide - col), M + col, y);
+    y += row;
+  }
+  if (f.behind) {
+    c.fillStyle = SOFT;
+    setFont(c, fitPx(c, fellTo(f.behind), wide, plain, 40), plain);
+    c.fillText(fellTo(f.behind), M, y - 14);
+    y += 62;
+  }
+  if (extra.length) details(c, extra, y - 14, wide);
 }

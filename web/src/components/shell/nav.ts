@@ -40,4 +40,5 @@ export const TITLES: Record<Route, string> = {
   welcome: 'Welcome',
   damage: 'Damage report',
   cooked: "I'm cooked",
+  recap: 'Recap',
 };

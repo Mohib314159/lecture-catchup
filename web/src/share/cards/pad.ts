@@ -1,7 +1,8 @@
 /** The tear-off pad's pictures: one sheet of paper for every lecture, in a pile. */
 import { ALBERT, BESLEY, block, clip, fitPx, seeded, setFont, wrap, type Ctx, type Size, type TextStyle } from '../draw';
-import { ADDRESS, type ComebackFacts, type DamageFacts } from '../types';
-import { hours } from '../words';
+import { drawFace, drawStacks } from '../stacks';
+import { ADDRESS, type ComebackFacts, type DamageFacts, type RecapFacts } from '../types';
+import { countedBy, fellTo, hours, recapNotes } from '../words';
 
 const PAGE = '#f5f3ee';
 const INK = '#1c1a17';
@@ -72,7 +73,7 @@ function page(c: Ctx, { w, h }: Size, by = 'Estimated by Catch-up') {
   c.textBaseline = 'alphabetic';
   c.textAlign = 'left';
   c.fillStyle = SOFT;
-  setFont(c, 29, plain);
+  setFont(c, fitPx(c, `${by} __ ${ADDRESS}`, w - 2 * M, plain, 29), plain);
   c.fillText(by, M, h - 56);
   c.textAlign = 'right';
   c.fillText(ADDRESS, w - M, h - 56);
@@ -218,4 +219,71 @@ export function comeback(c: Ctx, size: Size, f: ComebackFacts) {
   c.fillStyle = SOFT;
   setFont(c, 39, plain);
   c.fillText(`${f.watched} torn off, one at a time.`, M, foot + 186);
+}
+
+/** The blocks are paper too, on the top sheet. The rest is on the sheets under it. */
+export function recap(c: Ctx, size: Size, f: RecapFacts) {
+  const { w, h } = size;
+  page(c, size, countedBy(f));
+  const wide = w - 2 * M;
+  const notes = recapNotes(f.details);
+  setFont(c, 31, plain);
+  const noteRows = notes.map((n) => Math.min(2, wrap(c, n, wide).length));
+  const foot = h - 150 - (f.behind ? 66 : 0) - noteRows.reduce((a, b) => a + b, 0) * 42 - (notes.length ? 8 : 0);
+  const each = 118;
+  const sheetH = foot - 60 - each * f.items.length;
+  // From the bottom up, so that each sheet lies on the one below it.
+  for (let i = f.items.length - 1; i >= 0; i--) {
+    const r = f.items[i];
+    const inset = (i + 1) * 12;
+    const y = 60 + sheetH + i * each;
+    c.fillStyle = PAPERS[[1, 4, 2][i % 3]];
+    c.fillRect(M + inset, y + 6, wide - 2 * inset, each - 6);
+    c.fillStyle = INK;
+    setFont(c, 66, slab);
+    c.fillText(r.n, M + 48, y + 84);
+    const x = M + 48 + c.measureText(r.n).width + 24;
+    setFont(c, 40, bold);
+    c.fillText(clip(c, r.label, w - M - inset - x - 24), x, y + 84);
+  }
+  topSheet(c, M, 60 + sheetH, wide, sheetH, '#ffffff', 0, () => {
+    const inner = wide - 96;
+    setFont(c, 40, bold);
+    c.fillText(f.title, 48, 132);
+    c.textAlign = 'right';
+    setFont(c, 38, plain);
+    c.fillText(f.dates, wide - 48, 132);
+    c.textAlign = 'left';
+    const longest = f.done.reduce((a, b) => (b.length > a.length ? b : a));
+    const px = fitPx(c, longest, inner, slab, h / w > 1.5 ? 160 : 122);
+    setFont(c, px, slab);
+    f.done.forEach((l, i) => c.fillText(l, 46, 160 + px * (0.88 + i * 1.04)));
+    const under = 160 + px * 1.04 * f.done.length + 140;
+    const at = drawStacks(c, f, { x: 48, y: under, w: inner, h: sheetH - under }, (b, r) => {
+      const fold = b.sheet ? Math.min(16, r.h * 0.6) : 0;
+      c.fillStyle = PAPERS[(b.m + PAPERS.length) % PAPERS.length];
+      c.beginPath();
+      c.moveTo(r.x, r.y);
+      c.lineTo(r.x + r.w - fold, r.y);
+      c.lineTo(r.x + r.w, r.y + fold);
+      c.lineTo(r.x + r.w, r.y + r.h);
+      c.lineTo(r.x, r.y + r.h);
+      c.fill();
+    });
+    if (at) drawFace(c, at, 100);
+  });
+
+  let y = foot + 62;
+  if (f.behind) {
+    c.fillStyle = INK;
+    setFont(c, fitPx(c, fellTo(f.behind), wide, bold, 40), bold);
+    c.fillText(fellTo(f.behind), M, y);
+    y += 58;
+  }
+  c.fillStyle = SOFT;
+  setFont(c, 31, plain);
+  notes.forEach((n, i) => {
+    block(c, n, M, y, wide, 42, 2);
+    y += noteRows[i] * 42;
+  });
 }
