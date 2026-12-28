@@ -6,13 +6,12 @@
 # this folder) are not touched. If anything fails it stops, puts the old files back and says so.
 #
 #   catch-up-update.ps1 -Setup    once: remembers the folder, adds the shortcuts and the hourly check, then updates
-#   catch-up-update.ps1           check and update now (the "Update Catch-up" shortcut). With the browser open it says how
-#                                 to turn Catch-up off and on around it. No other window or tab is touched
-#   catch-up-update.ps1 -Auto     the hourly check: downloads and checks, so that a new version is ready when you want
-#                                 it. If no browser window happens to be open it also puts it in, unless that is unticked
+#   catch-up-update.ps1           check and update now (the "Update Catch-up" shortcut)
+#   catch-up-update.ps1 -Auto     the hourly check: the same without a window. Unticked, it only gets the new version ready
 #   catch-up-update.ps1 -Remove   takes the shortcuts, the hourly check and the updater away. Catch-up stays.
 #
-# It never closes the browser and never needs it closed.
+# The browser can stay open: it goes on running the version it has until Catch-up restarts, which Catch-up does itself
+# when you open it, or offers when it is open already (web/src/state/restart.ts). No window or tab is touched.
 # Exit codes: 0 up to date or updated, 1 failed (nothing changed, or put back), 2 ready and waiting for you.
 # Plain ASCII and Windows PowerShell 5.1, which every Windows 10 and 11 has.
 param(
@@ -23,7 +22,6 @@ param(
   [string]$DataDir = '',
   [string]$Feed = 'https://github.com/Mohib314159/lecture-catchup/releases/latest/download',
   [string]$Browsers = 'msedge,chrome,brave,vivaldi,opera',
-  [int]$WatchMinutes = 58,
   [switch]$Console,
   [switch]$Yes
 )
@@ -40,6 +38,7 @@ $ScriptPath = Join-Path $DataDir 'catch-up-update.ps1'
 $Staged = Join-Path $DataDir 'staged'
 $Previous = Join-Path $DataDir 'previous'
 $Journal = Join-Path $DataDir 'installing.json'
+$KeptPath = Join-Path $DataDir 'kept.json'
 $LogPath = Join-Path $DataDir 'updates.log'
 
 # ---------------------------------------------------------------- small helpers
@@ -88,19 +87,17 @@ function Clear-Folder([string]$path) {
 
 $script:Form = $null
 $script:Label = $null
-$script:Go = $null
 $script:Tick = $null
 $script:Copy = $null
 $script:Closed = $false
-$script:Pressed = $false
 
-# In the student's words: may it install by itself while the browser is closed? Kept next to the folder's name.
-function Test-WhenClosed {
+# May it install by itself? Kept next to the folder's name, under the name it had when this was only for a closed browser.
+function Test-ByItself {
   try { return ((Get-Field (Read-Json $ConfigPath) 'whenClosed') -ne $false) } catch { return $true }
 }
 
-function Set-Config([string]$dir, [bool]$whenClosed) {
-  Write-Json $ConfigPath @{ installDir = $dir; whenClosed = $whenClosed }
+function Set-Config([string]$dir, [bool]$byItself) {
+  Write-Json $ConfigPath @{ installDir = $dir; whenClosed = $byItself }
 }
 
 function Get-ExtensionsPage {
@@ -126,11 +123,11 @@ function Show-Window {
   $l.Location = New-Object System.Drawing.Point(24, 20)
   $l.Size = New-Object System.Drawing.Size(452, 184)
   $tick = New-Object System.Windows.Forms.CheckBox
-  $tick.Text = 'Also install by itself if the browser happens to be closed'
+  $tick.Text = 'Install new versions by itself'
   $tick.Location = New-Object System.Drawing.Point(24, 210)
   $tick.Size = New-Object System.Drawing.Size(452, 26)
   $tick.ForeColor = [System.Drawing.Color]::FromArgb(90, 90, 90)
-  $tick.Checked = (Test-WhenClosed)
+  $tick.Checked = (Test-ByItself)
   $tick.Visible = (Test-Path -LiteralPath $ConfigPath)
   $tick.Add_CheckedChanged({ try { Set-Config $InstallDir $this.Checked } catch { Write-Log "The tick could not be saved: $($_.Exception.Message)" } })
   $copy = New-Object System.Windows.Forms.Button
@@ -138,23 +135,16 @@ function Show-Window {
   $copy.Size = New-Object System.Drawing.Size(170, 30)
   $copy.Visible = $false
   $copy.Add_Click({ try { [System.Windows.Forms.Clipboard]::SetText((Get-ExtensionsPage)); $this.Text = 'Copied. Paste it in Edge' } catch { Write-Log 'The address could not be copied.' } })
-  $go = New-Object System.Windows.Forms.Button
-  $go.Text = "It's off, install"
-  $go.Location = New-Object System.Drawing.Point(244, 250)
-  $go.Size = New-Object System.Drawing.Size(130, 30)
-  $go.Visible = $false
-  $go.Add_Click({ $script:Pressed = $true })
   $b = New-Object System.Windows.Forms.Button
   $b.Text = 'Close'
   $b.Location = New-Object System.Drawing.Point(384, 250)
   $b.Size = New-Object System.Drawing.Size(92, 30)
   $b.Add_Click({ $script:Closed = $true })
   $f.Add_FormClosing({ $script:Closed = $true })
-  foreach ($c in @($l, $tick, $copy, $go, $b)) { $f.Controls.Add($c) }
+  foreach ($c in @($l, $tick, $copy, $b)) { $f.Controls.Add($c) }
   $f.CancelButton = $b
   $script:Form = $f
   $script:Label = $l
-  $script:Go = $go
   $script:Tick = $tick
   $script:Copy = $copy
   # Over the browser at first, then an ordinary window like any other.
@@ -162,27 +152,6 @@ function Show-Window {
   $f.Show()
   $f.Activate()
   $f.TopMost = $false
-}
-
-# The browser is open, and it stays open. True once the student has turned Catch-up off, or it has been closed anyway.
-function Confirm-Off([string]$version) {
-  $page = Get-ExtensionsPage
-  $steps = "Version $version is ready. Your windows and tabs stay as they are.`n`n1.  Open $page and turn Catch-up off with its switch.`n2.  Press `"It's off, install`".`n3.  Turn Catch-up on again. It opens by itself on the new version.`n`nNothing is lost: your progress, PDFs and settings stay in the browser."
-  if ($Yes) { return $true }
-  Say $steps
-  if ($Console) { return $false }
-  $script:Copy.Text = "Copy $page"
-  $script:Copy.Visible = $true
-  $script:Go.Visible = $true
-  $script:Closed = $false
-  $script:Pressed = $false
-  while (-not $script:Closed -and -not $script:Pressed) {
-    [System.Windows.Forms.Application]::DoEvents()
-    Start-Sleep -Milliseconds 60
-  }
-  $script:Copy.Visible = $false
-  $script:Go.Visible = $false
-  return $script:Pressed
 }
 
 function Say([string]$text) {
@@ -264,7 +233,9 @@ function Get-Tree([string]$dir) {
 
 # Make $to hold exactly what $from holds, file by file, then check it. The manifest goes last, so until everything
 # else is in place the folder still describes the old version.
-function Copy-Tree([string]$from, [string]$to) {
+# With $running, the pages that are open still need their own parts, which they fetch as you go: those stay, except the
+# ones listed in $drop, which were left for the version before. Gives back what it left.
+function Copy-Tree([string]$from, [string]$to, [bool]$running = $false, [string[]]$drop = @()) {
   $want = Get-Tree $from
   $have = Get-Tree $to
   if (-not $want.ContainsKey('manifest.json')) { throw 'The copy to install has no manifest.' }
@@ -280,18 +251,22 @@ function Copy-Tree([string]$from, [string]$to) {
       catch { if ($try -ge 5) { throw "The file $rel could not be replaced: $($_.Exception.Message)" }; Start-Sleep -Milliseconds 300 }
     }
   }
+  $kept = @()
   foreach ($rel in @($have.Keys)) {
-    if (-not $want.ContainsKey($rel)) { Remove-Item -LiteralPath (Join-Path $to $rel) -Force }
+    if ($want.ContainsKey($rel)) { continue }
+    if ($running -and $rel -like 'app/assets/*' -and $drop -notcontains $rel) { $kept += $rel; continue }
+    Remove-Item -LiteralPath (Join-Path $to $rel) -Force
   }
   $now = Get-Tree $to
   foreach ($rel in $want.Keys) {
     if (-not $now.ContainsKey($rel) -or $now[$rel] -ne $want[$rel]) { throw "The file $rel was not copied correctly." }
   }
-  if ($now.Count -ne $want.Count) { throw 'Some old files could not be removed.' }
+  if ($now.Count -ne $want.Count + $kept.Count) { throw 'Some old files could not be removed.' }
+  return , $kept
 }
 
 function Restore-Previous {
-  Copy-Tree $Previous $InstallDir
+  [void](Copy-Tree $Previous $InstallDir)
   Remove-Item -LiteralPath $Journal -Force
 }
 
@@ -372,14 +347,16 @@ function Get-Package($latest, $installed) {
   return $files
 }
 
-function Install-Package([string]$files, [string]$from, [string]$version) {
+function Install-Package([string]$files, [string]$from, [string]$version, [bool]$running) {
   Say "Installing version $version..."
   Clear-Folder $Previous
   [IO.File]::Copy((Join-Path $InstallDir 'manifest.json'), (Join-Path $Previous 'manifest.json'), $true)
-  Copy-Tree $InstallDir $Previous
+  [void](Copy-Tree $InstallDir $Previous)
   Write-Json $Journal @{ from = $from; to = $version; at = (Get-Now) }
+  $drop = @()
+  if (Test-Path -LiteralPath $KeptPath) { try { $drop = @(Get-Field (Read-Json $KeptPath) 'files') } catch { Write-Log 'The list of old files could not be read.' } }
   try {
-    Copy-Tree $files $InstallDir
+    $kept = Copy-Tree $files $InstallDir $running $drop
     $now = [string](Get-Field (Get-Installed) 'version')
     if ($now -ne $version) { throw "The folder says version $now after installing $version." }
   } catch {
@@ -390,6 +367,7 @@ function Install-Package([string]$files, [string]$from, [string]$version) {
     }
     throw $why
   }
+  Write-Json $KeptPath @{ files = @($kept) }
   Remove-Item -LiteralPath $Journal -Force
   Remove-Item -LiteralPath $Staged -Recurse -Force
 }
@@ -452,7 +430,7 @@ function Install-Updater {
   $action = New-ScheduledTaskAction -Execute (Join-Path $env:SystemRoot 'System32\conhost.exe') -Argument "$run -Auto" -WorkingDirectory $DataDir
   $trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(30) -RepetitionInterval (New-TimeSpan -Hours 1)
   $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Minutes 90) -MultipleInstances IgnoreNew
-  Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger -Settings $settings -Description 'Checks GitHub for a new version of Catch-up once an hour, and installs it when no browser window is open.' -Force | Out-Null
+  Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger -Settings $settings -Description 'Checks GitHub for a new version of Catch-up once an hour, and puts it in.' -Force | Out-Null
 }
 
 function Remove-Updater {
@@ -498,41 +476,29 @@ function Update-CatchUp {
     }
   }
   $open = Test-BrowserOpen
-  if ($open -or ($Auto -and -not (Test-WhenClosed))) {
+  if ($Auto -and -not (Test-ByItself)) {
     Set-Status @{ ready = $version; failed = $null }
-    if ($Auto) {
-      Say "Version $version is ready."
-      $script:Waiting = (Test-WhenClosed)
-      return 2
-    }
-    if (-not (Confirm-Off $version)) { Write-Log "$version stays ready."; return 2 }
+    Say "Version $version is ready."
+    return 2
   }
-  Install-Package $files $from $version
+  Install-Package $files $from $version $open
   Set-Status @{ ready = $null; asks = $null; failed = $null }
-  Write-Log "Updated from $from to $version."
-  if (-not $Auto) { 
-    if ($open) { Say-Last "Version $version is in.`n`nNow turn Catch-up on again. It opens by itself, and the top of Settings says $version.`n`nRefresh any lecture you have open." }
+  Write-Log "Updated from $from to $version$(if ($open) { ' with the browser open' })."
+  if (-not $Auto) {
+    if ($open) {
+      $page = Get-ExtensionsPage
+      if ($null -ne $script:Copy) { $script:Copy.Text = "Copy $page"; $script:Copy.Visible = $true }
+      Say-Last "Version $version is in, and your windows and tabs stay as they are.`n`nGo to Catch-up and press `"Restart Catch-up`" at the top. If it isn't open, just open it. Then refresh any lecture you have open.`n`nIf the top of Settings doesn't say $version after that, turn Catch-up off and on again in $page."
+    }
     else { Say-Last "Catch-up is now version $version.`n`nOpen it as usual. Your progress, PDFs and settings are as you left them." }
   }
   return 0
 }
 
 $script:Trying = $null
-$script:Waiting = $false
 $code = 1
 $lock = New-Object System.Threading.Mutex($false, 'Local\CatchUpUpdater')
 $mine = $false
-
-# Ready, but a browser window is open. Look every ten seconds until there is none, without holding the lock, so that
-# Update Catch-up works meanwhile. Returns once it is worth trying again, or gives up when the next check is due.
-function Wait-ForClose {
-  $end = (Get-Date).AddMinutes($WatchMinutes)
-  while ((Get-Date) -lt $end) {
-    if (-not (Test-BrowserOpen)) { return $true }
-    Start-Sleep -Seconds 10
-  }
-  return $false
-}
 
 try {
   try { $mine = $lock.WaitOne(0) } catch [System.Threading.AbandonedMutexException] { $mine = $true }
@@ -547,7 +513,7 @@ try {
     if (-not (Test-Path -LiteralPath $InstallDir)) { throw "There is no copy of Catch-up in $InstallDir. Run npm run build once, load that folder in Edge, then set up updates again." }
     $InstallDir = (Resolve-Path -LiteralPath $InstallDir).ProviderPath
     [void](Get-Installed)
-    Set-Config $InstallDir (Test-WhenClosed)
+    Set-Config $InstallDir (Test-ByItself)
     if ($null -ne $script:Tick) { $script:Tick.Visible = $true }
   } else {
     if (-not (Test-Path -LiteralPath $ConfigPath)) { throw 'Updates are not set up yet. Open the windows folder of Catch-up and double-click "Set up updates".' }
@@ -565,15 +531,6 @@ try {
     }
     if ($Setup) { Install-Updater; Write-Log "Set up for $InstallDir" }
     $code = Update-CatchUp
-    while ($Auto -and $script:Waiting) {
-      $script:Waiting = $false
-      $lock.ReleaseMutex()
-      $mine = $false
-      if (-not (Wait-ForClose)) { break }
-      try { $mine = $lock.WaitOne(0) } catch [System.Threading.AbandonedMutexException] { $mine = $true }
-      if (-not $mine) { break } # Update Catch-up is doing it
-      $code = Update-CatchUp
-    }
   }
 } catch {
   $why = $_.Exception.Message

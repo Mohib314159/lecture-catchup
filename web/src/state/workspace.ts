@@ -307,6 +307,8 @@ export function startWorkspaceEffects(): (() => void) | void {
   const checkEcho = async () => {
     const echo = ((await chrome.storage.local.get(STORAGE_KEYS.syncStatus))[STORAGE_KEYS.syncStatus] as SyncStatus | undefined)?.echo;
     if (alive && echo?.state === 'syncing' && !(Date.now() - Date.parse(echo.at ?? '') < ECHO_QUIET_MS)) await sendToWorker({ type: MSG_ECHO_RESUME });
+    // Echo360 could not be reached: ask again now and then, less often each time. No page opens until it answers.
+    if (alive && echo?.unreachable && Date.now() >= (echo.nextRetryAt ?? 0)) await sendToWorker({ type: MSG_ECHO_REFRESH });
   };
   void checkEcho().catch(() => undefined);
   const echoTimer = setInterval(() => void checkEcho().catch(() => undefined), 30_000);

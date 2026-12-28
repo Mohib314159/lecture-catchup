@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.15.2 (updates go in with your browser open)
+
+- On Windows, updates now go in by themselves with your browser, windows and tabs open. When one is in, Catch-up starts on it the next time you open it, or when you press "Restart Catch-up" at the top. You don't have to turn Catch-up off and on any more. If you unticked installing by itself, that still holds.
+- When Echo360 can't be reached from your computer (the browser says "can't reach this page"), Catch-up notices within seconds, says it is the connection and stops opening pages. It tries again by itself, and reads your courses once Echo360 answers.
+
 ## 0.15.1 (reading Echo360 no longer gets stuck)
 
 - When the browser stopped Catch-up's background part while it was reading Echo360, "Reading Echo360 0 of 5" stayed on screen for good and the sync button stayed grey. Now the reading carries on by itself within about a minute and a half while Catch-up is open, and otherwise when you next open it. Pages that were already read are not read again.

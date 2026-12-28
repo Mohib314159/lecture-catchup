@@ -574,6 +574,9 @@ export interface SourceStatus {
   /** Plain-English detail, never containing session keys, cookies or signed URLs. */
   message?: string;
   progress?: { done: number; total: number };
+  /** The site could not be reached from this computer at all. Tried again after `nextRetryAt` (epoch ms). */
+  unreachable?: boolean;
+  nextRetryAt?: number;
 }
 
 export interface SyncStatus {

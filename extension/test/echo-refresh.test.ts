@@ -15,6 +15,8 @@ let appOpen = true;
 /** What happens to a page once it is opened. */
 let page: (n: number, tabId: number) => void;
 let hangCreate: (url: string) => boolean;
+/** Does Echo360 answer this computer? */
+let up: boolean;
 let sites: typeof import('../src/background/sites');
 
 const echo = () => local[STORAGE_KEYS.syncStatus]?.echo;
@@ -30,6 +32,8 @@ beforeEach(async () => {
   opened = [];
   appOpen = true;
   hangCreate = () => false;
+  up = true;
+  vi.stubGlobal('fetch', vi.fn(async () => (up ? new Response() : Promise.reject(new TypeError('Failed to fetch')))));
   page = (n, id) => void setTimeout(() => sites.onSectionSeen(id, SID(n)), 2000);
   let nextId = 10;
   const area = (box: Box) => ({
@@ -167,5 +171,51 @@ describe('a page that does not load', () => {
     expect(opened).toHaveLength(2);
     expect(echo().state).toBe('error');
     expect(tabs.size).toBe(0);
+  });
+});
+
+describe('Echo360 cannot be reached at all', () => {
+  const broken = () => {
+    up = false;
+    page = (_, id) => void (tabs.get(id)!.status = 'complete'); // the browser's own error page
+  };
+
+  it('is noticed within seconds, said plainly, and no more pages are opened', async () => {
+    broken();
+    void sites.echoRefresh(undefined, true);
+    await vi.advanceTimersByTimeAsync(sites.NOTHING_YET_MS + 4000);
+    expect(echo()).toMatchObject({ state: 'error', unreachable: true });
+    expect(echo().message).toMatch(/^Echo360 can't be reached from this computer right now/);
+    expect(opened.length).toBeLessThanOrEqual(2);
+    expect(tabs.size).toBe(0);
+  });
+
+  it('trying again opens nothing until it answers, then reads everything', async () => {
+    broken();
+    void sites.echoRefresh(undefined, true);
+    await vi.advanceTimersByTimeAsync(20_000);
+    const first = echo();
+    opened = [];
+    let p = sites.echoRefresh(undefined);
+    await vi.advanceTimersByTimeAsync(5000);
+    await expect(p).resolves.toEqual({ ok: false, reason: 'unreachable' });
+    expect(opened).toEqual([]);
+    expect(echo().nextRetryAt - Date.parse(echo().at)).toBeGreaterThan(first.nextRetryAt - Date.parse(first.at)); // less and less often
+    up = true;
+    page = (n, id) => void setTimeout(() => sites.onSectionSeen(id, SID(n)), 2000);
+    p = sites.echoRefresh(undefined);
+    await vi.advanceTimersByTimeAsync(20_000);
+    await expect(p).resolves.toMatchObject({ ok: true, total: 3 });
+    expect(echo().state).toBe('ok');
+    expect(echo().unreachable).toBeUndefined();
+    expect([...new Set(opened)].sort()).toEqual([1, 2, 3].map(urlOf));
+  });
+
+  it('is not what it says when only one course page is empty', async () => {
+    page = (n, id) => void (n === 1 ? (tabs.get(id)!.status = 'complete') : setTimeout(() => sites.onSectionSeen(id, SID(n)), 2000));
+    void sites.echoRefresh(undefined, true);
+    await vi.advanceTimersByTimeAsync(2 * sites.SECTION_TIMEOUT_MS + 10_000);
+    expect(echo().state).toBe('ok');
+    expect(echo().unreachable).toBeUndefined();
   });
 });
