@@ -39,7 +39,7 @@ async function open(dist, routes) {
 const watchErrors = (page, list) => page.on('pageerror', (e) => list.push(e.message));
 
 /** Words that only make sense for the copy installed from a folder. */
-const OURS = /transcript|Prepare Moodle|Refresh Echo360|:\/\/extensions|npm run|Load unpacked|Catch-up folder|extension folder|Set up updates|GitHub|helper app/i;
+const OURS = /transcript|Prepare Moodle|Refresh Echo360|:\/\/extensions|npm run|Load unpacked|Catch-up folder|extension folder|Set up updates|GitHub|helper app|Echo360 has not synced/i;
 async function justInstalled() {
   const b = await open(built);
   const errors = [];

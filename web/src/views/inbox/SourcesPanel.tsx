@@ -1,3 +1,4 @@
+import { STORE_EDITION } from '@core';
 import { useExtensionData } from '../../state/store';
 import { useSyncTimes } from '../../state/inbox';
 import type { SourceStatus } from '@core';
@@ -50,7 +51,9 @@ export function SourcesPanel({ now }: { now: number }) {
         {signingIn.length > 0
           ? finishSignIn(signingIn)
           : ext
-            ? 'New things appear on their own while you are signed in to Moodle and Echo360.'
+            ? STORE_EDITION
+              ? 'New things from Moodle appear on their own while you are signed in. For new recordings, open the class on Echo360.'
+              : 'New things appear on their own while you are signed in to Moodle and Echo360.'
             : 'This page is not connected to the extension, so it only shows what is already in your plan.'}
       </p>
     </aside>

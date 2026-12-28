@@ -18,6 +18,7 @@
  * (retry when back online); error -> error (attempts+1, backoff if retryable); retry -> syncing
  * (refused while the backoff is pending unless `force`); reset -> initial.
  */
+import { STORE_EDITION } from './edition';
 import type { SourceStatus, SyncState, SyncStatus } from './types';
 
 export type SourceKey = 'moodle' | 'echo' | 'library';
@@ -90,6 +91,8 @@ export function messageFor(source: SourceKey, state: SyncState, detail?: string)
     case 'ok':
       return { message: `${name} is up to date.` };
     default:
+      // The store copy reads a class only from its own page.
+      if (STORE_EDITION && source === 'echo') return { message: 'No class added yet. Open one on Echo360 and press the Catch-up button on that page.' };
       return { message: `${name} has not synced yet. Press Sync now.`, hint: 'Press Sync now.' };
   }
 }
