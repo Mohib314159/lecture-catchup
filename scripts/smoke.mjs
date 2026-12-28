@@ -33,7 +33,7 @@ await mkdir(outDir, { recursive: true });
 // Env: VIEWS=today,plan (default all), SIZES=windows (common Windows laptop/desktop sizes) or default desktop+phone.
 const views = process.env.VIEWS
   ? process.env.VIEWS.split(',')
-  : ['today', 'plan', 'backlog', 'insights', 'library', 'notes', 'inbox', 'search', 'settings', 'revisit', 'transcript', 'welcome'];
+  : ['today', 'plan', 'backlog', 'insights', 'library', 'notes', 'inbox', 'search', 'settings', 'revisit', 'transcript', 'welcome', 'damage', 'cooked', 'recap'];
 const sizes =
   process.env.SIZES === 'windows'
     ? [

@@ -51,7 +51,22 @@ describe('demo storage', () => {
   });
   it('gives the half-watched lecture a player record to resume from', () => {
     const state = startState(base, day);
-    expect(Object.values(startWatch(state, base, `${day}T09:00:00Z`)).map((r) => r.positionSec)).toEqual([1260]);
+    const half = Object.values(startWatch(state, base, `${day}T09:00:00Z`)).filter((r) => !r.completed);
+    expect(half.map((r) => r.positionSec)).toEqual([1260]);
+  });
+  it('has a watched-to-the-end record for every finished lecture, for the recap', () => {
+    const state = startState(base, day);
+    const watch = startWatch(state, base, `${day}T09:00:00Z`);
+    const finished = state.lectures.filter((l) => l.done && l.doneAt && l.echoLessonId);
+    expect(finished.length).toBeGreaterThan(0);
+    for (const l of finished) {
+      const r = watch[l.echoLessonId!];
+      expect(r.completed).toBe(true);
+      expect(r.positionSec).toBe(l.durationMin * 60);
+      const saved = Object.values(r.savedByDate ?? {}).reduce((a, n) => a + n, 0);
+      expect(saved + r.activeSec).toBeCloseTo(l.durationMin * 60);
+    }
+    expect(Object.values(watch).filter((r) => r.completed)).toHaveLength(finished.length);
   });
   it('has something to show on the pages that need more than lectures', () => {
     const now = new Date(`${day}T13:30:00`);
