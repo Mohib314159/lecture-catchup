@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LessonOverlayController, type ControllerDeps } from '../src/echo/overlay/controller';
 import type { TrackedWatchRecord } from '../src/echo/watch-tracker';
 import { sampleState } from '../../core/src/sample';
-import { migrateState } from '../../core/src/migrate';
+import { DEFAULT_PREFS, migrateState } from '../../core/src/migrate';
 import type { AppState, WatchEvent } from '../../core/src/types';
 
 const LESSON = 'LESSON-1';
@@ -31,6 +31,8 @@ function linkedState(over: (s: AppState) => void = () => {}): AppState {
   ls[0].echoLessonId = LESSON;
   ls[1].url = 'https://echo360.org.uk/lesson/LESSON-2/classroom';
   s.prefs!.tracking.skipIntroMin = 0; // intro skipping has its own tests below
+  // Both are off unless the student turns them on ("the last minutes" below is about that).
+  Object.assign(s.prefs!.tracking, { finalWindowMin: 5, autoAdvance: true });
   over(s);
   return s;
 }
@@ -202,6 +204,8 @@ describe('intro skip and outro advance', () => {
   it('the skipped intro counts as covered (coverage over the content range)', () => {
     // 3600 s, 90% = 3240: the intro (300 s) plus 2940 s watched is enough.
     const h = setup(linkedState((s) => (s.prefs!.tracking.skipIntroMin = 5)), { coveredSec: 2940, intervals: [[300, 3240]] });
+    h.ctl.tick();
+    h.st.currentTime = 3400;
     h.ctl.tick();
     expect(h.events.map((e) => e.source)).toEqual(['coverage']);
     h.ctl.destroy();
@@ -413,15 +417,33 @@ describe('overlay controller', () => {
     h.ctl.tick();
     const lec = s.lectures.find((l) => l.echoLessonId === LESSON)!;
     expect(q(h, '.rest')!.getAttribute('aria-label')).toContain(lec.title);
-    expect(q(h, '.rest')!.textContent).toBe('30');
+    expect(q(h, '.rest')!.textContent).toBe(''); // a face, not a clock
     expect(q(h, '.eta')!.textContent).toMatch(/^30 min left, ends /);
     expect(q(h, '.eta')!.title).toMatch(/with notes, done by /);
     // Rate change re-renders immediately (no wait for the next tick).
     h.st.playbackRate = 3;
     h.v.dispatchEvent(new Event('ratechange'));
     expect(q(h, '.eta')!.textContent).toMatch(/^20 min left/);
-    expect(q(h, '.rest')!.textContent).toBe('20');
+    expect(q(h, '.rest')!.textContent).toBe('');
     h.ctl.destroy();
+  });
+
+  it('writes the minutes left on the dot, the pad and the box only when asked to', () => {
+    for (const [look, on] of [['band', '30'], ['pad', '30'], ['proof', '30']] as const) {
+      for (const minutesOnDot of [undefined, false, true]) {
+        const h = setup(linkedState((s) => {
+          s.prefs!.appearance = { look, palette: 'night' };
+          s.prefs!.tracking.minutesOnDot = minutesOnDot;
+        }));
+        h.st.paused = false;
+        h.ctl.tick();
+        expect(q(h, '.rest svg')!.textContent).toBe(minutesOnDot ? on : '');
+        h.st.currentTime = 3590; // seconds left
+        h.ctl.tick();
+        if (!minutesOnDot) expect(q(h, '.rest svg')!.textContent).toBe('');
+        h.ctl.destroy();
+      }
+    }
   });
 
   it('the final window brings Mark complete forward without opening anything; pressing it says what is next (no countdown)', () => {
@@ -431,7 +453,7 @@ describe('overlay controller', () => {
     h.st.currentTime = 3400;
     h.ctl.tick();
     expect(offered(h)).toBe(true);
-    expect(line(h)).toBeNull();
+    expect(line(h)).toBe('out'); // Next lecture, next to the dot
     expect(face(h)).toBe('nearly');
     q(h, '[data-act="complete"]')!.click();
     expect(h.events).toHaveLength(1);
@@ -456,7 +478,7 @@ describe('overlay controller', () => {
     expect(h.events.map((e) => [e.type, e.source])).toEqual([['complete', 'final-window']]);
     expect(banner(h)).toBe('auto');
     expect(q(h, '[data-act="complete"]')!.textContent).toBe('Undo complete');
-    expect(line(h)).toBeNull(); // still watching: a pleased face, nothing over the board
+    expect(line(h)).toBe('out'); // still watching: a pleased face, nothing over the board
     expect(face(h)).toBe('happy');
     clickText(h, '.banner', 'Undo');
     expect(h.events.map((e) => [e.type, e.source])).toEqual([
@@ -554,7 +576,9 @@ describe('overlay controller', () => {
   });
 
   it('coverage completion is announced with an Undo (it used to be silent)', () => {
-    const h = setup(linkedState(), { coveredSec: 3300 });
+    const h = setup(linkedState((s) => Object.assign(s.prefs!.tracking, { autoAdvance: false })), { coveredSec: 3300 });
+    h.ctl.tick();
+    h.st.currentTime = 3400;
     h.ctl.tick();
     expect(banner(h)).toBe('auto');
     clickText(h, '.banner', 'Undo');
@@ -566,6 +590,8 @@ describe('overlay controller', () => {
 
   it('coverage crossing the threshold emits exactly one coverage event', () => {
     const h = setup(linkedState(), { coveredSec: 3300 });
+    h.ctl.tick();
+    h.st.currentTime = 3400;
     h.ctl.tick();
     h.ctl.tick();
     expect(h.events.map((e) => e.source)).toEqual(['coverage']);
@@ -606,9 +632,12 @@ describe('overlay controller', () => {
     h.ctl.destroy();
   });
 
-  it("'ended' shows the card with a cancelable countdown that returns to Catch-up; playing again cancels it", async () => {
+  /** Nothing comes after this lecture. */
+  const lastOne = (x: AppState) => void (x.lectures = x.lectures.filter((l) => l.echoLessonId === LESSON || l.moduleId !== x.modules[0].id));
+
+  it("'ended' shows the card with a cancelable countdown that returns to Catch-up after the last lecture; playing again cancels it", async () => {
     vi.useFakeTimers();
-    const h = setup(linkedState());
+    const h = setup(linkedState(lastOne));
     h.ctl.tick();
     h.st.currentTime = 3600;
     h.st.ended = true;
@@ -619,7 +648,7 @@ describe('overlay controller', () => {
     h.ctl.destroy();
 
     document.body.innerHTML = '';
-    const h2 = setup(linkedState());
+    const h2 = setup(linkedState(lastOne));
     h2.ctl.tick();
     h2.st.currentTime = 3600;
     h2.st.ended = true;
@@ -776,7 +805,12 @@ describe('staying out of the way', () => {
   afterEach(() => vi.useRealTimers());
 
   it('waits with moving on until a note is finished, and pressing the dot swaps a message for the buttons', () => {
-    const h = setup(linkedState((s) => Object.assign(s.prefs!.desktop, { autoReturn: true, autoReturnSec: 3 })));
+    const h = setup(
+      linkedState((s) => {
+        Object.assign(s.prefs!.desktop, { autoReturn: true, autoReturnSec: 3 });
+        s.lectures = s.lectures.filter((l) => l.echoLessonId === LESSON || l.moduleId !== s.modules[0].id);
+      }),
+    );
     h.ctl.tick();
     press(h, 'KeyN');
     expect(line(h)).toBe('form');
@@ -1079,5 +1113,154 @@ describe('a lecture with its own start', () => {
     const again = setup(s, { edges: { startSec: 700, at: 1 } });
     again.ctl.tick();
     expect(again.st.currentTime).toBe(700);
+  });
+});
+
+describe('the last minutes: nothing moves by itself', () => {
+  /** What everyone has unless they change it. */
+  const plain = (over: (s: AppState) => void = () => {}) =>
+    linkedState((s) => {
+      Object.assign(s.prefs!.tracking, { finalWindowMin: 0, autoAdvance: false });
+      over(s);
+    });
+  const watchTo = (h: Harness, sec: number) => {
+    h.st.paused = false;
+    h.st.currentTime = sec;
+    h.view.coveredSec = sec;
+    h.view.intervals = [[0, sec]];
+    h.view.positionSec = sec;
+    h.ctl.tick();
+  };
+  const nextOut = (h: Harness) => q(h, '.out [data-act="next-lecture"]') as HTMLButtonElement;
+  beforeEach(() => vi.useFakeTimers());
+
+  it('data saved by an older version has both off as soon as it is read', () => {
+    const old = sampleState('2026-12-18');
+    old.prefs = { ...DEFAULT_PREFS, tracking: { ...DEFAULT_PREFS.tracking, finalWindowMin: 5, autoAdvance: true } };
+    const read = migrateState(old);
+    expect(read.prefs!.tracking).toMatchObject({ finalWindowMin: 0, autoAdvance: false });
+    read.prefs!.tracking.finalWindowMin = 3; // chosen since: kept
+    expect(migrateState(read).prefs!.tracking.finalWindowMin).toBe(3);
+  });
+
+  it('Next lecture comes out of the dot with five minutes left and waits, while the lecture plays to its end unticked', async () => {
+    const h = setup(plain());
+    watchTo(h, 3290);
+    expect(line(h)).toBeNull();
+    watchTo(h, 3301);
+    expect(line(h)).toBe('out');
+    expect(nextOut(h).title).toMatch(/^Next lecture: /);
+    expect(q(h, '.rest')!.getAttribute('aria-expanded')).toBe('false');
+    for (let sec = 3310; sec < 3595; sec += 10) {
+      watchTo(h, sec);
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(line(h)).toBe('out');
+    }
+    expect(h.events).toEqual([]);
+    expect(h.send).not.toHaveBeenCalled();
+    // Over: ticked, and it asks what is next without a countdown of any kind.
+    watchTo(h, 3598);
+    h.st.currentTime = 3600;
+    h.st.ended = true;
+    h.st.paused = true;
+    h.ctl.tick();
+    expect(h.events.map((e) => [e.type, e.source])).toEqual([['complete', 'coverage']]);
+    expect(line(h)).toBe('card');
+    expect(q(h, '[data-countdown]')).toBeNull();
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(h.send).not.toHaveBeenCalled();
+    h.ctl.destroy();
+  });
+
+  it('pressing it goes on, and says this one is finished if enough of it was watched', () => {
+    const h = setup(plain());
+    watchTo(h, 3400);
+    nextOut(h).click();
+    expect(h.events.map((e) => [e.type, e.source])).toEqual([['complete', 'overlay']]);
+    expect(h.send).toHaveBeenCalledWith({ type: 'lc/nav', action: 'next-lecture', lessonId: LESSON });
+    h.ctl.destroy();
+
+    const jumped = setup(plain());
+    jumped.st.currentTime = 3400;
+    jumped.ctl.tick();
+    nextOut(jumped).click();
+    expect(jumped.events).toEqual([]);
+    expect(jumped.send).toHaveBeenCalled();
+    jumped.ctl.destroy();
+  });
+
+  it('earlier on, going to the next lecture says nothing about this one', () => {
+    const h = setup(plain());
+    watchTo(h, 2400);
+    q(h, '.more [data-act="next-lecture"]')!.click();
+    expect(h.events).toEqual([]);
+    expect(h.send).toHaveBeenCalled();
+    h.ctl.destroy();
+  });
+
+  it('does not move from under the pointer; the dot opens the other buttons with it still there', () => {
+    const h = setup(plain());
+    watchTo(h, 3400);
+    h.shadow.host.dispatchEvent(new Event('pointerenter'));
+    vi.advanceTimersByTime(1000);
+    expect(line(h)).toBe('out');
+    q(h, '.rest')!.dispatchEvent(new Event('pointerenter')); // brushed on the way to it
+    vi.advanceTimersByTime(60);
+    q(h, '.rest')!.dispatchEvent(new Event('pointerleave'));
+    vi.advanceTimersByTime(1000);
+    expect(line(h)).toBe('out');
+    q(h, '.rest')!.dispatchEvent(new Event('pointerenter'));
+    vi.advanceTimersByTime(1000);
+    expect(line(h)).toBe('menu');
+    expect(q(h, '.menu')!.lastElementChild!.getAttribute('data-act')).toBe('next-lecture');
+    h.shadow.host.dispatchEvent(new Event('pointerleave'));
+    vi.advanceTimersByTime(1000);
+    expect(line(h)).toBe('out');
+    (q(h, '.out .x') as HTMLButtonElement).click();
+    expect(line(h)).toBeNull();
+    watchTo(h, 3410);
+    expect(line(h)).toBeNull(); // hidden for good on this page
+    watchTo(h, 100);
+    expect(q(h, '.more [data-act="next-lecture"]')).not.toBeNull(); // back where it was
+    h.ctl.destroy();
+  });
+
+  it('leaving with most of it watched ticks it; leaving halfway, or after an untick, does not', () => {
+    const most = setup(plain());
+    watchTo(most, 3400);
+    most.ctl.keepDraft();
+    expect(most.events.map((e) => e.source)).toEqual(['coverage']);
+    most.ctl.destroy();
+    expect(most.events).toHaveLength(1);
+
+    const half = setup(plain());
+    watchTo(half, 1800);
+    half.ctl.destroy();
+    expect(half.events).toEqual([]);
+
+    const undone = setup(plain());
+    undone.events.push({ id: 'old', type: 'uncomplete', source: 'overlay', at: new Date().toISOString() });
+    watchTo(undone, 3400);
+    undone.ctl.destroy();
+    expect(undone.events).toHaveLength(1);
+  });
+
+  it('shows nothing without a lecture to go on to', () => {
+    const h = setup(plain((s) => (s.lectures = s.lectures.filter((l) => l.echoLessonId === LESSON || l.moduleId !== s.modules[0].id))));
+    watchTo(h, 3400);
+    expect(line(h)).toBeNull();
+    h.ctl.destroy();
+  });
+
+  it('with the countdown switched on, it waits for the real end', async () => {
+    const h = setup(plain((s) => Object.assign(s.prefs!.tracking, { autoAdvance: true, autoAdvanceDelaySec: 3 })));
+    watchTo(h, 3400);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(h.send).not.toHaveBeenCalled();
+    watchTo(h, 3597);
+    expect(q(h, '[data-countdown]')!.textContent).toBe('Next lecture in 3 s');
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(h.send).toHaveBeenCalledWith(expect.objectContaining({ action: 'next-lecture' }));
+    h.ctl.destroy();
   });
 });

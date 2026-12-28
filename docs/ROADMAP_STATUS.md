@@ -15,10 +15,10 @@ BLOCKED needs a real account, real devices or a decision. Tests named here were 
 |---|---|---|---|
 | R1 | Back button on the sheet workspace, restoring scroll and filter | DONE | `web/src/state/viewState.ts`, tests `viewState.test.tsx` and `SheetBack.test.tsx`. Checked in Chromium on test data for Library, Backlog and Today; not on real Edge. |
 | R2 | Back/Next/return to the app across viewer, notes, solutions, lecture, workspace; no reloads, own tabs untouched | DONE | Window return: `extension/src/background/app-return.ts:45`, test `planAppReturn`. Screen-to-screen Back: `viewState.ts`. A sheet opened from the lecture player goes back to Today; that path is unit-tested only. |
-| R3 | Lecture auto-next, next sheet, end card, countdown and Undo, full screen | DONE | `extension/src/echo/overlay/controller.ts:274`, `:464`; `workspace.ts:112`; test `intro skip and outro advance`. |
+| R3 | Next lecture for the last minutes (auto-next optional), next sheet, end card, countdown and Undo, full screen | DONE | `extension/src/echo/overlay/controller.ts:274`, `:464`; `workspace.ts:112`; test `intro skip and outro advance`. |
 | R4 | Large, unclipped controls | DONE | 0.4.1 polish; `scripts/smoke.mjs` sizes. Not re-run for this audit. |
 | R5 | Watched, opened history, study time and completion kept distinct; no unexplained 100% unticked | DONE | Model and notes: `core/src/coverage.ts:157` (test `coverage.test.ts`). Today says "watched" or "marked done" (`today/model.ts`, `today.test.ts`); the Echo360 list uses the same words (`section-content-pill.test.ts`). |
-| R6 | Five-minute intro/outro, per module and per lecture, safe for short and resumed video, undo | DONE | Per module, and per lecture under More in the player (`core/src/coverage.ts:49`, `skip-rules.ts`); tests `decideIntroSkip`, `resuming never skips`. |
+| R6 | Five-minute intro, optional outro, per module and per lecture, safe for short and resumed video, undo | DONE | Per module, and per lecture under More in the player (`core/src/coverage.ts:49`, `skip-rules.ts`); tests `decideIntroSkip`, `resuming never skips`. |
 | R7 | End of session: next lecture, next task or sheet, break, return | DONE | Lecture end card has Take a break (`controller.ts`). After a sheet: next lecture or sheet, break, Back (`NextSteps.tsx`, `NextSteps.test.tsx`), inside or outside a study session. |
 
 ### PDFs, sheets and notes

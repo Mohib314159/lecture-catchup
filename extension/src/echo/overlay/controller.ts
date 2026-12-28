@@ -16,10 +16,10 @@ import type { NavAction } from '../../../../core/src/messages';
 import { lectureForLesson, previousLectureInModule } from '../../../../core/src/next';
 import { effectiveCompletion } from '../../../../core/src/sync';
 import { today as todayISO } from '../../../../core/src/dates';
-import { CompletionRules, effectiveDuration, explicitlyUndone } from '../completion-rules';
+import { CompletionRules, effectiveDuration, explicitlyUndone, type RuleInput } from '../completion-rules';
 import { contentFraction, trackingFor } from '../../../../core/src/coverage';
 import { hasPendingSeek } from '../seek';
-import { decideIntroSkip, decideOutro, introButtonTarget, introSkipSec, skipSettings } from '../skip-rules';
+import { decideIntroSkip, decideOutro, introButtonTarget, introSkipSec, inLastMinutes, skipSettings } from '../skip-rules';
 import { formatActive, lessonIdFromUrl, type TrackedWatchRecord } from '../watch-tracker';
 import { amendCapture, appendCapture, makeCapture, type CapturePatch } from './captures';
 import { offerTranscript } from './transcript';
@@ -142,7 +142,7 @@ export class LessonOverlayController {
       toggleComplete: () => this.toggleComplete(),
       capture: (kind, sec, text) => this.capture(kind, sec, text),
       amend: (id, patch) => this.amend(id, patch),
-      nav: (a) => void this.nav(a),
+      nav: (a) => (a === 'next-lecture' ? this.leaveForNext() : void this.nav(a)),
       currentSec: () => this.deps.getVideo()?.currentTime ?? 0,
       ask: () => this.ask.toggle(),
       edge: (which) => this.markEdge(which),
@@ -176,9 +176,12 @@ export class LessonOverlayController {
     this.renderNow();
   }
 
-  /** A note being typed is saved, not thrown away, when the tab closes or the lecture is swapped. */
+  /** The page is closing or the lecture is swapped: a note being typed is saved, and a lecture watched is ticked. */
   keepDraft(): void {
     this.leaving = true;
+    const now = this.ruleInput(Date.now());
+    const event = now && !now.autoTickBlocked && !now.done && this.rules.leave(now);
+    if (event) this.deps.addEvent(event, { coverage: true });
     this.panel.keepDraft();
     this.commitEdges();
     this.leaving = false;
@@ -242,19 +245,7 @@ export class LessonOverlayController {
     const status = effectiveCompletion(this.ctx.lecture, view ?? undefined);
     const tracking = this.tracking(duration);
     this.updateIntroButton(video, duration, tracking);
-    const actions = this.rules.step({
-      now,
-      positionSec: video.currentTime,
-      durationSec: duration,
-      coveredSec: view?.coveredSec ?? 0,
-      // Content coverage: the configured intro and outro are left out (core/src/coverage.ts).
-      ...(view ? { coverageFraction: contentFraction({ ...view, edges: this.edges() }, tracking, this.ctx.module?.id, duration) } : {}),
-      // An explicit undo of this lecture (here, earlier, or in the app) is never overridden by auto-tick.
-      autoTickBlocked: explicitlyUndone(status.done, this.ctx.lecture, view),
-      coverageCompleted: !!view?.completed,
-      done: status.done,
-      prefs: tracking,
-    });
+    const actions = this.rules.step(this.ruleInput(now)!);
     let done = status.done;
     for (const a of actions) {
       if (a.kind === 'emit') {
@@ -285,6 +276,42 @@ export class LessonOverlayController {
     // Went back to a part of it: what to do next is no longer the question.
     if (!ended && this.wasEnded && this.panel.transitionOpen) this.panel.hideTransition();
     this.wasEnded = ended;
+  }
+
+  /** What the completion rules go by, or undefined while the length of the recording is unknown. */
+  private ruleInput(now: number): RuleInput | undefined {
+    const video = this.deps.getVideo();
+    const view = this.deps.getView();
+    const duration = video ? this.durationNow(video, view) : undefined;
+    if (!video || duration === undefined) return undefined;
+    const tracking = this.tracking(duration);
+    const { done } = effectiveCompletion(this.ctx.lecture, view ?? undefined);
+    return {
+      now,
+      positionSec: video.currentTime,
+      durationSec: duration,
+      coveredSec: view?.coveredSec ?? 0,
+      stillOn: !video.ended,
+      // Content coverage: the configured intro and outro are left out (core/src/coverage.ts).
+      ...(view ? { coverageFraction: contentFraction({ ...view, edges: this.edges() }, tracking, this.ctx.module?.id, duration) } : {}),
+      // An explicit undo of this lecture (here, earlier, or in the app) is never overridden by auto-tick.
+      autoTickBlocked: explicitlyUndone(done, this.ctx.lecture, view),
+      coverageCompleted: !!view?.completed,
+      done,
+      prefs: tracking,
+    };
+  }
+
+  /** Next lecture is on show: the last minutes of this one. */
+  private nextWanted(durationSec: number | undefined, video: HTMLVideoElement | null): boolean {
+    return !!video && !video.ended && !this.advancing && !!this.ctx.next.lecture && inLastMinutes(video.currentTime, durationSec, this.edges()?.endSec);
+  }
+
+  /** Going on in the last minutes says this one is finished, if enough of it was watched. */
+  private leaveForNext(): void {
+    const now = this.ruleInput(Date.now());
+    if (now && this.nextWanted(now.durationSec, this.deps.getVideo()) && !now.done && !now.autoTickBlocked && now.prefs.autoTickFinalWindow && this.rules.watchedEnough(now)) this.deps.addEvent(this.rules.markEvent(true, now.now));
+    void this.nav('next-lecture');
   }
 
   /** Tracking prefs with this lecture's module overrides (intro / outro minutes) applied. */
@@ -413,12 +440,14 @@ export class LessonOverlayController {
       color: this.ctx.color,
       left: videoLeft(playback, now),
       ended: !!video?.ended,
+      minutes: this.ctx.prefs.tracking.minutesOnDot === true,
       playing: !playback.paused,
       studyEta: this.ctx.linked ? studyEtaText(playback, this.ctx.studyFactor, now) : null,
       ...(frac !== undefined ? { watched: frac } : {}),
       active: `${formatActive(view?.activeSec ?? 0)} active`,
       done: status.done,
       nearEnd: this.nearEnd,
+      offerNext: this.nextWanted(playback.durationSec, video),
       ...(this.deps.setEdges && playback.durationSec ? { edge: playback.positionSec < playback.durationSec / 2 ? ('start' as const) : ('end' as const) } : {}),
       ownTimes: own?.startSec !== undefined || own?.endSec !== undefined,
       ...(status.done ? { completionText: completionLabel(true, status.completion?.source, frac) } : {}),
@@ -571,7 +600,8 @@ export class LessonOverlayController {
     const { lecture: next, sheet, task } = this.ctx.next;
     const desk = this.ctx.prefs.desktop;
     const advancing = opts.advanceSec !== undefined && !this.onBreak;
-    const returning = ended && desk.autoReturn && !advancing && !this.onBreak;
+    // With a lecture to go on to, nothing moves until one of the two is pressed.
+    const returning = ended && desk.autoReturn && !next && !advancing && !this.onBreak;
     const back = () => void this.nav('back');
     const actions: TransitionSpec['actions'] = [];
     if (!done) actions.push({ label: 'Mark complete', primary: true, run: () => this.setComplete(true, true) });

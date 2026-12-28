@@ -66,12 +66,20 @@ describe('migrateState from 0.1.0 data', () => {
 
   it('adds the v2 collections and default preferences without touching user data', () => {
     const out = migrateState(v1Fixture());
-    expect(out.prefs).toEqual({ ...DEFAULT_PREFS, fullscreenDefaultApplied: true });
+    expect(out.prefs).toEqual({ ...DEFAULT_PREFS, tracking: { ...DEFAULT_PREFS.tracking, autoAdvance: false }, fullscreenDefaultApplied: true, outroOffApplied: true });
     expect(out.bookmarks).toEqual([]);
     expect(out.notes).toEqual([]);
     expect(out.confusions).toEqual([]);
     expect(out.resourceEdits).toEqual({});
     expect(out.inbox).toEqual({ seen: {}, dismissed: {} });
+  });
+
+  it('switches the outro and the jump to the next lecture off once, and keeps a later choice', () => {
+    const v = { ...v1Fixture(), version: 3, prefs: { ...DEFAULT_PREFS, tracking: { ...DEFAULT_PREFS.tracking, finalWindowMin: 5, autoAdvance: true, moduleOverrides: { m1: { outroMin: 3 } } } } };
+    const once = migrateState(v);
+    expect(once.prefs!.tracking).toMatchObject({ finalWindowMin: 0, autoAdvance: false, moduleOverrides: { m1: { outroMin: 3 } } });
+    const chosen = { ...once, prefs: { ...once.prefs!, tracking: { ...once.prefs!.tracking, finalWindowMin: 5, autoAdvance: true } } };
+    expect(migrateState(chosen).prefs!.tracking).toMatchObject({ finalWindowMin: 5, autoAdvance: true });
   });
 
   it('gives completed lectures a completion record but leaves completionChangedAt unset', () => {
@@ -98,7 +106,7 @@ describe('migrateState from 0.1.0 data', () => {
     const v = { ...v1Fixture(), version: 2, prefs: { tracking: { coverageThreshold: 0.8 }, library: { maxCacheMB: 123 } } };
     const out = migrateState(v);
     expect(out.prefs?.tracking.coverageThreshold).toBe(0.8);
-    expect(out.prefs?.tracking.finalWindowMin).toBe(5);
+    expect(out.prefs?.tracking.finalWindowMin).toBe(0);
     expect(out.prefs?.library.maxCacheMB).toBe(123);
     expect(out.prefs?.tutor.unlockMin).toEqual([10, 20, 40]);
   });

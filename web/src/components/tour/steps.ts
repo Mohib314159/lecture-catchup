@@ -61,7 +61,7 @@ export const STOPS: TourStop[] = [
   {
     id: 'lecture',
     title: 'When you open a lecture',
-    body: 'This dot sits in the corner. Its eyes are the minutes left. Point at it to save a note, a bookmark or a "lost me here" at that exact minute.',
+    body: 'This dot sits in the corner. Point at it to see the time left, or to save a note, a bookmark or a "lost me here" at that exact minute.',
     picture: 'lecture',
   },
 ];

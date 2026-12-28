@@ -20,11 +20,9 @@ button { cursor: pointer; border: 0; background: none; padding: 0; }
 :focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 
 /* ---- the dot ---- */
-.rest { flex: none; width: 60px; height: 60px; border-radius: 50%; touch-action: none; user-select: none; transition: opacity 0.25s, transform 0.25s; }
+.rest { flex: none; width: 60px; height: 60px; border-radius: 50%; touch-action: none; user-select: none; transition: opacity 0.25s; }
 .rest svg { display: block; width: 100%; height: 100%; overflow: visible; }
-.wrap[data-side="right"] .rest { transform-origin: 100% 0; }
-.wrap[data-side="left"] .rest { transform-origin: 0 0; }
-.faint:not(.open) .rest { opacity: 0.6; transform: scale(0.72); }
+.faint:not(.open) .rest { opacity: 0.6; }
 .blink { transform: scaleY(0); transform-box: fill-box; transform-origin: 50% 0; }
 .open .blink { animation: blink 0.24s 0.05s; }
 .hop .rest svg { animation: hop 0.5s ease-out 2; }
@@ -54,6 +52,11 @@ textarea { flex: 1 1 250px; width: 250px; margin-right: 4px; min-width: 110px; m
 textarea::placeholder { color: #6B6383; }
 [data-dark] textarea::placeholder { color: #A3978F; }
 textarea:focus-visible { outline: 0; box-shadow: inset 0 0 0 2px var(--band); }
+
+/* Next lecture for the last minutes, right next to the dot on whichever side it is. */
+[data-look="dot"] .line:has(> .out:not([hidden])) { padding-left: 8px; }
+.wrap[data-side="left"] .out .b.x { order: 1; }
+.wrap[data-side="left"] .menu [data-act="next-lecture"] { order: -1; }
 
 /* ---- the tear-off pad: coloured cells ---- */
 [data-look="pad"] { --bg: #F5F3EE; --ink: #1C1A17; --ink2: #1C1A17; --raise: #E3DFD6; --on: #fff; --field: #fff; --ring: #000; --p1: #FF7F6B; --p2: #FFB52E; --p3: #BB91FF; --p4: #F59AC4; }

@@ -1,11 +1,12 @@
 /**
- * Catch-up on an Echo360 lesson page: a small dot in the corner whose eyes are the minutes left (face.ts), inside a
+ * Catch-up on an Echo360 lesson page: a small dot with a face in the corner (face.ts), inside a
  * Shadow DOM. It only renders what the controller gives it and reports clicks; it owns no tracking state.
  * All text goes through textContent (titles come from storage), never innerHTML.
  *
  * It must not get in the way of a lecture. Pointing at the dot, pressing it, tabbing to it or Alt+Shift+H opens one
  * line of buttons along the top; playing and pausing never do. Everything else (a note, tags, what to do next)
- * happens inside that same line. It speaks first only when it moved the video for you or the lecture is over.
+ * happens inside that same line. It speaks first only when it moved the video for you or the lecture is over; for the
+ * last minutes Next lecture stands next to the dot, and waits to be pressed.
  */
 import type { NavAction } from '@core';
 import { BOOKMARK_TAGS, type CapturePatch } from './captures';
@@ -26,6 +27,8 @@ export interface PanelVM {
   /** The recording at this speed; null while its length is unknown or once it is over. */
   left: VideoLeft | null;
   ended: boolean;
+  /** Write the minutes left on the dot. */
+  minutes?: boolean;
   playing: boolean;
   /** Study-finish estimate including notes overhead and learned pace. */
   studyEta: string | null;
@@ -36,6 +39,8 @@ export interface PanelVM {
   done: boolean;
   /** In the final minutes and not marked yet: Mark complete moves to the front. */
   nearEnd?: boolean;
+  /** The last minutes, with a lecture to go on to: Next lecture stands next to the dot until it is pressed. */
+  offerNext?: boolean;
   /** Which of "Starts here" / "Ends here" fits where playback is. */
   edge?: 'start' | 'end';
   /** This lecture has its own start or end. */
@@ -189,6 +194,8 @@ export class OverlayPanel {
     rest: HTMLButtonElement;
     line: HTMLDivElement;
     menu: HTMLDivElement;
+    out: HTMLDivElement;
+    nextOut: HTMLButtonElement;
     more: HTMLDivElement;
     form: HTMLDivElement;
     banner: HTMLDivElement;
@@ -213,6 +220,8 @@ export class OverlayPanel {
   /** Just closed by hand: stay closed until the pointer has left. */
   private dismissed = false;
   private pressing = false;
+  /** Next lecture was closed by hand: it waits among the other buttons. */
+  private outClosed = false;
   private banner: BannerSpec | null = null;
   private bannerTimer: Timer;
   private transition = false;
@@ -276,7 +285,14 @@ export class OverlayPanel {
     const form = h('div', { class: 'view form' });
     const banner = h('div', { class: 'view banner', role: 'status', 'aria-live': 'polite' });
     const card = h('div', { class: 'view card', role: 'status' });
-    const line = h('div', { class: 'line' }, [menu, more, form, banner, card]);
+    const nextOut = btn('next-lecture', 'Next lecture', '');
+    nextOut.className = 'b primary';
+    const hide = this.closeButton('Hide', () => {
+      this.outClosed = true;
+      this.paint();
+    });
+    const out = h('div', { class: 'view out' }, [hide, nextOut]);
+    const line = h('div', { class: 'line' }, [menu, out, more, form, banner, card]);
     const keys = h('div', { class: 'keys', hidden: '' }, [
       h('div', { class: 'kh' }, ['Hold ', h('kbd', { text: 'Alt' }), h('kbd', { text: 'Shift' }), ' and press']),
       ...SHORTCUTS.map((s) => h('div', { class: 'k' }, [h('kbd', { text: s.key }), h('span', { text: s.label })])),
@@ -285,7 +301,7 @@ export class OverlayPanel {
     const live = h('div', { class: 'live', role: 'status', 'aria-live': 'polite' });
     this.wrap = h('div', { class: 'wrap', role: 'region', 'aria-label': 'Catch-up lecture controls', 'data-side': 'right', 'data-look': 'dot' }, [rest, line, keys, live]);
     this.root.append(style, this.wrap);
-    this.els = { rest, line, menu, more, form, banner, card, keys, eta, watched, complete, edge, usual, previousLecture, nextLecture, nextTask, live };
+    this.els = { rest, line, menu, out, nextOut, more, form, banner, card, keys, eta, watched, complete, edge, usual, previousLecture, nextLecture, nextTask, live };
     this.paint();
 
     this.wrap.addEventListener('click', (e) => this.onClick(e));
@@ -301,10 +317,14 @@ export class OverlayPanel {
     this.host.addEventListener('pointerenter', () => {
       this.pointerIn = true;
       clearTimeout(this.leaveTimer);
-      if (this.dismissed || this.open) return;
-      this.hoverTimer = setTimeout(() => {
-        if (this.pointerIn && !this.pressing) this.setOpen(true);
-      }, HOVER_MS);
+      // Next lecture is there to be pressed: it must not move away as the pointer reaches it.
+      if (this.els.out.hidden) this.openSoon();
+    });
+    rest.addEventListener('pointerenter', () => {
+      if (!this.els.out.hidden) this.openSoon();
+    });
+    rest.addEventListener('pointerleave', () => {
+      if (!this.els.out.hidden) clearTimeout(this.hoverTimer); // only on the way to it
     });
     this.host.addEventListener('pointerleave', (e) => {
       this.pointerIn = false;
@@ -381,9 +401,14 @@ export class OverlayPanel {
     }
     link(e.previousLecture, 'Go back to', vm.previousLectureTitle);
     link(e.nextLecture, 'Next lecture', vm.nextLectureTitle);
+    link(e.nextOut, 'Next lecture', vm.nextLectureTitle);
+    // Next to the dot on either side, so it stays put when the other buttons open.
+    if (!!vm.offerNext !== (e.nextLecture.parentElement === e.menu)) vm.offerNext ? e.menu.append(e.nextLecture) : e.previousLecture.after(e.nextLecture);
+    e.nextLecture.className = vm.offerNext && !front ? 'b primary' : 'b';
+    if (!!vm.offerNext !== !!was?.offerNext) this.paint();
     link(e.nextTask, 'Next planned task', vm.nextTaskTitle);
     if (was && vm.done && !was.done) this.feel('happy', { ms: 2 * MOOD_MS, hop: true });
-    else if (was && front && !was.nearEnd && !was.ended && !vm.ended) this.feel('nearly', { hop: true });
+    else if (was && !vm.ended && ((front && !was.nearEnd && !was.ended) || (vm.offerNext && !was.offerNext))) this.feel('nearly', { hop: true });
     else if (was?.done && !vm.done && this.mood === 'happy') this.mood = null;
     this.drawFace();
   }
@@ -395,8 +420,8 @@ export class OverlayPanel {
     if (!vm) return;
     const sec = vm.left?.sec;
     const mood: Mood =
-      this.form?.kind === 'note' ? 'note' : (this.mood ?? (vm.ended && vm.done ? 'happy' : sec !== undefined && sec < 60 ? 'nearly' : vm.ended ? 'nearly' : 'awake'));
-    this.face.set({ look: restLook(vm.look), dark: vm.dark, color: vm.color, mood, digits: eyeDigits(sec), paused: !vm.playing, watched: vm.done && vm.ended ? 1 : (vm.watched ?? 0) });
+      this.form?.kind === 'note' ? 'note' : (this.mood ?? (vm.ended ? (vm.done ? 'happy' : 'nearly') : sec === undefined ? 'waiting' : sec < 60 ? 'nearly' : 'awake'));
+    this.face.set({ look: restLook(vm.look), dark: vm.dark, color: vm.color, mood, digits: vm.minutes ? eyeDigits(sec) : undefined, paused: !vm.playing, watched: vm.done && vm.ended ? 1 : (vm.watched ?? 0) });
   }
 
   /** Make a face for a moment. */
@@ -449,6 +474,14 @@ export class OverlayPanel {
     this.setOpen(false);
   }
 
+  private openSoon(): void {
+    if (this.dismissed || this.open) return;
+    clearTimeout(this.hoverTimer);
+    this.hoverTimer = setTimeout(() => {
+      if (this.pointerIn && !this.pressing) this.setOpen(true);
+    }, HOVER_MS);
+  }
+
   private closeSoon(ms = LEAVE_MS): void {
     clearTimeout(this.leaveTimer);
     if (!this.open) return;
@@ -473,12 +506,12 @@ export class OverlayPanel {
   private paint(): void {
     const e = this.els;
     const loud = this.banner && !this.banner.quiet;
-    const view = this.form ? e.form : loud ? e.banner : this.transition ? e.card : !this.open ? null : this.banner ? e.banner : this.moreOpen ? e.more : e.menu;
-    for (const v of [e.menu, e.more, e.form, e.banner, e.card]) v.hidden = v !== view;
+    const view = this.form ? e.form : loud ? e.banner : this.transition ? e.card : !this.open ? (this.lastVm?.offerNext && !this.outClosed ? e.out : null) : this.banner ? e.banner : this.moreOpen ? e.more : e.menu;
+    for (const v of [e.menu, e.out, e.more, e.form, e.banner, e.card]) v.hidden = v !== view;
     e.line.hidden = !view;
     if (view !== e.more) e.keys.hidden = true;
     this.wrap.classList.toggle('open', !!view);
-    e.rest.setAttribute('aria-expanded', String(!!view));
+    e.rest.setAttribute('aria-expanded', String(!!view && view !== e.out));
     this.fit();
   }
 
@@ -540,7 +573,7 @@ export class OverlayPanel {
     this.paint();
   }
 
-  /** Once ever: nobody guesses that a face with numbers for eyes has buttons in it. */
+  /** Once ever: nobody guesses that a face has buttons in it. */
   hello(): void {
     if (this.banner || this.form || this.transition || this.open || readJSON(MET_KEY)) return;
     writeJSON(MET_KEY, true);
@@ -746,7 +779,8 @@ export class OverlayPanel {
 
   /**
    * Called on every tick with the picture on screen. Until it is dragged, the dot keeps level with the top of the
-   * player. It fades and shrinks while the video plays only if it is over the picture rather than the black beside it.
+   * player. It fades while the video plays only if it is over the picture rather than the black beside it. It never
+   * changes size: whether it is over the picture would then depend on its size, and it went back and forth for good.
    */
   settle(picture: ReturnType<typeof pictureRect>): void {
     if (this.pressing) return;

@@ -1,16 +1,24 @@
 import { describe, expect, it } from 'vitest';
-import { contentFraction, contentRange, coveragePct, coverageText, coveredWithin, edgeMinutes, introModeOf, trackingFor } from '../src/coverage';
+import { contentFraction, contentRange, coveragePct, coverageText, coveredWithin, edgeMinutes, introModeOf, stillWatching, trackingFor } from '../src/coverage';
 import { DEFAULT_PREFS } from '../src/migrate';
 import { mergeExtensionData } from '../src/sync';
 import { LESSONS, ev, ext, lec, linkedState, rec } from './helpers/sync-fixtures';
 
-const t = DEFAULT_PREFS.tracking;
+/** With an outro set: there is none unless the student wants one. */
+const t = { ...DEFAULT_PREFS.tracking, finalWindowMin: 5 };
 const T1 = '2026-12-11T10:00:00.000Z';
 const T2 = '2026-12-12T10:00:00.000Z';
 
 describe('content range', () => {
   it('leaves the first and last five minutes of a long recording out', () => {
     expect(contentRange(3600, t)).toEqual({ start: 300, end: 3300 });
+  });
+  it('a lecture runs to its real end unless an outro is set; a module can say it has none', () => {
+    expect(contentRange(3600, DEFAULT_PREFS.tracking)).toEqual({ start: 300, end: 3600 });
+    expect(contentRange(3600, {})).toEqual({ start: 300, end: 3600 });
+    const o = { ...t, moduleOverrides: { analysis: { outroMin: 0 } } };
+    expect(contentRange(3600, o, 'analysis')).toEqual({ start: 300, end: 3600 });
+    expect(trackingFor(o, 'analysis').finalWindowMin).toBe(0);
   });
   it('keeps short recordings, unknown lengths and content coverage "off" whole', () => {
     expect(contentRange(15 * 60, t)).toEqual({ start: 0, end: 900 });
@@ -59,8 +67,8 @@ describe('content coverage', () => {
 });
 
 describe('sync: a watched lecture is never left unticked by accident', () => {
-  const watched = (over = {}) => rec('L1', { durationSec: 3600, coveredSec: 3000, intervals: [[300, 3300]], updatedAt: T1, ...over });
-  it('ticks a lecture whose content was all played (84% of the raw recording), once', () => {
+  const watched = (over = {}) => rec('L1', { durationSec: 3600, coveredSec: 3300, intervals: [[300, 3600]], updatedAt: T1, ...over });
+  it('ticks a lecture whose content was all played (92% of the raw recording), once', () => {
     const s = mergeExtensionData(linkedState(), ext(LESSONS, [watched()]));
     expect(lec(s, 'L1')).toMatchObject({ done: true, watchedFraction: 1, completion: { source: 'coverage' }, completionChangedAt: T1 });
     expect(mergeExtensionData(s, ext(LESSONS, [watched()]))).toBe(s);
@@ -76,15 +84,23 @@ describe('sync: a watched lecture is never left unticked by accident', () => {
   it('leaves a lecture below the threshold alone, and seeking to the end adds nothing', () => {
     const s = mergeExtensionData(linkedState(), ext(LESSONS, [watched({ intervals: [[300, 1800], [3500, 3600]], coveredSec: 1600, positionSec: 3600 })]));
     expect(lec(s, 'L1').done).toBe(false);
-    expect(lec(s, 'L1').watchedFraction).toBeCloseTo(0.5, 5);
+    expect(lec(s, 'L1').watchedFraction).toBeCloseTo(1600 / 3300, 5);
+  });
+  it('waits while the lecture is still on: it is over, or was left a while ago', () => {
+    const now = new Date().toISOString();
+    const on = watched({ intervals: [[300, 3400]], coveredSec: 3100, positionSec: 3400, updatedAt: now });
+    expect(lec(mergeExtensionData(linkedState(), ext(LESSONS, [on])), 'L1').done).toBe(false);
+    expect(lec(mergeExtensionData(linkedState(), ext(LESSONS, [{ ...on, positionSec: 3600 }])), 'L1').done).toBe(true);
+    expect(lec(mergeExtensionData(linkedState(), ext(LESSONS, [{ ...on, updatedAt: T1 }])), 'L1').done).toBe(true);
+    expect(stillWatching({ durationSec: 3600, updatedAt: now })).toBe(false);
   });
 });
 
 describe("one lecture's own start and end", () => {
   const rec = { intervals: [[600, 2700]] as [number, number][], coveredSec: 2100, durationSec: 3000 };
   it('replaces the module lengths for that recording only', () => {
-    expect(contentFraction(rec, {})).toBeCloseTo(2100 / 2400 + 0, 2);
+    expect(contentFraction(rec, {})).toBeCloseTo(2100 / 2700, 5);
     expect(contentFraction({ ...rec, edges: { startSec: 600, endSec: 2700, at: 1 } }, {})).toBe(1);
-    expect(contentRange(3000, {}, undefined, { startSec: 2900, at: 1 })).toEqual({ start: 1500, end: 2700 });
+    expect(contentRange(3000, {}, undefined, { startSec: 2900, at: 1 })).toEqual({ start: 1500, end: 3000 });
   });
 });

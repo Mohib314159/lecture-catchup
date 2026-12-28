@@ -3,9 +3,9 @@ import { coveredWithIntro, decideIntroSkip, decideOutro, introButtonTarget, intr
 import { contentFraction, trackingFor } from '../../core/src/coverage';
 
 describe('skipSettings fallbacks', () => {
-  it('defaults 5 / 15 / true / 8', () => {
-    expect(skipSettings(undefined)).toEqual({ mode: 'auto', introMin: 5, minDurationMin: 15, autoAdvance: true, delaySec: 8 });
-    expect(skipSettings({ skipIntroMin: 2, autoAdvance: false, autoAdvanceDelaySec: 3 })).toMatchObject({ introMin: 2, autoAdvance: false, delaySec: 3 });
+  it('defaults: intro 5 min over 15 min, no jump to the next lecture', () => {
+    expect(skipSettings(undefined)).toEqual({ mode: 'auto', introMin: 5, minDurationMin: 15, autoAdvance: false, delaySec: 8 });
+    expect(skipSettings({ skipIntroMin: 2, autoAdvance: true, autoAdvanceDelaySec: 3 })).toMatchObject({ introMin: 2, autoAdvance: true, delaySec: 3 });
   });
 });
 
@@ -101,12 +101,13 @@ describe('per-module intro / outro', () => {
 describe('content coverage on the player', () => {
   it('watching everything between the intro and the outro is 100%, however the edges were skipped', () => {
     const rec = { intervals: [[300, 2700]] as [number, number][], coveredSec: 2400, durationSec: 3000 };
-    expect(contentFraction(rec, {})).toBe(1);
+    expect(contentFraction(rec, { finalWindowMin: 5 })).toBe(1);
+    expect(contentFraction(rec, {})).toBeCloseTo(2400 / 2700); // no outro unless one is set
     expect(contentFraction(rec, { contentCoverage: false })).toBe(0.8);
   });
   it('seeking adds nothing: a jump to the end leaves the content uncovered', () => {
     // The tracker only records played intervals (watch-tracker tests); a seek shows up as a gap.
     const rec = { intervals: [[0, 60], [2990, 3000]] as [number, number][], coveredSec: 70, durationSec: 3000 };
-    expect(contentFraction(rec, {})).toBe(0);
+    expect(contentFraction(rec, { finalWindowMin: 5 })).toBe(0);
   });
 });

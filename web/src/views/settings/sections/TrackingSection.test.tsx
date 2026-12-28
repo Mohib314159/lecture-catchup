@@ -29,6 +29,21 @@ describe('Lecture tracking settings: intro and outro', () => {
     expect(tracking()).toMatchObject({ introMode: 'button', skipIntroMin: 5 });
   });
 
+  it('has no outro, no jump to the next lecture and no minutes on the dot until they are switched on', () => {
+    render(<TrackingSection />);
+    expect(tracking().finalWindowMin).toBe(0);
+    const row = (label: string) => screen.getByText(label).parentElement!.parentElement!;
+    const chosen = (label: string) => Array.from(row(label).querySelectorAll('[aria-selected="true"]')).map((x) => x.textContent);
+    expect(chosen('Outro length')).toEqual(['Off']);
+    expect(chosen('Go to the next lecture automatically')).toEqual(['Off']);
+    expect(chosen('Minutes left on the lecture dot')).toEqual(['Off']);
+    expect(screen.queryByText('Offer Mark complete in the outro')).toBeNull();
+    fireEvent.click(Array.from(row('Outro length').querySelectorAll('button')).find((b) => b.textContent === '5 min')!);
+    fireEvent.click(Array.from(row('Minutes left on the lecture dot').querySelectorAll('button')).find((b) => b.textContent === 'On')!);
+    expect(tracking()).toMatchObject({ finalWindowMin: 5, minutesOnDot: true });
+    expect(screen.getByText('Offer Mark complete in the outro')).toBeTruthy();
+  });
+
   it('sets and clears one module\'s intro and outro', () => {
     const m = getState().modules[0];
     render(<TrackingSection />);

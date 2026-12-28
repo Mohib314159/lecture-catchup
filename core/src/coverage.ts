@@ -4,8 +4,8 @@
  *
  * Four things stay separate (see watch-tracker.ts): study time, unique watched coverage, playback
  * position and completion. This file only reshapes coverage: with `contentCoverage` on (default), the
- * deliberately configured intro (first N minutes, unless the intro mode is 'off') and outro (the final
- * window) are left out, so "100% watched" means every second of the lecture content was played.
+ * deliberately configured intro (first N minutes, unless the intro mode is 'off') and outro (the last
+ * minutes, none unless the student sets some) are left out, so "100% watched" means every second of the lecture content was played.
  * Seeking never adds coverage (the tracker only records played intervals), so neither does this.
  *
  * No import from migrate.ts (it imports sync.ts, which imports this): defaults are resolved here.
@@ -15,7 +15,8 @@ import type { EchoWatchRecord, Lecture, ModuleId, Preferences } from './types';
 type Tracking = Preferences['tracking'];
 
 export const DEFAULT_INTRO_MIN = 5;
-export const DEFAULT_OUTRO_MIN = 5;
+/** None: many lecturers teach to the last minute. */
+export const DEFAULT_OUTRO_MIN = 0;
 export const DEFAULT_COVERAGE_THRESHOLD_FRAC = 0.9;
 /** Recordings this long or shorter are never skipped and keep their full range as content. */
 export const DEFAULT_SHORT_RECORDING_MIN = 15;
@@ -40,7 +41,7 @@ export function introModeOf(t: Partial<Tracking> | undefined): IntroMode {
 export function edgeMinutes(t: Partial<Tracking> | undefined, moduleId?: ModuleId): { introMin: number; outroMin: number } {
   const o = moduleId ? t?.moduleOverrides?.[moduleId] : undefined;
   const introMin = nonNeg(o?.introMin, nonNeg(t?.skipIntroMin, DEFAULT_INTRO_MIN));
-  const outroMin = nonNeg(o?.outroMin, num(t?.finalWindowMin) && t.finalWindowMin > 0 ? t.finalWindowMin : DEFAULT_OUTRO_MIN);
+  const outroMin = nonNeg(o?.outroMin, nonNeg(t?.finalWindowMin, DEFAULT_OUTRO_MIN));
   return { introMin, outroMin };
 }
 
@@ -54,7 +55,7 @@ export function trackingFor<T extends Partial<Tracking>>(t: T, moduleId?: Module
   if (!o) return t;
   const out = { ...t };
   if (num(o.introMin) && o.introMin >= 0) out.skipIntroMin = o.introMin;
-  if (num(o.outroMin) && o.outroMin > 0) out.finalWindowMin = o.outroMin;
+  if (num(o.outroMin) && o.outroMin >= 0) out.finalWindowMin = o.outroMin;
   return out;
 }
 
@@ -133,6 +134,21 @@ export function contentFraction(
   if ((range.start === 0 && range.end === durationSec) || !hasIntervals) return raw;
   const len = range.end - range.start;
   return len > 0 ? clamp(coveredWithin(rec.intervals, range.start, range.end) / len) : raw;
+}
+
+/** The last seconds of a recording: it is over. */
+export const END_OF_RECORDING_SEC = 5;
+/** A record this recent, short of the end, belongs to a lecture that is still on. */
+const STILL_ON_MS = 10 * 60_000;
+
+/**
+ * Enough of a lecture may have been watched minutes before it ends. It is not ticked under the student while it
+ * is still on: the player says so at the end, or when they leave it (completion-rules.ts).
+ */
+export function stillWatching(rec: Pick<EchoWatchRecord, 'positionSec' | 'durationSec' | 'updatedAt'>, now: number = Date.now()): boolean {
+  const age = now - Date.parse(rec.updatedAt);
+  if (!(age >= 0 && age < STILL_ON_MS)) return false;
+  return num(rec.positionSec) && num(rec.durationSec) && rec.positionSec < rec.durationSec - END_OF_RECORDING_SEC;
 }
 
 /** The coverage threshold in force (0..1]. */

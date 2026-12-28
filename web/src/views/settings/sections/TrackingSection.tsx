@@ -68,8 +68,8 @@ function EdgeSelect({ module: m, edge, tracking }: { module: Module; edge: 'intr
       value={own === undefined ? '' : String(own)}
       onChange={(e) => setModuleEdge(m.id, edge, e.target.value === '' ? undefined : Number(e.target.value))}
     >
-      <option value="">Default ({base} min)</option>
-      {withCurrent(edge === 'introMin' ? [0, ...EDGE_MIN] : EDGE_MIN, own ?? base, (v) => (v === 0 ? 'None' : `${v} min`)).map((o) => (
+      <option value="">Default ({base === 0 ? 'none' : `${base} min`})</option>
+      {withCurrent([0, ...EDGE_MIN], own ?? base, (v) => (v === 0 ? 'None' : `${v} min`)).map((o) => (
         <option key={o.value} value={o.value}>
           {o.label}
         </option>
@@ -88,6 +88,7 @@ export default function TrackingSection() {
   const active = modules.filter((m) => !m.archived);
   const introMode = introModeOf(t);
   const introMin = t.skipIntroMin || 5;
+  const hasOutro = t.finalWindowMin > 0;
 
   return (
     <Section
@@ -96,7 +97,7 @@ export default function TrackingSection() {
     >
       <Row
         label="Auto-complete at coverage"
-        help="A lecture completes by itself once this share of it has actually been played. Skipping ahead never counts as watching."
+        help="A lecture completes by itself, when it ends or you leave it, once this share of it has actually been played. Skipping ahead never counts as watching."
       >
         <Segmented
           size="sm"
@@ -141,21 +142,23 @@ export default function TrackingSection() {
       </Row>
       <Row
         label="Outro length"
-        help="The last minutes of a recording, where Mark complete moves to the front on the player. Short recordings use at most their last quarter."
+        help="Off: a lecture runs to its real end. Set it only if the last minutes are never teaching, and a lecture counts as finished once you reach them. Short recordings use at most their last quarter."
       >
         <Segmented
           size="sm"
-          options={withCurrent([2, 3, 5, 10], t.finalWindowMin, (v) => `${v} min`)}
+          options={withCurrent([0, 2, 3, 5, 10], t.finalWindowMin, (v) => (v === 0 ? 'Off' : `${v} min`))}
           value={String(t.finalWindowMin)}
           onChange={(v) => setTracking({ finalWindowMin: Number(v) })}
         />
       </Row>
-      <Row label="Offer Mark complete in the outro" help="It moves to the front of the buttons on the player when you reach it. Nothing opens by itself.">
-        <Segmented size="sm" options={ON_OFF} value={t.finalWindowPrompt ? 'on' : 'off'} onChange={(v) => setTracking({ finalWindowPrompt: v === 'on' })} />
-      </Row>
+      {hasOutro && (
+        <Row label="Offer Mark complete in the outro" help="It moves to the front of the buttons on the player when you reach it. Nothing opens by itself.">
+          <Segmented size="sm" options={ON_OFF} value={t.finalWindowPrompt ? 'on' : 'off'} onChange={(v) => setTracking({ finalWindowPrompt: v === 'on' })} />
+        </Row>
+      )}
       <Row
-        label="Auto-tick in the outro"
-        help="Mark the lecture complete as soon as you reach the outro, including by jumping there, with an Undo on the player. A lecture you undo is never auto-ticked again."
+        label="Auto-tick at the end"
+        help={`Mark the lecture complete when you reach ${hasOutro ? 'the outro' : 'the end of the recording'}, with an Undo on the player. A lecture you undo is never auto-ticked again.`}
       >
         <Segmented size="sm" options={ON_OFF} value={t.autoTickFinalWindow ? 'on' : 'off'} onChange={(v) => setTracking({ autoTickFinalWindow: v === 'on' })} />
       </Row>
@@ -199,11 +202,11 @@ export default function TrackingSection() {
           </ul>
         </details>
       )}
-      <Row label="Go to the next lecture automatically" help="After an auto-tick in the outro, count down on the player and open the next lecture. You can cancel the countdown. Off: just a Next lecture button.">
-        <Segmented size="sm" options={ON_OFF} value={(t.autoAdvance ?? true) ? 'on' : 'off'} onChange={(v) => setTracking({ autoAdvance: v === 'on' })} />
+      <Row label="Go to the next lecture automatically" help={`On: when you reach ${hasOutro ? 'the outro' : 'the end of the recording'}, count down and open the next lecture. Either way, Next lecture stands by the dot on the player for the last 5 minutes.`}>
+        <Segmented size="sm" options={ON_OFF} value={(t.autoAdvance ?? false) ? 'on' : 'off'} onChange={(v) => setTracking({ autoAdvance: v === 'on' })} />
       </Row>
       <Row label="Countdown length" help="Seconds before the next lecture opens.">
-        <div className={(t.autoAdvance ?? true) ? '' : 'opacity-50 pointer-events-none'} aria-disabled={!(t.autoAdvance ?? true)}>
+        <div className={(t.autoAdvance ?? false) ? '' : 'opacity-50 pointer-events-none'} aria-disabled={!(t.autoAdvance ?? false)}>
           <Segmented
             size="sm"
             options={withCurrent([3, 8, 15], t.autoAdvanceDelaySec ?? 8, (v) => `${v} s`)}
@@ -211,6 +214,10 @@ export default function TrackingSection() {
             onChange={(v) => setTracking({ autoAdvanceDelaySec: Number(v) })}
           />
         </div>
+      </Row>
+
+      <Row label="Minutes left on the lecture dot" help="Off: the dot is just a face, and the time left shows when you point at it.">
+        <Segmented size="sm" options={ON_OFF} value={t.minutesOnDot ? 'on' : 'off'} onChange={(v) => setTracking({ minutesOnDot: v === 'on' })} />
       </Row>
 
       <div className="border-t border-line pt-5 space-y-5">

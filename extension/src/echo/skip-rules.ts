@@ -3,7 +3,7 @@
  * No DOM, no chrome: the overlay controller feeds it numbers and acts on the answer.
  */
 import type { Preferences } from '../../../core/src/types';
-import { MAX_OWN_EDGE_SHARE, introModeOf, type IntroMode } from '../../../core/src/coverage';
+import { MAX_EDGE_SHARE, MAX_OWN_EDGE_SHARE, introModeOf, type IntroMode } from '../../../core/src/coverage';
 import { addInterval, coveredSeconds, type Interval } from './watch-tracker';
 
 type TrackingPrefs = Preferences['tracking'];
@@ -22,7 +22,7 @@ export function skipSettings(t: Partial<TrackingPrefs> | undefined) {
     mode: introModeOf(t) as IntroMode,
     introMin: num(t?.skipIntroMin, DEFAULT_SKIP_INTRO_MIN),
     minDurationMin: num(t?.skipIntroMinDurationMin, DEFAULT_SKIP_MIN_DURATION_MIN),
-    autoAdvance: t?.autoAdvance !== false,
+    autoAdvance: t?.autoAdvance === true,
     delaySec: Math.max(1, Math.round(num(t?.autoAdvanceDelaySec, DEFAULT_ADVANCE_DELAY_SEC))),
   };
 }
@@ -98,7 +98,16 @@ export function coveredWithIntro(intervals: readonly Interval[] | undefined, fal
 
 export type OutroMode = 'countdown' | 'button' | 'none';
 
-/** After the final-window auto-complete: count down to the next lecture, offer a button, or nothing. */
+/** Next lecture stands next to the dot for this much of the end of a recording. */
+export const LAST_MINUTES_SEC = 5 * 60;
+
+/** The last minutes of a recording (or before where the student said it ends). Nothing happens in them by itself. */
+export function inLastMinutes(positionSec: number, durationSec: number | undefined, ownEndSec?: number): boolean {
+  if (!(durationSec !== undefined && durationSec > 0)) return false;
+  return positionSec >= Math.min(ownEndSec ?? durationSec, durationSec) - Math.min(LAST_MINUTES_SEC, durationSec * MAX_EDGE_SHARE);
+}
+
+/** At the end: count down to the next lecture (only if the student turned that on), offer a button, or nothing. */
 export function decideOutro(i: { hasNextLecture: boolean; autoAdvance: boolean }): OutroMode {
   if (!i.hasNextLecture) return 'none';
   return i.autoAdvance ? 'countdown' : 'button';
