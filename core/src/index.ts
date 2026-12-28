@@ -24,6 +24,7 @@ export * from './library';
 export * from './mvd';
 export * from './ics';
 export * from './summary';
+export * from './saved';
 export * from './completion-label';
 export * from './coverage';
 export * from './titles';

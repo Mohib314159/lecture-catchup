@@ -18,6 +18,7 @@ import {
   WatchTracker,
   lessonIdFromUrl,
   mergeWatchRecords,
+  sanitizeIntervals,
   sectionIdFromUrl,
   type TrackedWatchRecord,
   type WatchMeta,
@@ -398,14 +399,17 @@ function checkLesson(now: number): void {
 function sampleVideo(now: number): boolean {
   if (!tracker || !video) return true;
   const paused = video.paused || video.ended;
-  tracker.sample({
-    now,
-    currentTime: video.currentTime,
-    duration: video.duration,
-    paused,
-    playbackRate: video.playbackRate,
-    visible: document.visibilityState === 'visible',
-  });
+  tracker.sample(
+    {
+      now,
+      currentTime: video.currentTime,
+      duration: video.duration,
+      paused,
+      playbackRate: video.playbackRate,
+      visible: document.visibilityState === 'visible',
+    },
+    sanitizeIntervals(ctx ? storedMap[ctx.lessonId]?.intervals : undefined),
+  );
   return paused;
 }
 

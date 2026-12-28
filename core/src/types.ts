@@ -870,6 +870,11 @@ export interface EchoWatchRecord {
   events?: WatchEvent[];
   /** Wall-clock seconds per local date, for analytics: { '2026-12-18': 1520 }. */
   activeByDate: Record<ISODate, number>;
+  /**
+   * Seconds saved per local date by playing faster than normal speed, measured as it played. Only the first time a
+   * part of the recording is watched counts; rewatching, seeking and skipping never do. Missing before 0.16.0.
+   */
+  savedByDate?: Record<ISODate, number>;
   firstSeenAt: ISODateTime;
   updatedAt: ISODateTime;
   /**

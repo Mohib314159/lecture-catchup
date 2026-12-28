@@ -2,13 +2,16 @@
  * Pure viewing-tracker logic for Echo360 recordings. No chrome or DOM APIs:
  * lesson-content.ts feeds it samples and persists what it produces.
  *
- * Four things are measured, separately:
+ * Five things are measured, separately:
  *  - coverage: which seconds of the recording were actually played (a union of
  *    intervals, so rewatching never counts twice and seeking never counts);
  *  - position: where playback currently is (the resume point, NOT the furthest
  *    point), reported only once this page has played or moved the video;
  *  - active time: wall-clock seconds spent with the lesson (playing, or paused
  *    under 5 minutes while the tab is visible), bucketed by local date;
+ *  - saved time: seconds not spent because a part was played faster than normal
+ *    speed, bucketed by local date. Only the first viewing of each second counts,
+ *    so rewatching adds nothing, and seeking or skipping is never a saving;
  *  - completion EVENTS: each completion change (coverage threshold crossed,
  *    final-window auto-tick, overlay Mark complete / Undo) is a WatchEvent with
  *    a unique id, emitted once. `completed` is the sticky "coverage threshold
@@ -30,6 +33,9 @@
  * reload starts a new key (and only ever adds the new page's own time), and a
  * flush lost to a race between tabs heals itself on that tab's next flush
  * because the next write carries the full cumulative totals again.
+ *
+ * Saved time (`saved`, `savedByDate`, `archivedSavedByDate`) is kept in the same
+ * way, next to active time.
  *
  * To keep records small, sessions not updated for SESSION_PRUNE_MS are folded
  * into archivedByDate. That is only safe if a folded key never comes back with
@@ -84,6 +90,8 @@ export interface WatchSample {
 export interface WatchSessionTotals {
   /** Cumulative active seconds per local date for this session key. */
   byDate: Record<ISODate, number>;
+  /** Cumulative seconds saved by speed per local date for this session key. */
+  saved?: Record<ISODate, number>;
   /** Last time these totals changed, ms since epoch. */
   at: number;
 }
@@ -92,6 +100,7 @@ export interface WatchSessionTotals {
 export interface TrackedWatchRecord extends EchoWatchRecord {
   sessions?: Record<string, WatchSessionTotals>;
   archivedByDate?: Record<ISODate, number>;
+  archivedSavedByDate?: Record<ISODate, number>;
   /** When positionSec was last observed to change (ms since epoch), so the latest position wins a merge. */
   positionAt?: number;
 }
@@ -343,7 +352,8 @@ export class WatchTracker {
     this.prev = undefined;
   }
 
-  sample(s: WatchSample): void {
+  /** `known` is what is already stored for this lecture, so watching a part again on another day saves nothing twice. */
+  sample(s: WatchSample, known: readonly Interval[] = []): void {
     if (!isNum(s.now) || !isNum(s.currentTime) || Number.isNaN(s.duration) || !(s.duration > 0)) {
       this.prev = undefined;
       return;
@@ -365,23 +375,28 @@ export class WatchTracker {
       const dead = this.stalledSince !== undefined && s.now - this.stalledSince > PAUSE_ACTIVE_LIMIT_MS;
       // Playing at either end of the interval: covers play/pause happening between samples.
       const wasPlaying = !dead && (!p.paused || !s.paused);
+      let saved = 0;
       const validAdvance = wasPlaying && dPos > 0 && dPos <= (dtMs / 1000) * pRate * 1.5 + 1;
 
       if (validAdvance && !live) {
         const dur = s.duration;
         const a = Math.min(p.currentTime, dur);
         const b = Math.min(s.currentTime, dur);
+        // The slower of the two speeds: a change between two samples never counts as more than it was.
+        const slower = Math.min(rateOf(p), rate);
+        const fresh = slower > 1 ? newSeconds(known, this._intervals, a, b) : 0;
+        if (fresh > 0) saved = fresh * (1 - 1 / slower);
         this._intervals = addInterval(this._intervals, a, b);
         if (b > this._maxPositionSec) this._maxPositionSec = b;
       }
 
       if (wasPlaying) {
         if (dtMs <= MAX_SAMPLE_GAP_MS) {
-          this.accrue(p.now, s.now);
+          this.accrue(p.now, s.now, saved);
         } else if (validAdvance) {
           // Long gap (throttled background tab): trust only what the position proves.
           const provenMs = Math.min(dtMs, ((dPos / pRate) * 1.1 + 2) * 1000);
-          this.accrue(s.now - provenMs, s.now);
+          this.accrue(s.now - provenMs, s.now, saved);
         }
       } else if (!dead && p.visible && dtMs <= MAX_SAMPLE_GAP_MS && this.pausedSince !== undefined) {
         const end = Math.min(s.now, this.pausedSince + PAUSE_ACTIVE_LIMIT_MS);
@@ -415,7 +430,7 @@ export class WatchTracker {
     this.prev = s;
   }
 
-  private accrue(startMs: number, endMs: number): void {
+  private accrue(startMs: number, endMs: number, saved = 0): void {
     if (!(endMs > startMs)) return;
     if (this.lastAccrualAt !== undefined && startMs - this.lastAccrualAt >= SESSION_ROTATE_MS) {
       this.epoch++;
@@ -428,6 +443,10 @@ export class WatchTracker {
     }
     for (const [date, sec] of splitByLocalDate(startMs, endMs)) {
       totals.byDate[date] = (totals.byDate[date] ?? 0) + sec;
+    }
+    if (saved > 0) {
+      const date = localDate(endMs - 1);
+      totals.saved = { ...totals.saved, [date]: (totals.saved?.[date] ?? 0) + saved };
     }
     totals.at = endMs;
     this.lastAccrualAt = endMs;
@@ -493,12 +512,9 @@ export class WatchTracker {
   toRecord(meta: WatchMeta, nowMs: number): TrackedWatchRecord {
     const sessions: Record<string, WatchSessionTotals> = {};
     for (const [key, t] of this.sessions) {
-      const byDate: Record<ISODate, number> = {};
-      for (const [d, v] of Object.entries(t.byDate)) {
-        const r = round1(v);
-        if (r > 0) byDate[d] = r;
-      }
-      if (Object.keys(byDate).length) sessions[key] = { byDate, at: t.at };
+      const byDate = roundByDate(t.byDate);
+      const saved = roundByDate(t.saved);
+      if (Object.keys(byDate).length) sessions[key] = { byDate, ...(Object.keys(saved).length ? { saved } : {}), at: t.at };
     }
     const intervals = roundIntervals(this._intervals);
     const activeByDate = sumByDate([{}, ...Object.values(sessions).map((s) => s.byDate)]);
@@ -518,6 +534,8 @@ export class WatchTracker {
       sessions,
       archivedByDate: {},
     };
+    const savedByDate = sumByDate(Object.values(sessions).map((s) => s.saved ?? {}));
+    if (Object.keys(savedByDate).length) rec.savedByDate = savedByDate;
     if (meta.title) rec.title = meta.title;
     if (meta.sectionId) rec.sectionId = meta.sectionId;
     if (this._durationSec !== undefined) rec.durationSec = round1(this._durationSec);
@@ -529,6 +547,13 @@ export class WatchTracker {
     if (this._events.length) rec.events = mergeEvents(this._events, []);
     return rec;
   }
+}
+
+/** Seconds of [a, b] that neither the stored record nor this page has played before. */
+function newSeconds(known: readonly Interval[], mine: readonly Interval[], a: number, b: number): number {
+  let fresh = b - a;
+  for (const [x, y] of normalizeIntervals([...known, ...mine], 0)) fresh -= Math.max(0, Math.min(b, y) - Math.max(a, x));
+  return Math.max(0, fresh);
 }
 
 function rateOf(s: WatchSample): number {
@@ -555,7 +580,8 @@ function cleanSessions(x: unknown): Record<string, WatchSessionTotals> {
     if (!v || typeof v !== 'object') continue;
     const t = v as Partial<WatchSessionTotals>;
     if (!isNum(t.at)) continue;
-    out[k] = { byDate: cleanByDate(t.byDate), at: t.at };
+    const saved = cleanByDate(t.saved);
+    out[k] = { byDate: cleanByDate(t.byDate), ...(Object.keys(saved).length ? { saved } : {}), at: t.at };
   }
   return out;
 }
@@ -564,6 +590,10 @@ function maxByDate(a: Record<ISODate, number>, b: Record<ISODate, number>): Reco
   const out: Record<ISODate, number> = { ...a };
   for (const [d, v] of Object.entries(b)) out[d] = Math.max(out[d] ?? 0, v);
   return out;
+}
+
+function roundByDate(x: Record<ISODate, number> | undefined): Record<ISODate, number> {
+  return sumByDate(x ? [x] : []);
 }
 
 function sumByDate(list: Record<ISODate, number>[]): Record<ISODate, number> {
@@ -581,6 +611,12 @@ function archiveOf(r: EchoWatchRecord): Record<ISODate, number> {
   const t = r as TrackedWatchRecord;
   if (t.sessions && typeof t.sessions === 'object') return cleanByDate(t.archivedByDate);
   return cleanByDate(r.activeByDate);
+}
+
+/** Saved time not tied to a session: older versions measured none. */
+function savedArchiveOf(r: EchoWatchRecord): Record<ISODate, number> {
+  const t = r as TrackedWatchRecord;
+  return cleanByDate(t.sessions && typeof t.sessions === 'object' ? t.archivedSavedByDate : r.savedByDate);
 }
 
 function maxFinite(...xs: (number | undefined)[]): number | undefined {
@@ -611,17 +647,27 @@ export function mergeWatchRecords(
   let archive = maxByDate(base ? archiveOf(base) : {}, archiveOf(incoming));
   const sessions: Record<string, WatchSessionTotals> = {};
   const folded: Record<ISODate, number>[] = [];
+  let savedArchive = maxByDate(base ? savedArchiveOf(base) : {}, savedArchiveOf(incoming));
+  const savedFolded: Record<ISODate, number>[] = [];
   for (const key of new Set([...Object.keys(sBase), ...Object.keys(sInc)])) {
     const b = sBase[key];
     const i = sInc[key];
     const merged: WatchSessionTotals =
-      b && i ? { byDate: maxByDate(b.byDate, i.byDate), at: Math.max(b.at, i.at) } : (b ?? i)!;
+      b && i
+        ? { byDate: maxByDate(b.byDate, i.byDate), ...(b.saved || i.saved ? { saved: maxByDate(b.saved ?? {}, i.saved ?? {}) } : {}), at: Math.max(b.at, i.at) }
+        : (b ?? i)!;
     const expired = nowMs - merged.at >= SESSION_PRUNE_MS;
     if (!expired) sessions[key] = merged;
-    else if (b) folded.push(merged.byDate); // fold into the archive
+    else if (b) {
+      // fold into the archive
+      folded.push(merged.byDate);
+      if (merged.saved) savedFolded.push(merged.saved);
+    }
     // else: expired and only in incoming -> already archived earlier, drop.
   }
   if (folded.length) archive = sumByDate([archive, ...folded]);
+  if (savedFolded.length) savedArchive = sumByDate([savedArchive, ...savedFolded]);
+  const savedByDate = sumByDate([savedArchive, ...Object.values(sessions).map((s) => s.saved ?? {})]);
   const activeByDate = sumByDate([archive, ...Object.values(sessions).map((s) => s.byDate)]);
   const activeSec = round1(Object.values(activeByDate).reduce((x, y) => x + y, 0));
 
@@ -669,6 +715,8 @@ export function mergeWatchRecords(
     sessions,
     archivedByDate: archive,
   };
+  if (Object.keys(savedByDate).length) out.savedByDate = savedByDate;
+  if (Object.keys(savedArchive).length) out.archivedSavedByDate = savedArchive;
   const title = incoming.title || base?.title;
   if (title) out.title = title;
   const sectionId = incoming.sectionId || base?.sectionId;
