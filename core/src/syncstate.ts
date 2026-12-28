@@ -5,7 +5,7 @@
  *
  *   MachineStatus            SourceStatus plus attempts, lastOkAt, nextRetryAt, retryable, hint.
  *   initialStatus()          idle, never synced.
- *   reduceSource(s, ev)      events: start | progress | success | signedOut | offline | error | retry | reset
+ *   reduceSource(s, ev)      events: start | progress | success | signedOut | offline | unreachable | error | retry | reset
  *   backoffMs(attempt, seed) exponential (5s base, x2, 15 min cap) with seeded +-20% jitter.
  *   isStale(s, now, maxAge)  true when never synced OK or lastOkAt older than maxAge.
  *   canRetryNow(s, now)      true when no backoff pending, or it has elapsed.
@@ -37,6 +37,8 @@ export type SourceEvent =
   | { type: 'success'; now: number }
   | { type: 'signedOut'; now: number; detail?: string }
   | { type: 'offline'; now: number }
+  /** This computer is online, but nothing answers at that address: a reset connection, a VPN, a filter, an outage. */
+  | { type: 'unreachable'; now: number; seed?: number }
   | { type: 'error'; now: number; detail: string; retryable?: boolean; seed?: number }
   | { type: 'retry'; now: number; force?: boolean }
   | { type: 'reset' };
@@ -92,7 +94,8 @@ export function messageFor(source: SourceKey, state: SyncState, detail?: string)
   }
 }
 
-export function reduceSource(s: MachineStatus, ev: SourceEvent, source: SourceKey = 'moodle'): MachineStatus {
+export function reduceSource(prev: MachineStatus, ev: SourceEvent, source: SourceKey = 'moodle'): MachineStatus {
+  const { unreachable: _, ...s } = prev; // only true until the next thing happens
   const at = (n: number) => new Date(n).toISOString();
   switch (ev.type) {
     case 'start':
@@ -112,6 +115,15 @@ export function reduceSource(s: MachineStatus, ev: SourceEvent, source: SourceKe
       const m = messageFor(source, 'offline');
       return { ...s, state: 'offline', at: at(ev.now), progress: undefined, nextRetryAt: undefined, retryable: true, ...m };
     }
+    case 'unreachable': {
+      const attempts = s.attempts + 1;
+      return {
+        ...s, state: 'error', at: at(ev.now), attempts, progress: undefined, retryable: true, unreachable: true,
+        nextRetryAt: ev.now + backoffMs(attempts, ev.seed ?? 0),
+        message: `${LABELS[source]} can't be reached from this computer right now. Your saved data is untouched, and it is tried again by itself.`,
+        hint: "It is the connection, not your sign-in. If other sites work, try another network or turn a VPN off.",
+      };
+    }
     case 'error': {
       const attempts = s.attempts + 1;
       const retryable = ev.retryable ?? true;
@@ -124,8 +136,8 @@ export function reduceSource(s: MachineStatus, ev: SourceEvent, source: SourceKe
       };
     }
     case 'retry':
-      if (!ev.force && s.nextRetryAt !== undefined && ev.now < s.nextRetryAt) return s;
-      if (s.state === 'syncing') return s;
+      if (!ev.force && s.nextRetryAt !== undefined && ev.now < s.nextRetryAt) return prev;
+      if (s.state === 'syncing') return prev;
       return reduceSource(s, { type: 'start', now: ev.now }, source);
     case 'reset':
       return initialStatus();

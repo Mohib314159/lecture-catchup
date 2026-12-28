@@ -1,7 +1,7 @@
 /**
- * What rests on a lecture. In the band look it is a dot: its two eyes are the minutes left, the ring is how much is
- * watched, and it makes a face for a moment when something happens. The pad look rests a small sheet that peels as
- * you watch, the LaTeX look a box that fills up. Built with createElementNS because some pages refuse markup
+ * What rests on a lecture. In the band look it is a dot with a face: the ring is how much is watched, and it makes
+ * another face for a moment when something happens. The pad look rests a small sheet that peels as you watch, the
+ * LaTeX look a box that fills up. The minutes left are on it only if the student asks for them. Built with createElementNS because some pages refuse markup
  * strings (Trusted Types).
  */
 import { FONT, PAD_FONT, PROOF_FONT } from '../../lib/font';
@@ -30,7 +30,9 @@ const BLUSH: Shape[] = [26, 62].map((cx) => ['ellipse', { cx, cy: 58, rx: 4.4, r
 const BIG_EYES: Shape[] = [...eye(33, 45, 5.6, 7.8, [31.4, 42.2, 2.2]), ...eye(54, 45, 5.6, 7.8, [52.4, 42.2, 2.2])];
 const SMILE = line('M39 66q5 4 10 0');
 
-const FACES: Record<Exclude<Mood, 'awake'>, Shape[]> = {
+const FACES: Record<Mood | 'asleep', Shape[]> = {
+  awake: [...BIG_EYES, ...[33, 54].map((cx): Shape => ['ellipse', { cx, cy: 45, rx: 7, ry: 9.4, fill: SKIN, class: 'blink' }]), line('M39 61q5 4 10 0')],
+  asleep: [33, 54].map((cx): Shape => line(`M${cx - 6} 45q6 5 12 0`)).concat([line('M40 61q4 3 8 0')]),
   waiting: [...BIG_EYES, line('M39 61q5 4 10 0')],
   confused: [
     ['g', { transform: 'rotate(-9 44 48)' }, [
@@ -75,6 +77,7 @@ export function eyeDigits(leftSec: number | null | undefined): [string, string] 
 
 /** The same for the looks that write it as one number. */
 function minutes(s: FaceState): string {
+  if (s.digits === undefined) return '';
   if (s.digits) return s.digits.join('').replace(/^0/, '');
   return s.mood === 'nearly' ? '<1' : '';
 }
@@ -86,7 +89,8 @@ export interface FaceState {
   /** The module's colour: the pad's sheet. */
   color: string;
   mood: Mood;
-  digits: [string, string] | null;
+  /** The minutes left, null once there are none, left out when they are not to be shown. */
+  digits?: [string, string] | null;
   /** Half-closed eyes. */
   paused: boolean;
   /** 0 to 1. */
@@ -118,6 +122,7 @@ function drawPad(s: FaceState): SVGElement[] {
     ...(done
       ? [build(['path', { d: 'M14 35l8 8 15-17', fill: 'none', stroke: c.ink, 'stroke-width': 5 }])]
       : [
+          ...(s.digits === undefined ? [build(['path', { d: 'M8 22h27M8 31h22M8 40h12', stroke: c.ink, 'stroke-width': 3 }])] : []),
           text(left, { x: 5, y: left === '<1' ? 33 : 37, 'font-family': PAD_FONT, 'font-weight': 900, 'font-size': left === '<1' ? 21 : 26, 'letter-spacing': '-0.04em', fill: c.ink }),
           build(['svg', { x: 50 - curl, y: 58 - curl, width: curl, height: curl, viewBox: '0 0 176 176' }, [
             ['path', { d: 'M176 0V176H0z', fill: '#000000' }],
@@ -158,18 +163,19 @@ export class Face {
   }
 
   set(s: FaceState): void {
-    const mood = s.mood === 'awake' && !s.digits ? 'waiting' : s.mood;
-    this.svg.setAttribute('data-mood', mood === 'awake' && s.paused ? 'asleep' : mood);
+    const mood = s.mood === 'awake' && s.paused ? 'asleep' : s.mood;
+    const numbers = s.digits && (mood === 'awake' || mood === 'asleep') ? s.digits : undefined;
+    this.svg.setAttribute('data-mood', mood);
     if (s.look === 'dot') {
       this.ring.setAttribute('stroke-dasharray', `${(share(s) * RING).toFixed(1)} ${RING.toFixed(1)}`);
       this.ring.setAttribute('stroke-opacity', share(s) > 0 ? '1' : '0'); // a round cap draws a speck at nothing
     }
-    const key = [s.look, ...(s.look === 'dot' ? [mood === 'awake' ? `${s.digits!.join('')}${s.paused}` : mood] : [!!s.dark, s.color, minutes(s), mood === 'happy', share(s).toFixed(2)])].join();
+    const key = [s.look, ...(s.look === 'dot' ? [mood, numbers?.join('')] : [!!s.dark, s.color, s.digits === undefined, minutes(s), mood === 'happy', share(s).toFixed(2)])].join();
     if (key === this.drawn) return;
     this.drawn = key;
     if (s.look === 'dot') {
       if (this.svg.firstChild !== this.dot[0]) this.svg.replaceChildren(...this.dot);
-      this.inner.replaceChildren(...(mood === 'awake' ? this.numbers(s.digits!, s.paused) : FACES[mood].map(build)));
+      this.inner.replaceChildren(...(numbers ? this.numbers(numbers, s.paused) : FACES[mood].map(build)));
     } else this.svg.replaceChildren(...(s.look === 'pad' ? drawPad(s) : drawProof(s)));
     this.svg.setAttribute('viewBox', { dot: '0 0 88 88', pad: '0 0 50 58', proof: '0 0 46 46' }[s.look]);
   }

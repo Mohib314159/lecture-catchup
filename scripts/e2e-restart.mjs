@@ -175,6 +175,8 @@ async function cutOff() {
   const moved = await until(async () => (await status()).at !== at, 40_000);
   check('a read of Echo360 that was cut off is not left at 0 of 3', moved, JSON.stringify(await status()));
   check('and it carries on by itself', await until(async () => (await status()).state === 'syncing' && (await reading()) > 0, 5000), JSON.stringify(await status()));
+  // No site can be reached in this test, so what opens is the browser's own "can't reach this page".
+  check("and when Echo360 can't be reached, it says so", await until(async () => (await status()).unreachable === true, 25_000), JSON.stringify(await status()));
   await ctx.close();
 }
 

@@ -28,13 +28,10 @@ No Node or Git? Download the `catch-up-extension` artifact from the latest passi
 Set up once: in the Catch-up folder, open `windows` and double-click `Set up updates`. It finds `extension\dist` by itself (or asks for the folder you loaded), updates straight away, and then:
 
 - checks GitHub every hour. A new version is only published after it passed every test on Linux and Windows, and the download is checked against its SHA-256 before it is used;
-- says in Catch-up when a new version is ready. Open `Update Catch-up` on the desktop to put it in. The browser stays open, with every window and tab:
-  1. Open `edge://extensions` and turn Catch-up off with its switch. Its own page closes; nothing else does.
-  2. In the updater, press `It's off, install`.
-  3. Turn Catch-up on again. It opens by itself on the new version. Refresh any lecture you had open;
-- puts it in by itself only if no Edge or Chrome window happens to be open. Untick that in the updater's window if you don't want it. It never closes the browser;
+- puts it in by itself, with the browser open and every window and tab left alone. Untick that in the updater's window if you would rather press `Update Catch-up` on the desktop each time;
+- Catch-up goes on running the version it has until it restarts. It does that by itself when you open it. If it is open already, press `Restart Catch-up` at the top. Only Catch-up restarts, on the page you were on. Refresh any lecture you had open;
+- if the top of Settings still says the old version after that, turn Catch-up off and on again in `edge://extensions`;
 - changes the files inside the same folder, so the extension stays the same one and your data stays;
-- if Catch-up is open while new files arrive (for example after `git pull` and a build), it offers a restart. Refresh any lecture you had open afterwards;
 - if anything fails, it puts the old version back, shows a Windows message and says so in Catch-up. That version is not tried again by itself;
 - a version that asks for new browser access waits for your yes.
 

@@ -1,7 +1,7 @@
 // Tests the Windows updater (windows/updater/catch-up-update.ps1) against made-up releases served from this computer.
 // Usage: node scripts/test-updater.mjs   (needs extension/dist; nothing leaves the machine)
-// On Windows it runs with Windows PowerShell. On GitHub's Windows machine it also sets updates up for real and waits for
-// Edge to close.
+// On Windows it runs with Windows PowerShell. On GitHub's Windows machine it also sets updates up for real and installs with
+// Edge open.
 // Elsewhere it needs PowerShell 7: PWSH=/path/to/pwsh.
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -164,7 +164,7 @@ try {
     writeFileSync(join(data, 'config.json'), JSON.stringify({ installDir: install, whenClosed: false }));
     publish('0.14.0', build('0.14.0'));
     const a = await run('-Auto');
-    check('unticked: the hourly check only gets it ready, even with the browser closed', a.code === 2 && same(tree(install), b) && status().ready === '0.14.0', `${a.code} ${a.out}`);
+    check('unticked: the hourly check only gets it ready', a.code === 2 && same(tree(install), b) && status().ready === '0.14.0', `${a.code} ${a.out}`);
     hits = [];
     const m = await run();
     check('and Update Catch-up puts it in without another download', m.code === 0 && version() === '0.14.0' && !hits.some((h) => h.endsWith('.zip')), m.out);
@@ -216,7 +216,7 @@ try {
   });
   // This part adds and removes the real shortcuts and closes every Edge window, so it only runs on GitHub's machine.
   if (WIN && process.env.CI) await onWindows();
-  else console.log("SKIP  setting up, shortcuts, the hourly task and waiting for Edge (only on GitHub's Windows machine)");
+  else console.log("SKIP  setting up, shortcuts, the hourly task and installing with Edge open (only on GitHub's Windows machine)");
 } finally {
   server.close();
   try { rmSync(work, { recursive: true, force: true, maxRetries: 5 }); } catch { /* Windows is still letting go of a file */ }
@@ -303,38 +303,35 @@ async function onWindows() {
     writeFileSync(join(dist, 'update.json'), 'null\n');
     check('the build is as it was', same(tree(dist), mine));
   });
-  await part('Edge is open: nothing is touched until it closes, then it goes in by itself', async () => {
+  await part('Edge is open, and stays open', async () => {
     const edge = ['C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe', 'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe'].find(existsSync);
     if (!edge) return check('Microsoft Edge is here to test with', false);
-    const b = laptop();
-    publish('0.14.0', build('0.14.0'));
+    laptop();
+    const oldPart = 'app/assets/only-in-the-old-one.js', older = 'app/assets/from-before-that.js';
+    for (const f of [oldPart, older, 'old-file.js']) writeFileSync(join(install, f), 'old');
+    writeFileSync(join(data, 'kept.json'), JSON.stringify({ files: [older] }));
+    const next = build('0.14.0', { add: { 'app/assets/new-page.js': 'new' } });
+    publish('0.14.0', next);
     const p = spawn(edge, [`--user-data-dir=${join(work, 'edge')}`, '--no-first-run', '--no-default-browser-check', 'about:blank'], { detached: false });
     const windows = () => ps('@(Get-Process msedge -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero }).Count');
-    const shown = await until(async () => Number(await windows()) > 0, 40_000);
-    check('an Edge window counts as open', shown, await windows());
-    { // the way it is meant to be used: Catch-up goes off and on, the browser stays
-      const before = await windows();
-      const lnk = join(work, 'Update Catch-up.lnk');
-      await ps(`$s=(New-Object -ComObject WScript.Shell).CreateShortcut('${lnk}'); $s.TargetPath=(Join-Path $env:SystemRoot 'System32\\conhost.exe'); $s.Arguments='--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File "${script}" -DataDir "${data}" -Feed ${FEED} -Browsers msedge'; $s.Save()`);
-      await openShortcut(lnk);
-      check('with Edge open it says how, and changes nothing yet', (await until(async () => /turn Catch-up off with its switch/.test(await textIn()), 60_000)) && same(tree(install), b), `${await textIn()} log: ${existsSync(join(data, 'updates.log')) ? readFileSync(join(data, 'updates.log'), 'utf8') : 'none'} running: ${await updaters()}`);
-      await picture('updater-steps.png');
-      const pressed = await pressIn("It's off, install");
-      check('one press puts it in with Edge still open', (await until(() => version() === '0.14.0' && status().ready === null, 40_000)) && p.exitCode === null && (await windows()) === before, `${pressed}: ${version()} ${p.exitCode} ${await windows()}/${before} ${await textIn()}`);
-      check('then it says to turn Catch-up on again', await until(async () => /turn Catch-up on again/.test(await textIn()), 10_000), await textIn());
-      await picture('updater-done.png');
-      await pressIn('Close');
-      check('and closes', await until(async () => (await textIn()) === '' && (await updaters()) === '', 20_000), await updaters());
-      await endUpdaters();
-    }
-    const b2 = laptop();
-    publish('0.14.0', build('0.14.0'));
-    const auto = start('-Auto', '-WatchMinutes', '3', '-Browsers', 'msedge');
-    check('with Edge open the new version only waits', (await until(() => status().ready === '0.14.0', 60_000)) && (await sleep(5000), same(tree(install), b2)) && auto.exitCode === null, auto.out);
-    await ps('Get-Process msedge -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero } | ForEach-Object { [void]$_.CloseMainWindow() }');
-    const r = await Promise.race([auto.done, sleep(90_000).then(() => ({ code: 'still waiting', out: auto.out }))]);
-    check('and goes in once Edge is closed', r.code === 0 && version() === '0.14.0' && status().ready === null, `${r.code} ${r.out} windows left: ${await windows()}`);
-    auto.kill(); p.kill();
+    check('an Edge window counts as open', await until(async () => Number(await windows()) > 0, 40_000), await windows());
+    const before = await windows();
+    const auto = await start('-Auto', '-Browsers', 'msedge').done;
+    check('the hourly check puts it in with Edge open', auto.code === 0 && version() === '0.14.0' && status().ready === null && status().failed === null, `${auto.code} ${auto.out}`);
+    check('and Edge was not touched', p.exitCode === null && (await windows()) === before, `${p.exitCode} ${await windows()}/${before}`);
+    const want = Object.keys(next).filter((k) => k !== 'update.json').concat(oldPart).sort();
+    check('the pages that are open keep their own parts, once', Object.keys(tree(install)).sort().join() === want.join(), Object.keys(tree(install)).filter((k) => !want.includes(k)).join());
+    publish('0.14.1', build('0.14.1'));
+    const lnk = join(work, 'Update Catch-up.lnk');
+    await ps(`$s=(New-Object -ComObject WScript.Shell).CreateShortcut('${lnk}'); $s.TargetPath=(Join-Path $env:SystemRoot 'System32\\conhost.exe'); $s.Arguments='--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File "${script}" -DataDir "${data}" -Feed ${FEED} -Browsers msedge'; $s.Save()`);
+    await openShortcut(lnk);
+    check('Update Catch-up does it straight away, and says to press Restart Catch-up', await until(async () => version() === '0.14.1' && /0\.14\.1 is in.*Restart Catch-up/s.test(await textIn()), 60_000), `${version()} ${await textIn()} running: ${await updaters()}`);
+    check('with nothing left of the version before that', !existsSync(join(install, oldPart)) && p.exitCode === null && (await windows()) === before);
+    await picture('updater-done.png');
+    await pressIn('Close');
+    check('and closes', await until(async () => (await textIn()) === '' && (await updaters()) === '', 20_000), await updaters());
+    await endUpdaters();
+    p.kill();
     await ps('Get-Process msedge -ErrorAction SilentlyContinue | Stop-Process -Force');
     await sleep(1500);
   });

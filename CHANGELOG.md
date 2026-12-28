@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.15.3 (lectures run to their real end, and a calmer dot)
+
+- The last 5 minutes of a lecture no longer count as its outro. Nothing is ticked off and nothing jumps to the next lecture while the lecturer is still teaching. This is switched off for everyone, once. Settings > Lecture tracking has both the outro length and the automatic next lecture if you want them back, and a module can now have no outro while others do.
+- With 5 minutes left, Next lecture comes out next to the dot and stays there until you press it or the lecture ends. Pressing it marks the lecture you leave as complete if you watched at least half of it (Settings > Lecture tracking has that number). Hide puts it back among the other buttons.
+- A lecture you watched enough of is ticked when it ends or when you leave it, not while it is still playing.
+- At the end, Catch-up only goes back to its own window by itself if there is no next lecture to offer.
+- The intro works as before.
+- The dot on a lecture is just a face now, without the minutes left. They show when you point at it. Settings > Lecture tracking can put them back.
+- The dot no longer grows and shrinks over and over while a lecture plays under its edge. It keeps one size.
+
+## 0.15.2 (updates go in with your browser open)
+
+- On Windows, updates now go in by themselves with your browser, windows and tabs open. When one is in, Catch-up starts on it the next time you open it, or when you press "Restart Catch-up" at the top. You don't have to turn Catch-up off and on any more. If you unticked installing by itself, that still holds.
+- When Echo360 can't be reached from your computer (the browser says "can't reach this page"), Catch-up notices within seconds, says it is the connection and stops opening pages. It tries again by itself, and reads your courses once Echo360 answers.
+
 ## 0.15.1 (reading Echo360 no longer gets stuck)
 
 - When the browser stopped Catch-up's background part while it was reading Echo360, "Reading Echo360 0 of 5" stayed on screen for good and the sync button stayed grey. Now the reading carries on by itself within about a minute and a half while Catch-up is open, and otherwise when you next open it. Pages that were already read are not read again.

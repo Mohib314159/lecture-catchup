@@ -27,7 +27,7 @@ Reads lecture rows from the course page: `div.class-row[data-test-lessonid]`. Th
 
 ## Playback tracker
 
-A content script in the isolated world samples the `<video>` element. It records covered intervals (so skipping and rewatching are handled), active watch time, and content coverage (intro and outro left out by default). A lecture is ticked when coverage reaches the threshold (default 90%), or on reaching the final minutes with enough watched (default 5 minutes and 50%). An explicit untick is never overridden. Rules: `core/src/coverage.ts`, `extension/src/echo/completion-rules.ts`.
+A content script in the isolated world samples the `<video>` element. It records covered intervals (so skipping and rewatching are handled), active watch time, and content coverage (intro and outro left out by default). A lecture is ticked when it ends, or is left, with coverage at the threshold (default 90%), or when its end is reached with enough watched (default 50%). The end is the real one unless an outro is set (off by default). An explicit untick is never overridden. Rules: `core/src/coverage.ts`, `extension/src/echo/completion-rules.ts`.
 
 ## Moodle import
 

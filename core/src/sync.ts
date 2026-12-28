@@ -24,7 +24,7 @@ import { academicYearOf, courseYearScope, isPastEchoSection } from './academic-y
 import { labelNumber } from './library';
 import { DEFAULT_MODULE_OVERHEAD, isSampleModule, LEGACY_SAMPLE_IDS, MODULE_COLORS } from './sample';
 import { cleanCourseName, isGenericLectureTitle, moduleCodeOf } from './titles';
-import { contentFraction, coverageFractionReached, coverageThresholdOf } from './coverage';
+import { contentFraction, coverageFractionReached, coverageThresholdOf, stillWatching } from './coverage';
 
 /* ------------------------------ completion ------------------------------ */
 
@@ -566,11 +566,12 @@ const round1 = (x: number) => Math.round(x * 10) / 10;
  * the player's coverage rule would have (records from before completion events, a threshold lowered in
  * Settings, coverage that grew while no player overlay ran). Any earlier completion change
  * (`completionChangedAt`), including an explicit untick, wins, and so does "not watched" on an Echo360
- * suggestion. Stamps completionChangedAt, so it applies once. Same reference when nothing changes.
+ * suggestion. Waits while the lecture is still on. Stamps completionChangedAt, so it applies once. Same
+ * reference when nothing changes.
  */
-export function reconcileCoverage(l: Lecture, rec: Pick<EchoWatchRecord, 'intervals' | 'coveredSec' | 'durationSec' | 'updatedAt' | 'firstSeenAt' | 'edges'>, t: Partial<Preferences['tracking']> | undefined): Lecture {
+export function reconcileCoverage(l: Lecture, rec: Pick<EchoWatchRecord, 'intervals' | 'coveredSec' | 'durationSec' | 'positionSec' | 'updatedAt' | 'firstSeenAt' | 'edges'>, t: Partial<Preferences['tracking']> | undefined): Lecture {
   if (l.done || timeOf(l.completionChangedAt) !== undefined || l.history?.confirmed === 'not-done') return l;
-  if (!coverageFractionReached(contentFraction(rec, t, l.moduleId), coverageThresholdOf(t))) return l;
+  if (!coverageFractionReached(contentFraction(rec, t, l.moduleId), coverageThresholdOf(t)) || stillWatching(rec)) return l;
   const at = timeOf(rec.updatedAt) !== undefined ? rec.updatedAt : timeOf(rec.firstSeenAt) !== undefined ? rec.firstSeenAt : new Date(0).toISOString();
   return withLectureCompletion(l, true, 'coverage', at);
 }

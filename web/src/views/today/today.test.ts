@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { toISODate, type AppState, type Lecture } from '@core';
+import { DEFAULT_PREFS, toISODate, type AppState, type Lecture } from '@core';
 import { getState, mutate } from '../../state/store';
 import { toggleRow } from './complete';
 import { ledger } from './ledger';
@@ -54,8 +54,8 @@ describe('Today: unticking never resets measured coverage', () => {
     expect(getState().lectures.find((l) => l.id === 'l1')).toMatchObject({ done: false, watchedFraction: 0.3 });
   });
 
-  it('coverage leaves the intro and outro out, and an unticked but watched lecture says why', () => {
-    mutate(() => base({ lectures: [lec(1, { echoLessonId: 'e1', completionChangedAt: at(9) }), lec(2, { echoLessonId: 'e2' })] }));
+  it('coverage leaves the intro out, and the outro where one is set, and an unticked but watched lecture says why', () => {
+    mutate(() => base({ lectures: [lec(1, { echoLessonId: 'e1', completionChangedAt: at(9) }), lec(2, { echoLessonId: 'e2' })], prefs: { ...DEFAULT_PREFS, tracking: { ...DEFAULT_PREFS.tracking, finalWindowMin: 5 } } }));
     const s = getState();
     const w = (lessonId: string, intervals: [number, number][]) => ({ lessonId, durationSec: 3600, coveredSec: intervals.reduce((a, [x, y]) => a + y - x, 0), intervals });
     const ext = { echoSections: {}, watch: { e1: w('e1', [[300, 3300]]), e2: w('e2', [[300, 1800]]) } } as never;

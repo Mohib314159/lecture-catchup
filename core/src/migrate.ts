@@ -13,7 +13,7 @@ import { isGenuineCompletion, withoutCompletion } from './sync';
 export const DEFAULT_PREFS: Preferences = {
   tracking: {
     coverageThreshold: 0.9,
-    finalWindowMin: 5,
+    finalWindowMin: 0,
     finalWindowPrompt: true,
     autoTickFinalWindow: true,
     autoTickMinCoverage: 0.5,
@@ -59,7 +59,7 @@ export function emptyState(day: string = today()): AppState {
     availability: { weekly: DEFAULT_WEEKLY(), overrides: {} },
     settings: { ...DEFAULT_SETTINGS(), startDate: day },
     sessions: [],
-    prefs: { ...withDefaultPrefs(undefined), fullscreenDefaultApplied: true },
+    prefs: { ...withDefaultPrefs(undefined), fullscreenDefaultApplied: true, outroOffApplied: true },
     bookmarks: [],
     notes: [],
     confusions: [],
@@ -146,6 +146,12 @@ export function migrateState(raw: unknown): AppState {
   // Settings > Desktop can turn it off again and that choice is kept.
   if (next.prefs && !next.prefs.fullscreenDefaultApplied) {
     next = { ...next, prefs: { ...next.prefs, desktop: { ...next.prefs.desktop, studyFullscreen: true }, fullscreenDefaultApplied: true } };
+  }
+  // The last minutes of a lecture are not an outro unless the student says so, and nothing moves on to the next
+  // lecture by itself (asked for Dec 2026: lecturers who teach to the end were ticked off and left early). Switched
+  // off once for existing data; Settings > Tracking can turn either on again and that choice is kept.
+  if (next.prefs && !next.prefs.outroOffApplied) {
+    next = { ...next, prefs: { ...next.prefs, tracking: { ...next.prefs.tracking, finalWindowMin: 0, autoAdvance: false }, outroOffApplied: true } };
   }
   return next;
 }

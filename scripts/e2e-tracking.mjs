@@ -63,6 +63,7 @@ function seedState(prefsOver = {}) {
       desktop: { prepareSitesOnLaunch: false, studyFullscreen: false, autoReturn: false, autoReturnSec: 10, openOnBrowserStart: false, ...(prefsOver.desktop ?? {}) },
       library: { autoCacheModules: [], maxCacheMB: 500, hideSolutions: true, autoCacheAll: false },
       tutor: { enabled: true, unlockMin: [10, 20, 40] },
+      ...('outroOffApplied' in prefsOver ? {} : { outroOffApplied: true }), // these runs have an outro switched on
     },
     bookmarks: [], notes: [], confusions: [],
     isSample: false,
@@ -139,7 +140,8 @@ try {
     return new Function('root', 'a', src)(root, a);
   }, [fn, arg]);
   const banner = () => ov(`return root.querySelector('[data-banner]')?.getAttribute('data-banner') ?? '';`);
-  const lineShown = () => ov(`return !root.querySelector('.line').hidden;`);
+  /** Anything but Next lecture, which stands next to the dot for the last minutes. */
+  const lineShown = () => ov(`return !root.querySelector('.line').hidden && root.querySelector('.out').hidden;`);
   const offered = () => ov(`return !!root.querySelector('.menu [data-act="complete"].primary');`);
   const completeBtn = () => ov(`return root.querySelector('[data-act="complete"]')?.textContent ?? null;`);
   const clickAct = (act) => ov(`root.querySelector('[data-act="${act}"]').click(); return true;`);
@@ -298,6 +300,7 @@ try {
   const st2 = (await store())['lc:state'];
   st2.prefs.desktop.autoReturn = true;
   st2.prefs.desktop.autoReturnSec = 3;
+  st2.lectures = st2.lectures.filter((l) => l.id === 'm1-l1'); // it only goes back by itself when there is no next lecture
   st2.updatedAt = new Date().toISOString();
   await setState(st2);
   await sleep(1200);
@@ -448,7 +451,7 @@ try {
     const openMore = (p) => ovOf(p, `
       if (!root.querySelector('.more').hidden) return true;
       if (!root.querySelector('.banner').hidden) root.querySelector('.rest').click(); // it was saying something
-      else if (root.querySelector('.menu').hidden) root.host.dispatchEvent(new PointerEvent('pointerenter'));
+      else if (root.querySelector('.menu').hidden) { root.host.dispatchEvent(new PointerEvent('pointerenter')); root.querySelector('.rest').dispatchEvent(new PointerEvent('pointerenter')); }
       else root.querySelector('[data-act="more"]').click();
       return false;`);
     // Only if it is really on screen, the way a student gets there.
@@ -471,7 +474,7 @@ try {
     await sleep(7000);
     check('previous: the lecture you came back to does not send you off again', nextPage.url().includes(ids[1]) && !(await ovOf(nextPage, `return !!root.querySelector('[data-countdown]');`)), nextPage.url().slice(0, 90));
     await stay(nextPage);
-    await press(nextPage, 'next-lecture'); // 3 is finished by now, so this goes from 2 to 4
+    await ovOf(nextPage, `[...root.querySelectorAll('[data-act="next-lecture"]')].find((b) => b.getClientRects().length)?.click(); return true;`); // 3 is finished by now, so this goes from 2 to 4
     check('previous: going on again still works', !!(await goes(nextPage, ids[3])), nextPage.url().slice(0, 90));
     await ready(nextPage);
     const back = await waitFor(() => prevTitle(nextPage), 6000);
@@ -479,6 +482,66 @@ try {
     await press(nextPage, 'previous-lecture');
     check('previous: and goes there', !!(await goes(nextPage, ids[1])), nextPage.url().slice(0, 90));
   }
+
+  // ---------------------------------------------------------------- the last minutes, with data saved by 0.15.2
+  // SIMULATED recording of 90 s, where "the last minutes" are its last quarter.
+  const old = seedState({ tracking: { autoTickFinalWindow: true, autoTickMinCoverage: 0.5, skipIntroMin: 0, autoAdvance: true, autoAdvanceDelaySec: 3 }, desktop: { autoReturn: true }, outroOffApplied: undefined });
+  old.lectures = seed2.lectures;
+  for (const p of ctx.pages()) if (p.url().startsWith('chrome-extension:')) await p.close(); // an open app would save its own look over the ones below
+  await sleep(800);
+  await setState(old);
+  const q6 = await openLesson(ids[0]);
+  await ready(q6);
+  await sleep(1500);
+  const shown = () => ovOf(q6, `const v = [...root.querySelectorAll('.view')].find((x) => x.getClientRects().length); return v ? v.classList[1] + ' ' + v.textContent : '';`);
+  await q6.evaluate(() => { const v = document.getElementById('v'); v.muted = true; v.currentTime = 40; });
+  await waitFor(async () => (await shown()) === '', 12000);
+  check('last minutes: before them only the dot is there', (await shown()) === '', String(await shown()));
+  await q6.evaluate(() => { const v = document.getElementById('v'); v.playbackRate = 1; v.currentTime = 70; void v.play(); });
+  const out = await waitFor(async () => (/^out /.test(await shown()) ? shown() : null), 4000);
+  check('last minutes: Next lecture comes out next to the dot', out === 'out Next lecture', String(await shown()));
+  await sleep(6000);
+  check('last minutes: it only waits (still playing here, nothing ticked, no countdown)', (await shown()) === 'out Next lecture' && q6.url().includes(ids[0]) && !(await completes(ids[0])).length && !(await q6.evaluate(() => document.getElementById('v').paused)));
+  if (process.env.SHOT_DIR) {
+    await q6.evaluate(() => document.getElementById('v').pause());
+    for (const [look, shade] of [['band', 'light'], ['pad', 'light'], ['pad', 'dark'], ['proof', 'light'], ['proof', 'dark']]) {
+      await setState({ ...old, prefs: { ...old.prefs, appearance: { look, palette: 'night', shade } } });
+      await q6.mouse.move(200, 500);
+      await sleep(1600);
+      await q6.screenshot({ path: join(process.env.SHOT_DIR, `next-${look}-${shade}.png`) });
+      const at = await ovOf(q6, `const r = root.querySelector('.rest').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 };`);
+      await q6.mouse.move(at.x, at.y, { steps: 3 });
+      await sleep(500);
+      await q6.screenshot({ path: join(process.env.SHOT_DIR, `next-${look}-${shade}-open.png`) });
+    }
+    await q6.mouse.move(200, 500);
+    await sleep(1000);
+  }
+  // Half over the top edge of the picture, which is where it once grew and shrank for good.
+  await q6.evaluate(() => { const v = document.getElementById('v'); v.style.cssText += ';position:fixed;left:0;top:200px;width:900px;height:400px'; v.currentTime = 40; void v.play(); });
+  const dotOf = () => ovOf(q6, `const r = root.querySelector('.rest').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, w: r.width };`);
+  const edge = await q6.evaluate(() => { const v = document.getElementById('v'), r = v.getBoundingClientRect(); return r.top + (r.height - v.videoHeight * Math.min(r.width / v.videoWidth, r.height / v.videoHeight)) / 2; });
+  const from = await dotOf();
+  await q6.mouse.move(from.x, from.y);
+  await q6.mouse.down();
+  await q6.mouse.move(600, edge - 20, { steps: 6 });
+  await q6.mouse.up();
+  await q6.mouse.move(200, 20);
+  await sleep(1500);
+  const sizes = new Set();
+  for (let i = 0; i < 40; i++) { sizes.add((await dotOf()).w); await sleep(100); }
+  check('the dot keeps one size while the video plays under its edge', sizes.size === 1, [...sizes].join());
+  await q6.evaluate(() => { document.getElementById('v').currentTime = 70; });
+  await waitFor(async () => /^out /.test(await shown()), 4000);
+  const spotOf = () => ovOf(q6, `const r = root.querySelector('.out [data-act="next-lecture"]').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 };`);
+  await sleep(400); // it slides out first
+  const where = await spotOf();
+  await q6.mouse.move(where.x, where.y, { steps: 5 });
+  await sleep(600);
+  const then = await spotOf();
+  check('last minutes: it stays under the pointer', JSON.stringify(then) === JSON.stringify(where), `${JSON.stringify(where)} -> ${JSON.stringify(then)}`);
+  await q6.mouse.click(where.x, where.y);
+  check('last minutes: pressing it opens the next lecture', !!(await waitFor(() => ctx.pages().some((p) => ids.slice(1).some((id) => p.url().includes(id))), 12000, 300)), q6.url().slice(0, 90));
 
   check('no page errors on the lesson or app pages', errors.length === 0, errors.join('; '));
 } catch (e) {

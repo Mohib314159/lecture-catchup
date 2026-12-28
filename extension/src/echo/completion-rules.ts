@@ -3,11 +3,13 @@
  * observation per tick and acts on what it returns.
  *
  *  - Coverage: when the MERGED unique coverage (all tabs and past sessions) first reaches
- *    prefs.tracking.coverageThreshold, emit ONE 'complete' event with source 'coverage'. The
- *    record's sticky `completed` marker stops it from ever being emitted again, even after an Undo.
- *  - Final window: the last prefs.tracking.finalWindowMin minutes, capped at 25% of short
- *    recordings. Entering it (by playing or by seeking) shows a small prompt; with auto-tick on,
- *    and enough prior coverage, it emits a 'complete' event with source 'final-window' instead.
+ *    prefs.tracking.coverageThreshold, emit ONE 'complete' event with source 'coverage', once the
+ *    recording is over or the student leaves it, never while it is still on. The record's sticky
+ *    `completed` marker stops it from ever being emitted again, even after an Undo.
+ *  - Final window: the outro, the last prefs.tracking.finalWindowMin minutes, capped at 25% of short
+ *    recordings. Without one (the default) it is the last seconds: the lecture is over. Entering it (by
+ *    playing or by seeking) shows a small prompt; with auto-tick on, and enough prior coverage, it emits a
+ *    'complete' event with source 'final-window' instead.
  *    Auto-tick fires at most once per page, so an Undo is never fought by the rule; across reloads,
  *    an explicit undo of the lecture (explicitlyUndone) blocks it for good, leaving only the prompt.
  *  - Coverage is CONTENT coverage when the caller passes `coverageFraction` (core/src/coverage.ts:
@@ -18,6 +20,7 @@
  */
 import type { CompletionSource, EchoWatchRecord, Lecture, Preferences, WatchEvent } from '@core';
 import { sortedWatchEvents } from '../../../core/src/sync';
+import { END_OF_RECORDING_SEC } from '../../../core/src/coverage';
 import { DEFAULT_COVERAGE_THRESHOLD, coverageReached } from './watch-tracker';
 
 type TrackingPrefs = Preferences['tracking'];
@@ -30,6 +33,11 @@ export function finalWindowSec(durationSec: number | undefined, finalWindowMin: 
   if (!(typeof durationSec === 'number' && Number.isFinite(durationSec) && durationSec > 0)) return 0;
   if (!(typeof finalWindowMin === 'number' && Number.isFinite(finalWindowMin) && finalWindowMin > 0)) return 0;
   return Math.min(finalWindowMin * 60, durationSec * FINAL_WINDOW_MAX_SHARE);
+}
+
+/** Where the lecture is over: its outro if it has one, else its last seconds. */
+function endWindowSec(durationSec: number | undefined, finalWindowMin: number): number {
+  return finalWindowSec(durationSec, finalWindowMin) || finalWindowSec(durationSec, END_OF_RECORDING_SEC / 60);
 }
 
 /**
@@ -47,7 +55,7 @@ export function effectiveDuration(videoDuration: number, seekableEnd: number | u
 }
 
 export function inFinalWindow(positionSec: number, durationSec: number | undefined, finalWindowMin: number): boolean {
-  const w = finalWindowSec(durationSec, finalWindowMin);
+  const w = endWindowSec(durationSec, finalWindowMin);
   return w > 0 && Number.isFinite(positionSec) && positionSec >= (durationSec as number) - w;
 }
 
@@ -80,6 +88,8 @@ export interface RuleInput {
    * left out). Used for both the threshold and autoTickMinCoverage.
    */
   coverageFraction?: number;
+  /** The recording is still going: a coverage completion waits for its end (or for `leave`). */
+  stillOn?: boolean;
   /** The user explicitly undid this lecture (explicitlyUndone): never auto-tick it. */
   autoTickBlocked?: boolean;
   /** Merged record's sticky marker: the coverage event was already emitted at some point. */
@@ -104,6 +114,8 @@ export type RuleAction =
 export function makeEvent(id: string, type: WatchEvent['type'], source: CompletionSource, nowMs: number): WatchEvent {
   return { id, type, source, at: new Date(nowMs).toISOString() };
 }
+
+const fractionOf = (i: RuleInput): number | undefined => (typeof i.coverageFraction === 'number' && Number.isFinite(i.coverageFraction) ? i.coverageFraction : undefined);
 
 export class CompletionRules {
   private inside = false;
@@ -139,6 +151,24 @@ export class CompletionRules {
     return this.inside && !done && prefs.finalWindowPrompt && !this.answered;
   }
 
+  /** The coverage completion, if it is due and was never given. Also asked for as the student leaves the page. */
+  leave(i: RuleInput): WatchEvent | undefined {
+    const dur = i.durationSec;
+    if (!(typeof dur === 'number' && Number.isFinite(dur) && dur > 0) || i.coverageCompleted || this.coverageEmitted) return undefined;
+    const threshold = i.prefs.coverageThreshold > 0 ? i.prefs.coverageThreshold : DEFAULT_COVERAGE_THRESHOLD;
+    const frac = fractionOf(i);
+    if (!(frac !== undefined ? frac >= Math.min(1, threshold) - 1e-3 : coverageReached(i.coveredSec, dur, threshold))) return undefined;
+    this.coverageEmitted = true;
+    return makeEvent(this.newId(), 'complete', 'coverage', i.now);
+  }
+
+  /** Enough was watched for reaching the end to count. */
+  watchedEnough(i: RuleInput): boolean {
+    const minCov = Math.max(0, i.prefs.autoTickMinCoverage || 0);
+    const coverage = fractionOf(i) ?? i.coveredSec / (i.durationSec || Infinity);
+    return minCov <= 0 || coverage >= minCov - 1e-9;
+  }
+
   step(i: RuleInput): RuleAction[] {
     const out: RuleAction[] = [];
     const dur = i.durationSec;
@@ -147,17 +177,14 @@ export class CompletionRules {
     let done = i.done;
 
     // 1. Coverage threshold: once, ever (the sticky marker survives reloads; the flag covers this page).
-    const threshold = p.coverageThreshold > 0 ? p.coverageThreshold : DEFAULT_COVERAGE_THRESHOLD;
-    const frac = typeof i.coverageFraction === 'number' && Number.isFinite(i.coverageFraction) ? i.coverageFraction : undefined;
-    const reached = frac !== undefined ? frac >= Math.min(1, threshold) - 1e-3 : coverageReached(i.coveredSec, dur, threshold);
-    if (!i.coverageCompleted && !this.coverageEmitted && reached) {
-      this.coverageEmitted = true;
-      out.push({ kind: 'emit', event: makeEvent(this.newId(), 'complete', 'coverage', i.now) });
+    const nowInside = inFinalWindow(i.positionSec, dur, p.finalWindowMin);
+    const byCoverage = i.stillOn && !nowInside ? undefined : this.leave(i);
+    if (byCoverage) {
+      out.push({ kind: 'emit', event: byCoverage });
       done = true;
     }
 
     // 2. Final window.
-    const nowInside = inFinalWindow(i.positionSec, dur, p.finalWindowMin);
     const entering = nowInside && !this.inside;
     if (!nowInside && this.inside) {
       out.push({ kind: 'leave' });
@@ -180,10 +207,7 @@ export class CompletionRules {
       return out;
     }
 
-    const coverage = frac ?? i.coveredSec / dur;
-    const minCov = Math.max(0, p.autoTickMinCoverage || 0);
-    const covered = minCov <= 0 || coverage >= minCov - 1e-9;
-    if (this.armed && covered) {
+    if (this.armed && this.watchedEnough(i)) {
       // On entering, or later inside the window once enough has been watched.
       this.armed = false;
       this.autoTicked = true;

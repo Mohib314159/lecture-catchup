@@ -51,6 +51,9 @@ export const PAGE_LIMIT_MS = SLOW_PAGE_MS + 20_000;
 const SESSION_LIMIT_MS = 45_000;
 /** A read that is cut off is started again at most this often. */
 export const RESUME_EVERY_MS = 5 * 60_000;
+/** A page that has finished loading with nothing on it for this long: ask whether Echo360 answers at all. */
+export const NOTHING_YET_MS = 5_000;
+const REACH_LIMIT_MS = 12_000;
 const CONCURRENCY = 2;
 const SETTLE_MS = 25_000;
 
@@ -239,7 +242,7 @@ async function doPrepare(force: boolean): Promise<WorkspaceReply> {
 
 /* --------------------------------- Echo refresh --------------------------------- */
 
-type Outcome = 'ok' | 'signed-out' | 'failed';
+type Outcome = 'ok' | 'signed-out' | 'failed' | 'unreachable';
 
 /**
  * When each Echo360 section was last parsed, from storage change events. The section content
@@ -300,6 +303,7 @@ interface Job {
   done: number;
   failed: number;
   signedOut: boolean;
+  unreachable: boolean;
   succeeded: string[];
 }
 
@@ -317,6 +321,19 @@ async function readEcho(): Promise<{ sections: Record<string, EchoSectionSnapsho
 
 const t = (iso: unknown) => (typeof iso === 'string' ? Date.parse(iso) : NaN);
 
+/**
+ * Does Echo360 answer this computer at all? Asks for its front page without signing in, twice. Extensions cannot see
+ * the browser's own "can't reach this page", so this is how that is told apart from a page that opened and said no.
+ */
+async function echoReachable(): Promise<boolean> {
+  for (let i = 0; i < 2; i++) {
+    if (i) await sleep(1000);
+    const answered = await fetch(ECHO_HOME, { method: 'HEAD', credentials: 'omit', cache: 'no-store', redirect: 'manual', signal: AbortSignal.timeout(REACH_LIMIT_MS) }).then(() => true, () => false);
+    if (answered) return true;
+  }
+  return false;
+}
+
 /** Open one page in the helper window and wait until the section content script has parsed it. */
 async function refreshOnce(target: RefreshTarget): Promise<Outcome | 'too-slow'> {
   const before = await readEcho();
@@ -328,6 +345,7 @@ async function refreshOnce(target: RefreshTarget): Promise<Outcome | 'too-slow'>
   }
   let lastTab: chrome.tabs.Tab | undefined;
   let loginSince: number | undefined;
+  let asked = false;
   try {
     const opened = Date.now();
     while (Date.now() - opened < SLOW_PAGE_MS) {
@@ -350,6 +368,10 @@ async function refreshOnce(target: RefreshTarget): Promise<Outcome | 'too-slow'>
       }
       lastTab = await chrome.tabs.get(ref.tabId).catch(() => undefined);
       if (!lastTab) return 'failed'; // closed by the user
+      if (lastTab.status === 'complete' && !asked && Date.now() - opened >= NOTHING_YET_MS) {
+        asked = true; // finished loading and there is nothing on it
+        if (!(await echoReachable())) return 'unreachable';
+      }
       if (lastTab.status === 'complete' && Date.now() - opened >= SECTION_TIMEOUT_MS) return 'failed';
       if (lastTab.status === 'complete' && isLoginUrl(lastTab.url)) {
         loginSince ??= Date.now();
@@ -388,10 +410,11 @@ async function setProgress(j: Job): Promise<void> {
 }
 
 async function worker(j: Job): Promise<void> {
-  while (j.queue.length && !j.signedOut) {
+  while (j.queue.length && !j.signedOut && !j.unreachable) {
     const target = j.queue.shift()!;
     const r = await refreshTarget(target);
     if (r === 'signed-out') j.signedOut = true;
+    if (r === 'unreachable') j.unreachable = true;
     if (r === 'failed') j.failed++;
     if (r === 'ok') {
       j.succeeded.push(target.url);
@@ -424,10 +447,11 @@ async function runJob(j: Job, full: boolean): Promise<void> {
     const recent: Record<string, number> = {};
     for (const [u, at] of Object.entries(m.recent ?? {})) if (end - at < RECENT_MS) recent[u] = at;
     for (const u of j.succeeded) recent[u] = end;
-    return { ...m, recent, ...(full ? { fullRefreshAt: end } : {}) };
+    return { ...m, recent, ...(full && !j.unreachable ? { fullRefreshAt: end } : {}) };
   });
   await updateStatus('echo', (prev) => {
     if (j.signedOut) return reduceSource(prev, { type: 'signedOut', now: end, detail: signInAgain('Echo360') }, 'echo');
+    if (j.unreachable) return reduceSource(prev, { type: 'unreachable', now: end }, 'echo');
     if (j.total > 0 && j.failed === j.total) return reduceSource(prev, { type: 'error', now: end, detail: `none of ${j.total} Echo360 course pages loaded` }, 'echo');
     const ok = reduceSource(prev, { type: 'success', now: end }, 'echo');
     return j.failed ? { ...ok, message: `Updated ${j.total - j.failed} of ${j.total} Echo360 courses. ${j.failed} did not load; they will be retried next time.` } : { ...ok, message: `Echo360 is up to date (${j.total} ${j.total === 1 ? 'course' : 'courses'} checked).` };
@@ -466,7 +490,13 @@ export async function echoRefresh(sectionUrls: string[] | undefined, force = fal
 
   if (!force) {
     const got = await chrome.storage.local.get(STORAGE_KEYS.syncStatus);
-    if ((got[STORAGE_KEYS.syncStatus] as SyncStatus | undefined)?.echo?.state === 'signed-out') return { ok: false, reason: 'signed-out' };
+    const echo = (got[STORAGE_KEYS.syncStatus] as SyncStatus | undefined)?.echo;
+    if (echo?.state === 'signed-out') return { ok: false, reason: 'signed-out' };
+    if (echo?.unreachable && !(await echoReachable())) {
+      const at = Date.now();
+      await updateStatus('echo', (prev) => (prev.unreachable ? reduceSource(prev, { type: 'unreachable', now: at }, 'echo') : null));
+      return { ok: false, reason: 'unreachable' };
+    }
   }
 
   if (job && !job.closed) {
@@ -480,7 +510,7 @@ export async function echoRefresh(sectionUrls: string[] | undefined, force = fal
     job.total += added;
     return { ok: true, queued: true, total: job.total };
   }
-  const j: Job = { closed: false, queue: [...targets], seen: new Set(targets.map((x) => x.url)), total: targets.length, done: 0, failed: 0, signedOut: false, succeeded: [] };
+  const j: Job = { closed: false, queue: [...targets], seen: new Set(targets.map((x) => x.url)), total: targets.length, done: 0, failed: 0, signedOut: false, unreachable: false, succeeded: [] };
   job = j;
   jobDone = runJob(j, full)
     .catch(async (e) => {

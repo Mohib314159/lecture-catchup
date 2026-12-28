@@ -376,6 +376,8 @@ export interface Confusion {
 export interface Preferences {
   /** Set once the full-screen default has been switched on for existing data (then the user's choice stands). */
   fullscreenDefaultApplied?: boolean;
+  /** The outro and the jump to the next lecture were switched off once for existing data (see migrate.ts). */
+  outroOffApplied?: boolean;
   /**
    * Overrides for automatic module discovery. By default a Moodle course becomes a module when it
    * looks like a taught module (Warwick module code, or an Echo360 link). These lists win over that.
@@ -389,11 +391,11 @@ export interface Preferences {
   tracking: {
     /** Unique coverage fraction that auto-completes a lecture. Default 0.9. */
     coverageThreshold: number;
-    /** Length of the final window in minutes. Default 5 (scaled down for short recordings). */
+    /** The outro in minutes, scaled down for short recordings. Default 0: a lecture runs to its real end. */
     finalWindowMin: number;
     /** Show the completion prompt when entering the final window. Default true. */
     finalWindowPrompt: boolean;
-    /** Auto-tick on entering the final window. Default true (DEFAULT_PREFS); never after an explicit undo of that lecture. */
+    /** Auto-tick on entering the final window (without an outro: at the end). Default true (DEFAULT_PREFS); never after an explicit undo of that lecture. */
     autoTickFinalWindow: boolean;
     /** Auto-tick only if at least this much was covered first (0 = position alone is enough). Default 0.5. */
     autoTickMinCoverage: number;
@@ -401,10 +403,12 @@ export interface Preferences {
     skipIntroMin?: number;
     /** Intro skipping applies only to recordings longer than this many minutes. Default 15. */
     skipIntroMinDurationMin?: number;
-    /** After the final-window auto-complete, count down and open the next lecture. Default true. */
+    /** When the recording ends (or reaches its outro), count down and open the next lecture. Default false. */
     autoAdvance?: boolean;
     /** Seconds of that countdown. Default 8. */
     autoAdvanceDelaySec?: number;
+    /** Write the minutes left on the dot. Default false: a countdown in view puts pressure on. */
+    minutesOnDot?: boolean;
     /**
      * Intro of a long recording: 'auto' jumps past it on a fresh start (with an undo chip), 'button' shows a
      * Skip intro button during it, 'off' does neither. Default 'auto' ('off' when skipIntroMin is 0). See coverage.ts.
@@ -574,6 +578,9 @@ export interface SourceStatus {
   /** Plain-English detail, never containing session keys, cookies or signed URLs. */
   message?: string;
   progress?: { done: number; total: number };
+  /** The site could not be reached from this computer at all. Tried again after `nextRetryAt` (epoch ms). */
+  unreachable?: boolean;
+  nextRetryAt?: number;
 }
 
 export interface SyncStatus {
