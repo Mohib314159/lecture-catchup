@@ -230,6 +230,9 @@ export function BandToday(p: TodayLookProps) {
                       Short on time?
                     </button>
                   ) : null}
+                  <button type="button" onClick={p.onCooked}>
+                    I'm cooked
+                  </button>
                 </p>
               </div>
               {over && <p className="tb-over">{over}</p>}

@@ -7,6 +7,7 @@ interface Props {
   /** Minutes chosen for today's minimum viable day, if one is applied. */
   shortDayMin?: number;
   onShortDay: () => void;
+  onCooked: () => void;
   onUndoShortDay: () => void;
 }
 
@@ -15,7 +16,7 @@ interface Props {
  * plus the "short on time" entry and a warning when today holds more than the time you have.
  * (Lecture / sheet split is on the list groups; logged time is under More.)
  */
-export function TodayProgress({ model, shortDayMin, onShortDay, onUndoShortDay }: Props) {
+export function TodayProgress({ model, shortDayMin, onShortDay, onCooked, onUndoShortDay }: Props) {
   const t = model.totals;
   const frac = t.plannedMin > 0 ? t.doneMin / t.plannedMin : 0;
   const doneCount = model.rows.filter((r) => r.done).length;
@@ -56,6 +57,10 @@ export function TodayProgress({ model, shortDayMin, onShortDay, onUndoShortDay }
               </button>
             </>
           ) : null}
+          <span aria-hidden>·</span>
+          <button type="button" className="text-ink-3 underline-offset-4 hover:text-ink hover:underline" onClick={onCooked}>
+            I'm cooked
+          </button>
         </div>
       </div>
       <ProgressBar value={frac} color={complete ? tok('good') : tok('accent')} height={3} className="mt-3" label="Done today" />

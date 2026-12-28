@@ -6,6 +6,7 @@ import {
   Download,
   Contrast,
   ExternalLink,
+  Flame,
   Gauge,
   Play,
   Plus,
@@ -203,6 +204,15 @@ function PaletteBody() {
       icon: Gauge,
       keywords: 'behind backlog left share picture card catch up',
       run: () => navigate('damage'),
+    });
+    out.push({
+      id: 'go-cooked',
+      group: 'Go to',
+      title: "I'm cooked",
+      subtitle: 'What would make it all fit again',
+      icon: Flame,
+      keywords: 'help behind late emergency recover fix deadline stressed panic not enough time too much',
+      run: () => navigate('cooked'),
     });
 
     // Modules

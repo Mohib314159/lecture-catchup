@@ -268,7 +268,12 @@ function Foot({ p }: { p: TodayLookProps }) {
           <button type="button" className="pd-finish" onClick={ui.openProgress} title="Show progress by module">
             {f.date ? `Finish ${f.date}` : 'No finish date yet'}
           </button>
-          <span data-tone={f.tone}>, {f.spare.replace(/^[A-Z]/, (c) => c.toLowerCase())}.</span> {f.done}, {f.left}
+          <span data-tone={f.tone}>, {f.spare.replace(/^[A-Z]/, (c) => c.toLowerCase())}.</span> {f.done}, {f.left}.{' '}
+          {model.status !== 'caught-up' && (
+            <button type="button" className="pd-u" onClick={p.onCooked}>
+              I'm cooked
+            </button>
+          )}
         </p>
         <p>
           {model.rows.length > 0 && <span>{`${done} of ${model.rows.length} done. ${totalsWords(model)}. `}</span>}

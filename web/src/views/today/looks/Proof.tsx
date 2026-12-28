@@ -258,6 +258,15 @@ function useNotes(p: TodayLookProps) {
         </button>
       ),
     });
+  if (model.status !== 'caught-up')
+    notes.push({
+      key: 'cooked',
+      body: (
+        <button type="button" className="pf-ref" onClick={p.onCooked}>
+          I'm cooked
+        </button>
+      ),
+    });
   if (p.risks.length > 0)
     notes.push({
       key: 'risk',

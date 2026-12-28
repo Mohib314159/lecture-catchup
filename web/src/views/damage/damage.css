@@ -48,7 +48,7 @@
 .dm-binding i { width: 22px; height: 22px; border-radius: 50%; background: rgb(var(--c-canvas)); }
 .dm[data-look='pad'] .dm-sheet { --focus: 28 26 23; border-top: 4px dotted rgb(28 26 23 / 0.55); padding: 18px 48px 28px; background: #ffb52e; color: #1c1a17; }
 .dm[data-look='pad'] :is(.dm-place, .dm-detail) { color: inherit; }
-.dm[data-look='pad'] :is(.dm-title, .dm-value, .dm-bar h2) { font-family: 'Besley', Georgia, serif; font-weight: 900; letter-spacing: -0.025em; }
+.dm[data-look='pad'] :is(.dm-title, .dm-value, .dm-bar h2) { font-family: 'Besley', Georgia, serif; font-weight: 900; letter-spacing: -0.025em; font-variant-numeric: normal; } /* its tabular 0 is a thin one */
 .dm[data-look='pad'] .dm-title { font-size: clamp(38px, 6.6vw, 100px); line-height: 1.08; }
 .dm[data-look='pad'] .dm-value { font-size: 32px; }
 .dm[data-look='pad'] .dm-go { min-height: 56px; border-radius: 4px; background: #1c1a17; color: #fff; }

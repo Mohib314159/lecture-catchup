@@ -1,0 +1,50 @@
+/* I'm cooked (CookedView.tsx): the damage report's page with a table of ways out under it. */
+.ck-body { padding-block: 22px 56px; }
+.ck-ways { width: 100%; border-collapse: collapse; }
+.ck-ways :is(th, td) { padding: 14px 24px 14px 0; border-bottom: 1px solid rgb(var(--c-line)); text-align: left; vertical-align: baseline; font-size: 19px; line-height: 26px; font-weight: 600; white-space: nowrap; }
+.ck-ways thead :is(th, td) { padding-block: 0 10px; font-size: 16px; line-height: 22px; font-weight: 500; color: rgb(var(--c-ink-3)); }
+.ck-ways tbody th { width: 42%; white-space: normal; font-size: 24px; line-height: 30px; font-weight: 800; letter-spacing: -0.02em; }
+.ck-ways tbody th span { display: block; margin-top: 2px; font-size: 16px; line-height: 22px; font-weight: 400; letter-spacing: 0; color: rgb(var(--c-ink-3)); }
+.ck-ways td span { margin-left: 8px; font-size: 16px; font-weight: 400; color: rgb(var(--c-ink-3)); }
+.ck-ways :is(td, td span)[data-late] { color: rgb(var(--c-warn)); }
+.ck-ways td:last-child { padding-right: 0; text-align: right; }
+.ck-now th, .ck-now td { font-weight: 500; }
+.ck-ways .ck-now th { font-size: 19px; line-height: 26px; font-weight: 600; letter-spacing: 0; }
+.ck-use { min-height: 44px; padding-inline: 20px; border-radius: 6px; background: rgb(var(--c-accent)); color: rgb(var(--c-accent-ink)); font-size: 16px; font-weight: 700; }
+.ck-use:hover { filter: brightness(1.08); }
+.ck .dm-small.ck-lost { max-width: 860px; font-size: 18px; line-height: 27px; color: rgb(var(--c-ink)); }
+
+.ck[data-look='classic'] .ck-ways tbody th { font-size: 20px; line-height: 26px; font-weight: 700; }
+.ck[data-look='classic'] .ck-ways .ck-now th { font-size: 18px; font-weight: 600; }
+.ck[data-look='classic'] .ck-ways td { font-size: 17px; }
+.ck[data-look='classic'] .ck-use { min-height: 38px; border-radius: 10px; font-weight: 600; }
+
+/* the pad: perforations between the ways */
+.ck[data-look='pad'] .ck-ways :is(th, td) { border-bottom: 2px dotted rgb(var(--c-line-strong)); }
+.ck[data-look='pad'] .ck-ways tbody th { font-family: 'Besley', Georgia, serif; font-weight: 900; font-variant-numeric: normal; }
+.ck[data-look='pad'] .ck-ways tbody th span { font-family: 'Albert Sans', system-ui, sans-serif; }
+.ck[data-look='pad'] .ck-ways .ck-now th { font-family: inherit; font-weight: 600; }
+.ck[data-look='pad'] .ck-use { border-radius: 4px; background: #1c1a17; color: #fff; }
+.ck[data-look='pad'] .ck-use:hover { background: #3a3630; filter: none; }
+html[data-palette='night'] .ck[data-look='pad'] .ck-use { background: #efe6db; color: #1d1513; }
+html[data-palette='night'] .ck[data-look='pad'] .ck-use:hover { background: #fff8ee; }
+
+/* LaTeX: a booktabs table, three rules and no lines between the rows */
+.ck[data-look='proof'] .ck-ways { border-block: 2px solid currentColor; }
+.ck[data-look='proof'] .ck-ways :is(th, td) { padding-block: 9px; border-bottom: 0; font-weight: 500; }
+.ck[data-look='proof'] .ck-ways thead :is(th, td) { padding-block: 7px; border-bottom: 1px solid currentColor; font-size: 18px; color: inherit; }
+.ck[data-look='proof'] .ck-ways tbody th { font-size: 21px; line-height: 27px; font-weight: 700; letter-spacing: 0; }
+.ck[data-look='proof'] .ck-ways tbody th span, .ck[data-look='proof'] .ck-ways td span { font-style: italic; color: var(--dm-soft); }
+.ck[data-look='proof'] .ck-ways .ck-now th { font-size: 19px; font-weight: 500; }
+.ck[data-look='proof'] .ck-ways :is(td, td span)[data-late] { color: var(--dm-box); }
+.ck[data-look='proof'] .ck-use { min-height: 32px; padding: 0 8px; border: 1px solid var(--dm-box); border-radius: 0; background: none; color: inherit; font-size: 18px; font-weight: 500; }
+.ck[data-look='proof'] .ck-use:hover { background: var(--dm-box-hover); filter: none; }
+.ck[data-look='proof'] .dm-small { max-width: none; margin-left: 0; }
+
+@media (max-height: 820px) {
+  .ck-body { padding-top: 16px; }
+  .ck-ways :is(th, td) { padding-block: 10px; }
+}
+@media (max-width: 1180px) {
+  .ck-ways td span { display: block; margin-left: 0; }
+}

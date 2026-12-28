@@ -34,6 +34,7 @@ export interface TodayLookProps {
   onToggle: (row: Row) => void;
   onStop: () => void;
   onShortDay: () => void;
+  onCooked: () => void;
   onUndoShortDay: () => void;
   onCloseSummary: () => void;
 }

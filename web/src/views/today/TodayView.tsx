@@ -53,6 +53,8 @@ function goTo(hash: string) {
   window.location.hash = hash;
 }
 
+const cooked = () => goTo('#/cooked');
+
 export default function TodayView() {
   const state = useAppState((s) => s);
   const plan = usePlan();
@@ -275,6 +277,7 @@ export default function TodayView() {
       onToggle: toggle,
       onStop: stop,
       onShortDay: () => setMvdOpen(true),
+      onCooked: cooked,
       onUndoShortDay: () => clearShortDay(model.today),
       onCloseSummary: () => setSummaryHidden(summaryDate),
     };
@@ -360,6 +363,7 @@ export default function TodayView() {
             model={model}
             shortDayMin={shortDayMin}
             onShortDay={() => setMvdOpen(true)}
+            onCooked={cooked}
             onUndoShortDay={() => clearShortDay(model.today)}
           />
           <div className="-mx-3 mt-5 flex flex-col gap-6">

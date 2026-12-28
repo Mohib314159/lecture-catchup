@@ -15,11 +15,11 @@ import type { ComebackFacts, DamageFacts, Look } from '../../share/types';
 import { dayMonth, hours, plural } from '../../share/words';
 import { useAppState, usePlan } from '../../state/store';
 import { closeToPrevious } from '../../state/viewState';
-import { Top } from '../today/looks/Band';
 import type { Hero } from '../today/looks/hero';
 import { finishWords } from '../today/looks/words';
 import { comebackFacts, comebackOf } from './comeback';
 import { damageOf, extrasOf, factsOf, type Damage } from './damage';
+import { ReportHead } from './ReportHead';
 import { damageSeen } from './seen';
 import './damage.css';
 
@@ -47,51 +47,11 @@ export function linesOf(d: Damage, spare: string): Line[] {
     value: d.feasible ? 'Yes' : 'Not yet',
     note: d.feasible ? `${spare}.` : (
       <>
-        {d.finishDate ? spare : 'Not at these hours'}. <a href="#/plan">Ways to fix it</a>
+        {d.finishDate ? spare : 'Not at these hours'}. <a href="#/cooked">Ways to fix it</a>
       </>
     ),
   });
   return lines;
-}
-
-function Head({ look, hero, date }: { look: string; hero: Hero; date: string }) {
-  if (look === 'band')
-    return (
-      <div className="tb">
-        <Top hero={hero} label="Damage report" />
-      </div>
-    );
-  return (
-    <header className="dm-head">
-      {look === 'pad' && (
-        <div className="dm-binding" aria-hidden>
-          {Array.from({ length: 24 }, (_, i) => (
-            <i key={i} />
-          ))}
-        </div>
-      )}
-      <div className="dm-sheet">
-        <p className="dm-place">
-          <span>{hero.place}</span>
-          <span>{date}</span>
-        </p>
-        <h2 className="dm-title">{hero.title}</h2>
-        {hero.detail && <p className="dm-detail">{hero.detail}</p>}
-        <div className="dm-acts">
-          {hero.primary && (
-            <button type="button" className="dm-go" onClick={hero.primary.run}>
-              {hero.primary.label}
-            </button>
-          )}
-          {hero.links.map((l) => (
-            <button key={l.label} type="button" className="dm-link" onClick={l.run}>
-              {l.label}
-            </button>
-          ))}
-        </div>
-      </div>
-    </header>
-  );
 }
 
 const altOf = (f: Omit<DamageFacts, 'details'>) => `${plural(f.lectures, 'lecture')} behind. About ${hours(f.studyMin)} of work.${f.caughtUp ? ` Caught up ${f.caughtUp}, in theory.` : ''}`;
@@ -203,7 +163,7 @@ export default function DamageView() {
 
   return (
     <div className="dm" data-look={look}>
-      <Head look={look} hero={hero} date={formatDate(today, 'long')} />
+      <ReportHead look={look} hero={hero} label="Damage report" date={formatDate(today, 'long')} />
       {!nothing && (
         <div className="dm-in dm-body">
           <div className="min-w-0">

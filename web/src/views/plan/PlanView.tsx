@@ -10,6 +10,7 @@ import { FindingModules } from '../../components/status/FindingModules';
 import { Disclosure, EmptyState, Menu, Modal } from '../../components/ui';
 import { formatDate, formatMin } from '../../lib/format';
 import { toast } from '../../lib/toast';
+import { useRouteQuery } from '../../router';
 import { Board } from './Board';
 import { FixCallout } from './FixCallout';
 import { PlanNotes } from './PlanNotes';
@@ -75,7 +76,8 @@ export default function PlanView() {
   const today = useToday();
   const current = usePlan();
 
-  const [panelOpen, setPanelOpen] = useState(false);
+  const query = useRouteQuery();
+  const [panelOpen, setPanelOpen] = useState(() => query.has('whatif'));
   const [edits, setEdits] = useState<DraftEdits>({});
   const draft = useMemo(() => effectiveDraft(state, edits), [state, edits]);
   const diff = useMemo(() => diffDraft(state, draft), [state, draft]);
