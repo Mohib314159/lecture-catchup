@@ -55,7 +55,7 @@ Built by a Warwick mathematics student.
 
 - Estimate remaining work using playback speed, time spent studying and your progress.
 - Replan around deadlines, daily study capacity and imported calendar commitments. Miss a day and the rest of the plan stays where it was: about 15 of 157 items move in [tests on made-up backlogs](benchmarks/replanning/README.md), down from 136.
-- See today's classes from your timetable file, each with its recording, and switch to working from home.
+- See today's classes, each with its recording, and switch to working from home. The timetable comes from Warwick's Tabula (not yet tried with a real account) or from a calendar file.
 - See deadline risk, choose a shorter plan on a busy day and review what you've accomplished.
 - Short of time before an exam? Add past papers and see which lectures were worth the most marks for the time they take, and which past questions to practise. [Tested on 23 real finals](benchmarks/exam/README.md). It shows what was asked before, not what comes next.
 - Search across lectures, sheets, PDF text, transcripts, bookmarks and notes, with a few words or a whole question. [Scored on 82 labelled questions](benchmarks/retrieval/README.md) about open courses.

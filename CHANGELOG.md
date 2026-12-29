@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.18.0 (your timetable, straight from Tabula)
+
+- Settings, Calendar has **Connect Tabula**. The browser asks whether Catch-up may use tabula.warwick.ac.uk, and it then reads your own lectures, seminars and labs with the sign-in you already have. No password, no calendar link. It looks for changes once a day at most, and Disconnect takes it all away again.
+- Of each class only the module, type, time and place are kept. Anything else in your timetable, such as a meeting, is kept as busy time without its name.
+- With Working from home on, Today shows each lecture's recording and lectures stop taking study time, as with an imported file. The file import is still there for when Tabula says no.
+- Written from Warwick's published description of Tabula and tested against a made-up one, not yet against a real account.
+
 ## 0.17.0 (jump to the theorem)
 
 - Next to a lecture's transcript there is now a list of where the lecturer states a definition or a theorem, starts a proof or starts an example. Press one to go to that part of the text, or its time to play the lecture from there. It works from the lecturer's words on your device, so it can miss some.

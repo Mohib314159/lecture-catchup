@@ -169,7 +169,7 @@ function offsetMs(ms: number, zone: string): number {
 }
 
 /** Epoch ms of a wall-clock time in `zone` (or the runtime's local zone). */
-function wallToInstant(w: Wall, zone?: string): number {
+export function wallToInstant(w: Wall, zone?: string): number {
   if (!zone) return new Date(w.y, w.mo - 1, w.d, w.h, w.mi, w.s).getTime();
   const asUtc = Date.UTC(w.y, w.mo - 1, w.d, w.h, w.mi, w.s);
   let t = asUtc - offsetMs(asUtc, zone);
@@ -711,22 +711,28 @@ export function calendarFromIcs(
   const from = o.today;
   const to = addDays(o.today, Math.max(1, Math.floor(o.days ?? 182)) - 1);
   const { occurrences, unsupported } = expandIcs(parsed, from, to, o);
-  const blocks = busyBlocks(occurrences, from, to, o);
+  const feed = feedOf(occurrences, { ...o, from, to });
+  if (o.url) feed.url = o.url;
+  if (unsupported) feed.unsupported = unsupported;
+  return { feed, occurrences: occurrences.length, invalid: parsed.invalid };
+}
+
+/** The calendar kept for a list of events: busy time and university classes, nothing else about them. */
+export function feedOf(occurrences: Occurrence[], o: { id: string; name: string; from: ISODate; to: ISODate; importedAt?: string } & ZoneOpts): CalendarFeed {
+  const { from, to } = o;
   const feed: CalendarFeed = {
     id: o.id,
     name: o.name,
     importedAt: o.importedAt ?? new Date().toISOString(),
     eventCount: occurrences.length,
-    blocks,
+    blocks: busyBlocks(occurrences, from, to, o),
     from,
     to,
   };
   const { classes, lectures } = timetableOf(occurrences, from, to, o);
   if (classes.length) feed.classes = classes;
   if (lectures.size) feed.homeBlocks = busyBlocks(occurrences.filter((x) => !lectures.has(x)), from, to, o);
-  if (o.url) feed.url = o.url;
-  if (unsupported) feed.unsupported = unsupported;
-  return { feed, occurrences: occurrences.length, invalid: parsed.invalid };
+  return feed;
 }
 
 export interface CalendarDay {

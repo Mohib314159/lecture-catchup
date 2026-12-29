@@ -2,20 +2,21 @@
  * Calendar import. OWNER: planner agent.
  * An .ics file (e.g. the Warwick timetable export, Outlook or Google Calendar) is read in the browser;
  * its busy blocks and the university classes in it (events with a module code) are kept. Busy minutes inside the study window are taken off each day's study
- * time by the planner. File import only: a calendar link is private (whoever has it can read the timetable),
- * so it is never asked for or stored.
+ * time by the planner. Tabula can also be read directly (TabulaRow). A calendar link is private (whoever has it can read
+ * the timetable), so it is never asked for or stored.
  */
 import { useMemo, useRef, useState } from 'react';
 import { CalendarDays, ExternalLink, Trash2, Upload } from 'lucide-react';
-import { today as todayFn, type AppState, type CalendarFeed } from '@core';
+import { TABULA_FEED_ID, TABULA_PAGE, today as todayFn, type CalendarFeed } from '@core';
 import { calendarDays, calendarFromIcs, DEFAULT_STUDY_WINDOW, studyWindowOf } from '@core/ics';
 import { formatDate, formatMin } from '../../../lib/format';
 import { toast } from '../../../lib/toast';
-import { setWorkFromHome, withCalendars } from '../../../state/calendars';
-import { getState, mutate, useAppState } from '../../../state/store';
+import { restoreCalendars, setWorkFromHome, snapshotCalendars, withCalendars } from '../../../state/calendars';
+import { mutate, useAppState } from '../../../state/store';
+import { canReadTabula } from '../../../state/tabula';
 import { Row, Section, Switch } from '../parts';
+import { TabulaRow } from './TabulaRow';
 
-const TABULA_TIMETABLE = 'https://tabula.warwick.ac.uk/profiles/timetable';
 const DAYS = 182;
 const SHOWN = 6;
 
@@ -24,20 +25,6 @@ const toMin = (v: string) => {
   const m = /^(\d{1,2}):(\d{2})$/.exec(v);
   return m ? Number(m[1]) * 60 + Number(m[2]) : NaN;
 };
-
-function restore(prev: Pick<AppState, 'calendars' | 'calendarWindow'> & { busy: AppState['availability']['busy'] }) {
-  mutate((s) => {
-    const out: AppState = { ...s, calendars: prev.calendars, availability: { ...s.availability, busy: prev.busy } };
-    if (prev.calendarWindow) out.calendarWindow = prev.calendarWindow;
-    else delete out.calendarWindow;
-    return out;
-  });
-}
-
-function snapshot() {
-  const s = getState();
-  return { calendars: s.calendars, calendarWindow: s.calendarWindow, busy: s.availability.busy };
-}
 
 function nameOf(text: string, fileName: string): string {
   const m = /^X-WR-CALNAME:(.+)$/im.exec(text);
@@ -57,6 +44,7 @@ export default function CalendarSection() {
   const [showAll, setShowAll] = useState(false);
 
   const list = calendars ?? [];
+  const files = list.filter((c) => c.id !== TABULA_FEED_ID);
   const win = studyWindowOf(windowSetting);
   const hasClasses = list.some((c) => c.classes?.length);
   const days = useMemo(
@@ -78,11 +66,11 @@ export default function CalendarSection() {
       const id = replaceId.current ?? `cal-${Date.now().toString(36)}`;
       const old = list.find((c) => c.id === id);
       const { feed, occurrences, invalid } = calendarFromIcs(text, { id, name: old?.name ?? nameOf(text, file.name), today, days: DAYS });
-      const prev = snapshot();
+      const prev = snapshotCalendars();
       mutate((s) => withCalendars(s, [...(s.calendars ?? []).filter((c) => c.id !== id), feed]));
       const found = feed.classes?.length ?? 0;
       const extra = [invalid ? `${invalid} unreadable` : '', feed.unsupported ? `${feed.unsupported} with repeat rules only partly read` : ''].filter(Boolean).join(', ');
-      toast(`${feed.name}: ${occurrences} events over the next 26 weeks${found ? `, ${found} of them classes` : ''}${extra ? ` (${extra})` : ''}`, { label: 'Undo', run: () => restore(prev) }, 6000);
+      toast(`${feed.name}: ${occurrences} events over the next 26 weeks${found ? `, ${found} of them classes` : ''}${extra ? ` (${extra})` : ''}`, { label: 'Undo', run: () => restoreCalendars(prev) }, 6000);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not read that file.');
     } finally {
@@ -92,9 +80,9 @@ export default function CalendarSection() {
   };
 
   const remove = (c: CalendarFeed) => {
-    const prev = snapshot();
+    const prev = snapshotCalendars();
     mutate((s) => withCalendars(s, (s.calendars ?? []).filter((x) => x.id !== c.id)));
-    toast(`${c.name} removed. Its busy time no longer counts.`, { label: 'Undo', run: () => restore(prev) }, 6000);
+    toast(`${c.name} removed. Its busy time no longer counts.`, { label: 'Undo', run: () => restoreCalendars(prev) }, 6000);
   };
 
   const setWindow = (i: 0 | 1, v: string) => {
@@ -112,11 +100,17 @@ export default function CalendarSection() {
     <Section title="Calendar" hint="Import your timetable so lectures, shifts and appointments come off your study time.">
       <input ref={fileRef} type="file" accept=".ics,text/calendar" className="hidden" onChange={(e) => void onFile(e.target.files?.[0])} />
 
+      <TabulaRow today={today} />
+
       <Row
-        label="Import a calendar"
-        help="Your timetable: open it in Tabula, press Export as iCal and save the file, then choose it here. If you get a link instead, open it in a new tab to download the file. Outlook and Google Calendar files work too: for anything that isn't a class, only the busy time is kept."
+        label={canReadTabula() ? 'Import a calendar file' : 'Import a calendar'}
+        help={
+          list.length > files.length
+            ? "For shifts and appointments: Outlook and Google Calendar files work. For anything that isn't a class, only the busy time is kept."
+            : "Your timetable: open it in Tabula, press Export as iCal and save the file, then choose it here. If you get a link instead, open it in a new tab to download the file. Outlook and Google Calendar files work too: for anything that isn't a class, only the busy time is kept."
+        }
       >
-        <a className="btn-ghost" href={TABULA_TIMETABLE} target="_blank" rel="noopener noreferrer">
+        <a className="btn-ghost" href={TABULA_PAGE} target="_blank" rel="noopener noreferrer">
           <ExternalLink size={14} strokeWidth={1.75} />
           Open Tabula
         </a>
@@ -127,9 +121,9 @@ export default function CalendarSection() {
       </Row>
       {error && <p className="text-sm text-bad">{error}</p>}
 
-      {list.length > 0 && (
+      {files.length > 0 && (
         <ul className="divide-y divide-line rounded-md border border-line">
-          {list.map((c) => (
+          {files.map((c) => (
             <li key={c.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-3 py-2.5">
               <CalendarDays size={15} strokeWidth={1.75} className="shrink-0 text-ink-3" />
               <div className="min-w-0 flex-1">

@@ -32,6 +32,12 @@ describe('extension manifest', () => {
     for (const f of referencedFiles(m)) expect(existsSync(join(dist, f)), f).toBe(true);
   });
 
+  it('asks for Tabula only when it is connected', () => {
+    const m = JSON.parse(readFileSync(join(dist, 'manifest.json'), 'utf8'));
+    expect(m.optional_host_permissions).toEqual(['https://tabula.warwick.ac.uk/*']);
+    expect(m.host_permissions.filter((h: string) => h.includes('tabula'))).toEqual([]);
+  });
+
   it('runs the speed script at document_start in all frames and exposes the injector', () => {
     const m = JSON.parse(readFileSync(join(dist, 'manifest.json'), 'utf8'));
     const speed = m.content_scripts.find((c: any) => c.js.includes('speed/content.js'));

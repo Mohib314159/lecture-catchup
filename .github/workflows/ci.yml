@@ -78,6 +78,9 @@ jobs:
       - name: Restart and new files end-to-end test
         run: node scripts/e2e-restart.mjs
 
+      - name: Tabula timetable end-to-end test
+        run: node scripts/e2e-tabula.mjs
+
       - name: Updater test
         run: node scripts/test-updater.mjs
 

@@ -23,6 +23,7 @@ export * from './backup';
 export * from './library';
 export * from './mvd';
 export * from './ics';
+export * from './tabula';
 export * from './summary';
 export * from './saved';
 export * from './completion-label';

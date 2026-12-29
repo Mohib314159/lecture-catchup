@@ -1,6 +1,6 @@
-# Roadmap status (0.17.0)
+# Roadmap status (0.18.0)
 
-Read from the code, not from older docs. Audit base: commit 8839cf7 (0.5.0), updated line by line up to 0.17.0.
+Read from the code, not from older docs. Audit base: commit 8839cf7 (0.5.0), updated line by line up to 0.18.0.
 DONE means implemented and covered by code or tests in simulated pages; it is not proof of behaviour on real Warwick or Edge.
 BLOCKED needs a real account, real devices or a decision. Tests named here were not re-run for this audit.
 
@@ -64,7 +64,7 @@ BLOCKED needs a real account, real devices or a decision. Tests named here were 
 | R28 | This academic year only; history kept on migration | DONE | `core/src/academic-year.ts`, `migrate.ts`; tests `academic-year`, `migrate`. |
 | R29 | Reuse sessions; explain expired login, MFA, unsupported source | PARTIAL | Expired login handled, and a code on the phone is explained (`signin.ts`, `connection.ts`, `moodle-session.ts`). Real sign-on unverified. |
 | R30 | Daily check, idempotent, last-checked time, useful errors | DONE | `state/discovery.ts`; tests `compareSeen`, `runDiscovery`. |
-| R31 | Calendar / Tabula with timezones | PARTIAL | No live Tabula connection: its API needs a stored password or approved access, and its calendar link is private. The exported `.ics` file gives busy time, today's classes with their recordings, and a work-from-home mode (`core/src/ics.ts`, `ClassesCard.tsx`). Not tried with a real Tabula export. Deadlines come from Moodle (`moodle/sync.ts:329`). |
+| R31 | Calendar / Tabula with timezones | PARTIAL | Connect Tabula reads your own timetable with the browser's sign-in, no password stored (`core/src/tabula.ts`, `web/src/state/tabula.ts`, test `scripts/e2e-tabula.mjs`). Written from Warwick's published API pages and tested against a made-up Tabula. Whether the real one accepts a signed-in browser instead of an API account is not known until a student tries it. The exported `.ics` file remains (`core/src/ics.ts`, `ClassesCard.tsx`), also not tried with a real export. Deadlines come from Moodle (`moodle/sync.ts:329`). |
 | R32 | Backups and migrations; offline PDF backup | DONE | Export can include the PDFs (`state/backupArchive.ts`). Nothing is replaced until a backup is stored. |
 
 ## Roadmap items
@@ -138,7 +138,7 @@ BLOCKED needs a real account, real devices or a decision. Tests named here were 
 | # | Item | Status | Note |
 |---|---|---|---|
 | 40 | Index notes | DONE | Notes files indexed by week, title and headings. |
-| 41 | Match document and page | PARTIAL | Match by numbers and headings; transcript words not used. |
+| 41 | Match document and page | PARTIAL | Match by numbers and headings. Matching what is said in a lecture to a page is not planned. |
 | 42 | Open relevant notes action | DONE | From a sheet, Today, Backlog, a bookmark and a confused mark. `components/notes/Rows.tsx`. |
 | 43 | Notes per question | DONE | A note can belong to one question, and the side panel shows that question's notes. `components/notes/QuestionNotes.tsx`. |
 | 44 | No auto-scroll in playback | DONE | Notes never open or scroll during playback. |
