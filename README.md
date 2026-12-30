@@ -102,7 +102,7 @@ Follow steps 3–5 above, selecting `extension/dist` as the unpacked extension f
 
 Sign in to Moodle and Echo360 normally if prompted. Catch-up uses your existing session to discover your courses in the background. Check the modules and library, and review any suggested historical lecture completions before applying them.
 
-If a course is missing, use the sync controls in Settings or Backlog. You can also open its Echo360 class list from Moodle to help the extension discover it.
+If a course is missing, use the sync controls in Settings or Modules. You can also open its Echo360 class list from Moodle to help the extension discover it.
 
 See the [Windows and Edge guide](docs/WINDOWS-EDGE.md) for detailed setup and troubleshooting.
 

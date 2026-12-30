@@ -61,7 +61,7 @@ export default function BacklogView() {
       ) : (
         <>
       <div className="mb-4 flex items-center justify-between">
-        <h2 className="heading">Modules</h2>
+        <h2 className="heading">{modules.length === 1 ? '1 module' : `${modules.length} modules`}</h2>
         <Menu
           label="More options"
           trigger={<MoreHorizontal size={16} strokeWidth={1.75} />}

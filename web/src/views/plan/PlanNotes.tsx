@@ -7,8 +7,8 @@ import { formatHours, formatMin } from '../../lib/format';
 const REASON: Record<UnscheduledItem['reason'], string> = {
   'no-capacity': 'No study time is set, so nothing can be placed.',
   horizon: 'Beyond the planning window at the current hours.',
-  blocked: 'Waiting on lectures that are not in your backlog.',
-  'no-estimate': 'No time estimate yet. Add a duration in Backlog.',
+  blocked: 'Waiting on lectures that are not in your modules.',
+  'no-estimate': 'No time estimate yet. Add a duration in Modules.',
 };
 const ORDER: UnscheduledItem['reason'][] = ['no-capacity', 'blocked', 'no-estimate', 'horizon'];
 const SHOWN = 4;

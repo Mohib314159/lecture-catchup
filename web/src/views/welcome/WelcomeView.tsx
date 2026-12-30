@@ -176,7 +176,7 @@ function ModulesStep() {
       {sample && canConnect() && <p className="wl-warn">These are sample modules. Yours replace them when they arrive.</p>}
       {shown.length === 0 ? (
         <p className="wl-text">
-          {STORE_EDITION ? 'Nothing here yet. Add one now, or do it later from Backlog.' : 'Nothing here yet. They turn up once Moodle has been read, which can take a few minutes, so you can carry on without them.'}
+          {STORE_EDITION ? 'Nothing here yet. Add one now, or do it later from Modules.' : 'Nothing here yet. They turn up once Moodle has been read, which can take a few minutes, so you can carry on without them.'}
         </p>
       ) : (
         <ul className="wl-list">

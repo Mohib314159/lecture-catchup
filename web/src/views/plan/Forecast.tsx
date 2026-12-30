@@ -192,7 +192,7 @@ export function ModuleForecastTable({ plan, state }: { plan: Plan; state: AppSta
         <div className="label hidden text-right sm:block">Status</div>
       </div>
       {rows.length === 0 ? (
-        <div className="px-5 pb-5 text-sm text-ink-3">No modules yet. Add them in Backlog.</div>
+        <div className="px-5 pb-5 text-sm text-ink-3">No modules yet. Add them on the Modules page.</div>
       ) : (
         <ul className="flex-1 divide-y divide-line/70">
           {rows.map((r) => {

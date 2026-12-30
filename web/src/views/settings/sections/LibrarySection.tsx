@@ -106,7 +106,7 @@ export default function LibrarySection() {
                   aria-pressed={on}
                   className={`chip gap-1.5 ${on ? '' : 'opacity-60 line-through decoration-ink-4'}`}
                   onClick={() => setAutoCacheForModule(m.id, !on)}
-                  title={linked ? undefined : 'Not linked to a Moodle course yet (link it in Backlog)'}
+                  title={linked ? undefined : 'Not linked to a Moodle course yet (link it in Modules)'}
                 >
                   <ModuleDot color={m.color} size={7} />
                   {m.code ?? m.name}

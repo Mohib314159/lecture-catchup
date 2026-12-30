@@ -81,7 +81,8 @@ function useGlobalKeys() {
       if (gPending.current !== null) {
         window.clearTimeout(gPending.current);
         gPending.current = null;
-        const hit = NAV.find((n) => n.g.toLowerCase() === k.toLowerCase());
+        // B is what opened Modules while it was called Backlog.
+        const hit = NAV.find((n) => n.g.toLowerCase() === k.toLowerCase()) ?? (k.toLowerCase() === 'b' ? NAV.find((n) => n.route === 'backlog') : undefined);
         if (hit) {
           e.preventDefault();
           navigate(hit.route);

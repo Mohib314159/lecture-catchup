@@ -54,7 +54,7 @@ export default function ExamView() {
   if (!module) {
     return (
       <div className="mx-auto w-full max-w-[880px] px-4 pt-8 md:px-8">
-        <EmptyState title="That module isn’t here any more" action={<button type="button" className="btn" onClick={() => navigate('backlog')}>Open Backlog</button>} />
+        <EmptyState title="That module isn’t here any more" action={<button type="button" className="btn" onClick={() => navigate('backlog')}>Open Modules</button>} />
       </div>
     );
   }
@@ -81,7 +81,7 @@ function PickModule({ modules }: { modules: Module[] }) {
   if (!modules.length) {
     return (
       <div className="mx-auto w-full max-w-[880px] px-4 pt-8 md:px-8">
-        <EmptyState title="No modules yet" action={<button type="button" className="btn" onClick={() => navigate('backlog')}>Open Backlog</button>} />
+        <EmptyState title="No modules yet" action={<button type="button" className="btn" onClick={() => navigate('backlog')}>Open Modules</button>} />
       </div>
     );
   }

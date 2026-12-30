@@ -139,7 +139,7 @@ BLOCKED needs a real account, real devices or a decision. Tests named here were 
 |---|---|---|---|
 | 40 | Index notes | DONE | Notes files indexed by week, title and headings. |
 | 41 | Match document and page | PARTIAL | Match by numbers and headings. Matching what is said in a lecture to a page is not planned. |
-| 42 | Open relevant notes action | DONE | From a sheet, Today, Backlog, a bookmark and a confused mark. `components/notes/Rows.tsx`. |
+| 42 | Open relevant notes action | DONE | From a sheet, Today, Modules, a bookmark and a confused mark. `components/notes/Rows.tsx`. |
 | 43 | Notes per question | DONE | A note can belong to one question, and the side panel shows that question's notes. `components/notes/QuestionNotes.tsx`. |
 | 44 | No auto-scroll in playback | DONE | Notes never open or scroll during playback. |
 

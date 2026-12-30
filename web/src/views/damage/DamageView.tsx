@@ -180,7 +180,7 @@ export default function DamageView() {
               <p className="dm-small">
                 {d.viewed > 0 && (
                   <>
-                    Echo360 shows {d.viewed} of these as viewed already. <a href="#/backlog">Check them in Backlog</a> and the count drops.{' '}
+                    Echo360 shows {d.viewed} of these as viewed already. <a href="#/backlog">Check them in Modules</a> and the count drops.{' '}
                   </>
                 )}
                 {d.unsized > 0 && `${plural(d.unsized, 'item')} ${d.unsized === 1 ? 'has' : 'have'} no length yet, so ${d.unsized === 1 ? 'it is' : 'they are'} not in the hours.`}

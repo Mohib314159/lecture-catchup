@@ -318,7 +318,7 @@ export function LinkModal({ resource, onClose }: { resource: LibraryItem; onClos
         )}
       </div>
       {shown.length === 0 ? (
-        <p className="py-6 text-center text-sm text-ink-3">{sheets.length ? 'No sheets match.' : 'Add problem sheets in Backlog first.'}</p>
+        <p className="py-6 text-center text-sm text-ink-3">{sheets.length ? 'No sheets match.' : 'Add problem sheets in Modules first.'}</p>
       ) : (
         <ul className="max-h-[50vh] divide-y divide-line/60 overflow-y-auto rounded-md border border-line">
           {shown.map(({ sheet, score }) => {

@@ -209,7 +209,7 @@ export function ProgressBreakdown({ progress, plan }: { progress: Progress; plan
           })}
         </div>
       ) : (
-        <div className="mt-5 border-t border-line pt-5 text-sm text-ink-3">No modules yet. Add one in Backlog to see a breakdown.</div>
+        <div className="mt-5 border-t border-line pt-5 text-sm text-ink-3">No modules yet. Add one to see a breakdown.</div>
       )}
 
       <div className="mt-4 flex justify-end gap-2">
@@ -221,7 +221,7 @@ export function ProgressBreakdown({ progress, plan }: { progress: Progress; plan
             navigate(progress.modules.length ? 'plan' : 'backlog');
           }}
         >
-          {progress.modules.length ? 'Open plan' : 'Go to Backlog'}
+          {progress.modules.length ? 'Open plan' : 'Go to Modules'}
           <ArrowRight size={14} strokeWidth={1.75} />
         </button>
       </div>

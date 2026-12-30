@@ -95,7 +95,7 @@ export function NextUpCard({ row, t, lectureCount, flash, canStartSession, onTog
       {openLabel}
     </button>
   ) : (
-    <Tooltip content="Link Echo360 in Backlog to open recordings">
+    <Tooltip content="Link Echo360 in Modules to open recordings">
       <button type="button" className="btn-ghost cursor-not-allowed opacity-50 hover:bg-transparent hover:text-ink-2" disabled aria-disabled>
         <ExternalLink {...ICON} />
         {openLabel}

@@ -28,7 +28,7 @@ export default function TranscriptView() {
     return (
       <Page>
         <h1 className="heading">Transcript</h1>
-        <EmptyState title="This lecture is not in your list" body="Open a lecture's menu in Backlog and choose View transcript." action={<button type="button" className="btn" onClick={() => navigate('backlog')}>Go to Backlog</button>} />
+        <EmptyState title="This lecture is not in your list" body="Open a lecture's menu in Modules and choose View transcript." action={<button type="button" className="btn" onClick={() => navigate('backlog')}>Go to Modules</button>} />
       </Page>
     );
   }

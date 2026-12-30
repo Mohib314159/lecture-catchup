@@ -229,7 +229,7 @@ function layOut(state: AppState, today: ISODate, opts: PlanOptions, keep: boolea
   const lectures = dedupeById(state.lectures);
   const sheets = dedupeById(state.sheets);
   const duplicates = state.lectures.length - lectures.length + (state.sheets.length - sheets.length);
-  if (duplicates > 0) warnings.push(`${plural(duplicates, 'duplicate item')} (same id) ignored. Check Backlog for repeated imports.`);
+  if (duplicates > 0) warnings.push(`${plural(duplicates, 'duplicate item')} (same id) ignored. Check Modules for repeated imports.`);
 
   /* ---------------- remaining work ---------------- */
 
@@ -294,7 +294,7 @@ function layOut(state: AppState, today: ISODate, opts: PlanOptions, keep: boolea
   for (const w of sheetsLeft) if (isUnlocked(w, mods)) w.unlockedAt = -1;
 
   if (noEstimate.length > 0) {
-    warnings.push(`${plural(noEstimate.length, 'item')} ${noEstimate.length === 1 ? 'has' : 'have'} no time estimate, so ${noEstimate.length === 1 ? 'it is' : 'they are'} not planned. Add a duration in Backlog.`);
+    warnings.push(`${plural(noEstimate.length, 'item')} ${noEstimate.length === 1 ? 'has' : 'have'} no time estimate, so ${noEstimate.length === 1 ? 'it is' : 'they are'} not planned. Add a duration in Modules.`);
   }
 
   const remainingLectureMin = [...mods.values()].reduce((a, ms) => a + ms.remainingLectureMinAtStart, 0);
@@ -453,7 +453,7 @@ function layOut(state: AppState, today: ISODate, opts: PlanOptions, keep: boolea
 
     // Stuck: sheets remain but can never unlock and no lectures are left to plan.
     if (lecLeft <= EPS && sheetLeft > EPS && !sheetsLeft.some((w) => w.remaining > EPS && isUnlocked(w, mods))) {
-      warnings.push('Some sheets depend on lectures that are not in your backlog. Check their "after lecture" setting.');
+      warnings.push('Some sheets depend on lectures that are not in your modules. Check their "after lecture" setting.');
       stuck = true;
       break;
     }

@@ -231,7 +231,7 @@ function PaletteBody() {
         id: `open-module-${m.id}`,
         group: 'Modules',
         title: m.name,
-        subtitle: 'Open in Backlog',
+        subtitle: 'Open in Modules',
         dot: m.color,
         keywords: `module ${m.code ?? ''}`,
         run: () => navigate('backlog', m.id),

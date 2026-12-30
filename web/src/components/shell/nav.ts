@@ -14,7 +14,7 @@ export interface NavItem {
 export const NAV: NavItem[] = [
   { route: 'today', label: 'Today', icon: CalendarCheck2, key: '1', g: 'T' },
   { route: 'plan', label: 'Plan', icon: CalendarRange, key: '2', g: 'P' },
-  { route: 'backlog', label: 'Backlog', icon: Layers, key: '3', g: 'B' },
+  { route: 'backlog', label: 'Modules', icon: Layers, key: '3', g: 'M' },
   { route: 'insights', label: 'Insights', icon: ChartLine, key: '4', g: 'I' },
   { route: 'library', label: 'Library', icon: Library, key: '5', g: 'L' },
   { route: 'notes', label: 'Notes', icon: NotebookPen, key: '6', g: 'N' },
@@ -26,7 +26,7 @@ export const NAV: NavItem[] = [
 export const TITLES: Record<Route, string> = {
   today: 'Today',
   plan: 'Plan',
-  backlog: 'Backlog',
+  backlog: 'Modules',
   insights: 'Insights',
   settings: 'Settings',
   library: 'Library',

@@ -49,7 +49,7 @@ export const STOPS: TourStop[] = [
   {
     id: 'menu',
     title: 'Everything else',
-    body: 'Backlog has every lecture and sheet (worksheets, seminar tasks, coursework). Library has your PDFs, and Insights shows how it is going.',
+    body: 'Modules has every lecture and sheet (worksheets, seminar tasks, coursework). Library has your PDFs, and Insights shows how it is going.',
     find: () => shown('nav[aria-label="Main"]'),
   },
   {

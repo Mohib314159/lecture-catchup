@@ -1,8 +1,9 @@
 # Changelog
 
-## 0.18.1 (a module's transcripts in one download)
+## 0.18.1 (a module's transcripts in one download, and Backlog is now Modules)
 
-- A module's page in Backlog has a Download button next to its transcripts: every one saved so far, in one ZIP with a text or Markdown file per lecture, numbered in order. Settings, Transcripts has the same for each module.
+- Backlog is now called Modules. It is the same page in the same place, and 3, G then B, and searching for "backlog" still open it. G then M does too.
+- A module's page in Modules has a Download button next to its transcripts: every one saved so far, in one ZIP with a text or Markdown file per lecture, numbered in order. Settings, Transcripts has the same for each module.
 
 ## 0.18.0 (your timetable, straight from Tabula)
 

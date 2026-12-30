@@ -71,7 +71,7 @@ export function Sidebar({ route, progress }: { route: Route; progress: OverallPr
       {/* Modules scroll if the window is short; the footer below always stays visible. */}
       {progress.modules.length > 0 ? (
         <div className={`mt-6 min-h-0 flex-1 overflow-y-auto ${rail ? 'px-2' : 'px-3'}`}>
-          {!rail && <div className="label mb-1 px-3">Modules</div>}
+          {!rail && <div className="label mb-1 px-3">Lectures left</div>}
           <div className={`flex flex-col gap-px ${rail ? 'items-center border-t pt-3 ' + HAIRLINE : ''}`}>
             {progress.modules.map((m) => {
               const done = m.lecturesLeft === 0 && m.sheetsLeft === 0;

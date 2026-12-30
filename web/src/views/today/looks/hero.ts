@@ -115,7 +115,7 @@ export function taskHero(
   const openLabel = lecture ? 'Open lecture' : 'Open sheet';
   const open: HeroAction = canOpen
     ? { label: openLabel, title: `${openLabel} without starting a session (Enter)`, run: () => openRow(row) }
-    : { label: openLabel, title: 'Link Echo360 in Backlog to open recordings' };
+    : { label: openLabel, title: 'Link Echo360 in Modules to open recordings' };
   const base = { color: row.color, place: placeOf(row, o.lectureCount), late: row.late, title: row.title };
 
   if (isRunning(o.t, row)) {

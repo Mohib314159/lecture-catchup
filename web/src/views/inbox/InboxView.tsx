@@ -44,7 +44,7 @@ export default function InboxView() {
   const onAdd = (i: InboxItem) => {
     const id = addToPlan(i);
     if (id) toast('Added to your plan.', { label: 'Open', run: () => openSheet(id) });
-    else toast('Link this course to a module in Backlog first.');
+    else toast('Link this course to one of your modules first, on the Modules page.');
   };
   const onOpenPlan = (i: InboxItem) => {
     markSeen(i);

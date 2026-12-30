@@ -60,7 +60,7 @@ export function LectureRowMenu({ lecture: l, title, onToggle }: { lecture: Lectu
       <RowMenu label={`${title}: more actions`} items={items} />
       {notes.modal}
       {edit && <EditLectureModal lecture={l} onClose={() => setEdit(false)} />}
-      <Confirm open={del} title={`Delete ${title}?`} body="This removes it from your backlog. It can't be undone." confirmLabel="Delete" onConfirm={() => actions.removeLecture(l.id)} onClose={() => setDel(false)} />
+      <Confirm open={del} title={`Delete ${title}?`} body="This removes it from Catch-up. It can't be undone." confirmLabel="Delete" onConfirm={() => actions.removeLecture(l.id)} onClose={() => setDel(false)} />
     </>
   );
 }

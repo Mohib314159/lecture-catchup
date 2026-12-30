@@ -306,7 +306,7 @@ function compute(state: AppState, today: ISODate, events: MoodleEvent[] | undefi
     if (level === 'overdue') {
       suggestions.push(
         planFinish ? `If it still needs doing, it is planned to finish ${shortDay(planFinish)}.` : 'If it still needs doing, it is not in the plan yet.',
-        'If it no longer matters, clear its due date in Backlog.',
+        'If it no longer matters, clear its due date in Modules.',
       );
     } else if (level === 'impossible') {
       const perDay = up5(shortfallMin / Math.max(1, daysLeft));
