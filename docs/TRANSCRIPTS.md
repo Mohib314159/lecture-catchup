@@ -35,6 +35,8 @@ Nothing here has been run against Warwick's Echo360 yet. Sources are third-party
 
 ## Reading and sharing
 
+- A module's page has Download for every transcript saved so far, as one ZIP with a TXT or Markdown file per lecture,
+  numbered by the lecture's place in the module. Settings has the same per module.
 - `#/transcript/<lectureId>` shows one lecture's text in paragraphs, with times that play the lecture from there. It is
   opened from a lecture's menu, or from More in the player. Copy, TXT and Markdown work on what is stored; "Times"
   applies to all three.

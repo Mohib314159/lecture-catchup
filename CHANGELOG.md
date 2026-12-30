@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.18.1 (a module's transcripts in one download)
+
+- A module's page in Backlog has a Download button next to its transcripts: every one saved so far, in one ZIP with a text or Markdown file per lecture, numbered in order. Settings, Transcripts has the same for each module.
+
 ## 0.18.0 (your timetable, straight from Tabula)
 
 - Settings, Calendar has **Connect Tabula**. The browser asks whether Catch-up may use tabula.warwick.ac.uk, and it then reads your own lectures, seminars and labs with the sign-in you already have. No password, no calendar link. It looks for changes once a day at most, and Disconnect takes it all away again.

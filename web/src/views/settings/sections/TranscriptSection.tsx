@@ -1,10 +1,11 @@
-/** Settings, Transcripts: the opt-in switch and deletion of what is saved on this device. */
+/** Settings, Transcripts: the opt-in switch, and downloading or deleting what is saved on this device. */
 import { useState } from 'react';
 import { transcriptKeyOf } from '@core';
 import { isExtension, useAppState } from '../../../state/store';
-import { deleteAllTranscripts, deleteTranscripts, setSaveTranscripts, useSaveTranscripts, useTranscripts } from '../../../state/transcripts';
+import { deleteAllTranscripts, deleteTranscripts, setSaveTranscripts, useSaveTranscripts, useTranscripts, useTranscriptTimes } from '../../../state/transcripts';
 import { Modal, ModuleDot } from '../../../components/ui';
 import { toast } from '../../../lib/toast';
+import { downloadTranscripts } from '../../transcript/moduleZip';
 import { Row, Section } from '../parts';
 
 export default function TranscriptSection() {
@@ -12,6 +13,7 @@ export default function TranscriptSection() {
   const records = useTranscripts();
   const modules = useAppState((s) => s.modules);
   const lectures = useAppState((s) => s.lectures);
+  const times = useTranscriptTimes();
   const [confirm, setConfirm] = useState(false);
 
   const saved = [...records.values()].filter((r) => r.status === 'ok');
@@ -52,6 +54,9 @@ export default function TranscriptSection() {
           <span className="num shrink-0 text-ink-3">
             {g.count} {g.count === 1 ? 'lecture' : 'lectures'}
           </span>
+          <button type="button" className="btn-ghost" aria-label={`Download transcripts for ${g.module.name}`} onClick={() => downloadTranscripts(g.module, lectures, records, 'txt', times)}>
+            Download
+          </button>
           <button type="button" className="btn-ghost" aria-label={`Delete transcripts for ${g.module.name}`} onClick={() => remove(deleteTranscripts(g.ids))}>
             Delete
           </button>

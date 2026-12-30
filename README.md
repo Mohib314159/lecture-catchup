@@ -29,7 +29,7 @@ Built by a Warwick mathematics student.
 - Use playback speeds up to 4×, configurable intro skipping and optional completion near the end of a recording.
 - See the time remaining at your chosen speed. Actual viewing coverage is tracked separately from completion.
 - Bookmark a moment, flag something confusing or capture a note without leaving the lecture.
-- Optionally save lecture transcripts on your device (off by default): read, search, copy or download them, fetch the rest of a module, or ask ChatGPT about a passage you select.
+- Optionally save lecture transcripts on your device (off by default): read, search, copy or download them, one at a time or a whole module as a ZIP, fetch the rest of a module, or ask ChatGPT about a passage you select.
 
 ### Your course materials in one place
 

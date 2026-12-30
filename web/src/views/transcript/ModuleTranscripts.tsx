@@ -1,10 +1,12 @@
-/** A module's page: how many lectures have a saved transcript, and fetching the rest. */
+/** A module's page: how many lectures have a saved transcript, downloading those together, and fetching the rest. */
 import { useState } from 'react';
+import { Download } from 'lucide-react';
 import { transcriptKeyOf, type Lecture, type Module, type TranscriptRecord } from '@core';
 import { isExtension, useAppState } from '../../state/store';
-import { canHaveTranscript, setSaveTranscripts, useSaveTranscripts, useTranscripts, useTranscriptsLoaded } from '../../state/transcripts';
+import { canHaveTranscript, setSaveTranscripts, useSaveTranscripts, useTranscripts, useTranscriptsLoaded, useTranscriptTimes } from '../../state/transcripts';
 import { startTranscriptRun, stopTranscriptRun, toFetch, useTranscriptRun, type TranscriptRun } from '../../state/transcriptRun';
-import { Modal, ProgressBar } from '../../components/ui';
+import { Menu, Modal, ProgressBar } from '../../components/ui';
+import { downloadTranscripts } from './moduleZip';
 
 /** Saved, "Echo360 has none" and not asked yet are different things. */
 export function transcriptCounts(lectures: readonly Lecture[], records: ReadonlyMap<string, TranscriptRecord>, moduleId: string) {
@@ -38,6 +40,7 @@ export default function ModuleTranscripts({ module: m }: { module: Module }) {
   const loaded = useTranscriptsLoaded();
   const on = useSaveTranscripts();
   const run = useTranscriptRun();
+  const times = useTranscriptTimes();
   const [confirm, setConfirm] = useState(false);
   const c = transcriptCounts(lectures, records, m.id);
   if (!loaded || c.total === 0) return null;
@@ -56,6 +59,20 @@ export default function ModuleTranscripts({ module: m }: { module: Module }) {
           {c.none > 0 && ` · ${c.none} ${c.none === 1 ? 'has' : 'have'} none`}
           {c.unchecked > 0 && (c.saved > 0 || c.none > 0) && ` · ${c.unchecked} not checked`}
         </p>
+        {c.saved > 0 && (
+          <Menu
+            label="Download transcripts"
+            trigger={
+              <>
+                <Download size={16} strokeWidth={1.75} /> Download {c.saved === 1 ? 'it' : `all ${c.saved}`}
+              </>
+            }
+            items={[
+              { label: 'ZIP of text files (.txt)', onSelect: () => downloadTranscripts(m, lectures, records, 'txt', times) },
+              { label: 'ZIP of Markdown files (.md)', onSelect: () => downloadTranscripts(m, lectures, records, 'md', times) },
+            ]}
+          />
+        )}
         {mine?.running ? (
           <button type="button" className="btn" onClick={stopTranscriptRun}>
             Stop
