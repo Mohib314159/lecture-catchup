@@ -198,7 +198,7 @@ function DayPanel({
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-ink">{title(s)}</div>
                       <div className="truncate text-xs text-ink-3">
-                        {m?.name ?? 'Unknown module'} · {SOURCE[s.source]}
+                        {m?.name ?? 'A module you removed'} · {SOURCE[s.source]}
                       </div>
                     </div>
                     <span className="num text-ink-2">{formatMin(s.minutes)}</span>

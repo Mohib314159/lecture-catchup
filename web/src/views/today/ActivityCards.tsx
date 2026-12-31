@@ -30,7 +30,7 @@ export function RecentActivity({ state, today }: { state: AppState; today: ISODa
                     {a.completed && <CheckCircle2 size={13} strokeWidth={2} className="shrink-0 text-good" aria-label="finished" />}
                   </div>
                   <div className="truncate text-sm text-ink-3">
-                    {mod?.name ?? 'Unknown module'} · {timeAgo(a, now, today, (d) => formatDate(d, 'short'))}
+                    {mod?.name ?? 'A module you removed'} · {timeAgo(a, now, today, (d) => formatDate(d, 'short'))}
                   </div>
                 </div>
                 <span className="num shrink-0 text-sm text-ink-3">{a.minutes != null ? formatMin(a.minutes) : 'Done'}</span>
