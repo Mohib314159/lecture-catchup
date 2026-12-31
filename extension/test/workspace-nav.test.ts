@@ -51,6 +51,12 @@ describe('resolveNav', () => {
     expect(resolveNav(null, 'next-lecture', lesson(1), TODAY)).toEqual({ kind: 'none', reason: 'no-state' });
   });
 
+  it('next-lecture passes over lectures with nothing to open, and never offers one as the last', () => {
+    const s = state([lec(1), lec(2, { url: undefined, echoLessonId: undefined, source: 'manual' }), lec(3), lec(4, { url: undefined, echoLessonId: undefined, source: 'manual' })]);
+    expect(resolveNav(s, 'next-lecture', lesson(1), TODAY)).toMatchObject({ kind: 'lecture', lectureId: 'm1-l3' });
+    expect(resolveNav(s, 'next-lecture', lesson(3), TODAY)).toEqual({ kind: 'none', reason: 'no-next' });
+  });
+
   it('previous-lecture goes back to the lecture that was open before, in any module, finished or not', () => {
     const s = state([lec(1, { done: true, positionSec: 3000 }), lec(2), lec(3), lec(4)]);
     expect(resolveNav(s, 'previous-lecture', lesson(4), TODAY, lesson(1))).toMatchObject({ kind: 'lecture', lectureId: 'm1-l1', resumeSec: 3000 });

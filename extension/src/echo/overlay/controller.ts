@@ -20,7 +20,7 @@ import { CompletionRules, effectiveDuration, explicitlyUndone, type RuleInput } 
 import { contentFraction, trackingFor } from '../../../../core/src/coverage';
 import { hasPendingSeek } from '../seek';
 import { decideIntroSkip, decideOutro, introButtonTarget, introSkipSec, inLastMinutes, skipSettings } from '../skip-rules';
-import { formatActive, lessonIdFromUrl, type TrackedWatchRecord } from '../watch-tracker';
+import { RESUME_MIN_SEC, formatActive, lessonIdFromUrl, type TrackedWatchRecord } from '../watch-tracker';
 import { amendCapture, appendCapture, makeCapture, type CapturePatch } from './captures';
 import { offerTranscript } from './transcript';
 import { buildContext, darkLook, type OverlayContext } from './context';
@@ -34,8 +34,7 @@ import { AskController } from './ask';
 import { IntroButton } from './intro-button';
 import { lessonFromContext } from './ask-prompt';
 
-/** Resume only from at least this far in, and not within the last RESUME_TAIL_SEC. */
-export const RESUME_MIN_SEC = 5;
+/** Never resume within this much of the end. */
 export const RESUME_TAIL_SEC = 30;
 
 type Edges = NonNullable<EchoWatchRecord['edges']>;
@@ -112,6 +111,8 @@ export class LessonOverlayController {
   private introDismissed = false;
   private ctx: OverlayContext;
   private resumeChecked = false;
+  /** Where the lecture was when the player loaded its video again. */
+  private putBack: { sec: number; durationSec: number } | undefined;
   private wasEnded = false;
   private capturesChain: Promise<void> = Promise.resolve();
   private boundVideo: HTMLVideoElement | null = null;
@@ -174,6 +175,21 @@ export class LessonOverlayController {
   refreshContext(): void {
     this.ctx = buildContext(this.deps.getState(), this.deps.lessonId, todayISO(), this.deps.pageTitle());
     this.renderNow();
+  }
+
+  /** The player loaded its video again by itself (the connection dropped, say) and starts at 0: go back to where it was. */
+  startedAgain(sec: number, durationSec: number): void {
+    if (this.resumeChecked) this.putBack = { sec, durationSec };
+  }
+
+  /** Catch-up was restarted under this page. The lecture goes on being counted (kept.ts); notes need a fresh page. */
+  cutOff(): void {
+    this.panel.showBanner({
+      id: 'restarted',
+      quiet: true,
+      text: 'Catch-up was updated. What you watch is still counted. Reload this page to save notes',
+      actions: [{ label: 'Reload', run: () => location.reload() }],
+    });
   }
 
   /** The page is closing or the lecture is swapped: a note being typed is saved, and a lecture watched is ticked. */
@@ -240,7 +256,10 @@ export class LessonOverlayController {
     const view = this.deps.getView();
     const duration = this.durationNow(video, view);
     if (duration === undefined) return;
-    if (Number.isFinite(video.duration) && video.duration > 0) this.maybeResume(video, duration, view);
+    if (Number.isFinite(video.duration) && video.duration > 0) {
+      this.maybeResume(video, duration, view);
+      this.maybePutBack(video);
+    }
     if (this.resumeChecked) this.panel.hello();
     const status = effectiveCompletion(this.ctx.lecture, view ?? undefined);
     const tracking = this.tracking(duration);
@@ -494,15 +513,21 @@ export class LessonOverlayController {
       this.maybeSkipIntro(video, duration, stored);
       return;
     }
-    for (const v of Array.from(document.querySelectorAll('video'))) {
-      if (Number.isFinite(v.duration) && v.duration > 0) {
-        try {
-          v.currentTime = target;
-        } catch {
-          /* not seekable yet */
-        }
-      }
-    }
+    this.pickUp(target);
+  }
+
+  /** The same recording, loaded again: only ever back to where it was, never past an intro. */
+  private maybePutBack(video: HTMLVideoElement): void {
+    const was = this.putBack;
+    if (!was) return;
+    this.putBack = undefined;
+    if (hasPendingSeek(this.deps.lessonId) || Math.abs(video.duration - was.durationSec) > 2) return;
+    const target = resumeTarget(was.sec, video.duration, video.currentTime);
+    if (target !== undefined) this.pickUp(target);
+  }
+
+  private pickUp(target: number): void {
+    this.seekAll(target);
     this.panel.showBanner({
       id: 'resume',
       text: `Picked up at ${fmtClock(target)}`,
@@ -703,7 +728,7 @@ export class LessonOverlayController {
     );
     if (res === 'failed') {
       undoStep?.();
-      const specific = navFailureMessage(action, detail);
+      const specific = navFailureMessage(action, detail, !chrome.runtime?.id);
       this.panel.showBanner({
         id: 'nav',
         text:

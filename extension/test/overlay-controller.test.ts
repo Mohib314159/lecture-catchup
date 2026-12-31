@@ -306,7 +306,7 @@ describe('intro skip and outro advance', () => {
     expect(h.events.map((e) => e.source)).toEqual(['coverage']);
     expect(q(h, '[data-countdown]')?.textContent).toMatch(/^Next lecture in \d+ s$/);
     await vi.advanceTimersByTimeAsync(20_000);
-    expect(h.send).toHaveBeenCalledWith({ type: 'lc/nav', action: 'next-lecture', lessonId: LESSON });
+    expect(h.send).toHaveBeenCalledWith({ type: 'lc/nav', action: 'next-lecture', at: expect.any(Number), lessonId: LESSON });
     h.ctl.destroy();
   });
 
@@ -644,7 +644,7 @@ describe('overlay controller', () => {
     h.ctl.tick();
     expect(q(h, '[data-countdown]')!.textContent).toBe('Back to Catch-up in 10 s');
     await vi.advanceTimersByTimeAsync(10_000);
-    expect(h.send).toHaveBeenCalledWith({ type: 'lc/nav', action: 'back', lessonId: LESSON });
+    expect(h.send).toHaveBeenCalledWith({ type: 'lc/nav', action: 'back', at: expect.any(Number), lessonId: LESSON });
     h.ctl.destroy();
 
     document.body.innerHTML = '';
@@ -753,7 +753,7 @@ describe('overlay controller', () => {
     h.ctl.tick();
     q(h, '[data-act="next-lecture"]')!.click();
     await new Promise((r) => setTimeout(r, 0));
-    expect(h.send).toHaveBeenCalledWith({ type: 'lc/nav', action: 'next-lecture', lessonId: LESSON });
+    expect(h.send).toHaveBeenCalledWith({ type: 'lc/nav', action: 'next-lecture', at: expect.any(Number), lessonId: LESSON });
     h.send.mockResolvedValue(undefined);
     q(h, '[data-act="back"]')!.click();
     await new Promise((r) => setTimeout(r, 0));
@@ -960,7 +960,7 @@ describe('Previous lecture', () => {
     expect(button(h).title).toBe('Go back to: Lecture 1');
     button(h).click();
     await Promise.resolve();
-    expect(h.send.mock.calls[0][0]).toEqual({ type: 'lc/nav', action: 'previous-lecture', lessonId: 'LESSON-3', toLessonId: 'LESSON-1' });
+    expect(h.send.mock.calls[0][0]).toEqual({ type: 'lc/nav', action: 'previous-lecture', at: expect.any(Number), lessonId: 'LESSON-3', toLessonId: 'LESSON-1' });
     h.ctl.destroy();
   });
 
@@ -1177,7 +1177,7 @@ describe('the last minutes: nothing moves by itself', () => {
     watchTo(h, 3400);
     nextOut(h).click();
     expect(h.events.map((e) => [e.type, e.source])).toEqual([['complete', 'overlay']]);
-    expect(h.send).toHaveBeenCalledWith({ type: 'lc/nav', action: 'next-lecture', lessonId: LESSON });
+    expect(h.send).toHaveBeenCalledWith({ type: 'lc/nav', action: 'next-lecture', at: expect.any(Number), lessonId: LESSON });
     h.ctl.destroy();
 
     const jumped = setup(plain());

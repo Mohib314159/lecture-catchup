@@ -12,12 +12,12 @@ export function lectureForLesson(state: AppState, lessonId: string): Lecture | u
   return state.lectures.find((l) => l.echoLessonId === lessonId);
 }
 
-/** Next unfinished lecture in the same module after `lectureId` (by index), if any. */
+/** Next unfinished lecture in the same module after `lectureId` (by index), if any. Ones without a recording link are passed over. */
 export function nextLectureInModule(state: AppState, lectureId: string): Lecture | undefined {
   const cur = state.lectures.find((l) => l.id === lectureId);
   if (!cur) return undefined;
   return state.lectures
-    .filter((l) => l.moduleId === cur.moduleId && !l.done && l.index > cur.index)
+    .filter((l) => l.moduleId === cur.moduleId && !l.done && l.index > cur.index && !!l.url)
     .sort((a, b) => a.index - b.index)[0];
 }
 

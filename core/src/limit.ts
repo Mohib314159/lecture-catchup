@@ -16,3 +16,6 @@ export function within<T, L>(p: Promise<T>, ms: number, late: L): Promise<T | L>
  * background part drops the request after the same time, so the page never opens twice.
  */
 export const OPEN_LIMIT_MS = 5_000;
+
+/** The same for the buttons on a lecture, where the page then goes to the next lecture by itself. */
+export const NAV_LIMIT_MS = 2_500;

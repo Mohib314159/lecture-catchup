@@ -71,6 +71,8 @@ export const SESSION_ROTATE_MS = 60 * 60_000;
 export const SESSION_PRUNE_MS = 6 * 60 * 60_000;
 /** Completion events kept per record (newest win). */
 export const MAX_EVENTS = 50;
+/** Resume only from at least this far in. */
+export const RESUME_MIN_SEC = 5;
 /** Default unique-coverage fraction that completes a lecture (prefs.tracking.coverageThreshold). */
 export const DEFAULT_COVERAGE_THRESHOLD = 0.9;
 
@@ -335,6 +337,8 @@ export class WatchTracker {
   private _positionAt: number | undefined;
   private initialPos: number | undefined;
   private positionKnown = false;
+  /** The player loaded its video again: its first seconds are not where the student is. */
+  private fromStart = false;
   private readonly _events: WatchEvent[] = [];
   private _edges: EchoWatchRecord['edges'];
 
@@ -350,6 +354,12 @@ export class WatchTracker {
   /** Forget the last sample, e.g. when the <video> element was swapped. */
   resetAnchor(): void {
     this.prev = undefined;
+  }
+
+  /** The player started its video again at 0 by itself. The place stays what it was until playback is somewhere again. */
+  startedAgain(): void {
+    this.prev = undefined;
+    this.fromStart = true;
   }
 
   /** `known` is what is already stored for this lecture, so watching a part again on another day saves nothing twice. */
@@ -422,7 +432,8 @@ export class WatchTracker {
       const pos = Math.max(0, Math.min(s.currentTime, s.duration));
       if (this.initialPos === undefined) this.initialPos = pos;
       if (!this.positionKnown && (!s.paused || Math.abs(pos - this.initialPos) > 1)) this.positionKnown = true;
-      if (this.positionKnown && (this._positionSec === undefined || Math.abs(pos - this._positionSec) >= 0.05)) {
+      if (pos >= RESUME_MIN_SEC) this.fromStart = false;
+      if (this.positionKnown && !this.fromStart && (this._positionSec === undefined || Math.abs(pos - this._positionSec) >= 0.05)) {
         this._positionSec = pos;
         this._positionAt = s.now;
       }

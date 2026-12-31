@@ -47,7 +47,7 @@ import { APP_WINDOW_TYPES } from './registry';
 import { closeOrphanRefreshTabs, ensureApp, installRegistryCleanup, openApp, openManaged, openStudy, readState, withRegistry } from './workspace';
 import { echoRefresh, ensureMoodleSession, installSignInWatcher, NOT_BY_ITSELF, onSectionSeen, prepareSites, resumeCutOff } from './sites';
 import { MSG_SECTION_SEEN } from '../echo/seen';
-import { OPEN_LIMIT_MS } from '../../../core/src/limit';
+import { NAV_LIMIT_MS, OPEN_LIMIT_MS } from '../../../core/src/limit';
 import { RESTART_KEY, isVersion, reopenAt, type RestartNote } from '../../../core/src/updates';
 import { allowedForPurpose, classifySender, isAppHash, isId, isLectureUrl, isPurpose, isResumeSec, type SenderKind } from './validate';
 
@@ -125,6 +125,8 @@ function tellAppToFollow(kind: AppFollowMsg['kind'], refId: string): void {
   void chrome.runtime.sendMessage(msg).catch(() => undefined);
 }
 
+const isTime = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
+
 async function onNav(msg: Msg, sender: Sender): Promise<NavReply> {
   const action = msg.action as NavAction;
   if (!NAV_ACTIONS.includes(action) || (msg.lessonId !== undefined && typeof msg.lessonId !== 'string')) return bad('bad-payload');
@@ -134,6 +136,8 @@ async function onNav(msg: Msg, sender: Sender): Promise<NavReply> {
   const target = resolveNav(state, action, lessonId, today(), toLessonId);
   if (target.kind === 'none') return { ok: false, reason: target.reason };
   return withRegistry(async (reg) => {
+    // A little before the page stops waiting, so that the answer still reaches it.
+    if (isTime(msg.at) && Date.now() - msg.at > NAV_LIMIT_MS - 500) return { ok: false, reason: 'too-late' };
     if (target.kind === 'app') {
       await ensureApp(reg); // the focused app window covers the study window; it is left untouched
       return { ok: true, target: { kind: 'app' as const } };

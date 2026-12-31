@@ -25,12 +25,15 @@ import {
   type WatchMeta,
 } from './watch-tracker';
 import { onRouteChange } from './route';
+import { addLate, dropKept, keepHere, keptHere } from './kept';
 import { installTranscripts } from './transcripts';
 import { LessonOverlayController } from './overlay/controller';
 import { readState } from './overlay/context';
 
 const SAMPLE_MS = 1000;
 const FLUSH_MS = 10_000;
+/** With nothing new to save (paused, left open) it still says now and then that the lecture is open. */
+const QUIET_FLUSH_MS = 2 * 60_000;
 const RESOLVE_MS = 2000;
 const TAB_URL_RECHECK_MS = 15_000;
 const STATE_REFRESH_MS = 400;
@@ -71,16 +74,21 @@ let wasPaused: boolean | undefined;
 let stale: { lessonId: string; video: HTMLVideoElement; src: string; until: number } | null = null;
 const STALE_VIDEO_MS = 15_000;
 
-let storedMap: WatchMap = {};
+/** Every lecture's record as last read. Unset until it really was: writing over a list never seen would wipe it. */
+let storedMap: WatchMap | undefined;
+const saved = (lessonId: string | undefined): EchoWatchRecord | undefined => (lessonId ? storedMap?.[lessonId] : undefined);
+/** This page's last save, to know its change event by. */
+let ownSave: { lessonId: string; updatedAt: string } | undefined;
 /** lc:captures as last read. Unset until it really was: writing over a list never seen would wipe it. */
 let storedCaptures: { list: unknown } | undefined;
 let lastFlush = 0;
+/** What the last save held, to tell whether there is anything new. */
+let flushed = '';
+/** The <video> the last sample came from. Kept when it goes, so that the one taking its place is noticed. */
+let sampled: HTMLVideoElement | null = null;
+/** The overlay that was told Catch-up has been restarted under this page. */
+let toldCutOff: LessonOverlayController | null = null;
 let flushChain: Promise<void> = Promise.resolve();
-
-let sampleTimer: ReturnType<typeof setInterval> | undefined;
-let observer: MutationObserver | null = null;
-let stopped = false;
-let stopRoute: (() => void) | null = null;
 
 let overlay: LessonOverlayController | null = null;
 let overlayLesson: string | null = null;
@@ -225,6 +233,11 @@ async function loadStored(): Promise<void> {
     const got = await chrome.storage.local.get([STORAGE_KEYS.watch, STORAGE_KEYS.state, STORAGE_KEYS.captures]);
     storedCaptures = { list: got[STORAGE_KEYS.captures] };
     storedMap = (got[STORAGE_KEYS.watch] as WatchMap | undefined) ?? {};
+    const kept = keptHere();
+    if (kept.length) {
+      storedMap = kept.reduce((m, k) => addLate(m, k.rec), storedMap); // before the place to resume at is decided
+      addAndSave(kept.map((k) => k.rec), () => dropKept(kept));
+    }
     appState = readState(got[STORAGE_KEYS.state]) ?? appState;
     overlay?.refreshContext();
   } catch {
@@ -234,23 +247,55 @@ async function loadStored(): Promise<void> {
   }
 }
 
+async function readMap(): Promise<WatchMap> {
+  return ((await chrome.storage.local.get(STORAGE_KEYS.watch))[STORAGE_KEYS.watch] as WatchMap | undefined) ?? {};
+}
+
+/** Put records that never made it there, or were covered up, with the saved ones. */
+function addAndSave(records: EchoWatchRecord[], then?: () => void): void {
+  flushChain = flushChain
+    .then(async () => {
+      const next = records.reduce(addLate, await readMap());
+      await chrome.storage.local.set({ [STORAGE_KEYS.watch]: next });
+      storedMap = next;
+      then?.();
+    })
+    .catch(() => undefined);
+}
+
+/**
+ * Two lecture pages can save at the same moment: the later write then goes by a list read before the other one was in
+ * it. The change event of our own write still shows what it covered up, so put that back.
+ */
+function putBackCovered(before: WatchMap | undefined, now: WatchMap): void {
+  if (!before || !ownSave || now[ownSave.lessonId]?.updatedAt !== ownSave.updatedAt) return;
+  const lost = Object.entries(before).filter(([id, r]) => id !== ownSave!.lessonId && (r?.updatedAt ?? '') > (now[id]?.updatedAt ?? ''));
+  if (lost.length) addAndSave(lost.map(([, r]) => r));
+}
+
+/** Anything that is worth saving again. */
+const newsOf = (t: WatchTracker): string => [t.coveredSec, t.activeSec, t.positionSec, t.durationSec, t.lastSpeed].join();
+
 /** Read-modify-write with a fresh read; flushes from this frame are serialized. */
 function flush(): void {
   lastFlush = Date.now();
   const m = meta();
-  if (!m || !tracker || !tracker.hasData || !extensionAlive()) return;
+  if (!m || !tracker || !tracker.hasData) return;
+  flushed = newsOf(tracker);
+  const visit = visitId;
   const record = tracker.toRecord(m, Date.now());
+  if (!extensionAlive()) return keepHere(visit, record);
   flushChain = flushChain
     .then(async () => {
-      const got = await chrome.storage.local.get(STORAGE_KEYS.watch);
-      const map = (got[STORAGE_KEYS.watch] as WatchMap | undefined) ?? {};
+      const map = await readMap();
       const merged = mergeWatchRecords(map[m.lessonId], record, Date.now());
       const next = { ...map, [m.lessonId]: merged };
+      ownSave = { lessonId: m.lessonId, updatedAt: merged.updatedAt };
       await chrome.storage.local.set({ [STORAGE_KEYS.watch]: next });
       storedMap = next;
     })
     .catch(() => {
-      if (!extensionAlive()) stop();
+      if (!extensionAlive()) keepHere(visit, record);
     });
 }
 
@@ -261,9 +306,11 @@ function flush(): void {
 function flushNow(): void {
   lastFlush = Date.now();
   const m = meta();
-  if (!m || !tracker || !tracker.hasData || !extensionAlive()) return;
+  if (!m || !tracker || !tracker.hasData) return;
+  const record = tracker.toRecord(m, Date.now());
+  if (!storedMap || !extensionAlive()) return keepHere(visitId, record);
   try {
-    const merged = mergeWatchRecords(storedMap[m.lessonId], tracker.toRecord(m, Date.now()), Date.now());
+    const merged = mergeWatchRecords(storedMap[m.lessonId], record, Date.now());
     storedMap = { ...storedMap, [m.lessonId]: merged };
     void chrome.storage.local.set({ [STORAGE_KEYS.watch]: storedMap }).catch(() => undefined);
   } catch {
@@ -281,7 +328,7 @@ function addEvent(ev: WatchEvent, opts?: { coverage?: boolean }): void {
   tracker.addEvent(ev);
   if (opts?.coverage) tracker.markCoverageComplete();
   const m = meta();
-  if (m) currentView = mergeWatchRecords(storedMap[m.lessonId], tracker.toRecord(m, Date.now()), Date.now());
+  if (m) currentView = mergeWatchRecords(saved(m.lessonId), tracker.toRecord(m, Date.now()), Date.now());
   flush();
 }
 
@@ -290,7 +337,7 @@ function setEdges(edges: NonNullable<EchoWatchRecord['edges']>): void {
   if (!tracker) return;
   tracker.setEdges(edges);
   const m = meta();
-  if (m) currentView = mergeWatchRecords(storedMap[m.lessonId], tracker.toRecord(m, Date.now()), Date.now());
+  if (m) currentView = mergeWatchRecords(saved(m.lessonId), tracker.toRecord(m, Date.now()), Date.now());
   flush();
 }
 
@@ -310,10 +357,10 @@ function ensureOverlay(): void {
     send: (msg) => send(msg),
     assign: (url) => location.assign(url),
     setEdges,
-    storedEdges: () => (ctx ? storedMap[ctx.lessonId]?.edges : undefined),
+    storedEdges: () => saved(ctx?.lessonId)?.edges,
     storageReady: () => storageLoaded,
     storedCaptures: () => storedCaptures,
-    storedPositionSec: () => (ctx ? storedMap[ctx.lessonId]?.positionSec : undefined),
+    storedPositionSec: () => saved(ctx?.lessonId)?.positionSec,
   });
 }
 
@@ -329,13 +376,35 @@ function dropOverlay(): void {
 /* ------------------------------------------------------------------ */
 
 let trackerCount = 0;
+/** This tracker's name: unique, so that moving A -> B -> A in one page never reuses a session key. */
+let visitId = '';
 
 function startTracker(next: LessonCtx): void {
   if (overlayLesson !== next.lessonId) dropOverlay();
   ctx = next;
-  // Unique per tracker, so SPA navigation A -> B -> A never reuses a session key.
-  tracker = new WatchTracker({ sessionId: `${pageSessionId}${(trackerCount++).toString(36)}` });
+  visitId = `${pageSessionId}${(trackerCount++).toString(36)}`;
+  tracker = new WatchTracker({ sessionId: visitId });
   lastFlush = Date.now();
+  flushed = '';
+  follow(null);
+}
+
+/** Keep an eye on the video that is being sampled: the player can load it again, or put another in its place, and start at 0. */
+function follow(v: HTMLVideoElement | null): void {
+  if (v === sampled) return;
+  const swapped = !!sampled && !!v;
+  sampled?.removeEventListener('emptied', startedAgain);
+  sampled = v;
+  v?.addEventListener('emptied', startedAgain);
+  if (swapped) startedAgain();
+}
+
+function startedAgain(): void {
+  const { positionSec: sec, durationSec } = tracker ?? {};
+  // Moving on to another lecture empties the player too.
+  if (!tracker || sec === undefined || durationSec === undefined || (ctx?.fromOwnLocation && lessonIdFromUrl(location.href) !== ctx.lessonId)) return;
+  tracker.startedAgain();
+  overlay?.startedAgain(sec, durationSec);
 }
 
 /** The address no longer names the tracked lecture: save it and let go of it. */
@@ -348,6 +417,7 @@ function leaveLesson(): void {
   tracker = null;
   metaCache = null;
   wasPaused = undefined;
+  follow(null);
 }
 
 /** True while the player still holds the lecture that was just left. */
@@ -381,11 +451,10 @@ function checkLesson(now: number): void {
   resolving = true;
   void resolveLesson()
     .then((found) => {
-      if (stopped) return;
       if (found && found.lessonId !== ctx?.lessonId) {
         if (ctx) flush();
         startTracker(found);
-      } else if (!found && ctx && !ctx.fromOwnLocation) {
+      } else if (!found && ctx && !ctx.fromOwnLocation && extensionAlive()) {
         flush();
         ctx = null;
         tracker = null;
@@ -399,6 +468,7 @@ function checkLesson(now: number): void {
 /** Feed the tracker one sample of the current video; returns whether it is paused. */
 function sampleVideo(now: number): boolean {
   if (!tracker || !video) return true;
+  follow(video);
   const paused = video.paused || video.ended;
   tracker.sample(
     {
@@ -409,17 +479,12 @@ function sampleVideo(now: number): boolean {
       playbackRate: video.playbackRate,
       visible: document.visibilityState === 'visible',
     },
-    sanitizeIntervals(ctx ? storedMap[ctx.lessonId]?.intervals : undefined),
+    sanitizeIntervals(saved(ctx?.lessonId)?.intervals),
   );
   return paused;
 }
 
 function tick(): void {
-  if (stopped) return;
-  if (!extensionAlive()) {
-    stop();
-    return;
-  }
   const now = Date.now();
 
   if (videoDirty || !video || !video.isConnected || now - lastResolve >= RESOLVE_MS) {
@@ -441,16 +506,22 @@ function tick(): void {
   wasPaused = sampleVideo(now);
 
   const m = meta();
-  currentView = m ? mergeWatchRecords(storedMap[m.lessonId], tracker.toRecord(m, now), now) : null;
+  currentView = m ? mergeWatchRecords(saved(m.lessonId), tracker.toRecord(m, now), now) : null;
+  // Before anything on screen, so that whatever goes wrong there cannot stop the saving. (abs: the clock can be set back.)
+  if (Math.abs(now - lastFlush) >= (newsOf(tracker) === flushed ? QUIET_FLUSH_MS : FLUSH_MS)) flush();
   ensureOverlay();
+  if (overlay && toldCutOff !== overlay && !extensionAlive()) (toldCutOff = overlay).cutOff();
   overlay?.tick(now);
-  if (now - lastFlush >= FLUSH_MS) flush();
 }
 
 function onStorageChanged(changes: Record<string, chrome.storage.StorageChange>, area: string): void {
   if (area !== 'local') return;
   if (changes[STORAGE_KEYS.captures]) storedCaptures = { list: changes[STORAGE_KEYS.captures].newValue };
-  if (changes[STORAGE_KEYS.watch]) storedMap = (changes[STORAGE_KEYS.watch].newValue as WatchMap | undefined) ?? {};
+  if (changes[STORAGE_KEYS.watch]) {
+    const { oldValue, newValue } = changes[STORAGE_KEYS.watch] as { oldValue?: WatchMap; newValue?: WatchMap };
+    storedMap = newValue ?? {};
+    putBackCovered(oldValue, storedMap);
+  }
   if (changes[STORAGE_KEYS.state]) {
     const raw = changes[STORAGE_KEYS.state].newValue;
     // The app writes lc:state on every edit; parse at most every STATE_REFRESH_MS.
@@ -505,23 +576,6 @@ function onMutations(records: MutationRecord[]): void {
   }
 }
 
-function stop(): void {
-  if (stopped) return;
-  stopped = true;
-  if (sampleTimer !== undefined) clearInterval(sampleTimer);
-  stopRoute?.();
-  observer?.disconnect();
-  document.removeEventListener('visibilitychange', onVisibility);
-  window.removeEventListener('pagehide', onPageHide);
-  clearTimeout(stateTimer);
-  try {
-    chrome.storage.onChanged.removeListener(onStorageChanged);
-  } catch {
-    /* ignore */
-  }
-  dropOverlay();
-}
-
 function init(): void {
   if (window.__lcLessonTracker) return;
   window.__lcLessonTracker = true;
@@ -532,15 +586,14 @@ function init(): void {
   } catch {
     return;
   }
-  observer = new MutationObserver(onMutations);
-  observer.observe(document.documentElement, { childList: true, subtree: true });
+  new MutationObserver(onMutations).observe(document.documentElement, { childList: true, subtree: true });
   document.addEventListener('visibilitychange', onVisibility);
   window.addEventListener('pagehide', onPageHide);
-  sampleTimer = setInterval(tick, SAMPLE_MS);
+  setInterval(tick, SAMPLE_MS);
   // SPA navigation: the script may have first loaded on a section page, and the
   // video can vanish before tick() sees the new URL, so reset on every route change.
   let lastLesson: string | undefined;
-  stopRoute = onRouteChange((route) => {
+  onRouteChange((route) => {
     const lessonId = route.kind === 'lesson' ? route.lessonId : undefined;
     if (lessonId !== lastLesson) {
       if (ctx?.fromOwnLocation && ctx.lessonId !== lessonId) {

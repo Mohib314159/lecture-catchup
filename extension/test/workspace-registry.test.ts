@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { emptyRegistry, forgetTab, forgetWindow, ownedTabIds, parseRegistry, reconcile, sameRegistry, type Snapshot } from '../src/background/registry';
+import { emptyRegistry, forgetTab, forgetWindow, ownedTabIds, parseRegistry, reconcile, sameRegistry, withNewTabIds, type Snapshot } from '../src/background/registry';
 import type { WorkspaceRegistry } from '../../core/src/messages';
 
 const APP = 'chrome-extension://abcdefghijklmnopabcdefghijklmnop/app/index.html';
@@ -101,6 +101,19 @@ describe('registry reconcile', () => {
     expect(r.tabs.moodle).toBeUndefined();
     expect(r.tabs.echo).toBeUndefined();
     expect(r.tabs.chatgpt).toBeDefined();
+  });
+});
+
+describe('tabs the browser put to rest (they come back with another number)', () => {
+  it('are still ours, so nothing is opened twice or left behind', () => {
+    const s = snap();
+    const was = new Map([[20, 21], [30, 301], [301, 302], [90, 91]]); // the lecture, Moodle twice, and one of the user's own
+    s.tabs = s.tabs.map((t) => ({ ...t, id: t.id === 30 ? 302 : (was.get(t.id) ?? t.id) }));
+    const r = reconcile(withNewTabIds(full(), was), s, APP);
+    expect(r.study).toEqual({ windowId: 2, tabId: 21, lectureId: 'l1' });
+    expect(r.helper?.windowId).toBe(3);
+    expect(r.tabs.moodle).toEqual({ windowId: 3, tabId: 302 });
+    expect(ownedTabIds(r).has(91)).toBe(false);
   });
 });
 
