@@ -57,7 +57,7 @@ export function verdict(c: Cooked): string {
   if (!now.fits) out.push(now.spare !== null && now.spare < 0 ? `At this rate you finish ${plural(-now.spare, 'day')} after ${by}.` : `At this rate it does not finish by ${by}.`);
   else out.push(now.spare ? `It all fits by ${by}, with ${plural(now.spare, 'day')} spare.` : `It all fits by ${by}, just.`);
   if (now.missed) out[0] = now.fits ? `It all fits by ${by}, but ${now.missed === 1 ? 'one deadline is' : `${now.missed} deadlines are`} missed on the way.` : `${out[0].slice(0, -1)}, and ${now.missed === 1 ? 'one deadline is' : `${now.missed} deadlines are`} missed.`;
-  if (good.length && (!now.fits || now.missed)) out.push(good.length === 1 ? (good[0].id === 'later' ? 'Only a later date fixes it.' : 'One change fixes it.') : `Any of ${good.length} changes fixes it.`);
+  if (good.length && (!now.fits || now.missed)) out.push(good.length === 1 ? (good[0].id === 'later' ? 'Only a later date fixes it.' : 'One change fixes it.') : `${good.length === 2 ? 'Either' : 'Any'} of these ${good.length} changes fixes it.`);
   return out.join(' ');
 }
 

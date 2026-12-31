@@ -57,6 +57,15 @@ describe("the I'm cooked page", () => {
     expect(screen.getByText(/Nothing has been read or added yet/)).toBeTruthy();
   });
 
+  it('counts the changes that fix it the way a person would', () => {
+    const c = cookedOf(few(demoState(T)), T, buildPlan(few(demoState(T)), T));
+    const works = { ...c.ways[0], id: 'more' as const, fits: true, missed: 0 };
+    const said = (n: number) => verdict({ ...c, ways: Array.from({ length: n }, () => works) });
+    expect(said(1)).toMatch(/ One change fixes it\.$/);
+    expect(said(2)).toMatch(/ Either of these 2 changes fixes it\.$/);
+    expect(said(3)).toMatch(/ Any of these 3 changes fixes it\.$/);
+  });
+
   it('never promises a fix for a deadline that no change saves', () => {
     const s = few(demoState(T));
     const last = s.modules[4].id;
