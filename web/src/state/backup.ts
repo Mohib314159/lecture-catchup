@@ -184,12 +184,24 @@ export function startBackupEffects(): () => void {
   };
 }
 
+/** Delete one automatic backup. It can be put straight back: it may be the only copy of something. */
 export async function deleteBackup(id: string): Promise<void> {
   await serial(async () => {
     const list = await readList();
+    const gone = list.find((b) => b.id === id);
     await writeList(list.filter((b) => b.id !== id));
     emit();
+    if (gone) toast('Backup deleted.', { label: 'Undo', run: () => void putBack(gone) }, 10_000);
   });
+}
+
+async function putBack(entry: BackupEntry): Promise<void> {
+  await serial(async () => {
+    const list = await readList();
+    if (list.some((b) => b.id === entry.id)) return;
+    await writeList([...list, entry].sort((a, b) => b.at.localeCompare(a.at)));
+    emit();
+  }).catch(() => toast('That backup could not be put back.'));
 }
 
 /** Replace the current data with a backup. The current data is backed up first. */

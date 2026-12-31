@@ -14,6 +14,8 @@ vi.mock('./store', () => ({
   actions: { importJSON: (j: string) => importJSON(j) },
 }));
 
+vi.mock('../lib/toast', () => ({ toast: vi.fn() }));
+import { toast } from '../lib/toast';
 import { backupNow, deleteBackup, restoreBackup, startBackupEffects, withBackup, BACKUP_INTERVAL_MS } from './backup';
 
 const read = () => JSON.parse(localStorage.getItem(STORAGE_KEYS.backups) ?? '[]') as { reason: string; state: AppState; bytes: number }[];
@@ -138,6 +140,15 @@ describe('restoreBackup', () => {
     const id = (read()[0] as unknown as { id: string }).id;
     await deleteBackup(id);
     expect(read()).toHaveLength(0);
+  });
+  it('a deleted backup can be put straight back', async () => {
+    await backupNow('manual');
+    const before = read();
+    await deleteBackup((before[0] as unknown as { id: string }).id);
+    const t = vi.mocked(toast).mock.calls.at(-1);
+    expect(t?.[1]?.label).toBe('Undo');
+    t![1]!.run();
+    await vi.waitFor(() => expect(read()).toEqual(before));
   });
 });
 
