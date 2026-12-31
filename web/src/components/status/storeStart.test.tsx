@@ -8,6 +8,7 @@ vi.mock('@core', async (orig) => ({ ...(await orig<object>()), STORE_EDITION: tr
 
 import { actions, getState } from '../../state/store';
 import { STOPS } from '../tour/steps';
+import DiagnosticsSection from '../../views/settings/sections/DiagnosticsSection';
 import SitesSection from '../../views/settings/sections/SitesSection';
 import CalendarSection from '../../views/settings/sections/CalendarSection';
 import { storeLine } from '../../views/backlog/EchoHistorySummary';
@@ -65,6 +66,12 @@ describe('words for the store copy', () => {
   it('Settings has a place to connect a site later', () => {
     const v = show(<SitesSection />);
     expect([...document.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Connect Echo360', 'Connect Moodle']);
+    v.close();
+  });
+  it('Diagnostics does not ask for a sync of a site that is not connected', () => {
+    const v = show(<DiagnosticsSection />);
+    expect(v.text()).toContain('No site connected');
+    expect(v.text()).not.toMatch(/Press Sync now|Not synced/);
     v.close();
   });
   it('a calendar can come from any university', () => {

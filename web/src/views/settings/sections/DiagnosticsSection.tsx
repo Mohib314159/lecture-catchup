@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react';
 import { STORAGE_KEYS } from '@core/types';
 import type { SyncStatus } from '@core/types';
 import { combineStatus, describeSource, isStale, type SourceKey } from '@core/syncstate';
+import { STORE_EDITION } from '@core';
 import { isExtension } from '../../../state/store';
+import { useSiteAccess } from '../../../state/siteAccess';
 import {
   captureError, clearErrors, downloadDiagnostics, getRecentErrors, getStorageUsage, subscribeErrors,
   type CapturedError, type StorageUsage,
@@ -44,6 +46,9 @@ const mb = (n?: number) => (n === undefined ? 'unknown' : n < 1024 * 1024 ? `${M
 
 export default function DiagnosticsSection() {
   const online = useOnline();
+  const site = useSiteAccess();
+  const connected = (k: SourceKey) => !STORE_EDITION || (k === 'echo' ? site.echo : site.moodle);
+  const none = SOURCES.every((k) => !connected(k));
   const status = useSyncStatus();
   const [errors, setErrors] = useState<CapturedError[]>(() => getRecentErrors());
   const [usage, setUsage] = useState<StorageUsage>({});
@@ -69,8 +74,8 @@ export default function DiagnosticsSection() {
       <div>
         <div className="label mb-2">Overall</div>
         <div className="flex items-center gap-2 text-sm">
-          <span className={`font-medium ${TONE[overall.state]}`}>{WORD[overall.state]}</span>
-          <span className="text-ink-2">{overall.message}</span>
+          {!none && <span className={`font-medium ${TONE[overall.state]}`}>{WORD[overall.state]}</span>}
+          <span className="text-ink-2">{none ? 'No site connected, so nothing needs to sync.' : overall.message}</span>
         </div>
       </div>
 
@@ -78,18 +83,19 @@ export default function DiagnosticsSection() {
         {SOURCES.map((k) => {
           const s = status[k];
           const d = describeSource(k, s);
+          const on = connected(k);
           const stale = s?.state === 'ok' && isStale({ lastOkAt: s.at ? Date.parse(s.at) : undefined }, now);
           return (
             <div key={k} className="flex items-start justify-between gap-4">
               <div className="min-w-0">
                 <div className="text-sm text-ink">{d.label}</div>
-                <div className="text-xs text-ink-3 mt-0.5 max-w-md">{d.message}</div>
+                <div className="text-xs text-ink-3 mt-0.5 max-w-md">{on ? d.message : k === 'library' ? 'PDFs are read from Moodle, which is not connected. You can still import your own.' : 'Not connected. You can connect it under Your uni, at the top.'}</div>
                 {d.hint && (s?.state === 'error' || s?.state === 'signed-out' || s?.state === 'offline') && (
                   <div className="text-xs text-ink-2 mt-0.5 max-w-md">{d.hint}</div>
                 )}
                 {stale && <div className="text-xs text-warn mt-0.5">Last sync was over a day ago.</div>}
               </div>
-              <span className={`pill shrink-0 ${TONE[d.state]}`}>{WORD[d.state]}</span>
+              <span className={`pill shrink-0 ${TONE[d.state]}`}>{on ? WORD[d.state] : 'Not connected'}</span>
             </div>
           );
         })}
