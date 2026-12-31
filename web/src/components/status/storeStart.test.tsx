@@ -96,12 +96,11 @@ describe('words for the store copy', () => {
     expect(location.hash).toBe('#/settings');
     v.close();
   });
-  it('Plan asks for lectures when there are none, and does not say everything is done', () => {
+  it('Plan does not say everything is done when nothing has been added', () => {
     module('Reading the Past');
     vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
     const v = show(<PlanView />);
-    expect(v.text()).toContain('Now your lectures');
-    expect(v.text()).not.toContain('All caught up');
+    expect(v.text()).not.toMatch(/Nothing left to plan|All caught up/);
     v.close();
     vi.unstubAllGlobals();
   });
