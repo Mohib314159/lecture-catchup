@@ -94,7 +94,7 @@ export default function InsightsView() {
 
       <div className="grid gap-6 xl:grid-cols-12 [&>div>.card]:h-full">
         <div className="min-w-0 xl:col-span-7">
-          <MonthHeatmap state={state} today={today} planDays={plan.days} />
+          <MonthHeatmap key={today} state={state} today={today} planDays={plan.days} />
         </div>
         <div className="min-w-0 xl:col-span-5">
           <VelocityChart rows={vrows} />

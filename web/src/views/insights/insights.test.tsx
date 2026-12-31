@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** Insights: what it compares with, and time logged for a module that is gone. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render } from '@testing-library/react';
+import { act, cleanup, render } from '@testing-library/react';
 import { demoState } from '@core/demo';
 import { mutate } from '../../state/store';
 import { DailyBars } from './DailyBars';
@@ -33,6 +33,18 @@ describe('insights', () => {
     };
     expect(at('2027-01-01')).toBe('vs by Fri last week');
     expect(at('2027-01-03')).toBe('vs last week');
+  });
+
+  it('left open over New Year, the calendar turns the page', () => {
+    vi.useRealTimers();
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-31T23:50:00'));
+    mutate(() => demoState('2026-12-31'));
+    const { container } = render(<InsightsView />);
+    expect(text(container)).toContain('December 2026');
+    vi.setSystemTime(new Date('2027-01-01T00:05:00'));
+    act(() => void vi.advanceTimersByTime(21_000));
+    expect(text(container)).toContain('January 2027');
   });
 
   it('time logged for a removed module is still in the bars, so they add up to the total', () => {

@@ -30,6 +30,7 @@ export function FixCallout({ plan, fixes, onApplyMoreTime, onApplyTarget, onOpen
       <div className="mt-3 grid gap-px overflow-hidden rounded-b-lg border-t border-line bg-line sm:grid-cols-2">
         {moreTime && (
           <FixOption
+            alone={!moveTarget}
             title={`Add ${formatMin(moreTime.extraMin)} a day`}
             body={`${moreTime.weekly.every((m) => m === moreTime.extraMin) ? 'Every day' : 'On the days you already study'}${moreTime.lectureBand ? ', with wider daily bands' : ''}. Finish ${moreTime.finishDate ? formatDate(moreTime.finishDate, 'short') : 'on time'}.`}
             onApply={onApplyMoreTime}
@@ -37,6 +38,7 @@ export function FixCallout({ plan, fixes, onApplyMoreTime, onApplyTarget, onOpen
         )}
         {moveTarget && (
           <FixOption
+            alone={!moreTime}
             title={`Move target to ${formatDate(moveTarget.targetDate, 'short')}`}
             body={`${formatWeeks(moveTarget.targetWeeks)} from the start, same hours as now.`}
             onApply={onApplyTarget}
@@ -57,9 +59,9 @@ export function FixCallout({ plan, fixes, onApplyMoreTime, onApplyTarget, onOpen
   );
 }
 
-function FixOption({ title, body, onApply }: { title: string; body: string; onApply: () => void }) {
+function FixOption({ title, body, alone, onApply }: { title: string; body: string; alone: boolean; onApply: () => void }) {
   return (
-    <div className="flex items-center justify-between gap-4 bg-surface px-5 py-3">
+    <div className={`flex items-center justify-between gap-4 bg-surface px-5 py-3 ${alone ? 'sm:col-span-2' : ''}`}>
       <div className="min-w-0">
         <div className="num text-sm font-medium text-ink">{title}</div>
         <div className="mt-0.5 text-xs text-ink-3">{body}</div>
