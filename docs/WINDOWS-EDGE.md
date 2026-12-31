@@ -8,7 +8,7 @@ Plain steps. You do not need to know how to code.
 2. Right-click it, choose Extract All, and pick a folder you will keep, for example `C:\Catch-up`. Do not move or delete it later: Catch-up runs from there.
 3. In Edge open `edge://extensions` and turn on Developer mode (left side or bottom).
 4. Click Load unpacked and choose the folder that has `manifest.json` in it.
-5. Click the puzzle-piece icon, pin Catch-up, click it, then Open Catch-up.
+5. Catch-up opens by itself. Click the puzzle-piece icon and pin it: its icon has an Open Catch-up button for next time.
 
 This copy is updated by hand (see "Update by hand" below).
 
@@ -31,7 +31,7 @@ npm run build
 4. In Edge open `edge://extensions`.
 5. Turn on Developer mode (left side or bottom).
 6. Click Load unpacked and choose `C:\catch-up\extension\dist`.
-7. Click the puzzle-piece icon, pin Catch-up, click it, then Open Catch-up.
+7. Catch-up opens by itself. Click the puzzle-piece icon and pin it: its icon has an Open Catch-up button for next time.
 
 ## Automatic updates
 

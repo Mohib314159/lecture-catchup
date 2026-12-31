@@ -81,7 +81,7 @@ The extension includes the dashboard and opens in its own app window; a separate
 2. Right-click it, choose **Extract All**, and pick a folder you will keep, such as `C:\Catch-up`. Catch-up runs from there, so do not move or delete it later.
 3. Open `edge://extensions` in Edge (or `chrome://extensions` in Chrome).
 4. Turn on **Developer mode**, press **Load unpacked** and choose the folder that has `manifest.json` in it.
-5. Press the puzzle piece in the toolbar, pin Catch-up, then press its icon and **Open Catch-up**.
+5. Catch-up opens by itself. To have it to hand next time, press the puzzle piece in the toolbar and pin it: its icon has an **Open Catch-up** button.
 
 **Option B: build from source**
 
