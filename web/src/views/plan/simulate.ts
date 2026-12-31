@@ -202,7 +202,7 @@ export function computeFixes(state: AppState, today: ISODate, plan: Plan): Fixes
   for (const widenBands of [false, true]) {
     for (let x = start, n = 0; x <= start + 360 && n < 14; x += x < start + 60 ? 15 : 30, n++) {
       const w = addToWorkingDays(weekly, x);
-      const opts: PlanOptions = { weeklyOverride: w, maxDays: 200 };
+      const opts: PlanOptions = { weeklyOverride: w };
       let lectureBand: [number, number] | undefined;
       let sheetBand: [number, number] | undefined;
       if (widenBands) {
@@ -226,7 +226,7 @@ export function computeFixes(state: AppState, today: ISODate, plan: Plan): Fixes
     for (let extra = 0; extra <= 21; extra++) {
       const days = base + extra;
       const weeks = days / 7;
-      const p = buildPlan(state, today, { settingsOverride: { targetWeeks: weeks }, maxDays: 200 });
+      const p = buildPlan(state, today, { settingsOverride: { targetWeeks: weeks } });
       if (p.feasible) {
         moveTarget = { targetWeeks: weeks, targetDate: targetDateOf(settings.startDate, weeks) };
         break;
