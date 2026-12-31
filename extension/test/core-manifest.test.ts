@@ -48,10 +48,11 @@ describe('extension manifest', () => {
 
   it('carries the licence of every part of PDF.js that has its own', () => {
     const pdfjs = join(root, '../web/node_modules/pdfjs-dist');
-    const ours = readdirSync(join(dist, 'LICENSES')).map((f) => readFileSync(join(dist, 'LICENSES', f), 'utf8')).join('\n');
+    const text = (...at: string[]) => readFileSync(join(...at), 'utf8').replace(/\r\n/g, '\n'); // on Windows git checks ours out with CRLF
+    const ours = readdirSync(join(dist, 'LICENSES')).map((f) => text(dist, 'LICENSES', f)).join('\n');
     const wasm = readdirSync(join(pdfjs, 'wasm')).filter((f) => /^LICENSE_(?!.*QUICKJS)/.test(f)).map((f) => join('wasm', f)); // QuickJS is left out of the build
     expect(wasm.length).toBeGreaterThan(3);
-    for (const f of [...wasm, 'iccs/LICENSE', 'LICENSE']) expect(ours.includes(readFileSync(join(pdfjs, f), 'utf8').trim()), f).toBe(true);
+    for (const f of [...wasm, 'iccs/LICENSE', 'LICENSE']) expect(ours.includes(text(pdfjs, f).trim()), f).toBe(true);
   });
 
   it('includes the licence and no promo links in built speed code', () => {
