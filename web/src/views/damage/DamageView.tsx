@@ -35,7 +35,7 @@ interface Line {
 export function linesOf(d: Damage, spare: string): Line[] {
   const lines: Line[] = [];
   if (d.lectures > 0) lines.push({ label: 'Recordings left', value: hours(d.recordingMin), note: 'At normal speed, straight through, no pausing.' });
-  const extra = d.lectures > 0 ? `At your speeds, with pausing and notes${d.sheets ? `, and ${hours(d.sheetStudyMin)} of it on problem sheets` : ''}. An estimate.` : 'What the problem sheets usually take. An estimate.';
+  const extra = d.lectures > 0 ? `At your speeds, with pausing and notes${d.sheets ? `, and ${hours(d.sheetStudyMin)} of it on ${d.sheetWord}s` : ''}. An estimate.` : `What the ${d.sheetWord}s usually take. An estimate.`;
   lines.push({ label: 'What it really takes', value: hours(d.studyMin), note: extra });
   lines.push({
     label: 'Caught up',
@@ -149,14 +149,14 @@ export default function DamageView() {
         state: 'caught-up',
         place: 'Damage report',
         title: 'No damage',
-        detail: d.progress.empty ? 'Nothing has been read or added yet, so there is nothing to count.' : 'Every lecture and problem sheet is done.',
+        detail: d.progress.empty ? 'Nothing has been read or added yet, so there is nothing to count.' : 'Every lecture and sheet is done.',
         links,
       }
     : {
         state: 'next',
         place: 'Damage report',
-        title: d.lectures ? `${plural(d.lectures, 'lecture')} behind` : `${plural(d.sheets, 'problem sheet')} left`,
-        detail: d.lectures ? (d.sheets ? `And ${plural(d.sheets, 'problem sheet')}.` : 'And no problem sheets.') : 'No lectures behind.',
+        title: d.lectures ? `${plural(d.lectures, 'lecture')} behind` : `${plural(d.sheets, d.sheetWord === 'problem sheet' ? d.sheetWord : 'task')} left`,
+        detail: d.lectures ? (d.sheets ? `And ${plural(d.sheets, d.sheetWord)}.` : 'And no problem sheets.') : 'No lectures behind.',
         primary: { label: 'See the plan', run: () => navigate('plan') },
         links,
       };

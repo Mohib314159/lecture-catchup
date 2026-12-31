@@ -28,6 +28,13 @@ const cases: [string, AppState][] = [
 ];
 
 describe('the damage report says what the other pages say', () => {
+  it('does not call an essay a problem sheet', () => {
+    const demo = demoState(T);
+    expect(damageOf(demo, buildPlan(demo, T)).sheetWord).toBe('problem sheet');
+    const typed = { ...demo, modules: demo.modules.map((m) => ({ ...m, moodleCourseId: undefined })), sheets: demo.sheets.map((x) => ({ ...x, title: 'Essay on Keynes' })) };
+    expect(damageOf(typed, buildPlan(typed, T)).sheetWord).toBe('other task');
+  });
+
   it.each(cases)('%s', (_, state) => {
     const plan = buildPlan(state, T);
     const progress = computeProgress(state, plan);

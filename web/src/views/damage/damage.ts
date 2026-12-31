@@ -4,6 +4,7 @@
  */
 import { lectureRemainingMin, pendingHistory, type AppState, type ISODate, type Plan } from '@core';
 import { computeProgress, type OverallProgress } from '../../lib/progress';
+import { isProblemSheet } from '../../lib/sheetWord';
 import type { Extras } from '../../share/PictureMaker';
 import type { DamageFacts } from '../../share/types';
 import { dayMonth } from '../../share/words';
@@ -12,6 +13,8 @@ export interface Damage {
   progress: OverallProgress;
   lectures: number;
   sheets: number;
+  /** What to call one of them: essays and reading are in the same list. */
+  sheetWord: 'problem sheet' | 'other task';
   /** What is left of the recordings themselves, at normal speed and nothing else. */
   recordingMin: number;
   /** Real study time: your speeds, pausing, notes, sheets and your own pace. */
@@ -39,6 +42,7 @@ export function damageOf(state: AppState, plan: Plan): Damage {
     progress,
     lectures: progress.lecturesLeft,
     sheets: progress.sheetsLeft,
+    sheetWord: state.sheets.every((s) => s.done || !modules.has(s.moduleId) || isProblemSheet(s.title, modules.get(s.moduleId))) ? 'problem sheet' : 'other task',
     recordingMin,
     studyMin: progress.planLeftMin,
     lectureStudyMin: plan.totals.remainingLectureMin,

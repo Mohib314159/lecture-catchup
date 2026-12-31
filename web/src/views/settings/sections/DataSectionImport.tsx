@@ -168,7 +168,7 @@ export function ImportModal({ name, parsed, archive, onClose }: OpenedBackup & {
         </p>
       )}
       {same ? (
-        <p className="mb-4 text-sm text-good">This file matches your current data.{filesToAdd ? ' Only its files are not all in Library.' : ' Nothing would change.'}</p>
+        <p className="mb-4 text-sm text-good">{filesToAdd ? 'This file matches your current data, but some of the PDFs in it are not in your Library.' : 'This file matches your current data. Nothing would change.'}</p>
       ) : (
         <>
           <div className="mb-3">

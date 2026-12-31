@@ -191,6 +191,7 @@ function BandRow({ label, band, changed, onChange }: { label: string; band: [num
           format={formatMin}
           changed={changed}
           width={58}
+          className="[&_button]:w-6"
         />
         <span className="text-ink-4">–</span>
         <Stepper
@@ -203,6 +204,7 @@ function BandRow({ label, band, changed, onChange }: { label: string; band: [num
           format={formatMin}
           changed={changed}
           width={58}
+          className="[&_button]:w-6"
         />
       </div>
     </div>
