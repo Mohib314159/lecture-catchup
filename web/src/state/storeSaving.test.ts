@@ -142,6 +142,27 @@ describe('two windows', () => {
   });
 });
 
+describe('a laptop clock that was wrong', () => {
+  it('put right with two windows open, what is done in one still reaches the other', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime('2027-01-03T10:00:00Z'); // three days ahead
+    const c = fakeChrome({ [KEY]: saved('first', '2026-12-30T10:00:00Z') });
+    const a = await openWindow();
+    const b = await openWindow();
+    await settle();
+    a.mutate((s) => ({ ...s, modules: [...s.modules, mod('ahead')] }));
+    await settle();
+    expect(names(b.getState())).toEqual(['first', 'ahead']);
+    vi.setSystemTime('2026-12-31T10:00:00Z');
+    a.mutate((s) => ({ ...s, modules: [...s.modules, mod('right')] }));
+    await settle();
+    expect(names(b.getState())).toEqual(['first', 'ahead', 'right']);
+    b.mutate((s) => ({ ...s, modules: [...s.modules, mod('other')] }));
+    await settle();
+    expect(names(c.data[KEY] as AppState)).toEqual(['first', 'ahead', 'right', 'other']);
+  });
+});
+
 describe('a full disk', () => {
   /** The notice that saving failed, as a component would read it. */
   const failedIn = async () => {

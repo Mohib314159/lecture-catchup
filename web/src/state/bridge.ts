@@ -89,12 +89,15 @@ export function openMoodleSync(): void {
   post({ type: 'open-moodle-sync' });
 }
 
-/** True if `incoming` is strictly newer than `local` (missing local counts as older). */
+/**
+ * True if `incoming` is strictly newer than `local` (missing local counts as older). A local date that has not come
+ * yet was written while the clock was ahead, so anything dated since it was put right is newer.
+ */
 export function isNewer(incoming?: string, local?: string): boolean {
   const a = incoming ? Date.parse(incoming) : NaN;
   if (Number.isNaN(a)) return false;
   const b = local ? Date.parse(local) : NaN;
-  return Number.isNaN(b) || a > b;
+  return Number.isNaN(b) || a > b || (b > Date.now() && a <= Date.now());
 }
 
 export function getBridgeStatus(): BridgeStatus {
