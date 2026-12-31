@@ -4,6 +4,7 @@ import { formatDate, formatHours, formatLeft, formatMin, pct } from '../../lib/f
 import { planStatus, type OverallProgress as Progress, type PlanStatus } from '../../lib/progress';
 import { ui, useOpenPanel } from '../../lib/ui';
 import { navigate } from '../../router';
+import { plural } from '../../share/words';
 import { Modal, ModuleDot, ProgressBar, hue, tint } from '../ui';
 
 const TONE: Record<PlanStatus['tone'], string> = {
@@ -134,7 +135,7 @@ export function ProgressBreakdown({ progress, plan }: { progress: Progress; plan
           <div className="label">Left</div>
           <div className="num mt-1.5 text-2xl font-semibold text-ink sm:text-3xl">{formatLeft(progress.planLeftMin)}</div>
           <div className="num mt-0.5 text-sm text-ink-3">
-            {progress.lecturesLeft} lectures<span className="hidden sm:inline"> · {progress.sheetsLeft} sheets</span>
+            {plural(progress.lecturesLeft, 'lecture')}<span className="hidden sm:inline"> · {plural(progress.sheetsLeft, 'sheet')}</span>
           </div>
         </div>
         <div>
@@ -197,11 +198,11 @@ export function ProgressBreakdown({ progress, plan }: { progress: Progress; plan
                 <ProgressBar value={m.doneFraction} color={m.color} height={4} className="mt-2" label={`${m.name} progress`} />
                 <div className="num mt-1.5 text-xs text-ink-3 sm:hidden">
                   {done ? 'Done' : f?.finishDate ? `Finish ${formatDate(f.finishDate, 'short')}` : ''}
-                  {m.sheetsLeft > 0 && `${f?.finishDate ? ' · ' : ''}${m.sheetsLeft} sheets left`}
+                  {m.sheetsLeft > 0 && `${f?.finishDate ? ' · ' : ''}${plural(m.sheetsLeft, 'sheet')} left`}
                 </div>
                 {m.sheetsLeft > 0 && (
                   <div className="num mt-1.5 hidden text-xs text-ink-3 sm:block">
-                    {m.sheetsLeft} of {m.totalSheets} sheets left
+                    {m.sheetsLeft} of {plural(m.totalSheets, 'sheet')} left
                   </div>
                 )}
               </div>

@@ -1,5 +1,6 @@
 import { Keyboard, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { navigate, type Route } from '../../router';
+import { plural } from '../../share/words';
 import { isExtension, useExtensionData } from '../../state/store';
 import { ui, useSidebarCollapsed } from '../../lib/ui';
 import type { OverallProgress } from '../../lib/progress';
@@ -83,8 +84,8 @@ export function Sidebar({ route, progress }: { route: Route; progress: OverallPr
                   className={`flex items-center rounded text-left text-sm text-ink-2 transition-colors duration-150 hover:bg-ink/[0.04] hover:text-ink ${
                     rail ? 'h-9 w-10 justify-center' : 'h-9 w-full gap-3 px-3'
                   }`}
-                  title={`${m.name}: ${m.lecturesLeft} lectures left`}
-                  aria-label={`${m.name}: ${m.lecturesLeft} lectures left`}
+                  title={`${m.name}: ${plural(m.lecturesLeft, 'lecture')} left`}
+                  aria-label={`${m.name}: ${plural(m.lecturesLeft, 'lecture')} left`}
                 >
                   <ModuleDot color={m.color} />
                   {!rail && (

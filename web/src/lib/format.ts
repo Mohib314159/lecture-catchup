@@ -28,13 +28,14 @@ export function formatHours(min: number): string {
 }
 
 function parse(iso: string): Date {
+  if (iso.length > 10) return new Date(iso);
   const [y, m, d] = iso.slice(0, 10).split('-').map(Number);
   return new Date(y, (m || 1) - 1, d || 1);
 }
 
 /**
  * short 'Mon 21 Dec' · long 'Monday 21 December' · weekday 'Mon' · day '21'.
- * Accepts 'YYYY-MM-DD' or a full ISO timestamp (date part is used, local time).
+ * Accepts 'YYYY-MM-DD' or a full ISO timestamp (the day it was here).
  */
 export function formatDate(iso: string, style: 'short' | 'long' | 'weekday' | 'day' = 'short'): string {
   if (!iso) return '';
@@ -65,10 +66,10 @@ export function relativeDay(iso: string, today: string): string {
   return formatDate(iso, 'short');
 }
 
-/** 0.623 -> '62%'. Clamped to 0..100. */
+/** 0.623 -> '62%'. Clamped to 0..100, and never 100% while some of it is left. */
 export function pct(x: number): string {
   if (!Number.isFinite(x)) return '0%';
-  return `${Math.round(Math.min(1, Math.max(0, x)) * 100)}%`;
+  return `${x < 1 - 1e-6 ? Math.min(99, Math.round(Math.max(0, x) * 100)) : 100}%`;
 }
 
 /** 754 seconds -> '12:34', 3754 -> '1:02:34'. */

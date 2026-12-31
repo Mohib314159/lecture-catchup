@@ -132,7 +132,7 @@ export default function DamageView() {
     const f = comebackFacts(back);
     return (
       <Maker look={look} title="Then and now">
-        <PictureMaker drawing={comebackDrawing(look, f)} alt={`${f.then.left} lectures behind on ${f.then.day}, ${f.now} today.`} fileName="then-and-now" />
+        <PictureMaker drawing={comebackDrawing(look, f)} alt={`${plural(f.then.left, 'lecture')} behind on ${f.then.day}, ${f.now} today.`} fileName="then-and-now" />
       </Maker>
     );
   }

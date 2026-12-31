@@ -86,4 +86,4 @@ export function factsOf(r: Recap, today: ISODate): Omit<RecapFacts, 'details'> {
 }
 
 export const altOf = (f: Omit<RecapFacts, 'details'>): string =>
-  `${f.title}, ${f.dates}. ${[f.done.join(', '), ...f.items.map((i) => `${i.n} ${i.label}`)].join('. ')}.${f.behind ? ` ${f.behind.before} lectures behind, now ${f.behind.after}.` : ''}`;
+  `${f.title}, ${f.dates}. ${[f.done.join(', '), ...f.items.map((i) => `${i.n} ${i.label}`)].join('. ')}.${f.behind ? ` ${plural(f.behind.before, 'lecture')} behind, now ${f.behind.after}.` : ''}`;
