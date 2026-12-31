@@ -3,6 +3,7 @@
  * and a few quiet ones. Each look only decides how it is drawn. Every number comes from the plan or the timers.
  */
 import { formatClock, formatDate, formatMin, pct } from '../../../lib/format';
+import { isProblemSheet } from '../../../lib/sheetWord';
 import type { SessionSnapshot } from '../../../state/session';
 import { session } from '../../../state/session';
 import { timer, type TimerSnapshot } from '../../../state/timer';
@@ -78,7 +79,7 @@ export function placeOf(row: Row, lectureCount: number): string {
       : `${row.moduleName}, lecture ${row.lecture.index}`;
   }
   const part = row.part && row.part.n > 1 ? `, part ${row.part.k} of ${row.part.n}` : '';
-  return `${row.moduleName}, problem sheet${part}`;
+  return `${row.moduleName}${isProblemSheet(row.title, row.module) ? ', problem sheet' : ''}${part}`;
 }
 
 export function detailOf(row: Row): string {
@@ -115,7 +116,7 @@ export function taskHero(
   const openLabel = lecture ? 'Open lecture' : 'Open sheet';
   const open: HeroAction = canOpen
     ? { label: openLabel, title: `${openLabel} without starting a session (Enter)`, run: () => openRow(row) }
-    : { label: openLabel, title: 'Link Echo360 in Modules to open recordings' };
+    : { label: openLabel, title: 'There is no recording link for this one. Watch it where you normally do, then press Mark done' };
   const base = { color: row.color, place: placeOf(row, o.lectureCount), late: row.late, title: row.title };
 
   if (isRunning(o.t, row)) {

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { ChevronRight, Play, Plus, Search, X } from 'lucide-react';
-import { coverageThresholdOf, STORE_EDITION, transcriptKeyOf, type Lecture, type Module } from '@core';
+import { coverageThresholdOf, STORE_EDITION, studyFactor, transcriptKeyOf, type Lecture, type Module } from '@core';
 import { useAppState } from '../../state/store';
 import { setLectureComplete } from '../../state/completion';
 import { openLecture } from '../../state/workspace';
@@ -19,6 +19,7 @@ export default function LecturesTable({ module: m, onThrough }: { module: Module
   const all = useAppState((s) => s.lectures);
   const transcripts = useTranscripts();
   const threshold = useAppState((s) => coverageThresholdOf(s.prefs?.tracking));
+  const factor = useAppState((s) => studyFactor(s, m.id));
   const rows = useMemo(() => all.filter((l) => l.moduleId === m.id).sort((a, b) => a.index - b.index), [all, m.id]);
   const [q, setQ] = useViewState(`backlog.q:${m.id}`, '');
   const [showDone, setShowDone] = useViewState(`backlog.done:${m.id}`, false);
@@ -70,7 +71,7 @@ export default function LecturesTable({ module: m, onThrough }: { module: Module
         >
           <span className={`block truncate text-[15px] ${l.done ? 'text-ink-3' : 'text-ink'}`}>{cleanLectureTitle(l, m)}</span>
           <span className="num mt-0.5 block truncate text-xs text-ink-3">
-            {lectureSubtitle(l, m, threshold)}
+            {lectureSubtitle(l, m, threshold, factor)}
             {transcriptMark(transcripts.get(transcriptKeyOf(l) ?? '')?.status)}
             {!playable && !own && ' · no recording link yet'}
           </span>

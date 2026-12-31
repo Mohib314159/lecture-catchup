@@ -5,6 +5,7 @@ import { lectureProgress, type AppState, type ISODate, type PlanTask } from '@co
 import { Modal, ModuleDot, ProgressBar } from '../../components/ui';
 import { hue } from '../../components/ui/hue';
 import { formatDate, formatMin, pct, relativeDay } from '../../lib/format';
+import { isProblemSheet } from '../../lib/sheetWord';
 import { Pill } from './controls';
 import { partLabel } from './Board';
 import type { PartInfo } from './simulate';
@@ -30,7 +31,7 @@ export function TaskModal({ task, part, state, today, done, onClose, onDone, onU
   const progress = lecture ? lectureProgress(lecture) : sheet ? sheet.progress : 0;
   const url = task.url ?? lecture?.url ?? sheet?.url;
   const dateRel = relativeDay(task.date, today);
-  const kindLabel = task.kind === 'lecture' ? 'Lecture' : 'Problem sheet';
+  const kindLabel = task.kind === 'lecture' ? 'Lecture' : isProblemSheet(task.title, state.modules.find((x) => x.id === task.moduleId)) ? 'Problem sheet' : 'Essay or other work';
 
   const rows: [string, string][] = [
     ['Planned', `${dateRel === formatDate(task.date, 'short') ? dateRel : `${dateRel}, ${formatDate(task.date, 'short')}`}`],

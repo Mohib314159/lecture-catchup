@@ -10,6 +10,7 @@ import { ModuleDot, ProgressBar } from '../../components/ui';
 import { formatHours } from '../../lib/format';
 import { Confirm, lectureMin, sheetMin } from './shared';
 import AddModuleModal from './AddModuleModal';
+import { byHand } from './AddWork';
 import ModuleDetail from './ModuleDetail';
 import { FindingModules } from '../../components/status/FindingModules';
 import EchoHistorySummary from './EchoHistorySummary';
@@ -113,7 +114,7 @@ export default function BacklogView() {
                   {!empty && (
                     <>
                       <div className="num text-xs leading-4 text-ink-3">
-                        {lecDone}/{lecTotal} lectures{shTotal > 0 ? ` · ${shDone}/${shTotal} sheets` : ''}
+                        {[lecTotal > 0 && `${lecDone}/${lecTotal} lectures`, shTotal > 0 && `${shDone}/${shTotal} ${byHand(m) && m.moodleCourseId === undefined ? 'other' : 'sheets'}`].filter(Boolean).join(' · ')}
                       </div>
                       <ProgressBar value={frac} color={m.color} height={3} className="mt-1.5" />
                     </>

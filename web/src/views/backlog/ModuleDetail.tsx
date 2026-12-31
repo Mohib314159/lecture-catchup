@@ -25,7 +25,8 @@ export default function ModuleDetail({ module: m, onDeleted }: { module: Module;
   const leftMin = planned ??
     lectures.filter((l) => l.moduleId === m.id).reduce((a, l) => a + lectureMin(l, m), 0) +
     sheets.filter((x) => x.moduleId === m.id).reduce((a, x) => a + sheetMin(x), 0);
-  const empty = !lectures.some((l) => l.moduleId === m.id) && !sheets.some((x) => x.moduleId === m.id);
+  const hasLectures = lectures.some((l) => l.moduleId === m.id);
+  const empty = !hasLectures && !sheets.some((x) => x.moduleId === m.id);
   const up = (patch: Partial<Module>) => actions.updateModule(m.id, patch);
   const step = (d: number) => up({ playbackSpeed: Math.min(3, Math.max(1, Math.round((m.playbackSpeed + d) * 4) / 4)) });
   const ohPct = Math.round(m.overhead * 100);
@@ -40,7 +41,7 @@ export default function ModuleDetail({ module: m, onDeleted }: { module: Module;
             <h2 className="truncate text-base font-medium text-ink !font-sans">{m.name}</h2>
             <p className="num mt-0.5 truncate text-xs text-ink-3">
               {m.code ? `${m.code} · ` : ''}
-              {empty ? 'Nothing added yet' : leftMin > 0 ? `${formatHours(leftMin)} left at ${m.playbackSpeed}×` : 'All done'}
+              {empty ? 'Nothing added yet' : leftMin > 0 ? `${formatHours(leftMin)} left${hasLectures ? ` at ${m.playbackSpeed}×` : ''}` : 'All done'}
             </p>
           </div>
           <button type="button" onClick={() => navigate('exam', m.id)} className="btn-ghost shrink-0">
