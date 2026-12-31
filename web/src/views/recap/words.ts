@@ -1,5 +1,5 @@
 /** The recap in words. */
-import { weekday, type ISODate } from '@core';
+import { diffDays, weekday, type ISODate } from '@core';
 import { formatMin } from '../../lib/format';
 import { dayMonth, hours, plural } from '../../share/words';
 import type { RecapFacts } from '../../share/types';
@@ -10,13 +10,14 @@ const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 
 
 export const UNIT_NAME: Record<Period['unit'], string> = { week: 'week', month: 'month', term: 'term' };
 
-/** '21 to 27 December', '30 November to 6 December', 'December', 'Since 5 October'. */
+/** '21 to 27 December', '30 November to 6 December', 'December', 'Since 5 October'. With the year once it is half a year ago. */
 export function datesOf(p: Period, today: ISODate): string {
-  if (p.unit === 'month') return MONTHS[Number(p.from.slice(5, 7)) - 1];
+  const year = diffDays(p.to, today) > 180 ? ` ${p.to.slice(0, 4)}` : '';
+  if (p.unit === 'month') return MONTHS[Number(p.from.slice(5, 7)) - 1] + year;
   if (p.unit === 'term' && p.to >= today) return `Since ${dayMonth(p.from)}`;
   const [a, b] = [dayMonth(p.from), dayMonth(p.to)];
   const sameMonth = p.from.slice(0, 7) === p.to.slice(0, 7);
-  return `${sameMonth ? a.split(' ')[0] : a} to ${b}`;
+  return `${sameMonth ? a.split(' ')[0] : a} to ${b}${year}`;
 }
 
 export const amount = (min: number): string => (min >= 600 ? `${Math.round(min / 60)}h` : formatMin(Math.max(1, Math.round(min))));
