@@ -66,7 +66,7 @@ function Chip({ color, clock, label, action, onOpen }: { color?: string; clock: 
         <span className="relative inline-flex h-2 w-2 rounded-full" style={{ backgroundColor: c }} />
       </span>
       <span className="num font-medium text-ink">{clock}</span>
-      <span className="hidden min-w-0 truncate text-ink-3 lg:inline">· {label}</span>
+      <span className="lc-timer-name hidden min-w-0 truncate text-ink-3 lg:inline">· {label}</span>
     </>
   );
   return (

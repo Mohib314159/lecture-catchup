@@ -104,43 +104,40 @@ html[data-look='proof'][data-palette='night'] .bg-accent\/60 { color: rgb(var(--
 html[data-look='pad'][data-palette='night'] .bg-accent\/60 { background-color: rgb(var(--c-accent) / 0.55); }
 html[data-look='proof'][data-palette='night'] :is(a, button).text-accent, html[data-look='proof'][data-palette='night'] .lc-md a { color: rgb(var(--c-bad)); }
 
-.tn { position: sticky; top: 0; z-index: 30; display: none; height: 64px; flex-shrink: 0; font-family: theme('fontFamily.display'); font-size: 14px; container-type: inline-size; }
+.tn { position: sticky; top: 0; z-index: 30; display: none; height: 64px; flex-shrink: 0; font-family: theme('fontFamily.display'); font-size: 14px; --tn-lead: 58px; --tn-gap: 30px; }
 @media (min-width: 768px) { .tn { display: block; } }
 .tn-in { display: flex; height: 100%; max-width: 1720px; margin-inline: auto; padding-inline: var(--lc-edge); align-items: center; }
-.tn-mark { flex-shrink: 0; margin-right: 58px; font-size: 17px; font-weight: 800; color: rgb(var(--c-ink)); }
-.tn-nav { display: flex; min-width: 0; gap: 30px; overflow-x: auto; scrollbar-width: none; }
+.tn-mark { flex-shrink: 0; margin-right: var(--tn-lead); font-size: 17px; font-weight: 800; color: rgb(var(--c-ink)); }
+.tn-nav { display: flex; flex-shrink: 0; max-width: 100%; gap: var(--tn-gap); overflow-x: auto; scrollbar-width: none; }
 .tn-nav::-webkit-scrollbar { display: none; }
 .tn-nav a { flex-shrink: 0; padding-block: 8px; color: rgb(var(--c-ink-3)); }
 .tn-nav a:hover { color: rgb(var(--c-ink)); }
 .tn-nav a[aria-current] { font-weight: 800; color: rgb(var(--c-ink)); }
 .tn-count { font-weight: 700; color: rgb(var(--c-accent)); font-variant-numeric: tabular-nums; }
 .tn-title { margin-left: 30px; flex-shrink: 0; font-size: 14px; font-weight: 800; letter-spacing: 0; color: rgb(var(--c-ink)); }
-.tn-side { display: flex; flex-shrink: 0; margin-left: auto; padding-left: 20px; align-items: center; gap: 6px; }
+.tn-side { display: flex; min-width: 0; margin-left: auto; margin-right: -10px; padding-left: 20px; align-items: center; gap: 6px; }
 .tn-item, .tn-side .btn-ghost { display: inline-flex; height: 36px; align-items: center; gap: 8px; border-radius: 6px; padding-inline: 10px; font-size: 14px; color: rgb(var(--c-ink-3)); }
 .tn-item.text-warn { color: rgb(var(--c-warn)); font-weight: 700; }
 .tn-item:hover, .tn-side .btn-ghost:hover { color: rgb(var(--c-ink)); background: rgb(var(--c-ink) / 0.06); }
 .tn-side .btn-ghost > svg { width: 16px; height: 16px; }
-.tn-side > :last-child { margin-right: -10px; }
+.tn-side > :not(.lc-timer-chip) { flex-shrink: 0; }
 .tn-key { font-variant-numeric: tabular-nums; opacity: 0.8; }
 .tn-icon { display: none; }
-/* A running timer gives way to the page names, never the other way round: its label is cut short first. */
-@container (min-width: 901px) {
-  .tn-in:has(.lc-timer-chip) :is(.tn-nav, .tn-side > :not(.lc-timer-chip)) { flex-shrink: 0; }
-  .tn-in:has(.lc-timer-chip) .tn-side { min-width: 0; flex-shrink: 1; }
-  .tn-in:has(.lc-timer-chip) :is(.tn-key, .tn-word) { display: none; }
-  .tn-in:has(.lc-timer-chip) .tn-icon { display: block; }
-}
-/* The name of a page that is not in the menu needs the room too. */
-@container (max-width: 1320px) { .tn-in:has(.lc-timer-chip, .tn-title) .tn-mark { margin-right: 36px; } .tn-in:has(.lc-timer-chip, .tn-title) .tn-nav { gap: 22px; } }
-@container (max-width: 1240px) { .tn-mark { margin-right: 36px; } .tn-nav { gap: 22px; } .tn-key { display: none; } }
-@container (max-width: 1060px) {
-  .tn-mark { margin-right: 26px; }
-  .tn-nav { gap: 18px; }
+/* While it is measured nothing may be on its way: with reduced motion every change is a very short transition, which still reads as the old size. */
+.tn[data-measuring], .tn[data-measuring] * { transition: none !important; }
+/* Less and less room, step by step until every page name fits (fitNav.ts). A timer's name is cut short before any of it. */
+.tn:is([data-tight='1'], [data-tight='2'], [data-tight='3'], [data-tight='4'], [data-tight='5']) .tn-key { display: none; }
+.tn[data-tight='1'] { --tn-lead: 36px; --tn-gap: 22px; }
+.tn:is([data-tight='2'], [data-tight='3'], [data-tight='4'], [data-tight='5']) {
+  --tn-lead: 26px;
+  --tn-gap: 18px;
   .tn-icon { display: block; }
   .tn-word, .tn-side .btn-ghost span { display: none; }
   .tn-side { gap: 0; }
 }
-@container (max-width: 900px) { .tn-mark { display: none; } .tn-nav { gap: clamp(12px, 2.1cqw, 18px); } } /* Today is the same link; every page name has to fit */
+.tn:is([data-tight='3'], [data-tight='4'], [data-tight='5']) { --tn-gap: 15px; .lc-timer-name { display: none; } }
+.tn:is([data-tight='4'], [data-tight='5']) { --tn-gap: 12px; .tn-mark { display: none; } .tn-title { margin-left: 16px; } } /* Today is the same link */
+.tn[data-tight='5'] { --tn-gap: 8px; font-size: 13px; .tn-side { padding-left: 10px; } .tn-item, .tn-side .btn-ghost { padding-inline: 7px; } .tn-title { min-width: 0; flex-shrink: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } }
 
 /* ---- page titles and module marks: the same hand as Today, so no page looks left behind ---- */
 html:not([data-look='classic']) .lc-main :is(h1:not(.sr-only), .heading) { font-size: 28px; line-height: 34px; font-weight: 800; letter-spacing: -0.035em; }

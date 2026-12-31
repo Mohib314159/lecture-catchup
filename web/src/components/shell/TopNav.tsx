@@ -2,7 +2,7 @@
  * The menu along the top, on every look but the original (which keeps the sidebar). It is on every page, so
  * the menu stays put as you move around. Phones keep the header and the tab bar.
  */
-import { useEffect } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import { Maximize2, Minimize2, Search } from 'lucide-react';
 import { STORE_EDITION, today as todayFn, type SyncState } from '@core';
 import { modKey } from '../../lib/keys';
@@ -16,6 +16,7 @@ import { sitesText } from '../status/storeSites';
 import { useSyncStatus } from '../status/useSyncStatus';
 import { useSiteAccess } from '../../state/siteAccess';
 import { NAV, TITLES } from './nav';
+import { fitNav } from './fitNav';
 import { useInboxBadge } from './optional';
 import { TimerChip } from './TimerChip';
 import { useLook } from './appearance';
@@ -74,10 +75,12 @@ export function TopNav({ route }: { route: Route }) {
     if (look === 'pad') void import('./padHeads');
     if (look === 'proof') void import('../../views/today/looks/proofNav');
   }, [look]);
+  const bar = useRef<HTMLElement>(null);
+  useLayoutEffect(() => (bar.current ? fitNav(bar.current) : undefined), [look]);
   const canWiden = route === 'backlog' || route === 'plan';
   const listed = NAV.some((n) => n.route === route);
   return (
-    <header className="tn lc-bar">
+    <header ref={bar} className="tn lc-bar">
       <div className="tn-in">
         <a href="#/today" className="tn-mark" onClick={(e) => (e.preventDefault(), navigate('today'))}>
           Catch-up
