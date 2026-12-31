@@ -19,7 +19,8 @@ export function wayWords(w: Way, now: Outcome, state: AppState): Words {
   const nameOf = (id: string) => state.modules.find((m) => m.id === id)?.name ?? 'That module';
   const mods = (w.modules ?? []).map(nameOf);
   const extra = formatMin(Math.abs(w.extra ?? 0));
-  const dayOff = state.availability.weekly.some((m) => m === 0);
+  const { weekly } = state.availability;
+  const dayOff = weekly.some((m) => m === 0) && weekly.some((m) => m > 0);
   switch (w.id) {
     case 'due':
       return { name: `${list(mods.slice(0, 2))} first`, note: 'Everything else waits behind it. No extra hours.', done: `${list(mods.slice(0, 2))} now ${mods.length > 1 ? 'come' : 'comes'} first` };

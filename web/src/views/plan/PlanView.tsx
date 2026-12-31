@@ -356,7 +356,7 @@ export default function PlanView() {
                 </div>
               </div>
               <div className="flex items-center gap-1">
-                <span className="mr-1 hidden text-sm text-ink-3 md:inline">{plural(shown.days.length, 'day')}</span>
+                {shown.days.length > 0 && <span className="mr-1 hidden text-sm text-ink-3 md:inline">{plural(shown.days.length, 'day')}</span>}
                 <button type="button" className="btn-ghost h-9 text-sm" onClick={scrollToToday}>
                   Today
                 </button>

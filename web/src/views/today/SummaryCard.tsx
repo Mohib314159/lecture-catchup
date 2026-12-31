@@ -2,7 +2,8 @@ import { useMemo, useState } from 'react';
 import { ChevronRight, X } from 'lucide-react';
 import { weekday, type AppState, type EchoWatchRecord, type ISODate } from '@core';
 import { dailySummary, summaryDue } from '@core/summary';
-import { formatDate, formatHours, formatMin, relativeDay } from '../../lib/format';
+import { formatDate, formatLeft, formatMin, relativeDay } from '../../lib/format';
+import { plural } from '../../share/words';
 import { mutate } from '../../state/store';
 
 const PLANNED_KEY = (d: ISODate) => `lc:planned:${d}`;
@@ -124,13 +125,13 @@ export function SummaryCard({ state, date, today, watch, onClose }: { state: App
           />
         )}
         {s.sheetsDone.length > 0 && <Fig value={s.sheetsDone.length} label={s.sheetsDone.length === 1 ? 'Sheet done' : 'Sheets done'} />}
-        {captures > 0 && <Fig value={captures} label={captures === 1 ? 'Note saved' : 'Notes saved'} sub={s.captures.bookmarks ? `${s.captures.bookmarks} bookmarks` : undefined} />}
+        {captures > 0 && <Fig value={captures} label={captures === 1 ? 'Note saved' : 'Notes saved'} sub={s.captures.bookmarks ? plural(s.captures.bookmarks, 'bookmark') : undefined} />}
       </div>
 
       <p className="mt-4 pb-1 text-sm text-ink-3">
         {s.remainingMin > 0 ? (
           <>
-            <span className="num text-ink-2">{formatHours(s.remainingMin)}</span> left
+            <span className="num text-ink-2">{formatLeft(s.remainingMin)}</span> left
             {s.finishDate ? (
               <>
                 , finishing <span className="text-ink-2">{formatDate(s.finishDate, 'short')}</span>

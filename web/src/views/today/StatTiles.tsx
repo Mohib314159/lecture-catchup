@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { formatDate, formatHours, formatMin } from '../../lib/format';
+import { formatDate, formatLeft, formatMin } from '../../lib/format';
 import type { TodayStats } from './stats';
 
 function Fig({ label, value, sub, tone }: { label: string; value: ReactNode; sub?: ReactNode; tone?: 'warn' }) {
@@ -43,7 +43,7 @@ export function Overview({ s, loggedTodayMin }: { s: TodayStats; loggedTodayMin:
 
   return (
     <dl className="grid grid-cols-2 gap-x-8 gap-y-6 sm:grid-cols-3" aria-label="Overview">
-      <Fig label="Left overall" value={formatHours(s.leftMin)} sub={left || 'Nothing left'} />
+      <Fig label="Left overall" value={formatLeft(s.leftMin)} sub={left || 'Nothing left'} />
       <Fig label="Finish" value={s.finishDate ? formatDate(s.finishDate, 'short') : s.leftMin > 0 ? 'Not in reach' : 'Done'} sub={finishSub} tone={finishTone} />
       <Fig label="Logged today" value={formatMin(loggedTodayMin)} sub="Timer and logged sessions" />
       <Fig
