@@ -197,3 +197,12 @@ describe('nothingOwn', () => {
     expect(nothingOwn(s)).toBe(false);
   });
 });
+
+describe('a file that is not a backup at all', () => {
+  it('is not called damaged', () => {
+    expect(() => parseImport('%PDF-1.7\nstuff')).toThrow('not a Catch-up backup');
+    expect(() => parseImport('module,lecture,done\nA,1,yes')).toThrow('not a Catch-up backup');
+    expect(() => parseImport('')).toThrow('empty');
+    expect(() => parseImport('{"format":"catch-up-ba')).toThrow('damaged');
+  });
+});
