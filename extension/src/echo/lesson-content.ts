@@ -90,7 +90,6 @@ let sampled: HTMLVideoElement | null = null;
 let toldCutOff: LessonOverlayController | null = null;
 let flushChain: Promise<void> = Promise.resolve();
 
-
 let overlay: LessonOverlayController | null = null;
 let overlayLesson: string | null = null;
 /** Merged record for the current lesson, recomputed every tick. */
