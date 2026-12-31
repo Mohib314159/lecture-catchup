@@ -62,7 +62,7 @@ function AutosaveText({ value, onSave, placeholder, rows = 3, label }: { value: 
 function Scale({ label, value, onChange, hint }: { label: string; value?: number; onChange: (v: 1 | 2 | 3 | 4 | 5 | undefined) => void; hint: [string, string] }) {
   return (
     <div>
-      <div className="mb-1 flex items-baseline justify-between">
+      <div className="mb-1 flex flex-wrap items-baseline justify-between gap-x-2">
         <span className="label">{label}</span>
         <span className="text-2xs text-ink-3">
           {hint[0]} to {hint[1]}
