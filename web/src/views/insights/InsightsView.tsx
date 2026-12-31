@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { computeVelocity } from '@core';
 import { savedMinutes } from '@core/saved';
-import { useAppState, useExtensionData, usePlan, useToday } from '../../state/store';
+import { isExtension, useAppState, useExtensionData, usePlan, useToday } from '../../state/store';
 import { formatMin, pct } from '../../lib/format';
 import { Stat } from '../../components/ui';
 import { BurndownChart } from './BurndownChart';
@@ -65,7 +65,7 @@ export default function InsightsView() {
         <Stat
           label="Video watched this week"
           value={video == null ? 'Not measured' : formatMin(video)}
-          sub={video == null ? 'Needs the extension on Echo360' : `Coverage ${pct(comp.coverage)} of all recordings`}
+          sub={video == null ? isExtension ? 'Counts once you watch on Echo360' : 'Needs the extension on Echo360' : `Coverage ${pct(comp.coverage)} of all recordings`}
         />
         <Stat label="Lectures done" value={`${comp.done} of ${comp.total}`} sub={compSub || 'None yet'} />
         <Stat

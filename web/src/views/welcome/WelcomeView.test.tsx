@@ -30,7 +30,7 @@ function open(path = '#/welcome') {
 describe('first screens', () => {
   it('picks a look, checks modules, sets hours and ends on Today with the tour', async () => {
     localStorage.clear();
-    actions.addModule({ name: 'Algebra', color: '#888', speed: 2 } as never);
+    actions.addModule({ name: 'Algebra', color: '#888', speed: 2, moodleCourseId: 5 } as never);
     const v = open();
     expect(v.title()).toBe('Pick your look');
     act(() => [...v.el.querySelectorAll<HTMLElement>('[role="radio"]')].find((x) => x.textContent!.startsWith('Original'))!.click());
@@ -55,6 +55,20 @@ describe('first screens', () => {
     await v.press('Show me round');
     expect(location.hash).toBe('#/today');
     expect(localStorage.getItem('lc:welcomeSeen')).toBe('1');
+    v.close();
+  });
+
+  it('does not ask whether a module you typed in is yours', async () => {
+    actions.clearAll();
+    actions.addModule({ name: 'Reading the Past', color: '#888', priority: 2, playbackSpeed: 2, overhead: 0.35 });
+    const v = open('#/welcome/3');
+    expect(v.title()).toBe('Your modules');
+    expect(v.el.textContent).not.toMatch(/Not mine|All mine/);
+    await v.press('Take out Reading the Past');
+    expect(getState().modules[0].archived).toBe(true);
+    await v.press('Put back');
+    await v.press('Next');
+    expect(location.hash).toBe('#/welcome/4');
     v.close();
   });
 

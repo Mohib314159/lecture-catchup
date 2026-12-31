@@ -7,7 +7,7 @@
  */
 import { useMemo, useRef, useState } from 'react';
 import { CalendarDays, ExternalLink, Trash2, Upload } from 'lucide-react';
-import { TABULA_FEED_ID, TABULA_PAGE, today as todayFn, type CalendarFeed } from '@core';
+import { STORE_EDITION, TABULA_FEED_ID, TABULA_PAGE, today as todayFn, type CalendarFeed } from '@core';
 import { calendarDays, calendarFromIcs, DEFAULT_STUDY_WINDOW, studyWindowOf } from '@core/ics';
 import { formatDate, formatMin } from '../../../lib/format';
 import { toast } from '../../../lib/toast';
@@ -107,13 +107,17 @@ export default function CalendarSection() {
         help={
           list.length > files.length
             ? "For shifts and appointments: Outlook and Google Calendar files work. For anything that isn't a class, only the busy time is kept."
+            : STORE_EDITION
+              ? "Export your timetable from your uni's timetable page, Outlook or Google Calendar as an .ics file (sometimes called iCal), then choose it here. Classes are recognised by their module code. For anything else, only the busy time is kept."
             : "Your timetable: open it in Tabula, press Export as iCal and save the file, then choose it here. If you get a link instead, open it in a new tab to download the file. Outlook and Google Calendar files work too: for anything that isn't a class, only the busy time is kept."
         }
       >
-        <a className="btn-ghost" href={TABULA_PAGE} target="_blank" rel="noopener noreferrer">
-          <ExternalLink size={14} strokeWidth={1.75} />
-          Open Tabula
-        </a>
+        {!STORE_EDITION && (
+          <a className="btn-ghost" href={TABULA_PAGE} target="_blank" rel="noopener noreferrer">
+            <ExternalLink size={14} strokeWidth={1.75} />
+            Open Tabula
+          </a>
+        )}
         <button type="button" className="btn" onClick={() => pick(null)}>
           <Upload size={14} strokeWidth={1.75} />
           Choose .ics file

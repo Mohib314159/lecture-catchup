@@ -18,9 +18,10 @@ html[data-look='proof'][data-palette='night'] .wl .tb-bar i { background: rgb(va
 .wl-mark[data-on] { background: var(--wl-mark, rgb(var(--c-accent))); box-shadow: none; }
 .wl-name { flex: 0 0 180px; font-size: 19px; line-height: 26px; font-weight: 600; }
 .wl-name small { display: block; font-size: 15px; line-height: 22px; font-weight: 500; color: rgb(var(--c-ink-3)); }
-.wl-source { flex-basis: 270px; }
+.wl-source { flex-basis: 300px; }
 .wl-finish { max-width: 860px; font-size: 17px; line-height: 26px; font-weight: 600; }
 .wl-finish:empty { display: none; }
+.wl-body > .wl-ask { max-width: 720px; margin-top: 8px; font-size: 16px; line-height: 24px; color: rgb(var(--c-ink-3)); }
 .wl-list > [role='group'] { justify-content: space-between; min-height: 78px; }
 .wl-list > [role='group'] .wl-name { flex: 1 1 auto; }
 .wl-text { min-width: 0; flex: 1; font-size: 16px; line-height: 24px; color: rgb(var(--c-ink-3)); }

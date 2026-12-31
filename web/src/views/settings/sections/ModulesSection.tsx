@@ -5,6 +5,7 @@
 import { useMemo } from 'react';
 import { academicYearLabel, academicYearOf, discoveredCourses, prefsOf, withCourseDiscovery, type CourseDiscoveryReason } from '@core';
 import { isExtension, mutate, useAppState, useExtensionData } from '../../../state/store';
+import { useSiteAccess } from '../../../state/siteAccess';
 import { Section } from '../parts';
 
 const REASON: Record<CourseDiscoveryReason, string> = {
@@ -30,6 +31,7 @@ export default function ModulesSection() {
   const rawPrefs = useAppState((s) => s.prefs);
   const modules = useAppState((s) => s.modules);
   const moodle = ext?.moodle;
+  const site = useSiteAccess();
   const rows = useMemo(() => discoveredCourses({ modules, prefs: prefsOf({ prefs: rawPrefs }) }, moodle), [rawPrefs, modules, moodle]);
 
   return (
@@ -37,7 +39,7 @@ export default function ModulesSection() {
       {!isExtension ? (
         <p className="text-sm text-ink-3">Courses are discovered by the Catch-up extension. They appear here once it has read your Moodle.</p>
       ) : rows.length === 0 ? (
-        <p className="text-sm text-ink-3">No Moodle courses found yet. They show up here as soon as the first sync finishes.</p>
+        <p className="text-sm text-ink-3">{site.moodle ? 'No Moodle courses found yet. They show up here as soon as the first sync finishes.' : 'Moodle is not connected, so there is nothing to choose from. Add and change your modules on the Modules page.'}</p>
       ) : (
         <ul className="divide-y divide-line">
           {rows.map(({ course, included, reason, code, year }) => (

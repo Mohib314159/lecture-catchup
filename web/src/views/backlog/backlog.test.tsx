@@ -62,4 +62,96 @@ describe('Backlog', () => {
     expect(document.activeElement).toBe(more);
     close();
   });
+
+  it('lets a module that was typed in be filled in where it is empty', async () => {
+    actions.clearAll();
+    const id = actions.addModule({ name: 'Reading the Past', color: '#888', priority: 2, playbackSpeed: 2, overhead: 0.35 });
+    const close = await open();
+    expect(document.body.textContent).toContain('Nothing added yet');
+    expect(document.body.textContent).not.toMatch(/Done0\/0|0h left|Echo360 recordings/);
+    const type = (label: string, v: string) => {
+      const el = q(`[aria-label="${label}"]`) as HTMLInputElement;
+      act(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, v);
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    };
+    const press = (label: string) => act(() => [...document.querySelectorAll('button')].find((x) => x.textContent!.trim() === label)!.click());
+    type('How many lectures', '12');
+    type('Minutes each', '50');
+    press('Add lectures');
+    await tick();
+    expect(getState().lectures.map((l) => [l.moduleId, l.durationMin])).toEqual(Array(12).fill([id, 50]));
+    // An essay counts as much as a worksheet, and there is no recording to play or to wait for.
+    press('Add one');
+    type('What it is', 'Essay 1');
+    press('Add it');
+    await tick();
+    expect(getState().sheets.map((x) => x.title)).toEqual(['Essay 1']);
+    expect(document.body.textContent).not.toMatch(/no recording link yet|Problem sheets/);
+    expect(q('[aria-label="Lecture 1 has no recording link"]')).toBeNull();
+    close();
+  });
+
+  it('asks for the number of lectures while the module is being added', async () => {
+    actions.clearAll();
+    actions.addModule({ name: 'First', color: '#888', priority: 2, playbackSpeed: 2, overhead: 0.35 });
+    const close = await open();
+    act(() => q('[aria-label="More options"]').click());
+    await tick();
+    act(() => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((x) => x.textContent === 'Add module manually')!.click());
+    await tick();
+    const box = (label: string) => [...document.querySelectorAll('[role="dialog"] label')].find((l) => l.textContent!.startsWith(label))!.querySelector('input')!;
+    const type = (label: string, v: string) =>
+      act(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(box(label), v);
+        box(label).dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    type('Name', 'Empire');
+    type('Lectures to watch', '18');
+    act(() => [...document.querySelectorAll<HTMLElement>('[role="dialog"] button')].find((x) => x.textContent === 'Add module')!.click());
+    await tick();
+    const id = getState().modules.find((m) => m.name === 'Empire')!.id;
+    expect(getState().lectures.filter((l) => l.moduleId === id)).toHaveLength(18);
+    close();
+  });
+
+  it('says where an archived module went, and brings it back with its ticks', async () => {
+    const close = await open();
+    const lec = getState().lectures.find((l) => l.moduleId === a)!;
+    act(() => q('[aria-label="Lecture 1 done"]').click());
+    const press = (label: string) => act(() => [...document.querySelectorAll('button')].find((x) => x.textContent!.trim().startsWith(label))!.click());
+    press('Module settings');
+    press('Archive module');
+    await tick();
+    expect(document.body.textContent).toContain('Social Psychology is archived and out of your plan');
+    expect(heading()).not.toContain('Social Psychology');
+    press('Archived');
+    act(() => q('[aria-label="Bring back Social Psychology"]').click());
+    await tick();
+    expect(getState().modules.find((m) => m.id === a)!.archived).toBe(false);
+    expect(heading()).toContain('Social Psychology');
+    expect(getState().lectures.find((l) => l.id === lec.id)!.done).toBe(true);
+    close();
+  });
+
+  it('has a way back when every module is archived', async () => {
+    actions.updateModule(a, { archived: true });
+    actions.updateModule(b, { archived: true });
+    const close = await open();
+    expect(document.body.textContent).toContain('2 out of your plan');
+    close();
+  });
+
+  it('does not say that deleting a connected module is for good', async () => {
+    actions.updateModule(a, { moodleCourseId: 7 });
+    const close = await open();
+    const press = (label: string) => act(() => [...document.querySelectorAll('button')].find((x) => x.textContent!.trim().startsWith(label))!.click());
+    if (!document.body.textContent!.includes('Delete module')) press('Module settings');
+    press('Delete module');
+    await tick();
+    expect(q('[role="dialog"]').textContent).toMatch(/What you have done is kept/);
+    expect(q('[role="dialog"]').textContent).not.toMatch(/undone/);
+    close();
+  });
 });

@@ -4,11 +4,11 @@
  * bottom already work the way the app does. Every step can be skipped, and Settings opens them again.
  */
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
-import { prefsOf, STORE_EDITION, targetDateOf, today, withCourseDiscovery, type Module, type WeeklyMinutes } from '@core';
+import { STORE_EDITION, targetDateOf, today, type Module, type WeeklyMinutes } from '@core';
 import { LookPicker } from '../../components/shell/LookPicker';
 import { retrySources } from '../../components/status/retry';
 import { finishSignIn, signIn, useSigningIn } from '../../components/status/signin';
-import { AddByHand, ECHO_NEXT } from '../../components/status/StoreStart';
+import { AddByHand, BEFORE_ASKING, ECHO_NEXT } from '../../components/status/StoreStart';
 import { stateText } from '../../components/status/SyncStatusPill';
 import { useSyncStatus } from '../../components/status/useSyncStatus';
 import { startTour } from '../../components/tour/tourState';
@@ -19,7 +19,8 @@ import { navigate, useRouteParam } from '../../router';
 import { useBridgeStatus } from '../../state/bridge';
 import { canConnect, markWelcomeSeen } from '../../state/onboarding';
 import { useSiteAccess } from '../../state/siteAccess';
-import { actions, isExtension, mutate, useAppState, useExtensionData, usePlan } from '../../state/store';
+import { actions, isExtension, useAppState, useExtensionData, usePlan } from '../../state/store';
+import { bringBack } from '../backlog/Archived';
 import ModulesSection from '../settings/sections/ModulesSection';
 import { Top } from '../today/looks/Band';
 import type { Hero, HeroAction } from '../today/looks/hero';
@@ -110,15 +111,25 @@ function StoreConnectStep() {
     </button>
   );
   const moodle = !site.moodle ? 'Not connected' : courses ? count(courses, 'course') : signingIn.includes('moodle') ? 'Waiting for you to sign in' : status.moodle ? stateText(status.moodle) : 'Connected';
+  const next = signingIn.includes('moodle')
+    ? finishSignIn(['moodle'])
+    : site.echo && !classes
+      ? ECHO_NEXT
+      : classes > 0
+        ? 'Add the rest of your classes the same way, then press Next.'
+        : site.moodle
+          ? 'Press Next when you are ready. Moodle carries on by itself.'
+          : 'Your uni not here? Press Next and type your modules in.';
   return (
     <>
       <ul className="wl-list">
         <Source label="Echo360" help="Recordings, at any uni that has it" ok={classes > 0} text={!site.echo ? 'Not connected' : classes ? `${classes} ${classes === 1 ? 'class' : 'classes'} added` : 'No classes added yet'} action={connect('echo', site.echo ? 'Open Echo360' : 'Connect')} />
-        <Source label="Moodle" help="Sheets and deadlines, only at Warwick" ok={courses > 0} text={moodle} action={site.moodle && status.moodle?.state !== 'signed-out' ? undefined : connect('moodle', site.moodle ? 'Sign in' : 'Connect')} />
+        <Source label="Moodle" help="Sheets and deadlines, at Warwick only" ok={courses > 0} text={moodle} action={site.moodle && status.moodle?.state !== 'signed-out' ? undefined : connect('moodle', site.moodle ? 'Sign in' : 'Connect')} />
       </ul>
       <p className="wl-finish" role="status">
-        {site.echo && !classes ? ECHO_NEXT : 'Your uni not here? Carry on, and add your modules by hand on the next step.'}
+        {next}
       </p>
+      {!(site.echo && site.moodle) && <p className="wl-ask">{BEFORE_ASKING}</p>}
     </>
   );
 }
@@ -144,19 +155,14 @@ function NameField({ m }: { m: Module }) {
   );
 }
 
-/** Hiding a linked module also stops discovery bringing it back; showing it undoes both. */
+/** Hiding a linked module also stops discovery bringing it back; bringBack undoes both. */
 function hide(m: Module) {
   if (m.moodleCourseId !== undefined || m.echoSectionId) actions.removeModule(m.id);
   else actions.updateModule(m.id, { archived: true });
 }
 
-function show(m: Module) {
-  mutate((s) => ({
-    ...s,
-    prefs: m.moodleCourseId !== undefined ? withCourseDiscovery(prefsOf(s), m.moodleCourseId, 'include') : s.prefs,
-    modules: s.modules.map((x) => (x.id === m.id ? { ...x, archived: false } : x)),
-  }));
-}
+/** You typed it, so nobody needs to ask whether it is yours. */
+const typedIn = (m: Module) => m.moodleCourseId === undefined && !m.echoSectionId;
 
 const count = (n: number, one: string) => (n ? `${n} ${one}${n === 1 ? '' : 's'}` : '');
 
@@ -176,7 +182,7 @@ function ModulesStep() {
       {sample && canConnect() && <p className="wl-warn">These are sample modules. Yours replace them when they arrive.</p>}
       {shown.length === 0 ? (
         <p className="wl-text">
-          {STORE_EDITION ? 'Nothing here yet. Add one now, or do it later from Modules.' : 'Nothing here yet. They turn up once Moodle has been read, which can take a few minutes, so you can carry on without them.'}
+          {STORE_EDITION ? 'Nothing here yet. Add one now, or do it later on the Modules page.' : 'Nothing here yet. They turn up once Moodle has been read, which can take a few minutes, so you can carry on without them.'}
         </p>
       ) : (
         <ul className="wl-list">
@@ -185,8 +191,8 @@ function ModulesStep() {
               <span className="wl-mark" data-on style={{ '--wl-mark': hue(m.color) } as CSSProperties} aria-hidden />
               <NameField m={m} />
               <span className="wl-text wl-count">{holds(m.id) || 'Empty so far'}</span>
-              <button type="button" className={quiet} aria-label={`Hide ${m.name}`} onClick={() => hide(m)}>
-                Not mine
+              <button type="button" className={quiet} aria-label={`${typedIn(m) ? 'Take out' : 'Hide'} ${m.name}`} onClick={() => hide(m)}>
+                {typedIn(m) ? 'Take out' : 'Not mine'}
               </button>
             </li>
           ))}
@@ -197,7 +203,7 @@ function ModulesStep() {
           {hidden.map((m) => (
             <li key={m.id}>
               {m.name}
-              <button type="button" className={quiet} onClick={() => show(m)}>
+              <button type="button" className={quiet} onClick={() => bringBack(m)}>
                 Put back
               </button>
             </li>
@@ -307,6 +313,7 @@ export default function WelcomeView() {
   const last = step === steps.length - 1;
   const hours = useHoursHead();
   const mine = useAppState((s) => s.modules.filter((m) => !m.archived).length);
+  const ownWords = useAppState((s) => !s.isSample && s.modules.filter((m) => !m.archived).every(typedIn));
 
   // Braces matter: newer browsers return a promise from scrollTo, which React would take for a clean-up function.
   useEffect(() => {
@@ -327,7 +334,7 @@ export default function WelcomeView() {
       detail: STORE_EDITION ? 'Only if you want to. It never sees your password, and what it reads stays on this computer.' : 'Catch-up reads the pages you are already signed in to. It never sees your password.',
       next: 'Next',
     },
-    modules: { title: mine ? 'Are these yours?' : 'Your modules', detail: mine ? 'Click a name to change it, and take out anything you do not study.' : STORE_EDITION ? 'A name is enough. Lectures and sheets can come later.' : 'They come from Moodle on their own. There is nothing to type in.', next: mine ? 'All mine' : 'Next' },
+    modules: { title: mine && !ownWords ? 'Are these yours?' : 'Your modules', detail: mine && ownWords ? 'Add the rest, or press Next. Click a name to change it.' : mine ? 'Click a name to change it, and take out anything you do not study.' : STORE_EDITION ? 'A name is enough. If you know how many lectures you have left, say so and the plan starts from there.' : 'They come from Moodle on their own. There is nothing to type in.', next: mine && !ownWords ? 'All mine' : 'Next' },
     hours,
   };
   const { next, ...head } = heads[id];

@@ -12,14 +12,22 @@ export function recordedLabel(l: Pick<Lecture, 'recordedAt'>): string | undefine
   return l.recordedAt ? formatDate(l.recordedAt, 'short') || undefined : undefined;
 }
 
-/** Quiet secondary line: recorded date, time at your speed, coverage. */
-export function lectureSubtitle(l: Lecture, m: Pick<Module, 'playbackSpeed'>, threshold = coverageThresholdOf(undefined)): string {
+/** Quiet secondary line: recorded date, how long it takes you, coverage. */
+export function lectureSubtitle(
+  l: Lecture,
+  m: Pick<Module, 'playbackSpeed'> & Partial<Pick<Module, 'overhead'>>,
+  threshold = coverageThresholdOf(undefined),
+  /** Pausing, notes and your own pace: the minutes here have to be the ones Today and Plan give. */
+  factor = 1 + (m.overhead ?? 0),
+): string {
   const cov = coverageText(l, l.watchedFraction, threshold);
   const parts: string[] = [];
   const d = recordedLabel(l);
   if (d) parts.push(d);
   const speed = m.playbackSpeed || 1;
-  parts.push(speed > 1 ? `${formatMin(l.durationMin / speed)} at ${speed}×` : formatMin(l.durationMin));
+  const time = formatMin((l.durationMin / speed) * factor);
+  const notes = factor > 1.005 ? ' with notes' : '';
+  parts.push(speed > 1 ? `${time} at ${speed}×${notes}` : `${time}${notes}`);
   if (l.done) {
     const how = completionLabel(l.completion, l.watchedFraction);
     if (how) parts.push(how.text);

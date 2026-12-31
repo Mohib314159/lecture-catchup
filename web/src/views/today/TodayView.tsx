@@ -1,6 +1,7 @@
 import { lazy, useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import { deadlineRisks, type DeadlineRisk } from '@core';
 import { formatHours, formatMin } from '../../lib/format';
+import { sheetsHeading } from '../../lib/sheetWord';
 import { FindingModules } from '../../components/status/FindingModules';
 import { Disclosure, EmptyState } from '../../components/ui';
 import { QueuePanel } from '../../components/session';
@@ -369,7 +370,7 @@ export default function TodayView() {
           <div className="-mx-3 mt-5 flex flex-col gap-6">
             <TaskGroup title="Lectures" rows={model.lectures} offset={0} selected={selected} t={t} onSelect={select} onToggle={toggle} onStop={stop} />
             <TaskGroup
-              title="Problem sheets"
+              title={sheetsHeading(model.sheets)}
               rows={model.sheets}
               offset={model.lectures.length}
               selected={selected}

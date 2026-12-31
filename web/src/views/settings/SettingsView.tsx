@@ -6,6 +6,7 @@ import { Segmented } from '../../components/ui';
 import { Disclosure } from '../../components/ui/Disclosure';
 import { Section, Row } from './parts';
 import { ExtraSettings } from './sections';
+import SitesSection from './sections/SitesSection';
 import VersionLine from './sections/VersionLine';
 import { downloadDiagnostics } from '../../state/diagnostics';
 import { openExternal } from '../../state/workspace';
@@ -318,7 +319,7 @@ function ExtensionSection() {
         <>
           <p className="max-w-xl text-sm text-ink-2">
             {STORE_EDITION
-              ? 'To add a class, open its Echo360 page and press the button on it. Once Moodle is connected, its sheets and deadlines are read by themselves. If one is missing, press Sync Moodle now.'
+              ? 'To add a class, open its Echo360 page and press the button on it. Once Moodle is connected, its sheets and deadlines are read by themselves. Both are connected under Your uni, at the top.'
               : 'Lectures, sheets and deadlines are read by themselves. If a module is missing, open its Echo360 page from Moodle once, or press Sync Moodle now.'}
           </p>
           <Disclosure label="Install it on another laptop">
@@ -335,9 +336,11 @@ function ExtensionSection() {
         <Steps />
       )}
       <div className="flex flex-wrap gap-2">
-        <button className="btn" onClick={() => openExternal('https://moodle.warwick.ac.uk/my/#lc-sync', 'moodle')}>
-          Sync Moodle now
-        </button>
+        {!STORE_EDITION && (
+          <button className="btn" onClick={() => openExternal('https://moodle.warwick.ac.uk/my/#lc-sync', 'moodle')}>
+            Sync Moodle now
+          </button>
+        )}
         {isExtension && (
           <button className="btn" onClick={diagnostics}>
             Download diagnostics
@@ -374,6 +377,7 @@ export default function SettingsView() {
         <h1 className="text-xl text-ink">Settings</h1>
         <VersionLine />
       </header>
+      {STORE_EDITION && <SitesSection />}
       <PlanSection />
       <AvailabilitySection />
       <ExtensionSection />

@@ -6,6 +6,8 @@ import { toast } from '../../lib/toast';
 import { addToPlan, dismiss, markAllSeen, markSeen, undismiss, useInbox, useSyncTimes } from '../../state/inbox';
 import { useAppState } from '../../state/store';
 import { useViewState } from '../../state/viewState';
+import { navigate } from '../../router';
+import { useSiteAccess } from '../../state/siteAccess';
 import { openExternal, openLecture, openSheet } from '../../state/workspace';
 import { InboxRow } from './InboxRow';
 import { FILTERS, matchesFilter, type FilterId } from './present';
@@ -13,6 +15,8 @@ import { SourcesPanel } from './SourcesPanel';
 
 export default function InboxView() {
   const items = useInbox();
+  const site = useSiteAccess();
+  const none = !site.moodle && !site.echo;
   const modules = useAppState((s) => s.modules);
   const sync = useSyncTimes();
   const [filter, setFilter] = useViewState<FilterId>('inbox.filter', 'all');
@@ -114,10 +118,18 @@ export default function InboxView() {
                   active.length === 0
                     ? hasSynced
                       ? 'No new recordings, files or deadlines since the last sync.'
-                      : 'New recordings, files and deadlines land here once Moodle and Echo360 have been read.'
+                      : none
+                        ? 'It fills in from Moodle and Echo360, and neither is connected. If you type your lectures in yourself, you can leave this page alone.'
+                        : 'New recordings, files and deadlines land here once Moodle and Echo360 have been read.'
                     : 'Try another filter or module.'
                 }
-                action={active.length > 0 ? <button className="btn" onClick={() => { setFilter('all'); setModuleId(''); }}>Show everything</button> : undefined}
+                action={
+                  active.length > 0 ? (
+                    <button className="btn" onClick={() => { setFilter('all'); setModuleId(''); }}>Show everything</button>
+                  ) : none && !hasSynced ? (
+                    <button className="btn" onClick={() => navigate('settings')}>Connect a site</button>
+                  ) : undefined
+                }
               />
             )}
           </div>

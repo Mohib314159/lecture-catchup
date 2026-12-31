@@ -19,6 +19,11 @@ describe('lectureSubtitle', () => {
     const l = { title: 'x', index: 1, durationMin: 60, watchedFraction: 0.5, done: false, recordedAt: '2025-11-03T10:00:00' } as never;
     expect(lectureSubtitle(l, m)).toBe('Mon 3 Nov · 30m at 2× · 50% watched');
   });
+  it('gives the minutes Today and Plan give, pausing and notes included', () => {
+    const l = { title: 'x', index: 1, durationMin: 50, watchedFraction: 0, done: false } as never;
+    expect(lectureSubtitle(l, { playbackSpeed: 2, overhead: 0.35 })).toBe('34m at 2× with notes');
+    expect(lectureSubtitle(l, { playbackSpeed: 1, overhead: 0.2 })).toBe('1h with notes');
+  });
   it('explains a watched lecture that is not ticked, at the threshold in force', () => {
     const l = { title: 'x', index: 1, durationMin: 60, watchedFraction: 0.92, done: false };
     expect(lectureSubtitle(l as never, m)).toBe('30m at 2× · Watched 92% · not ticked yet');

@@ -123,6 +123,15 @@ html[data-look='proof'][data-palette='night'] :is(a, button).text-accent, html[d
 .tn-side > :last-child { margin-right: -10px; }
 .tn-key { font-variant-numeric: tabular-nums; opacity: 0.8; }
 .tn-icon { display: none; }
+/* A running timer gives way to the page names, never the other way round: its label is cut short first. */
+@container (min-width: 901px) {
+  .tn-in:has(.lc-timer-chip) :is(.tn-nav, .tn-side > :not(.lc-timer-chip)) { flex-shrink: 0; }
+  .tn-in:has(.lc-timer-chip) .tn-side { min-width: 0; flex-shrink: 1; }
+  .tn-in:has(.lc-timer-chip) :is(.tn-key, .tn-word) { display: none; }
+  .tn-in:has(.lc-timer-chip) .tn-icon { display: block; }
+}
+/* The name of a page that is not in the menu needs the room too. */
+@container (max-width: 1320px) { .tn-in:has(.lc-timer-chip, .tn-title) .tn-mark { margin-right: 36px; } .tn-in:has(.lc-timer-chip, .tn-title) .tn-nav { gap: 22px; } }
 @container (max-width: 1240px) { .tn-mark { margin-right: 36px; } .tn-nav { gap: 22px; } .tn-key { display: none; } }
 @container (max-width: 1060px) {
   .tn-mark { margin-right: 26px; }

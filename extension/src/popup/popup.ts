@@ -58,7 +58,9 @@ function countKeys(v: unknown): number {
 chrome.storage.local.get(['lc:watch', 'lc:echoSections', 'totalTimeSavedSeconds'], (r) => {
   const lectures = countKeys(r['lc:watch']);
   const courses = countKeys(r['lc:echoSections']);
-  document.getElementById('counts')!.textContent = lectures || courses ? `${lectures} ${lectures === 1 ? 'lecture' : 'lectures'} tracked, ${courses} ${courses === 1 ? 'course' : 'courses'} imported.` : 'Nothing tracked yet.';
+  document.getElementById('counts')!.textContent = courses || lectures
+    ? `${courses} Echo360 ${courses === 1 ? 'class' : 'classes'} added, ${lectures || 'no'} ${lectures === 1 ? 'lecture' : 'lectures'} watched so far.`
+    : 'No Echo360 class added yet.';
   const saved = r['totalTimeSavedSeconds'];
   if (typeof saved === 'number' && saved >= 60) {
     const el = document.getElementById('saved')!;

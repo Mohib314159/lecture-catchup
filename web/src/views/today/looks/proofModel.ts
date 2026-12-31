@@ -1,4 +1,5 @@
 /** Pure helpers for the LaTeX look: how a task is named at the top, and how the list is numbered. */
+import { sheetsHeading } from '../../../lib/sheetWord';
 import type { Row } from '../model';
 
 export interface Statement {
@@ -39,7 +40,7 @@ export function sections(rows: Row[]): Part[] {
     const mine = rows.map((row, index) => ({ row, index })).filter((x) => x.row.kind === kind);
     if (!mine.length) continue;
     const number = out.length + 2;
-    out.push({ kind, title, number, rows: mine.map((x, i) => ({ ...x, number: `${number}.${i + 1}` })) });
+    out.push({ kind, title: kind === 'sheet' ? sheetsHeading(mine.map((x) => x.row)) : title, number, rows: mine.map((x, i) => ({ ...x, number: `${number}.${i + 1}` })) });
   }
   return out;
 }
