@@ -510,6 +510,26 @@ describe('a kept plan (minimum-disruption replanning)', () => {
     expect(moved(plan, after, TODAY)).toBeLessThanOrEqual(plan.days[0].tasks.length * 3);
   });
 
+  it('starts again when the plan was made for a later day: the clock was wrong and is put right', () => {
+    const s = busyMonth();
+    const { kept: _k, ...plain } = s;
+    const same = (a: Plan, b: Plan) => expect(allTasks(a).map((t) => t.id)).toEqual(allTasks(b).map((t) => t.id));
+    for (const ahead of [1, 3, 20]) {
+      const wrong = keep(s, addDays(TODAY, ahead));
+      const right = buildPlan(wrong, TODAY);
+      expect(right.days[0].date, `${ahead} days ahead`).toBe(TODAY);
+      same(right, buildPlan(plain, TODAY));
+      expect(sameKeptPlan(wrong.kept, keepPlan(s, right))).toBe(false); // and it is saved again
+    }
+  });
+
+  it('starts again after weeks away, when nothing in the plan is still ahead', () => {
+    const s = busyMonth();
+    const { kept: _k, ...plain } = s;
+    const back = addDays(TODAY, 60);
+    expect(allTasks(buildPlan(s, back)).map((t) => t.id)).toEqual(allTasks(buildPlan(plain, back)).map((t) => t.id));
+  });
+
   it('ignores a damaged saved plan', () => {
     const s = randomState(3);
     const key = keepPlan(s, buildPlan(s, TODAY)).key;

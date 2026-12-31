@@ -12,7 +12,7 @@
  * Returns the blocks for buildPlan() to lay out, or null when keeping the plan does not work out and a fresh one
  * should be made. Pure and deterministic; replanning a replanned plan changes nothing.
  */
-import type { AppState, KeptPlan, Plan, TaskKind } from './types';
+import type { AppState, ISODate, KeptPlan, Plan, TaskKind } from './types';
 
 export interface ReplanItem {
   kind: TaskKind;
@@ -78,12 +78,15 @@ export function keepPlan(state: AppState, plan: Plan): KeptPlan {
     if (at < -1) at = items.length - 1;
     items.splice(at + 1, 0, held);
   });
-  return { key, items };
+  return { key, items, day: plan.generatedFor };
 }
+
+/** Made for a day that has not come yet: the clock was wrong and has been put right, or the laptop flew west. */
+export const isAhead = (kept: KeptPlan | undefined, today: ISODate): boolean => !!kept?.day && kept.day > today;
 
 /** Same blocks on the same days (minutes may drift with the estimates). */
 export function sameKeptPlan(a: KeptPlan | undefined, b: KeptPlan): boolean {
-  return !!a && a.key === b.key && a.items.length === b.items.length && a.items.every(([k, d, m], i) => k === b.items[i][0] && d === b.items[i][1] && Math.abs(m - b.items[i][2]) <= 5);
+  return !!a && a.key === b.key && !(b.day && isAhead(a, b.day)) && a.items.length === b.items.length && a.items.every(([k, d, m], i) => k === b.items[i][0] && d === b.items[i][1] && Math.abs(m - b.items[i][2]) <= 5);
 }
 
 export function replan({ items, caps, kept, minChunk }: ReplanInput): ReplanBlock[] | null {

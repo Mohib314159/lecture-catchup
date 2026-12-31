@@ -649,6 +649,8 @@ export interface KeptPlan {
   /** The settings it was made with; different settings ask for a new plan. */
   key: string;
   items: [key: string, date: ISODate, minutes: number][];
+  /** The day it was made for or last changed. Missing on plans saved before this was written down. */
+  day?: ISODate;
 }
 
 export interface PlanTask {
