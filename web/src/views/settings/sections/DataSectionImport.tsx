@@ -47,12 +47,16 @@ function Titles({ label, titles, children }: { label: string; titles: string[]; 
 }
 
 /** What the student still has to do, and what cannot come back. */
-function NotBack({ files, more }: { files: FilesNotBack; more: string[] }) {
+function NotBack({ files, more, full }: { files: FilesNotBack; more: string[]; full?: boolean }) {
   const auto = prefsOf(getState()).library.autoCacheAll !== false;
   return (
     <>
       <Titles label="PDFs to add again" titles={files.add}>
-        {count(files.add.length, 'PDF')} you added yourself did not come back, as only you have the {files.add.length === 1 ? 'file. It is listed in Library: add the same file' : 'files. They are listed in Library: add each file'} again there, and everything linked to it works as before.
+        {full ? (
+          <>{count(files.add.length, 'PDF')} you added yourself {files.add.length === 1 ? 'is' : 'are'} not back yet, because there was no room.</>
+        ) : (
+          <>{count(files.add.length, 'PDF')} you added yourself did not come back, as only you have the {files.add.length === 1 ? 'file. It is listed in Library: add the same file' : 'files. They are listed in Library: add each file'} again there, and everything linked to it works as before.</>
+        )}
       </Titles>
       <Titles label="PDFs to download again" titles={files.download}>
         {count(files.download.length, 'PDF')} from Moodle {files.download.length === 1 ? 'needs' : 'need'} downloading again. {!isExtension ? 'That works in the Catch-up extension app.' : auto ? 'That happens by itself the next time Catch-up reads Moodle, or you can do it now in Library.' : 'You can do that in Library.'}
@@ -76,7 +80,7 @@ export function ImportModal({ name, parsed, archive, onClose }: OpenedBackup & {
   const [error, setError] = useState('');
   const [progress, setProgress] = useState<Progress | null>(null);
   const [busy, setBusy] = useState(false);
-  const [done, setDone] = useState<{ files: FilesNotBack; more: string[] } | null>(null);
+  const [done, setDone] = useState<{ files: FilesNotBack; more: string[]; full: boolean } | null>(null);
   const safely = useWithBackup();
 
   const { diff, merged, mergeAdds } = useMemo(() => {
@@ -110,7 +114,7 @@ export function ImportModal({ name, parsed, archive, onClose }: OpenedBackup & {
     if (links.length) more.push(`Calendar links are private, so backup files leave them out. Your events are here; to keep them up to date, add the link again in Settings, Calendar: ${and(links)}.`);
     const { notBack: files } = result;
     toast(verb);
-    if (files.add.length || files.download.length || files.gone.length || more.length) setDone({ files, more });
+    if (files.add.length || files.download.length || files.gone.length || more.length) setDone({ files, more, full: result.full });
     else onClose();
   };
 
@@ -135,7 +139,7 @@ export function ImportModal({ name, parsed, archive, onClose }: OpenedBackup & {
   if (done) {
     return (
       <Modal open onClose={onClose} title="Backup imported" width={600}>
-        <NotBack files={done.files} more={done.more} />
+        <NotBack files={done.files} more={done.more} full={done.full} />
         <div className="mt-5 flex justify-end gap-2">
           {done.files.add.length + done.files.download.length > 0 && (
             <button className="btn" onClick={() => { onClose(); navigate('library'); }}>Open Library</button>
