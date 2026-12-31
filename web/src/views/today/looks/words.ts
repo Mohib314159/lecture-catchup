@@ -27,6 +27,7 @@ export function finishWords(plan: Plan, progress: OverallProgress): FinishWords 
   let spare: string;
   let tone: FinishWords['tone'] = 'good';
   if (plan.feasible && plan.finishDate) spare = gap > 0 ? `${days(gap)} spare` : 'Right on your target';
+  else if (plan.feasible) spare = 'Nothing left to do';
   else {
     tone = extra === 0 || extra > 60 ? 'bad' : 'warn';
     const over = plan.finishDate && gap < 0 ? `${days(-gap)} over` : 'Behind';
