@@ -83,6 +83,8 @@ export function looksLikeState(x: unknown): x is Partial<AppState> {
   return Array.isArray(o.modules) && Array.isArray(o.lectures) && Array.isArray(o.sheets);
 }
 
+const noLength = (l: Lecture): boolean => !(finite(l.durationMin) && l.durationMin > 0);
+
 /**
  * Upgrade any stored/imported state to the current schema. Idempotent: migrating current
  * data returns an equal object. Throws MigrationError if the input is not a Catch-up state
@@ -131,6 +133,8 @@ export function migrateState(raw: unknown): AppState {
   next = {
     ...next,
     version: SCHEMA_VERSION,
+    // A lecture with no length could not be planned or counted: the usual 50 minutes until the real one is known.
+    ...(next.lectures.some(noLength) ? { lectures: next.lectures.map((l) => (noLength(l) ? { ...l, durationMin: 50 } : l)) } : {}),
     sessions: Array.isArray(next.sessions) ? next.sessions : [],
     // Only fill what is missing; a saved weekly pattern or plan setting is never replaced.
     availability: { ...avail, weekly: avail.weekly ?? DEFAULT_WEEKLY(), overrides: avail.overrides ?? {} },

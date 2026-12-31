@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { CalendarPlus, CalendarX2, ChevronDown, ChevronLeft, ChevronRight, Moon, RefreshCw, SlidersHorizontal } from 'lucide-react';
 import { diffDays, targetDateOf, type ISODate, type PlanTask } from '@core';
 import { actions, useAppState, useExtensionData, usePlan, useToday } from '../../state/store';
-import { FindingModules } from '../../components/status/FindingModules';
+import { NothingYet, nothingYet } from '../../components/status/NothingYet';
 import { Disclosure, EmptyState, Menu, Modal } from '../../components/ui';
 import { formatDate, formatMin } from '../../lib/format';
 import { toast } from '../../lib/toast';
@@ -240,9 +240,7 @@ export default function PlanView() {
   /* ---------------- layout ---------------- */
   const totalDays = Math.max(1, Math.round(state.settings.targetWeeks * 7));
   const dayN = diffDays(state.settings.startDate, today) + 1;
-  // The same test Today uses: a module with nothing in it is not a finished plan.
-  const active = new Set(state.modules.filter((m) => !m.archived).map((m) => m.id));
-  const hasModules = [...state.lectures, ...state.sheets].some((x) => active.has(x.moduleId));
+  const empty = nothingYet(state);
   const undone = state.lectures.some((l) => !l.done) || state.sheets.some((x) => !x.done);
 
   const panel = panelOpen ? (
@@ -265,7 +263,7 @@ export default function PlanView() {
       <div className={`min-w-0 flex-1 px-4 py-6 md:px-[var(--lc-edge,2rem)] md:py-8 ${panelOpen && !wide ? 'pb-[72vh]' : ''}`}>
         {/* Forecast headline + actions: What if stays visible, the occasional fixes sit in one menu. */}
         <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
-          {hasModules ? (
+          {!empty ? (
             <PlanHeadline
               plan={shown}
               preview={preview}
@@ -309,9 +307,9 @@ export default function PlanView() {
           </div>
         </div>
 
-        {!hasModules ? (
+        {empty ? (
           <div className="mt-6">
-            <FindingModules />
+            <NothingYet state={state} />
           </div>
         ) : (
           <>
@@ -358,7 +356,7 @@ export default function PlanView() {
                 </div>
               </div>
               <div className="flex items-center gap-1">
-                <span className="mr-1 hidden text-sm text-ink-3 md:inline">{plural(shown.days.length, 'day')}</span>
+                {shown.days.length > 0 && <span className="mr-1 hidden text-sm text-ink-3 md:inline">{plural(shown.days.length, 'day')}</span>}
                 <button type="button" className="btn-ghost h-9 text-sm" onClick={scrollToToday}>
                   Today
                 </button>

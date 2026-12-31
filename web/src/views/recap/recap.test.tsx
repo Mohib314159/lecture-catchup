@@ -72,7 +72,23 @@ describe('what goes in a recap', () => {
     const s = base();
     expect(firstBack(s, 'week', '2026-11-16')).toBe(1);
     expect(firstBack(s, 'week', WED)).toBe(0);
+    expect(firstBack(s, 'week', '2026-11-25')).toBe(1); // a Wednesday with nothing done yet
+    expect(firstBack(s, 'week', '2026-12-02')).toBe(0); // nothing last week either
     expect(firstBack(base({ lectures: [], sheets: [], sessions: [] }), 'week', '2026-11-16')).toBe(0);
+  });
+
+  it('on 1 January the week carries on over New Year, and December opens before January', () => {
+    const done = ['2026-12-30', '2027-01-01'].map((d, i) => lec(String(i), 'a', at(d)));
+    const s = base({ lectures: done as AppState['lectures'], sheets: [], sessions: [] });
+    const day = '2027-01-01';
+    const r = recapOf(s, periodOf(s, 'week', day)!, day);
+    expect([r.lectures, datesOf(r.period, day), r.bars.map((b) => barName(b, 'week'))]).toEqual([2, '28 December to 3 January', ['Mon 28', 'Tue 29', 'Wed 30', 'Thu 31', 'Fri 1', 'Sat 2', 'Sun 3']]);
+    expect(firstBack(s, 'week', day)).toBe(0);
+    expect(firstBack(s, 'month', day)).toBe(1);
+    const month = (back: number) => recapOf(s, periodOf(s, 'month', day, back)!, day);
+    expect([month(0).lectures, month(1).lectures]).toEqual([1, 1]);
+    expect(month(0).bars.map((b) => barName(b, 'month'))).toEqual(['1 to 3', '4 to 10', '11 to 17', '18 to 24', '25 to 31']);
+    expect([0, 1, 12].map((b) => datesOf(month(b).period, day))).toEqual(['January', 'December', 'January 2026']);
   });
 
   it('says only what was recorded', () => {
@@ -135,6 +151,14 @@ describe('the recap page', () => {
     expect(screen.getByRole('heading').textContent).toBe('Nothing yet');
     expect(screen.queryByText('Make a picture')).toBeNull();
     fireEvent.click(within(screen.getByRole('navigation')).getByText('Term'));
+  });
+
+  it('an empty week says whether it is this one or one that is over', () => {
+    mutate(() => base({ lectures: [lec('8', 'b', at(addDays(monday, -21)))] as AppState['lectures'], sheets: [], sessions: [] }));
+    const { container } = render(<RecapView />);
+    expect(container.textContent).toContain('Nothing yetNothing is finished this week so far. The week before may have more.');
+    fireEvent.click(screen.getByLabelText('The week before'));
+    expect(container.textContent).toContain('Nothing finishedThe week before may have more.');
   });
 
   it('draws the demo in every look', () => {

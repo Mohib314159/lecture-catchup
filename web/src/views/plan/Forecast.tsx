@@ -3,7 +3,7 @@ import { useMemo } from 'react';
 import type { AppState, ModuleForecast, Plan } from '@core';
 import { ModuleDot, ProgressBar } from '../../components/ui';
 import { formatDate, formatHours, formatMin, pct } from '../../lib/format';
-import { extraADay } from '../../lib/progress';
+import { extraADay } from '../../lib/moreTime';
 import { toast } from '../../lib/toast';
 import { actions } from '../../state/store';
 import { Pill } from './controls';

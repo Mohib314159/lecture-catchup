@@ -1,5 +1,6 @@
 /** Pure helpers for the Plan view: what-if drafts, fixes for an infeasible plan, task part numbers. */
 import { formatDate } from '../../lib/format';
+import { moreTimeFix, type MoreTimeFix } from '../../lib/moreTime';
 import type { Row } from '../today/model';
 import {
   buildPlan,
@@ -163,15 +164,6 @@ export function loadText(plan: Plan): string {
 /* Fixes for an infeasible plan (found by simulation)                  */
 /* ------------------------------------------------------------------ */
 
-export interface MoreTimeFix {
-  extraMin: number;
-  weekly: WeeklyMinutes;
-  /** Set when the daily bands also have to grow for the extra time to be usable. */
-  lectureBand?: [number, number];
-  sheetBand?: [number, number];
-  finishDate: ISODate | null;
-}
-
 export interface TargetFix {
   targetWeeks: number;
   targetDate: ISODate;
@@ -182,43 +174,11 @@ export interface Fixes {
   moveTarget: TargetFix | null;
 }
 
-function addToWorkingDays(weekly: WeeklyMinutes, extra: number): WeeklyMinutes {
-  const working = weekly.some((m) => m > 0);
-  return weekly.map((m) => (m > 0 || !working ? m + extra : m)) as WeeklyMinutes;
-}
-
 /** Search for the smallest daily top-up and the earliest target that make the plan fit. */
 export function computeFixes(state: AppState, today: ISODate, plan: Plan): Fixes {
   if (plan.feasible) return { moreTime: null, moveTarget: null };
   const { settings } = state;
-  const weekly = state.availability.weekly;
-
-  let moreTime: MoreTimeFix | null = null;
-  const start = Math.max(15, Math.ceil(plan.extraMinPerDayNeeded / 15) * 15);
-  const bandsSum = settings.lectureBand[1] + settings.sheetBand[1];
-  const lecShare = bandsSum > 0 ? settings.lectureBand[1] / bandsSum : 0.5;
-
-  // 1) more hours only; 2) more hours plus wider daily bands.
-  for (const widenBands of [false, true]) {
-    for (let x = start, n = 0; x <= start + 360 && n < 14; x += x < start + 60 ? 15 : 30, n++) {
-      const w = addToWorkingDays(weekly, x);
-      const opts: PlanOptions = { weeklyOverride: w, maxDays: 200 };
-      let lectureBand: [number, number] | undefined;
-      let sheetBand: [number, number] | undefined;
-      if (widenBands) {
-        const lx = Math.round((x * lecShare) / 5) * 5;
-        lectureBand = [settings.lectureBand[0], settings.lectureBand[1] + lx];
-        sheetBand = [settings.sheetBand[0], settings.sheetBand[1] + (x - lx)];
-        opts.settingsOverride = { lectureBand, sheetBand };
-      }
-      const p = buildPlan(state, today, opts);
-      if (p.feasible) {
-        moreTime = { extraMin: x, weekly: w, lectureBand, sheetBand, finishDate: p.finishDate };
-        break;
-      }
-    }
-    if (moreTime) break;
-  }
+  const moreTime = moreTimeFix(state, today, plan);
 
   let moveTarget: TargetFix | null = null;
   if (plan.finishDate) {
@@ -226,7 +186,7 @@ export function computeFixes(state: AppState, today: ISODate, plan: Plan): Fixes
     for (let extra = 0; extra <= 21; extra++) {
       const days = base + extra;
       const weeks = days / 7;
-      const p = buildPlan(state, today, { settingsOverride: { targetWeeks: weeks }, maxDays: 200 });
+      const p = buildPlan(state, today, { settingsOverride: { targetWeeks: weeks } });
       if (p.feasible) {
         moveTarget = { targetWeeks: weeks, targetDate: targetDateOf(settings.startDate, weeks) };
         break;

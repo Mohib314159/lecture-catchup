@@ -20,6 +20,18 @@ describe('format', () => {
     expect(formatLeft(260)).toBe('4h 20m');
     expect(pct(0.623)).toBe('62%');
     expect(pct(1.4)).toBe('100%');
+    expect(pct(0.997)).toBe('99%'); // one short sheet left of a whole term is not "100% done"
+    expect(pct(1 - 1e-12)).toBe('100%');
+  });
+  it('a time saved after midnight in summer is on the day it was here, not the UTC one', () => {
+    const { env } = (globalThis as unknown as { process: { env: Record<string, string | undefined> } }).process;
+    const tz = env.TZ;
+    env.TZ = 'Europe/London';
+    expect(formatDate('2027-06-14T23:30:00.000Z')).toBe('Tue 15 Jun');
+    env.TZ = 'Asia/Dubai';
+    expect(formatDate('2026-12-31T21:30:00.000Z')).toBe('Fri 1 Jan');
+    if (tz === undefined) delete env.TZ;
+    else env.TZ = tz;
   });
   it('formatDate styles and relativeDay', () => {
     expect(formatDate('2026-12-21', 'short')).toBe('Mon 21 Dec');

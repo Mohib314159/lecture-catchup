@@ -142,6 +142,24 @@ describe('1. capacity respected', () => {
   });
 });
 
+describe('days shorter than the shortest block', () => {
+  it('a little every day is still a plan, and it all gets done', () => {
+    for (const [weekly, minChunkMin] of [[FLAT(20), 30], [FLAT(45), 60], [[0, 25, 0, 25, 0, 25, 0], 30]] as const) {
+      const s = mk({ modules: 2, lectures: 4, sheetEvery: 2, sheetMin: 60, weekly: [...weekly] as AppState['availability']['weekly'], targetWeeks: 20 });
+      s.settings.minChunkMin = minChunkMin;
+      const p = buildPlan(s, TODAY);
+      expect(p.finishDate, `${weekly}`).not.toBeNull();
+      expect(p.unscheduled, `${weekly}`).toEqual([]);
+      for (const d of p.days) expect(sum(d.tasks.map((t) => t.minutes)), d.date).toBeLessThanOrEqual(d.capacityMin + 1);
+    }
+  });
+
+  it('with longer days in the week, a short one is left alone as before', () => {
+    const p = buildPlan(mk({ lectures: 6, weekly: [20, 240, 240, 240, 240, 240, 240] }), TODAY);
+    for (const d of p.days) if (d.capacityMin === 20) expect(d.tasks).toEqual([]);
+  });
+});
+
 describe('2. sheets come after their prerequisite lecture', () => {
   const check = (s: AppState) => {
     const p = buildPlan(s, TODAY);

@@ -5,6 +5,7 @@
 import { useMemo } from 'react';
 import { clamp01, lectureBaseMin, lectureProgress, type AppState, type ModuleForecast, type Plan, type PlanTask } from '@core';
 import { useAppState, usePlan } from '../state/store';
+import { extraADay } from './moreTime';
 
 export interface ModuleProgress {
   id: string;
@@ -109,12 +110,6 @@ export type PlanStatus =
   | { tone: 'good'; label: string }
   | { tone: 'warn' | 'bad'; label: string }
   | { tone: 'neutral'; label: string };
-
-/** Extra minutes a day that would fix a late plan, or 0 when it is more than a day can hold (the target is too close or gone). */
-export const extraADay = (plan: Pick<Plan, 'extraMinPerDayNeeded'>): number => {
-  const min = Math.round(plan.extraMinPerDayNeeded);
-  return min > 0 && min <= 12 * 60 ? min : 0;
-};
 
 /** Short status for the pill next to the overall bar. */
 export function planStatus(plan: Plan, progress: OverallProgress): PlanStatus {

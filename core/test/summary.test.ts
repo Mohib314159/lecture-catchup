@@ -125,6 +125,10 @@ describe('summaryDue', () => {
     expect(summaryDue(s, local('2026-12-21', 8))).toBeNull();
   });
 
+  it('is not held back by one shown while the clock was ahead', () => {
+    expect(summaryDue({ ...busyDay(), summary: { lastShownFor: '2027-02-01' } }, local('2026-12-19', 8))).toBe(DAY);
+  });
+
   it('hasActivity ignores bulk completion and counts real work', () => {
     const bulkOnly = state({ lectures: [lec(1, { done: true, doneAt: at(9), completion: { source: 'bulk', at: at(9) } })] });
     expect(hasActivity(bulkOnly, DAY)).toBe(false);

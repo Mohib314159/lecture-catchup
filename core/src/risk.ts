@@ -298,7 +298,7 @@ function compute(state: AppState, today: ISODate, events: MoodleEvent[] | undefi
     if (overdue) detail = `Was due ${shortDay(d.dueDate)}; about ${shortMinutes(requiredMin)} of it is still open.`;
     else if (requiredMin <= EPS) detail = workKnown ? 'Nothing left to do for this.' : `Due ${shortDay(d.dueDate)}. Its work is not estimated: add it as a sheet to plan for it.`;
     else
-      detail = `Needs about ${shortMinutes(requiredMin)} (${lecturesText}); about ${shortMinutes(availableMin)} of study time before ${shortDay(d.dueDate)}${competingMin > EPS ? ' after earlier deadlines' : ''}.`;
+      detail = `Needs about ${shortMinutes(requiredMin)} (${lecturesText}); ${availableMin >= 1 ? `about ${shortMinutes(availableMin)} of` : 'no'} study time ${competingMin > EPS ? 'is left ' : ''}before ${shortDay(d.dueDate)}${competingMin > EPS ? ' after earlier deadlines' : ''}.`;
 
     const suggestions: string[] = [];
     const fix: DeadlineRisk['fix'] = {};

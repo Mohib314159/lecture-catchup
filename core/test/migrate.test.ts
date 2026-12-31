@@ -111,6 +111,12 @@ describe('migrateState from 0.1.0 data', () => {
     expect(out.prefs?.tutor.unlockMin).toEqual([10, 20, 40]);
   });
 
+  it('gives a lecture with no length the usual 50 minutes, so it is planned and counted', () => {
+    const s = migrateState({ modules: [{ id: 'm', name: 'M' }], sheets: [], lectures: [0, NaN, undefined, null, 35].map((durationMin, i) => ({ id: `l${i}`, moduleId: 'm', index: i, title: 'L', durationMin })) });
+    expect(s.lectures.map((l) => l.durationMin)).toEqual([50, 50, 50, 50, 35]);
+    expect(migrateState(s)).toEqual(s);
+  });
+
   it('is idempotent', () => {
     const once = migrateState(v1Fixture());
     const twice = migrateState(once);

@@ -15,7 +15,7 @@ import { useAppState, useExtensionData, useToday } from '../../state/store';
 import { closeToPrevious } from '../../state/viewState';
 import { openLecture, openSheet } from '../../state/workspace';
 import { paperOf } from '../today/looks/padModel';
-import { periodOf, recapOf, type Block, type Recap, type Unit } from './facts';
+import { dayOf, periodOf, recapOf, type Block, type Recap, type Unit } from './facts';
 import { altOf, amount, barName, datesOf, detail, factsOf, headline, notesOf, UNIT_NAME } from './words';
 import '../today/looks/band.css';
 import '../damage/damage.css';
@@ -24,17 +24,19 @@ import './recap.css';
 const UNITS: Unit[] = ['week', 'month', 'term'];
 const close = () => closeToPrevious(() => navigate('insights'));
 
-/** Early in a week there is little to say about it yet, so the last one opens first. The same for a month. */
+/** Early in a week, or with nothing in it yet, there is little to say, so the last one opens first. The same for a month. */
 export function firstBack(state: AppState, unit: Unit, today: ISODate, watch?: Record<string, EchoWatchRecord>): number {
   const early = unit === 'week' ? (weekday(today) + 6) % 7 < 2 : unit === 'month' ? Number(today.slice(8)) < 6 : false;
-  if (!early) return 0;
-  const before = periodOf(state, unit, today, 1);
-  return before && !recapOf(state, before, today, watch).empty ? 1 : 0;
+  const nothing = (back: number) => {
+    const p = periodOf(state, unit, today, back);
+    return !p || recapOf(state, p, today, watch).empty;
+  };
+  return (early || nothing(0)) && !nothing(1) ? 1 : 0;
 }
 
 /** Is there any point in going back as far as `day`? */
 const hadSomething = (state: AppState, day: ISODate) =>
-  state.sessions.some((s) => !s.sample && s.date <= day) || [...state.lectures, ...state.sheets].some((x) => x.done && !x.sample && x.doneAt && x.doneAt.slice(0, 10) <= day);
+  state.sessions.some((s) => !s.sample && s.date <= day) || [...state.lectures, ...state.sheets].some((x) => x.done && !x.sample && (dayOf(x.doneAt) ?? '9') <= day);
 
 /** Pleased with itself. */
 const Face = () => (
@@ -184,6 +186,7 @@ export default function RecapView() {
   const colorOf = (b: Pick<Block, 'moduleId' | 'color'>) => (look === 'pad' ? paperOf(b.color, active.findIndex((m) => m.id === b.moduleId), dark) : hue(b.color));
   const something = !!recap && !recap.empty;
   const blocks = something && recap.lectures + recap.sheets > 0;
+  const title = something ? headline(recap) : back > 0 ? 'Nothing finished' : 'Nothing yet';
   const notes = something ? notesOf(recap, today) : [];
   return (
     <div className="dm rk" data-look={look} data-unit={unit}>
@@ -213,9 +216,9 @@ export default function RecapView() {
         </div>
         <div className="rk-say">
           <div>
-            <h2 className="rk-title" style={{ '--n': Math.max(16, recap ? headline(recap).length : 0) } as CSSProperties}>{recap ? headline(recap) : 'Nothing yet'}</h2>
+            <h2 className="rk-title" style={{ '--n': Math.max(16, title.length) } as CSSProperties}>{title}</h2>
             <p className="rk-detail">
-              {something ? detail(recap) : recap ? (canBack ? `Nothing was finished on these days. The ${unit} before may have more.` : 'It fills in as you finish lectures and sheets.') : 'This needs lectures with the day they were recorded.'}
+              {something ? detail(recap) : recap ? (canBack ? `${back > 0 ? '' : `Nothing is finished this ${unit} so far. `}The ${unit} before may have more.` : 'It fills in as you finish lectures and sheets.') : 'This needs lectures with the day they were recorded.'}
             </p>
           </div>
           {something && recap.savedMin && (

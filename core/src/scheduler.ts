@@ -55,7 +55,7 @@ import type {
   WeeklyMinutes,
 } from './types';
 import { addDays, diffDays, targetDateOf, weekday } from './dates';
-import { itemKey, keptPlanKey, replan, type ReplanItem } from './replan';
+import { isAhead, itemKey, keptPlanKey, replan, type ReplanItem } from './replan';
 import { revisitMinutes } from './revisit';
 import { computeVelocity, lectureDoneMin, lectureRemainingMin, sheetDoneMin, sheetRemainingMin } from './velocity';
 
@@ -161,11 +161,12 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 /**
  * The plan from today on. With a kept plan (state.kept) as little of it moves as possible; it is made afresh when
  * the settings behind it changed, when the caller asks "what if", or when keeping it would miss a deadline or the
- * target date that a fresh plan makes.
+ * target date that a fresh plan makes. One made for a later day (the clock was wrong) or with nothing in it still
+ * ahead (weeks away) is not kept.
  */
 export function buildPlan(state: AppState, today: ISODate, opts: PlanOptions = {}): Plan {
   const whatIf = opts.fresh || opts.settingsOverride || opts.weeklyOverride || opts.speedOverride;
-  const keep = !whatIf && Array.isArray(state.kept?.items) && state.kept.key === keptPlanKey(state);
+  const keep = !whatIf && Array.isArray(state.kept?.items) && !isAhead(state.kept, today) && state.kept.key === keptPlanKey(state);
   const kept = keep ? layOut(state, today, opts, true) : null;
   const late = (p: Plan) => new Set(p.days.flatMap((d) => d.tasks.filter((t) => t.late).map((t) => t.refId))).size;
   if (kept?.feasible && !late(kept)) return kept;
@@ -183,7 +184,6 @@ function layOut(state: AppState, today: ISODate, opts: PlanOptions, keep: boolea
   const busy = state.availability.busy ?? {};
   const velocity: Record<ModuleId, Velocity> = opts.velocity ?? computeVelocity(state);
   const maxDays = Number.isFinite(opts.maxDays) && (opts.maxDays as number) > 0 ? Math.floor(opts.maxDays as number) : 180;
-  const minChunk = Math.max(10, settings.minChunkMin || 30);
   const [L0, L1] = orderedBand(settings.lectureBand);
   const [S0, S1] = orderedBand(settings.sheetBand);
 
@@ -214,6 +214,9 @@ function layOut(state: AppState, today: ISODate, opts: PlanOptions, keep: boolea
   revisitMins.forEach((min, i) => (caps[i] -= min));
   const prefix: number[] = [0];
   for (const c of caps) prefix.push(prefix[prefix.length - 1] + c);
+  // With no day long enough for the shortest block, the longest day is one: a little a day is still a plan.
+  const minChunk = Math.max(10, Math.min(settings.minChunkMin || 30, Math.max(...caps) || Infinity));
+
   /** Capacity summed over day indexes [from, to], inclusive, clamped to the horizon. */
   const capSum = (from: number, to: number) => {
     const a = Math.max(0, from);
@@ -580,6 +583,9 @@ function layOut(state: AppState, today: ISODate, opts: PlanOptions, keep: boolea
     const free = [...caps];
     free[0] = Math.max(0, free[0] - parts.lecture - parts.sheet - day0Done.reduce((n, t) => n + t.minutes, 0));
     let kept = state.kept!.items.map(([key, date, min]) => ({ key, day: diffDays(today, date), min })).filter((b) => Number.isInteger(b.day) && b.min > 0);
+    // After weeks away none of it is still ahead, so there is nothing to keep: make a plan at the usual pace again.
+    const open = new Set(items.map((i) => itemKey(i.kind, i.refId)));
+    if (!kept.some((b) => b.day >= 0 && open.has(b.key))) return null;
     if (mvd) {
       // Today is what was chosen for the short day; the rest of today's work has to find another one.
       let left = free[0];

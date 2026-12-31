@@ -84,7 +84,8 @@ export function hasActivity(state: AppState, date: ISODate): boolean {
 export function summaryDue(state: AppState, now: Date, opts: { dayDone?: boolean; eveningHour?: number } = {}): ISODate | null {
   const today = toISODate(now);
   const yesterday = addDays(today, -1);
-  const last = state.summary?.lastShownFor;
+  const shown = state.summary?.lastShownFor;
+  const last = shown && shown <= today ? shown : undefined; // a day that has not come yet: the clock was wrong
   const evening = now.getHours() >= (opts.eveningHour ?? 20);
   if (last !== today && (evening || opts.dayDone) && hasActivity(state, today)) return today;
   if ((!last || last < yesterday) && hasActivity(state, yesterday)) return yesterday;

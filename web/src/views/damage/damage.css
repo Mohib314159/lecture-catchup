@@ -50,6 +50,7 @@
 .dm[data-look='pad'] :is(.dm-place, .dm-detail) { color: inherit; }
 .dm[data-look='pad'] :is(.dm-title, .dm-value, .dm-bar h2) { font-family: 'Besley', Georgia, serif; font-weight: 900; letter-spacing: -0.025em; font-variant-numeric: normal; } /* its tabular 0 is a thin one */
 .dm[data-look='pad'] .dm-title { font-size: clamp(38px, 6.6vw, 100px); line-height: 1.08; }
+.dm[data-look='pad'] .dm-detail { margin-top: 12px; } /* clear of the tails of the g and y above it */
 .dm[data-look='pad'] .dm-value { font-size: 32px; }
 .dm[data-look='pad'] .dm-go { min-height: 56px; border-radius: 4px; background: #1c1a17; color: #fff; }
 .dm[data-look='pad'] .dm-go:hover { background: #3a3630; filter: none; }

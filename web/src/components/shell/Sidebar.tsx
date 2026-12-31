@@ -1,6 +1,7 @@
 import { Keyboard, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { STORE_EDITION } from '@core';
 import { navigate, type Route } from '../../router';
+import { plural } from '../../share/words';
 import { useSiteAccess } from '../../state/siteAccess';
 import { isExtension, useExtensionData } from '../../state/store';
 import { ui, useSidebarCollapsed } from '../../lib/ui';
@@ -79,7 +80,7 @@ export function Sidebar({ route, progress }: { route: Route; progress: OverallPr
             {progress.modules.map((m) => {
               const empty = m.totalLectures + m.totalSheets === 0;
               const done = !empty && m.lecturesLeft === 0 && m.sheetsLeft === 0;
-              const words = empty ? `${m.name}: nothing added yet` : `${m.name}: ${m.lecturesLeft} lectures left`;
+              const words = empty ? `${m.name}: nothing added yet` : `${m.name}: ${plural(m.lecturesLeft, 'lecture')} left`;
               return (
                 <button
                   key={m.id}

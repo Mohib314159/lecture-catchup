@@ -23,7 +23,7 @@ export function FixCallout({ plan, fixes, onApplyMoreTime, onApplyTarget, onOpen
           <div className="mt-0.5 text-sm text-ink-3">
             {formatHours(plan.shortfallMin)} of work lands after the target
             {plan.finishDate ? `, finishing ${formatDate(plan.finishDate, 'short')}` : ''}.
-            {moreTime || moveTarget ? ' Either of these fixes it:' : ''}
+            {moreTime && moveTarget ? ' Either of these fixes it:' : moreTime || moveTarget ? ' This fixes it:' : ''}
           </div>
         </div>
       </div>

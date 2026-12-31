@@ -46,6 +46,14 @@ describe("I'm cooked", () => {
     }
   });
 
+  it('a fix works once it is used, also with a date more than six months away', () => {
+    // So little time that one step more finishes just past the furthest day the plan looks at.
+    for (let h = 20; h <= 60; h += 5) {
+      const s = weeks({ ...noDates(base), availability: { overrides: {}, weekly: [h, h, h, h, h, h, h] as AppState['availability']['weekly'] } }, 60);
+      for (const w of look(s).ways) if (w.id === 'more' || w.id === 'later') expect(w.fits, `${h} minutes a day, ${w.id}`).toBe(true);
+    }
+  });
+
   it('only talks about easing off when everything fits with days to spare', () => {
     const c = look(cases[4][1]);
     expect(c.now.fits).toBe(true);

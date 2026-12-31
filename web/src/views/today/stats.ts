@@ -1,6 +1,6 @@
 /** Numbers for the Today tiles and the recent-activity list. Pure, real data only. */
 import { addDays, toISODate, weekday, type AppState, type ExtensionData, type ISODate, type ModuleId, type Plan, type TaskKind } from '@core';
-import { extraADay } from '../../lib/progress';
+import { extraADay } from '../../lib/moreTime';
 
 /** Monday of the week containing `d` (UK weeks). */
 export function mondayOf(d: ISODate): ISODate {

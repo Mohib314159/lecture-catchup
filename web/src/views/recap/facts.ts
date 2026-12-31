@@ -65,7 +65,7 @@ export interface Recap {
   empty: boolean;
 }
 
-const dayOf = (at?: string): ISODate | null => {
+export const dayOf = (at?: string): ISODate | null => {
   const d = at ? new Date(at) : null;
   return d && !Number.isNaN(d.getTime()) ? toISODate(d) : null;
 };

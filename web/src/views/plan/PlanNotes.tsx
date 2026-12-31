@@ -39,7 +39,9 @@ export function PlanNotes({ plan, state }: { plan: Plan; state: AppState }) {
         </ul>
       )}
       {groups.map((g) => {
-        const total = g.items.reduce((a, u) => a + u.remainingMin, 0);
+        // Each item is rounded to a whole minute. When that is all the difference, this is everything left: say the same.
+        const each = g.items.reduce((a, u) => a + u.remainingMin, 0);
+        const total = Math.abs(each - plan.totals.remainingMin) <= g.items.length ? plan.totals.remainingMin : each;
         return (
           <div key={g.reason} className="mt-3">
             <div className="text-sm text-ink">

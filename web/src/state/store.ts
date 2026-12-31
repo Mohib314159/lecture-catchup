@@ -39,6 +39,7 @@ import {
 } from '@core';
 import { mergeCaptures } from '@core/captures';
 import { within } from '@core/limit';
+import { made } from '../lib/moreTime';
 import { isNewer, pushState, startBridge } from './bridge';
 import { isSaveBlocked, openStored, setSaveBlocked, setSaveFailed } from './upgradeSafety';
 
@@ -132,17 +133,23 @@ function update(fn: (s: AppState) => AppState) {
   if (next !== state) set(next);
 }
 
+/**
+ * When a change was made, always later than the copy it was made to. If the clock was ahead and has been put right, the
+ * plain time would make every new change look older than the last one, and the other window would not take it.
+ */
+const stampAfter = (s: AppState): string => new Date(Math.max(Date.now(), (Date.parse(s.updatedAt ?? '') || 0) + 1)).toISOString();
+
 function applied(s: AppState, fn: (s: AppState) => AppState): AppState {
   const changed = fn(s);
   if (changed === s) return s;
   const next = recallPlan(seen, s, changed, todayFn());
-  return { ...next, isSample: next.isSample === true && hasSampleEntities(next), updatedAt: new Date().toISOString() };
+  return { ...next, isSample: next.isSample === true && hasSampleEntities(next), updatedAt: stampAfter(s) };
 }
 
 /** The student chose to replace everything. Dated now, so another window cannot put its older copy back. */
 function replaceAll(next: AppState) {
   setSaveBlocked(false); // may overwrite (a copy that could not be read is kept in the snapshots)
-  const dated = { ...next, updatedAt: new Date().toISOString() };
+  const dated = { ...next, updatedAt: stampAfter(state) };
   localOpened = true;
   if (opening) opening = dated;
   early = [];
@@ -217,7 +224,7 @@ export function usePlan(opts?: PlanOptions, forDay?: string): Plan {
   const s = useAppState((x) => x);
   const key = JSON.stringify(opts ?? null);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const plan = useMemo(() => (opts ? buildPlan(s, day, opts) : livePlan(s, day)), [s, day, key]);
+  const plan = useMemo(() => (opts ? made(buildPlan(s, day, opts), s, day, opts) : livePlan(s, day)), [s, day, key]);
   const shown = !opts && day === now;
   useEffect(() => {
     if (shown) keepShown(s, plan);
@@ -228,7 +235,7 @@ export function usePlan(opts?: PlanOptions, forDay?: string): Plan {
 /** Many parts of a page ask for the same plan at once: it is worked out once. */
 let live: { s: AppState; day: string; plan: Plan } | null = null;
 function livePlan(s: AppState, day: string): Plan {
-  if (live?.s !== s || live.day !== day) live = { s, day, plan: buildPlan(s, day) };
+  if (live?.s !== s || live.day !== day) live = { s, day, plan: made(buildPlan(s, day), s, day) };
   return live.plan;
 }
 

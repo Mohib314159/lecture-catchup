@@ -5,6 +5,7 @@ import { TO_GAIN, bestUse, computeVelocity, lectureWorth, type ExamPaper, type G
 import { Disclosure, EmptyState, ModuleDot, Segmented, hue } from '../../components/ui';
 import { formatMin } from '../../lib/format';
 import { navigate, useRouteParam } from '../../router';
+import { plural } from '../../share/words';
 import { DEFAULT_HOURS, addPapers, chooseLecture, graspOf, matchAgain, prepOf, removePaper, setGrasp, setHours, studyMinutes } from '../../state/exam';
 import { useAppState } from '../../state/store';
 import { toast } from '../../lib/toast';
@@ -234,7 +235,7 @@ function Papers({ moduleId, papers, lectures }: { moduleId: string; papers: Exam
           <p className="mt-1 text-xs leading-relaxed text-ink-3">Check the lecture beside each question. In our test on real maths exams, 2 in 3 landed on the right topic from titles alone, and 3 in 4 with transcripts. If a topic isn’t taught any more, choose “Not in my lectures” and its marks stop counting.</p>
           {lost > 0 && (
             <p className="num mt-2 text-xs leading-relaxed text-warn">
-              {lost} of {all} questions have no lecture yet, so their marks aren’t counted. Choose one beside each, or give Catch-up more to go on (lecture titles, notes, or saved transcripts, which you can turn on in Settings) and press Match again.
+              {lost} of {all === 1 ? '1 question has' : `${all} questions have`} no lecture yet, so {lost === 1 ? 'its' : 'their'} marks aren’t counted. Choose one beside each, or give Catch-up more to go on (lecture titles, notes, or saved transcripts, which you can turn on in Settings) and press Match again.
             </p>
           )}
           <ul className="card mt-3 divide-y divide-line/70">
@@ -264,7 +265,7 @@ function PaperRow({ moduleId, paper, lectures }: { moduleId: string; paper: Exam
           <ChevronRight size={14} strokeWidth={1.75} className={`shrink-0 text-ink-3 transition-transform duration-150 ${open ? 'rotate-90' : ''}`} />
           <span className="truncate text-sm text-ink">{paper.name}</span>
           <span className="num shrink-0 text-xs text-ink-3">
-            {paper.questions.length} questions{marks ? ` · ${marks} marks` : ''}
+            {plural(paper.questions.length, 'question')}{marks ? ` · ${plural(marks, 'mark')}` : ''}
             {lost ? ` · ${lost} without a lecture` : ''}
           </span>
         </button>

@@ -80,6 +80,15 @@ export const ledger = {
   },
 };
 
+// Another window ticked something: show it here too, and never save over it.
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (e) => {
+    if (e.key !== KEY) return;
+    store = load();
+    listeners.forEach((l) => l());
+  });
+}
+
 function subscribe(l: () => void) {
   listeners.add(l);
   return () => listeners.delete(l);

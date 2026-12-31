@@ -1,8 +1,8 @@
 import { useMemo } from 'react';
-import { computeVelocity } from '@core';
+import { computeVelocity, weekday } from '@core';
 import { savedMinutes } from '@core/saved';
 import { isExtension, useAppState, useExtensionData, usePlan, useToday } from '../../state/store';
-import { formatMin, pct } from '../../lib/format';
+import { formatDate, formatMin, pct } from '../../lib/format';
 import { Stat } from '../../components/ui';
 import { BurndownChart } from './BurndownChart';
 import { DailyBars } from './DailyBars';
@@ -45,9 +45,10 @@ export default function InsightsView() {
   const vrows = useMemo(() => velocityRows(state, velocity), [state, velocity]);
   const modules = state.modules.filter((m) => !m.archived);
 
+  // The same days of last week, so that a Tuesday is not held against a whole week. On a Sunday that is all of it.
   const weekSub =
     week.lastWeekSoFar > 0
-      ? `vs ${formatMin(week.lastWeekSoFar)} last week`
+      ? `vs ${formatMin(week.lastWeekSoFar)} ${weekday(today) === 0 ? '' : `by ${formatDate(today, 'short').slice(0, 3)} `}last week`
       : week.lastWeekFull > 0
         ? `vs ${formatMin(week.lastWeekFull)} all last week`
         : 'Nothing logged last week';

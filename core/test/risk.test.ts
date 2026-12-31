@@ -127,6 +127,19 @@ describe('competing deadlines', () => {
     expect(second.availableMin).toBe(900 - 345);
   });
 
+  it('with nothing left after earlier deadlines, says so in words, not "about 0m"', () => {
+    const s = state({
+      availability: { weekly: flat(60), overrides: {} },
+      modules: [mod('m1'), mod('m2')],
+      sheets: [sheet('m1', 1, { dueDate: '2026-12-19', estMin: 300 }), sheet('m2', 1, { dueDate: '2026-12-20', estMin: 100 })],
+    });
+    const second = deadlineRisks(s, TODAY).find((r) => r.id === 'm2-s1')!;
+    expect(second.availableMin).toBe(0);
+    expect(second.detail).toMatch(/; no study time is left before .+ after earlier deadlines\.$/);
+    const none = deadlineRisks({ ...s, availability: { weekly: flat(0), overrides: {} } }, TODAY).find((r) => r.id === 'm1-s1')!;
+    expect(none.detail).toMatch(/; no study time before [^;]+\.$/);
+  });
+
   it('sorted by severity, then date', () => {
     const s = state({
       availability: { weekly: flat(60), overrides: {} },

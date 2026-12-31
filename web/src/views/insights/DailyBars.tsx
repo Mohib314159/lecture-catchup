@@ -15,8 +15,17 @@ function topRounded(x: number, y: number, w: number, h: number, r: number) {
   return `M${x},${y + h}V${y + rr}Q${x},${y} ${x + rr},${y}H${x + w - rr}Q${x + w},${y} ${x + w},${y + rr}V${y + h}Z`;
 }
 
+/** Time logged for modules that are gone or archived still counts, so it has a bar of its own. */
+const OTHER = { id: ' other', name: 'Other modules', color: 'rgb(var(--c-ink-4))' };
+function withOther(days: DayTotals[], modules: Module[]): DayTotals[] {
+  return days.map((d) => {
+    const rest = d.total - modules.reduce((a, m) => a + (d.byModule[m.id] ?? 0), 0);
+    return rest > 0.5 ? { ...d, byModule: { ...d.byModule, [OTHER.id]: rest } } : d;
+  });
+}
+
 export function DailyBars({
-  days,
+  days: logged,
   modules,
   goalMin,
   today,
@@ -28,6 +37,7 @@ export function DailyBars({
 }) {
   const [ref, w] = useWidth<HTMLDivElement>(640);
   const [hover, setHover] = useState<number | null>(null);
+  const days = withOther(logged, modules);
   const n = days.length;
   const maxV = Math.max(goalMin, ...days.map((d) => d.total), 60);
   const ticks = hourTicks(maxV, 4);
@@ -39,7 +49,7 @@ export function DailyBars({
   const sy = (v: number) => M.top + ih - (v / top) * ih;
   const cx = (i: number) => M.left + slot * i + slot / 2;
 
-  const used = modules.filter((m) => days.some((d) => (d.byModule[m.id] ?? 0) > 0));
+  const used = [...modules, OTHER].filter((m) => days.some((d) => (d.byModule[m.id] ?? 0) > 0));
   const total = days.reduce((a, d) => a + d.total, 0);
   const active = days.filter((d) => d.total > 0).length;
   const hd = hover != null ? days[hover] : null;
