@@ -10,7 +10,7 @@
 import { STORAGE_KEYS, type AppState, type Preferences } from '../../../core/src/types';
 import { migrateState, prefsOf } from '../../../core/src/migrate';
 import type { ManagedPurpose, ManagedRef, WorkspaceRegistry } from '@core/messages';
-import { emptyRegistry, forgetTab, forgetWindow, ownedTabIds, parseRegistry, reconcile, sameRegistry, type Snapshot } from './registry';
+import { emptyRegistry, forgetTab, forgetWindow, ownedTabIds, parseRegistry, reconcile, sameRegistry, withNewTabIds, type Snapshot } from './registry';
 import { isLoginUrl, samePage } from './validate';
 import { planAppReturn } from './app-return';
 import { MSG_APP_NAVIGATE } from '../../../core/src/messages';
@@ -64,15 +64,22 @@ async function snapshot(): Promise<Snapshot> {
   for (const w of wins) {
     if (w.id === undefined) continue;
     snap.windows.push({ id: w.id, type: w.type });
-    for (const t of w.tabs ?? []) if (t.id !== undefined) snap.tabs.push({ id: t.id, windowId: w.id, url: t.url ?? t.pendingUrl });
+    for (const t of w.tabs ?? []) if (t.id !== undefined) snap.tabs.push({ id: t.id, windowId: w.id, url: t.url || t.pendingUrl }); // url is '' until the page has started to load
   }
   return snap;
 }
 
+/** Tabs the browser gave a new id (see withNewTabIds), old to new. Noted at once, before any job that is waiting looks at the tabs. */
+const renamed = new Map<number, number>();
+
+/**
+ * The session copy goes when Catch-up is restarted or updated, but its windows stay open. The copy on disk still names
+ * them; the browser never uses an id twice, so one from an earlier run of the browser matches nothing and is dropped.
+ */
 async function loadRaw(): Promise<WorkspaceRegistry> {
   try {
-    const got = await chrome.storage.session.get(KEY);
-    return parseRegistry(got[KEY]);
+    const kept = (await chrome.storage.session.get(KEY))[KEY] ?? (await chrome.storage.local.get(KEY))[KEY];
+    return parseRegistry(kept);
   } catch {
     return emptyRegistry();
   }
@@ -97,7 +104,8 @@ export function withRegistry<T>(fn: (reg: WorkspaceRegistry) => Promise<T>): Pro
   return serial(async () => {
     const began = Date.now();
     const before = await loadRaw();
-    const reg = reconcile(before, await snapshot(), appUrl());
+    const snap = await snapshot();
+    const reg = reconcile(withNewTabIds(before, renamed), snap, appUrl());
     try {
       return await fn(reg);
     } finally {
@@ -461,6 +469,12 @@ export function openManaged(purpose: ManagedPurpose, url: string, tooLate: () =>
 
 /** Keep the registry in step with closed tabs/windows. Ignores tabs that are not ours (cheap check first). */
 export function installRegistryCleanup(): void {
+  chrome.tabs.onReplaced?.addListener((now, before) => {
+    renamed.set(before, now);
+    void (async () => {
+      if (ownedTabIds(await loadRaw()).has(before)) await withRegistry(async () => undefined); // saves the new id
+    })().catch(() => undefined);
+  });
   chrome.tabs.onRemoved.addListener((tabId) => {
     void (async () => {
       const reg = await loadRaw();

@@ -113,6 +113,26 @@ export function reconcile(reg: WorkspaceRegistry, snap: Snapshot, appUrl: string
   return out;
 }
 
+/**
+ * The browser gives a tab a new id when it puts it to rest to save memory (old id -> new id). It is still our tab: without
+ * this, the next lecture opened a second window, and the background window was left behind for good.
+ */
+export function withNewTabIds(reg: WorkspaceRegistry, renamed: ReadonlyMap<number, number>): WorkspaceRegistry {
+  if (!renamed.size) return reg;
+  const now = (id: number): number => {
+    let cur = id;
+    for (let i = 0; i < 50 && renamed.has(cur); i++) cur = renamed.get(cur)!;
+    return cur;
+  };
+  const ref = <T extends ManagedRef>(r: T): T => ({ ...r, tabId: now(r.tabId) });
+  const out: WorkspaceRegistry = { ...reg, tabs: {}, refresh: reg.refresh.map(ref) };
+  if (reg.app) out.app = ref(reg.app);
+  if (reg.study) out.study = ref(reg.study);
+  if (reg.helper?.placeholderTabId !== undefined) out.helper = { ...reg.helper, placeholderTabId: now(reg.helper.placeholderTabId) };
+  for (const [p, r] of Object.entries(reg.tabs) as [ManagedPurpose, ManagedRef][]) out.tabs[p] = ref(r);
+  return out;
+}
+
 /** Every tab id in the registry (these are ours; everything else is the user's). */
 export function ownedTabIds(reg: WorkspaceRegistry): Set<number> {
   const ids = [reg.app?.tabId, reg.study?.tabId, reg.helper?.placeholderTabId, ...Object.values(reg.tabs).map((r) => r?.tabId), ...reg.refresh.map((r) => r.tabId)];
