@@ -56,8 +56,8 @@ export function SourcesPanel({ now }: { now: number }) {
             ? !site.moodle && !site.echo
               ? 'You can connect a site in Settings, under Your uni.'
               : STORE_EDITION
-              ? 'New things from Moodle appear on their own while you are signed in. For new recordings, open the class on Echo360.'
-              : 'New things appear on their own while you are signed in to Moodle and Echo360.'
+                ? `${site.moodle ? 'New things from Moodle appear on their own while you are signed in. ' : ''}For new recordings, open the class on Echo360.`
+                : 'New things appear on their own while you are signed in to Moodle and Echo360.'
             : 'This page is not connected to the extension, so it only shows what is already in your plan.'}
       </p>
     </aside>
