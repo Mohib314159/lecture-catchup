@@ -39,6 +39,7 @@ import {
 } from '@core';
 import { mergeCaptures } from '@core/captures';
 import { within } from '@core/limit';
+import { made } from '../lib/moreTime';
 import { isNewer, pushState, startBridge } from './bridge';
 import { isSaveBlocked, openStored, setSaveBlocked, setSaveFailed } from './upgradeSafety';
 
@@ -223,7 +224,7 @@ export function usePlan(opts?: PlanOptions, forDay?: string): Plan {
   const s = useAppState((x) => x);
   const key = JSON.stringify(opts ?? null);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const plan = useMemo(() => (opts ? buildPlan(s, day, opts) : livePlan(s, day)), [s, day, key]);
+  const plan = useMemo(() => (opts ? made(buildPlan(s, day, opts), s, day, opts) : livePlan(s, day)), [s, day, key]);
   const shown = !opts && day === now;
   useEffect(() => {
     if (shown) keepShown(s, plan);
@@ -234,7 +235,7 @@ export function usePlan(opts?: PlanOptions, forDay?: string): Plan {
 /** Many parts of a page ask for the same plan at once: it is worked out once. */
 let live: { s: AppState; day: string; plan: Plan } | null = null;
 function livePlan(s: AppState, day: string): Plan {
-  if (live?.s !== s || live.day !== day) live = { s, day, plan: buildPlan(s, day) };
+  if (live?.s !== s || live.day !== day) live = { s, day, plan: made(buildPlan(s, day), s, day) };
   return live.plan;
 }
 

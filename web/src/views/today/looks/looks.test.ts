@@ -3,7 +3,7 @@ import type { Lecture, Plan, ProblemSheet } from '@core';
 import type { TimerSnapshot } from '../../../state/timer';
 import type { SessionSnapshot } from '../../../state/session';
 import type { Row, TodayModel } from '../model';
-import { extraADay } from '../../../lib/progress';
+import { extraADay } from '../../../lib/moreTime';
 import { caughtUpHero, dayDoneHero, numberParts, sessionHero, taskHero } from './hero';
 import { finishWords, overWords, totalsWords } from './words';
 

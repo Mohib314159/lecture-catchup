@@ -2,6 +2,7 @@
 import { addDays, diffDays, weekday, type AppState, type EchoWatchRecord, type ISODate, type Plan } from '@core';
 import { dailySummary } from '@core/summary';
 import { formatDate, formatLeft, formatMin, pct } from '../../../lib/format';
+import { extraADay } from '../../../lib/moreTime';
 import type { OverallProgress } from '../../../lib/progress';
 import { periodOf, recapOf } from '../../recap/facts';
 import { headline } from '../../recap/words';
@@ -21,13 +22,13 @@ export interface FinishWords {
 const days = (n: number) => `${n} ${n === 1 ? 'day' : 'days'}`;
 
 export function finishWords(plan: Plan, progress: OverallProgress): FinishWords {
-  const extra = Math.max(0, Math.round(plan.extraMinPerDayNeeded));
+  const extra = extraADay(plan);
   const gap = plan.finishDate ? diffDays(plan.finishDate, plan.targetDate) : 0; // positive: before the target
   let spare: string;
   let tone: FinishWords['tone'] = 'good';
   if (plan.feasible && plan.finishDate) spare = gap > 0 ? `${days(gap)} spare` : 'Right on your target';
   else {
-    tone = extra > 60 ? 'bad' : 'warn';
+    tone = extra === 0 || extra > 60 ? 'bad' : 'warn';
     const over = plan.finishDate && gap < 0 ? `${days(-gap)} over` : 'Behind';
     // Hours more every day is not advice anyone can take: then only say how far over it is.
     spare = extra > 0 && extra <= 150 ? `${over}, ${formatMin(extra)} more a day fixes it` : over === 'Behind' ? over : `${over} your target`;

@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { act, cleanup, render, renderHook } from '@testing-library/react';
 import { addDays, buildPlan, today, type AppState } from '@core';
-import { computeProgress } from '../../lib/progress';
+import { extraADay } from '../../lib/moreTime';
+import { computeProgress, planStatus } from '../../lib/progress';
 import { actions, getState, mutate, useModuleLeft, usePlan } from '../../state/store';
 import { tickBlock } from '../today/complete';
 import { needAttention } from '../today/RiskBanner';
@@ -9,7 +10,8 @@ import { Overview as StatTiles } from '../today/StatTiles';
 import { todayStats } from '../today/stats';
 import { ForecastSummary, PlanHeadline } from './Forecast';
 import PlanView from './PlanView';
-import { finishText } from './simulate';
+import { finishWords } from '../today/looks/words';
+import { computeFixes, finishText } from './simulate';
 
 const T = today();
 // jsdom has no matchMedia.
@@ -49,6 +51,29 @@ describe('one number, the same on every page', () => {
     const before = slack();
     act(() => void tickBlock(result.current.days[0].tasks[0], T));
     expect(Math.abs(slack() - before)).toBeLessThanOrEqual(1);
+  });
+
+  it('how much more a day it takes is the same everywhere, and that much really does it', () => {
+    let checked = 0;
+    for (const h of [30, 60, 90, 120, 150, 180, 210, 240]) {
+      actions.setWeekly([h, h, h, h, h, h, h]);
+      const { result } = renderHook(() => usePlan());
+      const plan = result.current;
+      const { moreTime } = computeFixes(getState(), T, plan);
+      if (plan.feasible || !moreTime) continue;
+      checked++;
+      const min = moreTime.extraMin;
+      const said = `${min >= 60 ? `${Math.floor(min / 60)}h` : ''}${min >= 60 && min % 60 ? ' ' : ''}${min % 60 ? `${min % 60}m` : ''}`;
+      expect(extraADay(plan)).toBe(min);
+      expect(planStatus(plan, computeProgress(getState(), plan)).label).toBe(`Behind · +${said}/day needed`);
+      expect(todayStats(getState(), plan, T, null).extraMinPerDay).toBe(min);
+      if (min <= 150) expect(finishWords(plan, computeProgress(getState(), plan)).spare).toContain(`${said} more a day fixes it`);
+      const { weekly, lectureBand, sheetBand } = moreTime;
+      const s = getState();
+      const after = { ...s, availability: { ...s.availability, weekly }, settings: { ...s.settings, lectureBand: lectureBand ?? s.settings.lectureBand, sheetBand: sheetBand ?? s.settings.sheetBand } };
+      expect(buildPlan(after, T).feasible).toBe(true);
+    }
+    expect(checked).toBeGreaterThan(2);
   });
 
   it('with no hours to study, work left is not called done', () => {
