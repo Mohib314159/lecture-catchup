@@ -132,17 +132,23 @@ function update(fn: (s: AppState) => AppState) {
   if (next !== state) set(next);
 }
 
+/**
+ * When a change was made, always later than the copy it was made to. If the clock was ahead and has been put right, the
+ * plain time would make every new change look older than the last one, and the other window would not take it.
+ */
+const stampAfter = (s: AppState): string => new Date(Math.max(Date.now(), (Date.parse(s.updatedAt ?? '') || 0) + 1)).toISOString();
+
 function applied(s: AppState, fn: (s: AppState) => AppState): AppState {
   const changed = fn(s);
   if (changed === s) return s;
   const next = recallPlan(seen, s, changed, todayFn());
-  return { ...next, isSample: next.isSample === true && hasSampleEntities(next), updatedAt: new Date().toISOString() };
+  return { ...next, isSample: next.isSample === true && hasSampleEntities(next), updatedAt: stampAfter(s) };
 }
 
 /** The student chose to replace everything. Dated now, so another window cannot put its older copy back. */
 function replaceAll(next: AppState) {
   setSaveBlocked(false); // may overwrite (a copy that could not be read is kept in the snapshots)
-  const dated = { ...next, updatedAt: new Date().toISOString() };
+  const dated = { ...next, updatedAt: stampAfter(state) };
   localOpened = true;
   if (opening) opening = dated;
   early = [];
