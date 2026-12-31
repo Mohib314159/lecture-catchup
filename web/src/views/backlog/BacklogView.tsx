@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { MoreHorizontal } from 'lucide-react';
+import { STORE_EDITION } from '@core';
 import { useAppState, useModuleLeft, actions } from '../../state/store';
 import { withBackup } from '../../state/backup';
 import { replaceHash, useViewState } from '../../state/viewState';
@@ -62,6 +63,13 @@ export default function BacklogView() {
         <>
       <div className="mb-4 flex items-center justify-between">
         <h2 className="heading">{modules.length === 1 ? '1 module' : `${modules.length} modules`}</h2>
+        <div className="flex items-center gap-2">
+        {/* With nothing found by itself, the way to add one is in plain sight. */}
+        {STORE_EDITION && (
+          <button type="button" className="btn" onClick={() => setAdding(true)}>
+            Add a module
+          </button>
+        )}
         <Menu
           label="More options"
           trigger={<MoreHorizontal size={16} strokeWidth={1.75} />}
@@ -71,6 +79,7 @@ export default function BacklogView() {
             ...(isSample ? [{ label: 'Clear sample data', onSelect: () => setClearing(true) }] : []),
           ]}
         />
+        </div>
       </div>
 
       {!isSample && <EchoHistorySummary modules={modules} onOpen={(id) => setSel(id)} />}
@@ -82,6 +91,7 @@ export default function BacklogView() {
               // What the plan has left for it, so it says what Today and Insights say.
               const min = left.get(m.id) ?? work;
               const active = selected?.id === m.id;
+              const empty = lecTotal + shTotal === 0;
               return (
                 <button
                   key={m.id}
@@ -98,12 +108,16 @@ export default function BacklogView() {
                     <span className="min-w-0 truncate text-sm font-medium text-ink">{m.name}</span>
                   </div>
                   <div className="num mt-0.5 text-base font-semibold leading-5 text-ink">
-                    {min > 0 ? formatHours(min) : 'Done'} {min > 0 && <span className="text-xs font-normal text-ink-3">left</span>}
+                    {empty ? <span className="text-xs font-normal text-ink-3">Nothing added yet</span> : min > 0 ? formatHours(min) : 'Done'} {min > 0 && <span className="text-xs font-normal text-ink-3">left</span>}
                   </div>
-                  <div className="num text-xs leading-4 text-ink-3">
-                    {lecDone}/{lecTotal} lectures{shTotal > 0 ? ` · ${shDone}/${shTotal} sheets` : ''}
-                  </div>
-                  <ProgressBar value={frac} color={m.color} height={3} className="mt-1.5" />
+                  {!empty && (
+                    <>
+                      <div className="num text-xs leading-4 text-ink-3">
+                        {lecDone}/{lecTotal} lectures{shTotal > 0 ? ` · ${shDone}/${shTotal} sheets` : ''}
+                      </div>
+                      <ProgressBar value={frac} color={m.color} height={3} className="mt-1.5" />
+                    </>
+                  )}
                 </button>
               );
             })}

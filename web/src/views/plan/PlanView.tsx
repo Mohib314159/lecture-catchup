@@ -240,7 +240,9 @@ export default function PlanView() {
   /* ---------------- layout ---------------- */
   const totalDays = Math.max(1, Math.round(state.settings.targetWeeks * 7));
   const dayN = diffDays(state.settings.startDate, today) + 1;
-  const hasModules = state.modules.some((m) => !m.archived);
+  // The same test Today uses: a module with nothing in it is not a finished plan.
+  const active = new Set(state.modules.filter((m) => !m.archived).map((m) => m.id));
+  const hasModules = [...state.lectures, ...state.sheets].some((x) => active.has(x.moduleId));
   const undone = state.lectures.some((l) => !l.done) || state.sheets.some((x) => !x.done);
 
   const panel = panelOpen ? (

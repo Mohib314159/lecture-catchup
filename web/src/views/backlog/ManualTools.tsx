@@ -21,10 +21,10 @@ export default function ManualTools({ moduleId }: { moduleId: string }) {
 
   return (
     <div className="space-y-3 text-sm text-ink-2">
-      <p className="text-xs text-ink-3">Only needed if something was not found automatically. {have} lectures here now.</p>
+      <p className="text-xs text-ink-3">For anything Catch-up did not find by itself. {have} {have === 1 ? 'lecture' : 'lectures'} here now.</p>
       <div className="flex flex-wrap items-center gap-2">
         <span>Add</span>
-        <input className="input w-14 text-center num" type="number" min={1} value={n} onChange={(e) => setN(Math.max(1, Math.floor(+e.target.value || 1)))} aria-label="Number of lectures to add" />
+        <input className="input w-20 num" type="number" min={1} value={n} onChange={(e) => setN(Math.max(1, Math.floor(+e.target.value || 1)))} aria-label="Number of lectures to add" />
         <span>lectures of</span>
         <InlineNum value={dur} min={1} suffix="min" width="w-12" onCommit={setDur} />
         <button className="btn" onClick={() => actions.addLectures(moduleId, n, dur)}>

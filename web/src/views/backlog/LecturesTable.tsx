@@ -1,12 +1,13 @@
-import { useMemo } from 'react';
-import { ChevronRight, Play, Search, X } from 'lucide-react';
-import { coverageThresholdOf, transcriptKeyOf, type Lecture, type Module } from '@core';
+import { useMemo, useState } from 'react';
+import { ChevronRight, Play, Plus, Search, X } from 'lucide-react';
+import { coverageThresholdOf, STORE_EDITION, transcriptKeyOf, type Lecture, type Module } from '@core';
 import { useAppState } from '../../state/store';
 import { setLectureComplete } from '../../state/completion';
 import { openLecture } from '../../state/workspace';
 import { useTranscripts } from '../../state/transcripts';
 import { useViewState } from '../../state/viewState';
 import { toast } from '../../lib/toast';
+import { AddLectures, byHand } from './AddWork';
 import { Checkbox, keepPlace } from './shared';
 import { LectureRowMenu } from './RowActions';
 import { cleanLectureTitle, lectureSubtitle } from './present';
@@ -21,6 +22,9 @@ export default function LecturesTable({ module: m, onThrough }: { module: Module
   const rows = useMemo(() => all.filter((l) => l.moduleId === m.id).sort((a, b) => a.index - b.index), [all, m.id]);
   const [q, setQ] = useViewState(`backlog.q:${m.id}`, '');
   const [showDone, setShowDone] = useViewState(`backlog.done:${m.id}`, false);
+
+  const [adding, setAdding] = useState(false);
+  const own = byHand(m);
 
   const query = q.trim().toLowerCase();
   const match = (l: Lecture) =>
@@ -68,11 +72,11 @@ export default function LecturesTable({ module: m, onThrough }: { module: Module
           <span className="num mt-0.5 block truncate text-xs text-ink-3">
             {lectureSubtitle(l, m, threshold)}
             {transcriptMark(transcripts.get(transcriptKeyOf(l) ?? '')?.status)}
-            {!playable && ' · no recording link yet'}
+            {!playable && !own && ' · no recording link yet'}
           </span>
         </button>
         <LectureRowMenu lecture={l} title={cleanLectureTitle(l, m)} onToggle={() => toggle(l)} />
-        <button
+        {(playable || !own) && <button
           type="button"
           disabled={!playable}
           aria-label={playable ? `Play lecture ${l.index}` : `Lecture ${l.index} has no recording link`}
@@ -86,7 +90,7 @@ export default function LecturesTable({ module: m, onThrough }: { module: Module
           }`}
         >
           <Play size={16} strokeWidth={0} fill="currentColor" className="ml-0.5" />
-        </button>
+        </button>}
       </li>
     );
   };
@@ -118,12 +122,34 @@ export default function LecturesTable({ module: m, onThrough }: { module: Module
         <div className={rows.length > 6 ? '' : 'ml-auto'}>
           <ThroughPicker rows={rows} module={m} onPick={onThrough} />
         </div>
+        {own && rows.length > 0 && (
+          <button type="button" className="btn-ghost" aria-expanded={adding} onClick={() => setAdding((v) => !v)}>
+            <Plus size={14} strokeWidth={1.75} /> Add more
+          </button>
+        )}
       </header>
+      {own && adding && rows.length > 0 && (
+        <div className="border-t border-line/70 px-3 py-3 sm:px-4">
+          <AddLectures moduleId={m.id} autoFocus onAdded={() => setAdding(false)} />
+        </div>
+      )}
 
       {rows.length === 0 ? (
-        <p className="border-t border-line/70 px-4 py-6 text-sm text-ink-3">
-          No lectures yet. They appear here once Catch-up has read this module's Echo360 recordings.
-        </p>
+        <div className="border-t border-line/70 px-3 py-5 text-sm text-ink-3 sm:px-4">
+          {own ? (
+            <>
+              <p className="mb-3">
+                No lectures yet. Say how many you have to watch and they go in your plan.
+                {m.moodleCourseId !== undefined && ' If they are on Echo360, open the class there and press the Catch-up button instead.'}
+              </p>
+              <AddLectures moduleId={m.id} />
+            </>
+          ) : STORE_EDITION ? (
+            <p>No recordings in this class yet. When there are some, open it on Echo360 again and press the Catch-up button.</p>
+          ) : (
+            <p>No lectures yet. They appear here once Catch-up has read this module's Echo360 recordings.</p>
+          )}
+        </div>
       ) : (
         <>
           <ul>

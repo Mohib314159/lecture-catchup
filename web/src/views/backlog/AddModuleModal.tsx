@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { MODULE_COLORS } from '@core';
 import { actions, useAppState } from '../../state/store';
 import { Modal, Segmented } from '../../components/ui';
+import { formatMin } from '../../lib/format';
+import { MAX_LECTURES, typed } from './AddWork';
 import { Swatches } from './shared';
 
 export default function AddModuleModal({
@@ -20,6 +22,8 @@ export default function AddModuleModal({
   const [speed, setSpeed] = useState(2);
   const [overhead, setOverhead] = useState(35);
   const [priority, setPriority] = useState<1 | 2 | 3>(2);
+  const [lectures, setLectures] = useState('');
+  const [each, setEach] = useState('60');
 
   const submit = () => {
     if (!name.trim()) return;
@@ -31,7 +35,10 @@ export default function AddModuleModal({
       playbackSpeed: speed,
       overhead: overhead / 100,
     });
+    const n = typed(lectures, MAX_LECTURES);
+    if (n) actions.addLectures(id, n, typed(each, 600) || 60);
     onAdded(id);
+    setLectures('');
     setName('');
     setCode('');
     setColor(null);
@@ -58,20 +65,36 @@ export default function AddModuleModal({
           </label>
         </div>
         <div>
+          <div className="grid grid-cols-2 gap-3">
+            <label className="block">
+              <span className="label">Lectures to watch</span>
+              <input type="number" min={0} max={MAX_LECTURES} className="input w-full mt-1 num" value={lectures} onChange={(e) => setLectures(e.target.value)} placeholder="20" />
+            </label>
+            <label className="block">
+              <span className="label">Minutes each</span>
+              <input type="number" min={1} max={600} className="input w-full mt-1 num" value={each} onChange={(e) => setEach(e.target.value)} />
+            </label>
+          </div>
+          <p className="mt-1.5 text-xs text-ink-3">Leave it empty if you are not sure, or if the class is on Echo360.</p>
+        </div>
+        <div>
           <span className="label">Colour</span>
           <div className="mt-2">
             <Swatches value={color ?? MODULE_COLORS[count % MODULE_COLORS.length]} onChange={setColor} colors={MODULE_COLORS} />
           </div>
         </div>
+        <div>
         <div className="grid grid-cols-2 gap-3">
           <label className="block">
-            <span className="label">Speed (x)</span>
+            <span className="label">Playback speed (×)</span>
             <input type="number" min={1} max={3} step={0.25} className="input w-full mt-1 num" value={speed} onChange={(e) => setSpeed(Math.min(3, Math.max(1, +e.target.value || 1)))} />
           </label>
           <label className="block">
             <span className="label">Notes and pausing (%)</span>
             <input type="number" min={0} max={100} className="input w-full mt-1 num" value={overhead} onChange={(e) => setOverhead(Math.min(100, Math.max(0, +e.target.value || 0)))} />
           </label>
+        </div>
+        <p className="mt-1.5 text-xs text-ink-3">Planned as {formatMin((60 / speed) * (1 + overhead / 100))} for an hour of lecture.</p>
         </div>
         <div>
           <span className="label">Priority</span>
@@ -87,7 +110,7 @@ export default function AddModuleModal({
             />
           </div>
         </div>
-        <div className="flex justify-end gap-2 pt-1">
+        <div className="flex items-center justify-end gap-2 pt-1">
           <button type="button" className="btn" onClick={onClose}>
             Cancel
           </button>

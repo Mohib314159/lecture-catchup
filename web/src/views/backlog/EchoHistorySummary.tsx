@@ -14,6 +14,12 @@ const ago = (iso?: string) => {
   return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`;
 };
 
+/** The store copy reads a class only when its page is open, so the line says when that was and how to do it again. */
+export function storeLine(s: { read: number; viewed: number; unviewed: number; unknown: number }, when: string): string {
+  const ticks = s.unknown > 0 && s.viewed + s.unviewed === 0 ? ' Echo360 did not say which lectures you have watched, so tick those yourself.' : '';
+  return `${s.read > 0 ? `Lectures read from Echo360 ${when}.` : 'Nothing read from Echo360 yet.'} For new ones, open the class there.${ticks}`;
+}
+
 /**
  * Echo360 history: the suggestions (one click across modules) and, always, what the last read found,
  * so "no suggestions" is never silent: modules read, viewed / not viewed / unreadable markers,
@@ -111,15 +117,19 @@ export default function EchoHistorySummary({ modules, onOpen }: { modules: Modul
           {likely > 0 && <button type="button" className="btn-primary" onClick={markAll}>Mark {plural(likely, 'lecture')} as watched</button>}
         </div>
       )}
+      {STORE_EDITION ? (
+        <p className="text-xs text-ink-3">{storeLine(stats, ago(stats.last))}</p>
+      ) : (
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-3">
         <span>Echo360 history · {state}</span>
         {parts.length > 0 && <span>{parts.join(' · ')}</span>}
         {rows.length === 0 && stats.read > 0 && <span>· no suggestions</span>}
         {reply && <span className="text-ink-2">· {reply}</span>}
-        {!STORE_EDITION && <button type="button" className="ml-auto text-ink-2 underline-offset-2 hover:text-ink hover:underline disabled:opacity-50" disabled={busy || echo?.state === 'syncing'} onClick={() => void sync()}>
+        <button type="button" className="ml-auto text-ink-2 underline-offset-2 hover:text-ink hover:underline disabled:opacity-50" disabled={busy || echo?.state === 'syncing'} onClick={() => void sync()}>
           Sync Echo360 now
-        </button>}
+        </button>
       </div>
+      )}
     </div>
   );
 }
