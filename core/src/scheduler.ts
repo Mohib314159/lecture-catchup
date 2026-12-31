@@ -184,7 +184,6 @@ function layOut(state: AppState, today: ISODate, opts: PlanOptions, keep: boolea
   const busy = state.availability.busy ?? {};
   const velocity: Record<ModuleId, Velocity> = opts.velocity ?? computeVelocity(state);
   const maxDays = Number.isFinite(opts.maxDays) && (opts.maxDays as number) > 0 ? Math.floor(opts.maxDays as number) : 180;
-  const minChunk = Math.max(10, settings.minChunkMin || 30);
   const [L0, L1] = orderedBand(settings.lectureBand);
   const [S0, S1] = orderedBand(settings.sheetBand);
 
@@ -215,6 +214,9 @@ function layOut(state: AppState, today: ISODate, opts: PlanOptions, keep: boolea
   revisitMins.forEach((min, i) => (caps[i] -= min));
   const prefix: number[] = [0];
   for (const c of caps) prefix.push(prefix[prefix.length - 1] + c);
+  // With no day long enough for the shortest block, the longest day is one: a little a day is still a plan.
+  const minChunk = Math.max(10, Math.min(settings.minChunkMin || 30, Math.max(...caps) || Infinity));
+
   /** Capacity summed over day indexes [from, to], inclusive, clamped to the horizon. */
   const capSum = (from: number, to: number) => {
     const a = Math.max(0, from);
