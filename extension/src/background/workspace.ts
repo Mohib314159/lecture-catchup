@@ -10,7 +10,7 @@
 import { STORAGE_KEYS, type AppState, type Preferences } from '../../../core/src/types';
 import { migrateState, prefsOf } from '../../../core/src/migrate';
 import type { ManagedPurpose, ManagedRef, WorkspaceRegistry } from '@core/messages';
-import { emptyRegistry, forgetTab, forgetWindow, ownedTabIds, parseRegistry, reconcile, sameRegistry, withNewTabIds, type Snapshot } from './registry';
+import { emptyRegistry, forgetTab, forgetWindow, ownedTabIds, parseRegistry, reconcile, sameRegistry, stillOurs, withNewTabIds, type Snapshot } from './registry';
 import { isLoginUrl, samePage } from './validate';
 import { planAppReturn } from './app-return';
 import { MSG_APP_NAVIGATE } from '../../../core/src/messages';
@@ -72,17 +72,48 @@ async function snapshot(): Promise<Snapshot> {
 /** Tabs the browser gave a new id (see withNewTabIds), old to new. Noted at once, before any job that is waiting looks at the tabs. */
 const renamed = new Map<number, number>();
 
+/** What this run of the browser recorded; undefined when nothing was yet (it started, or Catch-up was restarted). */
+async function loadSession(): Promise<WorkspaceRegistry | undefined> {
+  const kept = (await chrome.storage.session.get(KEY))[KEY];
+  return kept ? parseRegistry(kept) : undefined;
+}
+
+async function loadRaw(): Promise<WorkspaceRegistry> {
+  return (await loadSession().catch(() => undefined)) ?? emptyRegistry();
+}
+
+/** The browser has just started, so the copy on disk is about windows that are gone. */
+let browserStarted = false;
+let noteStart: () => void = () => undefined;
+const startNoted = new Promise<void>((r) => (noteStart = r));
+/** How long to wait for the browser to say that it has just started. */
+export const START_WAIT_MS = 1_000;
+/** What was taken from disk, in case the browser says so later than that. */
+let fromDisk: WorkspaceRegistry | undefined;
+
 /**
  * The session copy goes when Catch-up is restarted or updated, but its windows stay open. The copy on disk still names
- * them; the browser never uses an id twice, so one from an earlier run of the browser matches nothing and is dropped.
+ * them. It is used once, by the first job, and only for what is certainly ours (see stillOurs).
  */
-async function loadRaw(): Promise<WorkspaceRegistry> {
-  try {
-    const kept = (await chrome.storage.session.get(KEY))[KEY] ?? (await chrome.storage.local.get(KEY))[KEY];
-    return parseRegistry(kept);
-  } catch {
-    return emptyRegistry();
-  }
+async function loadDisk(): Promise<WorkspaceRegistry> {
+  const kept = withNewTabIds(parseRegistry((await chrome.storage.local.get(KEY))[KEY]), renamed);
+  if (!ownedTabIds(kept).size) return emptyRegistry();
+  await within(startNoted, START_WAIT_MS, undefined);
+  const ours = stillOurs(kept, await snapshot());
+  if (browserStarted) return emptyRegistry();
+  return (fromDisk = ours);
+}
+
+function onBrowserStart(): void {
+  browserStarted = true;
+  noteStart();
+  // Saves the registry of this run, over the one on disk.
+  void withRegistry(async (reg) => {
+    if (!fromDisk) return;
+    for (const id of ownedTabIds(fromDisk)) replace(reg, forgetTab(reg, id));
+    if (fromDisk.helper) replace(reg, forgetWindow(reg, fromDisk.helper.windowId));
+    fromDisk = undefined;
+  }).catch(() => undefined);
 }
 
 async function save(reg: WorkspaceRegistry): Promise<void> {
@@ -103,14 +134,15 @@ function replace(target: WorkspaceRegistry, next: WorkspaceRegistry): void {
 export function withRegistry<T>(fn: (reg: WorkspaceRegistry) => Promise<T>): Promise<T> {
   return serial(async () => {
     const began = Date.now();
-    const before = await loadRaw();
+    const known = await loadSession().catch(emptyRegistry);
+    const before = known ?? (await loadDisk().catch(emptyRegistry));
     const snap = await snapshot();
     const reg = reconcile(withNewTabIds(before, renamed), snap, appUrl());
     try {
       return await fn(reg);
     } finally {
       // A job that lost its turn must not write over what later ones recorded.
-      if (Date.now() - began < JOB_LIMIT_MS && !sameRegistry(before, reg)) await save(reg).catch(() => undefined);
+      if (Date.now() - began < JOB_LIMIT_MS && (!known || !sameRegistry(before, reg))) await save(reg).catch(() => undefined);
     }
   });
 }
@@ -469,6 +501,7 @@ export function openManaged(purpose: ManagedPurpose, url: string, tooLate: () =>
 
 /** Keep the registry in step with closed tabs/windows. Ignores tabs that are not ours (cheap check first). */
 export function installRegistryCleanup(): void {
+  chrome.runtime.onStartup.addListener(onBrowserStart);
   chrome.tabs.onReplaced?.addListener((now, before) => {
     renamed.set(before, now);
     void (async () => {

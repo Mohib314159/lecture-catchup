@@ -3,6 +3,7 @@
  * The chrome.storage side lives in workspace.ts; everything here is unit tested.
  */
 import type { ManagedPurpose, ManagedRef, WorkspaceRegistry } from '@core/messages';
+import { allowedForPurpose, isEchoLessonUrl, isMoodleLtiUrl } from './validate';
 
 export function emptyRegistry(): WorkspaceRegistry {
   return { v: 1, tabs: {}, refresh: [] };
@@ -130,6 +131,43 @@ export function withNewTabIds(reg: WorkspaceRegistry, renamed: ReadonlyMap<numbe
   if (reg.study) out.study = ref(reg.study);
   if (reg.helper?.placeholderTabId !== undefined) out.helper = { ...reg.helper, placeholderTabId: now(reg.helper.placeholderTabId) };
   for (const [p, r] of Object.entries(reg.tabs) as [ManagedPurpose, ManagedRef][]) out.tabs[p] = ref(r);
+  return out;
+}
+
+/**
+ * What may be believed of a registry from before Catch-up was restarted. Window and tab ids are only promised to be
+ * unique while the browser runs, so an id alone does not make a tab ours: its address has to be one we open there, and
+ * the window has to hold nothing else. Whatever does not fit is the student's, and is never closed or navigated.
+ */
+export function stillOurs(reg: WorkspaceRegistry, snap: Snapshot): WorkspaceRegistry {
+  const tabs = new Map(snap.tabs.map((t) => [t.id, t]));
+  const type = new Map(snap.windows.map((w) => [w.id, w.type]));
+  const at = (r: ManagedRef, fits: (url: string | undefined) => boolean) => tabs.get(r.tabId)?.windowId === r.windowId && fits(tabs.get(r.tabId)!.url);
+  const alone = (r: ManagedRef) => type.get(r.windowId) === 'popup' && snap.tabs.every((t) => t.windowId !== r.windowId || t.id === r.tabId);
+
+  const out = emptyRegistry(); // the app page needs nothing here: reconcile finds it by its address
+  if (reg.study && at(reg.study, isEchoLessonUrl) && alone(reg.study)) out.study = reg.study;
+  for (const p of ['original', 'chatgpt'] as const) {
+    const r = reg.tabs[p];
+    if (r && at(r, (url) => allowedForPurpose(url, p)) && alone(r)) out.tabs[p] = r;
+  }
+  if (reg.helper) {
+    const { windowId, placeholderTabId } = reg.helper;
+    const { moodle, echo } = reg.tabs;
+    const ours = new Set<number>();
+    if (placeholderTabId !== undefined && at({ windowId, tabId: placeholderTabId }, (url) => url === 'about:blank')) ours.add(placeholderTabId);
+    if (moodle && at(moodle, (url) => allowedForPurpose(url, 'moodle'))) ours.add(moodle.tabId);
+    if (echo && at(echo, (url) => allowedForPurpose(url, 'echo'))) ours.add(echo.tabId);
+    const refresh = reg.refresh.filter((r) => at(r, (url) => allowedForPurpose(url, 'echo') || isMoodleLtiUrl(url)));
+    for (const r of refresh) ours.add(r.tabId);
+    const inside = snap.tabs.filter((t) => t.windowId === windowId);
+    if (inside.length && inside.every((t) => ours.has(t.id))) {
+      out.helper = reg.helper;
+      if (moodle) out.tabs.moodle = moodle;
+      if (echo) out.tabs.echo = echo;
+      out.refresh = refresh;
+    }
+  }
   return out;
 }
 
