@@ -48,3 +48,9 @@ html[data-palette='night'] .ck[data-look='pad'] .ck-use:hover { background: #fff
 @media (max-width: 1180px) {
   .ck-ways td span { display: block; margin-left: 0; }
 }
+/* half a screen, beside notes: room for the name of each way first */
+@media (max-width: 820px) {
+  .ck-ways :is(th, td) { padding-right: 14px; font-size: 17px; }
+  .ck-ways tbody th { min-width: 200px; font-size: 20px; line-height: 26px; }
+  .ck-ways td:nth-child(2), .ck-ways td span { white-space: normal; }
+}
