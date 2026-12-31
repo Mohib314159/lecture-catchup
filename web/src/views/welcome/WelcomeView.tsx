@@ -14,6 +14,7 @@ import { useSyncStatus } from '../../components/status/useSyncStatus';
 import { startTour } from '../../components/tour/tourState';
 import { hue } from '../../components/ui/hue';
 import { formatDate, formatLeft, formatMin } from '../../lib/format';
+import { extraADay } from '../../lib/moreTime';
 import { useOverallProgress } from '../../lib/progress';
 import { navigate, useRouteParam } from '../../router';
 import { useBridgeStatus } from '../../state/bridge';
@@ -288,13 +289,13 @@ function useHoursHead(): Head {
   const number = [{ n: String(Math.round(progress.planLeftMin / 60)), unit: 'h left' }];
   if (!plan.finishDate) return { title: 'It won\u2019t all fit yet', detail: 'Add some hours or give it more weeks.', number, next };
   const target = formatDate(plan.targetDate, 'short');
-  const extra = Math.round(plan.extraMinPerDayNeeded);
+  const extra = extraADay(plan);
   return {
     title: `Caught up by ${formatDate(plan.finishDate, 'short')}`,
     detail: plan.feasible
       ? `${formatLeft(progress.planLeftMin)} of work at these hours. Miss a day and it moves the rest along for you.`
       : extra > 0
-        ? `That is past ${target}. About ${formatMin(extra)} more a day would make it, or give it more weeks.`
+        ? `That is past ${target}. ${formatMin(extra)} more a day would make it, or give it more weeks.`
         : `That is past ${target}. Give it more weeks if that is fine.`,
     number,
     next,

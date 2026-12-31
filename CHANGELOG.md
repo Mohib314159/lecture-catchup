@@ -16,6 +16,7 @@ Plan and numbers
 - Someone with only a little time each day gets a plan too.
 - "100%" is only said when nothing is left, and things done after midnight in summer show the right day.
 - The recap opens on the last week or month with something in it.
+- Insights moves on to the new month by itself, says which days of last week it compares with, and keeps the time you logged for a module you removed.
 
 Modules you type in
 

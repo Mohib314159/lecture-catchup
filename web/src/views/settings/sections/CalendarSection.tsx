@@ -11,6 +11,7 @@ import { STORE_EDITION, TABULA_FEED_ID, TABULA_PAGE, today as todayFn, type Cale
 import { calendarDays, calendarFromIcs, DEFAULT_STUDY_WINDOW, studyWindowOf } from '@core/ics';
 import { formatDate, formatMin } from '../../../lib/format';
 import { toast } from '../../../lib/toast';
+import { plural } from '../../../share/words';
 import { restoreCalendars, setWorkFromHome, snapshotCalendars, withCalendars } from '../../../state/calendars';
 import { mutate, useAppState } from '../../../state/store';
 import { canReadTabula } from '../../../state/tabula';
@@ -70,7 +71,7 @@ export default function CalendarSection() {
       mutate((s) => withCalendars(s, [...(s.calendars ?? []).filter((c) => c.id !== id), feed]));
       const found = feed.classes?.length ?? 0;
       const extra = [invalid ? `${invalid} unreadable` : '', feed.unsupported ? `${feed.unsupported} with repeat rules only partly read` : ''].filter(Boolean).join(', ');
-      toast(`${feed.name}: ${occurrences} events over the next 26 weeks${found ? `, ${found} of them classes` : ''}${extra ? ` (${extra})` : ''}`, { label: 'Undo', run: () => restoreCalendars(prev) }, 6000);
+      toast(`${feed.name}: ${plural(occurrences, 'event')} over the next 26 weeks${found ? `, ${plural(found, 'class', 'classes')}` : ''}${extra ? ` (${extra})` : ''}`, { label: 'Undo', run: () => restoreCalendars(prev) }, 6000);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not read that file.');
     } finally {
@@ -133,7 +134,7 @@ export default function CalendarSection() {
               <div className="min-w-0 flex-1">
                 <div className="truncate text-sm text-ink">{c.name}</div>
                 <div className="num truncate text-xs text-ink-3">
-                  {c.eventCount} events{c.classes?.length ? ` · ${c.classes.length} classes` : ''} · imported {formatDate(c.importedAt, 'short')}
+                  {plural(c.eventCount, 'event')}{c.classes?.length ? ` · ${plural(c.classes.length, 'class', 'classes')}` : ''} · imported {formatDate(c.importedAt, 'short')}
                   {c.to ? ` · covers until ${formatDate(c.to, 'short')}` : ''}
                   {c.unsupported ? ` · ${c.unsupported} repeating ${c.unsupported === 1 ? 'event' : 'events'} only counted once` : ''}
                 </div>
