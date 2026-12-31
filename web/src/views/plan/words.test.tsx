@@ -9,6 +9,7 @@ import { Overview } from '../today/StatTiles';
 import { todayStats } from '../today/stats';
 import { wayWords } from '../cooked/words';
 import type { Way } from '../cooked/ways';
+import { NothingYet, nothingYet } from '../../components/status/NothingYet';
 import { FixCallout } from './FixCallout';
 import { PlanNotes } from './PlanNotes';
 import type { Fixes } from './simulate';
@@ -34,6 +35,19 @@ describe('plan words', () => {
     const plan = buildPlan({ ...s, lectures: s.lectures.map((l) => ({ ...l, durationMin: 50.6 })) }, T);
     const said = Number(/items · ([\d.]+)h/.exec(text(render(<PlanNotes plan={plan} state={s} />).container))?.[1]);
     expect(said).toBe(Math.round(plan.totals.remainingMin / 6) / 10);
+  });
+
+  it('a module typed in with nothing in it is not "all caught up", and says what to do next', () => {
+    const s = demoState(T);
+    const typed: AppState = { ...s, lectures: [], sheets: [], modules: [{ ...s.modules[0], name: 'Pottery', origin: 'manual', echoSectionId: undefined, moodleCourseId: undefined }] };
+    expect(nothingYet(typed)).toBe(true);
+    expect(text(render(<NothingYet state={typed} />).container)).toBe('Nothing to plan yetAdd lectures or a problem sheet to Pottery, and your plan starts here.Open Modules');
+    cleanup();
+    // One that Moodle found is still being read.
+    const found = { ...typed, modules: [{ ...typed.modules[0], origin: 'moodle' as const, moodleCourseId: 1 }] };
+    expect(text(render(<NothingYet state={found} />).container)).toContain('Finding your modules');
+    // Done work is work: that one is caught up.
+    expect(nothingYet({ ...s, lectures: s.lectures.map((l) => ({ ...l, done: true })) })).toBe(false);
   });
 
   it('with no study days at all, more a day is not "your days off stay off"', () => {

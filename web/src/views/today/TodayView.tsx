@@ -1,7 +1,7 @@
 import { lazy, useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import { deadlineRisks, type DeadlineRisk } from '@core';
 import { formatHours, formatMin } from '../../lib/format';
-import { FindingModules } from '../../components/status/FindingModules';
+import { NothingYet } from '../../components/status/NothingYet';
 import { Disclosure, EmptyState } from '../../components/ui';
 import { QueuePanel } from '../../components/session';
 import { useModuleInfo, useTodayQueue } from '../../components/session/shared';
@@ -230,7 +230,7 @@ export default function TodayView() {
   if (model.status === 'skeleton') return look === 'classic' ? wrap(<TodaySkeleton />) : <LookSkeleton />;
 
   if (model.status === 'no-modules') {
-    return look === 'classic' ? wrap(<FindingModules />) : <div className="px-[var(--lc-edge)] pb-20"><FindingModules /></div>;
+    return look === 'classic' ? wrap(<NothingYet state={state} />) : <div className="px-[var(--lc-edge)] pb-20"><NothingYet state={state} /></div>;
   }
 
   const shortDayMin = state.mvd?.date === model.today ? state.mvd.minutes : undefined;
