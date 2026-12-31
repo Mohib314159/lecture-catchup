@@ -1,7 +1,7 @@
 // @ts-nocheck (no @types/node installed in this package)
 import { describe, it, expect, beforeAll } from 'vitest';
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -44,6 +44,14 @@ describe('extension manifest', () => {
     expect(speed.run_at).toBe('document_start');
     expect(speed.all_frames).toBe(true);
     expect(m.web_accessible_resources[0].resources).toContain('speed/injector.js');
+  });
+
+  it('carries the licence of every part of PDF.js that has its own', () => {
+    const pdfjs = join(root, '../web/node_modules/pdfjs-dist');
+    const ours = readdirSync(join(dist, 'LICENSES')).map((f) => readFileSync(join(dist, 'LICENSES', f), 'utf8')).join('\n');
+    const wasm = readdirSync(join(pdfjs, 'wasm')).filter((f) => /^LICENSE_(?!.*QUICKJS)/.test(f)).map((f) => join('wasm', f)); // QuickJS is left out of the build
+    expect(wasm.length).toBeGreaterThan(3);
+    for (const f of [...wasm, 'iccs/LICENSE', 'LICENSE']) expect(ours.includes(readFileSync(join(pdfjs, f), 'utf8').trim()), f).toBe(true);
   });
 
   it('includes the licence and no promo links in built speed code', () => {

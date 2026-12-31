@@ -19,6 +19,10 @@ Versions are those locked in `web/package-lock.json` at the time of writing. Onl
 | PDF.js (pdfjs-dist) | 6.5.438 | Apache-2.0 | PDF viewing and text extraction | pdfjs-dist-Apache-2.0.txt |
 | PDF.js standard fonts | 6.5.438 | Foxit (BSD-style) and Liberation (SIL OFL 1.1) | PDF fallback fonts | pdfjs-standard-fonts-FOXIT.txt, pdfjs-standard-fonts-LIBERATION.txt |
 | PDF.js CMaps | 6.5.438 | Adobe BSD-style | PDF character maps | pdfjs-cmaps-Adobe.txt |
+| PDFium's JBIG2 decoder, in PDF.js | 6.5.438 | BSD-3-Clause and Apache-2.0 | Scanned pages in PDFs | pdfjs-wasm-jbig2.txt |
+| OpenJPEG, in PDF.js | 6.5.438 | BSD-2-Clause | JPEG 2000 pictures in PDFs | pdfjs-wasm-openjpeg.txt |
+| qcms, in PDF.js | 6.5.438 | MIT | Colours in PDFs | pdfjs-wasm-qcms.txt |
+| CGATS001Compat colour profile, in PDF.js | 6.5.438 | CC0 1.0 | Print colours in PDFs | pdfjs-icc-CC0-1.0.txt |
 | KaTeX | 0.19.1 | MIT | Maths rendering | katex-MIT.txt |
 | KaTeX fonts | 0.19.1 | Distributed with KaTeX under its MIT licence; contain glyphs derived from AMS and Computer Modern fonts (SIL OFL / permissive) | Maths fonts, and the LaTeX look on a lecture | katex-MIT.txt |
 | marked | 18.4.2 | MIT | Markdown rendering | marked-MIT.txt |
