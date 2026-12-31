@@ -1,5 +1,43 @@
 # Changelog
 
+## 0.18.2 (fixes from using it hard)
+
+Lectures
+
+- What you watch and your place are kept when a lecture closes straight away, when Catch-up updates while one is open, and when two lectures save at the same moment.
+- When the player loads its video again and starts at 0, Catch-up goes back to where you were.
+- Next lecture goes past lectures with no recording link, and no longer opens the next one twice on a slow computer.
+- Lectures keep using their one window after Catch-up restarts, or after the browser put the tab to sleep. After a restart Catch-up only uses windows that are certainly its own.
+
+Plan and numbers
+
+- A wrong laptop clock that is put right, a flight west or weeks away no longer leave Today empty or stop work showing in your other window.
+- A fix offered on Plan or in I'm cooked is now the amount that really fixes it, the same on every page, and it works once you use it.
+- Someone with only a little time each day gets a plan too.
+- "100%" is only said when nothing is left, and things done after midnight in summer show the right day.
+- The recap opens on the last week or month with something in it.
+
+Modules you type in
+
+- Say how many lectures a module has and how long they are, when you add it or later. Essays, reading and other work can be added too, and are no longer called problem sheets.
+- An archived module can be brought back from the bottom of Modules.
+- Modules and Today now give the same minutes for a lecture.
+
+Sheets, PDFs and backups
+
+- A note on a question is no longer wiped by a second window on the same sheet, or lost by closing straight after typing.
+- Putting a newer PDF on a sheet you have started offers to update its question list. Your times and marks stay.
+- A sheet that writes (a)(i) on one line now lists the numbered parts under (a).
+- PDFs that will not open, a full disk and choosing the wrong file to import are explained in plain words.
+- Deleting an automatic backup can be undone.
+
+Everywhere
+
+- Every page name in the top menu stays in sight, also with the ChatGPT panel open or a timer running.
+- The Inbox, the toolbar pop-up and Settings say so when no site is connected, and the intro says why the browser asks about a site.
+- The licences of the picture and colour decoders inside the PDF viewer are now included.
+- The privacy page says exactly what is kept, and what each delete button deletes.
+
 ## 0.18.1 (a module's transcripts in one download, and Backlog is now Modules)
 
 - Backlog is now called Modules. It is the same page in the same place, and 3, G then B, and searching for "backlog" still open it. G then M does too.
