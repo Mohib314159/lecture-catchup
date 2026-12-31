@@ -14,7 +14,7 @@ export interface MoreTimeFix {
   finishDate: ISODate | null;
 }
 
-/** More than this a day is not advice: the target is too close or gone. */
+/** A day longer than this is not advice: the target is too close or gone. */
 const MOST = 12 * 60;
 
 const madeFrom = new WeakMap<object, { state: AppState; day: ISODate; opts?: PlanOptions }>();
@@ -47,6 +47,7 @@ function search(state: AppState, today: ISODate, plan: Plan, opts?: PlanOptions)
   for (const widenBands of [false, true]) {
     for (let x = start, n = 0; x <= start + 360 && n < 14; x += x < start + 60 ? 15 : 30, n++) {
       const w = addToWorkingDays(weekly, x);
+      if (Math.max(...w) > MOST) break;
       let lectureBand: [number, number] | undefined;
       let sheetBand: [number, number] | undefined;
       if (widenBands) {

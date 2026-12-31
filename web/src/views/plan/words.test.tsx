@@ -12,7 +12,7 @@ import type { Way } from '../cooked/ways';
 import { NothingYet, nothingYet } from '../../components/status/NothingYet';
 import { FixCallout } from './FixCallout';
 import { PlanNotes } from './PlanNotes';
-import type { Fixes } from './simulate';
+import { computeFixes, type Fixes } from './simulate';
 
 const T = '2026-12-31';
 const text = (el: Element) => (el.textContent ?? '').replace(/\s+/g, ' ');
@@ -28,6 +28,14 @@ describe('plan words', () => {
     const say = (fixes: Fixes) => text(render(<FixCallout plan={plan} fixes={fixes} onApplyMoreTime={none} onApplyTarget={none} onOpenWhatIf={none} />).container);
     expect(say({ moreTime: null, moveTarget })).toContain('This fixes it:');
     expect(say({ moreTime, moveTarget })).toContain('Either of these fixes it:');
+  });
+
+  it('with the target tomorrow it does not offer 41 hours more a day', () => {
+    const s = demoState(T);
+    const soon = { ...s, settings: { ...s.settings, startDate: '2026-12-26', targetWeeks: 1 } };
+    const fixes = computeFixes(soon, T, buildPlan(soon, T));
+    expect(fixes.moreTime).toBeNull();
+    expect(fixes.moveTarget).not.toBeNull();
   });
 
   it('when nothing can be planned, what is not in the plan is everything left', () => {
