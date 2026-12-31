@@ -6,10 +6,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@core', async (orig) => ({ ...(await orig<object>()), STORE_EDITION: true }));
 
+import * as store from '../../state/store';
 import { actions, getState } from '../../state/store';
 import { Sidebar } from '../shell/Sidebar';
 import { computeProgress } from '../../lib/progress';
 import { STOPS } from '../tour/steps';
+import PlanView from '../../views/plan/PlanView';
+import { SourcesPanel } from '../../views/inbox/SourcesPanel';
+import * as siteAccess from '../../state/siteAccess';
 import DiagnosticsSection from '../../views/settings/sections/DiagnosticsSection';
 import InboxView from '../../views/inbox/InboxView';
 import SitesSection from '../../views/settings/sections/SitesSection';
@@ -91,6 +95,25 @@ describe('words for the store copy', () => {
     act(() => [...document.querySelectorAll('button')].find((b) => b.textContent === 'Connect a site')!.click());
     expect(location.hash).toBe('#/settings');
     v.close();
+  });
+  it('Plan asks for lectures when there are none, and does not say everything is done', () => {
+    module('Reading the Past');
+    vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+    const v = show(<PlanView />);
+    expect(v.text()).toContain('Now your lectures');
+    expect(v.text()).not.toContain('All caught up');
+    v.close();
+    vi.unstubAllGlobals();
+  });
+  it('with only Echo360 connected the Inbox promises nothing from Moodle', () => {
+    const spy = vi.spyOn(siteAccess, 'useSiteAccess').mockReturnValue({ echo: true, moodle: false });
+    const ext = vi.spyOn(store, 'useExtensionData').mockReturnValue({} as never);
+    const v = show(<SourcesPanel now={Date.now()} />);
+    expect(v.text()).toContain('For new recordings, open the class on Echo360.');
+    expect(v.text()).not.toContain('New things from Moodle');
+    v.close();
+    spy.mockRestore();
+    ext.mockRestore();
   });
   it('a calendar can come from any university', () => {
     const v = show(<CalendarSection />);
