@@ -6,6 +6,7 @@
  * this tab. Only Echo360 https URLs are ever opened directly.
  */
 import { MSG_NAV, MSG_OPEN_DASHBOARD, type NavAction, type RuntimeMsg } from '../../../../core/src/messages';
+import { NAV_LIMIT_MS } from '../../../../core/src/limit';
 
 export type NavResult = 'sw' | 'fallback' | 'failed';
 
@@ -18,14 +19,14 @@ export interface NavDeps {
   onDetail?: (d: { reason?: string; noReply: boolean }) => void;
 }
 
-/** Calm, short wording for the service worker's refusal codes (null: no specific wording). */
-export function navFailureMessage(action: NavAction, d: { reason?: string; noReply: boolean }): string | null {
-  if (d.noReply) return 'Catch-up was updated: reload this page';
+/** Calm, short wording for the service worker's refusal codes (null: no specific wording). `restarted`: this page still runs the old copy. */
+export function navFailureMessage(action: NavAction, d: { reason?: string; noReply: boolean }, restarted = true): string | null {
+  if (d.noReply) return restarted ? 'Catch-up was updated: reload this page' : 'Catch-up did not answer. Press it again in a moment';
   switch (d.reason) {
     case 'no-next':
       return action === 'next-task' ? 'Nothing else is planned right now' : action === 'sheet' ? 'No open problem sheet for this lecture' : action === 'previous-lecture' ? 'There is no earlier lecture to go back to' : 'That was the last lecture in this module';
     case 'no-url':
-      return action === 'previous-lecture' ? "Couldn't find a link for that lecture" : "Couldn't find a link for the next task";
+      return action === 'previous-lecture' ? "Couldn't find a link for that lecture" : action === 'next-lecture' ? "The next lecture has no Echo360 link" : "Couldn't find a link for the next task";
     case 'no-lecture':
     case 'no-state':
       return "This lecture isn't in your dashboard yet: open the app once to import it";
@@ -78,9 +79,9 @@ function handled(res: unknown): boolean {
 }
 
 export async function navigate(action: NavAction, targets: NavTargets, deps: NavDeps): Promise<NavResult> {
-  const ms = deps.timeoutMs ?? 2500;
+  const ms = deps.timeoutMs ?? NAV_LIMIT_MS;
   // A synchronous throw (extension reloaded: "context invalidated") is the same as no reply.
-  const sent = (async () => deps.send({ type: MSG_NAV, action, ...(targets.lessonId ? { lessonId: targets.lessonId } : {}), ...(action === 'previous-lecture' && targets.previousLessonId ? { toLessonId: targets.previousLessonId } : {}) }))();
+  const sent = (async () => deps.send({ type: MSG_NAV, action, at: Date.now(), ...(targets.lessonId ? { lessonId: targets.lessonId } : {}), ...(action === 'previous-lecture' && targets.previousLessonId ? { toLessonId: targets.previousLessonId } : {}) }))();
   const res = await withTimeout(sent, ms);
   const reason = res && typeof res === 'object' && (res as { ok?: unknown }).ok === false ? (res as { reason?: unknown }).reason : undefined;
   deps.onDetail?.({ ...(typeof reason === 'string' ? { reason } : {}), noReply: res === undefined || res === null });

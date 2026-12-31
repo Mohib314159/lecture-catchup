@@ -141,6 +141,8 @@ export interface NavMsg {
   lessonId?: string;
   /** previous-lecture: the lesson that was open in this tab before it. */
   toLessonId?: string;
+  /** When it was pressed (epoch ms). After NAV_LIMIT_MS the page has moved on by itself, and this would open it twice. */
+  at?: number;
 }
 
 export interface PrepareSitesMsg {

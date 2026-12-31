@@ -149,7 +149,7 @@ describe('navigation', () => {
     const send = vi.fn().mockResolvedValue({ ok: true });
     const assign = vi.fn();
     expect(await navigate('next-lecture', { lessonId: 'L1', nextLectureUrl: 'https://echo360.org.uk/lesson/L2/classroom' }, { send, assign })).toBe('sw');
-    expect(send).toHaveBeenCalledWith({ type: 'lc/nav', action: 'next-lecture', lessonId: 'L1' });
+    expect(send).toHaveBeenCalledWith({ type: 'lc/nav', action: 'next-lecture', at: expect.any(Number), lessonId: 'L1' });
     expect(assign).not.toHaveBeenCalled();
   });
 
@@ -179,6 +179,14 @@ describe('navigation', () => {
   it('times out a worker that never answers', async () => {
     const send = vi.fn().mockReturnValueOnce(new Promise(() => {})).mockResolvedValueOnce(undefined);
     expect(await navigate('back', {}, { send, assign: vi.fn(), timeoutMs: 20 })).toBe('failed');
+  });
+});
+
+describe('what is said when a button gets no answer', () => {
+  it('only asks for a reload when the page runs an old copy', () => {
+    expect(navFailureMessage('back', { noReply: true }, true)).toMatch(/reload this page/);
+    expect(navFailureMessage('back', { noReply: true }, false)).toMatch(/did not answer\. Press it again/);
+    expect(navFailureMessage('next-lecture', { noReply: false, reason: 'no-url' })).toMatch(/next lecture/);
   });
 });
 
