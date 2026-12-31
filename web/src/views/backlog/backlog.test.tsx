@@ -115,4 +115,43 @@ describe('Backlog', () => {
     expect(getState().lectures.filter((l) => l.moduleId === id)).toHaveLength(18);
     close();
   });
+
+  it('says where an archived module went, and brings it back with its ticks', async () => {
+    const close = await open();
+    const lec = getState().lectures.find((l) => l.moduleId === a)!;
+    act(() => q('[aria-label="Lecture 1 done"]').click());
+    const press = (label: string) => act(() => [...document.querySelectorAll('button')].find((x) => x.textContent!.trim().startsWith(label))!.click());
+    press('Module settings');
+    press('Archive module');
+    await tick();
+    expect(document.body.textContent).toContain('Social Psychology is archived and out of your plan');
+    expect(heading()).not.toContain('Social Psychology');
+    press('Archived');
+    act(() => q('[aria-label="Bring back Social Psychology"]').click());
+    await tick();
+    expect(getState().modules.find((m) => m.id === a)!.archived).toBe(false);
+    expect(heading()).toContain('Social Psychology');
+    expect(getState().lectures.find((l) => l.id === lec.id)!.done).toBe(true);
+    close();
+  });
+
+  it('has a way back when every module is archived', async () => {
+    actions.updateModule(a, { archived: true });
+    actions.updateModule(b, { archived: true });
+    const close = await open();
+    expect(document.body.textContent).toContain('2 out of your plan');
+    close();
+  });
+
+  it('does not say that deleting a connected module is for good', async () => {
+    actions.updateModule(a, { moodleCourseId: 7 });
+    const close = await open();
+    const press = (label: string) => act(() => [...document.querySelectorAll('button')].find((x) => x.textContent!.trim().startsWith(label))!.click());
+    if (!document.body.textContent!.includes('Delete module')) press('Module settings');
+    press('Delete module');
+    await tick();
+    expect(q('[role="dialog"]').textContent).toMatch(/What you have done is kept/);
+    expect(q('[role="dialog"]').textContent).not.toMatch(/undone/);
+    close();
+  });
 });

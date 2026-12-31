@@ -11,6 +11,7 @@ import { formatHours } from '../../lib/format';
 import { Confirm, lectureMin, sheetMin } from './shared';
 import AddModuleModal from './AddModuleModal';
 import { byHand } from './AddWork';
+import Archived from './Archived';
 import ModuleDetail from './ModuleDetail';
 import { FindingModules } from '../../components/status/FindingModules';
 import EchoHistorySummary from './EchoHistorySummary';
@@ -59,7 +60,12 @@ export default function BacklogView() {
   return (
     <div className="mx-auto w-full max-w-[1280px] px-4 py-5 md:px-8 md:py-6">
       {modules.length === 0 ? (
-        <FindingModules />
+        <>
+          <FindingModules />
+          <div className="mt-8">
+            <Archived onBack={setSel} />
+          </div>
+        </>
       ) : (
         <>
       <div className="mb-4 flex items-center justify-between">
@@ -127,6 +133,7 @@ export default function BacklogView() {
 
         <main className="flex-1 min-w-0 space-y-4">
           {selected && <ModuleDetail key={selected.id} module={selected} onDeleted={() => setSel(null)} />}
+          <Archived onBack={setSel} />
         </main>
       </div>
         </>

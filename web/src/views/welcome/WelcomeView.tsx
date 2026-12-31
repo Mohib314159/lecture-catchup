@@ -4,7 +4,7 @@
  * bottom already work the way the app does. Every step can be skipped, and Settings opens them again.
  */
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
-import { prefsOf, STORE_EDITION, targetDateOf, today, withCourseDiscovery, type Module, type WeeklyMinutes } from '@core';
+import { STORE_EDITION, targetDateOf, today, type Module, type WeeklyMinutes } from '@core';
 import { LookPicker } from '../../components/shell/LookPicker';
 import { retrySources } from '../../components/status/retry';
 import { finishSignIn, signIn, useSigningIn } from '../../components/status/signin';
@@ -19,7 +19,8 @@ import { navigate, useRouteParam } from '../../router';
 import { useBridgeStatus } from '../../state/bridge';
 import { canConnect, markWelcomeSeen } from '../../state/onboarding';
 import { useSiteAccess } from '../../state/siteAccess';
-import { actions, isExtension, mutate, useAppState, useExtensionData, usePlan } from '../../state/store';
+import { actions, isExtension, useAppState, useExtensionData, usePlan } from '../../state/store';
+import { bringBack } from '../backlog/Archived';
 import ModulesSection from '../settings/sections/ModulesSection';
 import { Top } from '../today/looks/Band';
 import type { Hero, HeroAction } from '../today/looks/hero';
@@ -154,18 +155,10 @@ function NameField({ m }: { m: Module }) {
   );
 }
 
-/** Hiding a linked module also stops discovery bringing it back; showing it undoes both. */
+/** Hiding a linked module also stops discovery bringing it back; bringBack undoes both. */
 function hide(m: Module) {
   if (m.moodleCourseId !== undefined || m.echoSectionId) actions.removeModule(m.id);
   else actions.updateModule(m.id, { archived: true });
-}
-
-function show(m: Module) {
-  mutate((s) => ({
-    ...s,
-    prefs: m.moodleCourseId !== undefined ? withCourseDiscovery(prefsOf(s), m.moodleCourseId, 'include') : s.prefs,
-    modules: s.modules.map((x) => (x.id === m.id ? { ...x, archived: false } : x)),
-  }));
 }
 
 /** You typed it, so nobody needs to ask whether it is yours. */
@@ -210,7 +203,7 @@ function ModulesStep() {
           {hidden.map((m) => (
             <li key={m.id}>
               {m.name}
-              <button type="button" className={quiet} onClick={() => show(m)}>
+              <button type="button" className={quiet} onClick={() => bringBack(m)}>
                 Put back
               </button>
             </li>

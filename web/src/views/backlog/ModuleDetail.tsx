@@ -4,6 +4,7 @@ import { MODULE_COLORS, type Module } from '@core';
 import { actions, useAppState, useModuleLeft } from '../../state/store';
 import { useViewState } from '../../state/viewState';
 import { formatHours } from '../../lib/format';
+import { toast } from '../../lib/toast';
 import { navigate } from '../../router';
 import { ModuleDot, Segmented, hue } from '../../components/ui';
 import { Confirm, Disclosure, InlineText, Swatches, lectureMin, sheetMin } from './shared';
@@ -28,6 +29,11 @@ export default function ModuleDetail({ module: m, onDeleted }: { module: Module;
   const hasLectures = lectures.some((l) => l.moduleId === m.id);
   const empty = !hasLectures && !sheets.some((x) => x.moduleId === m.id);
   const up = (patch: Partial<Module>) => actions.updateModule(m.id, patch);
+  const linked = m.moodleCourseId !== undefined || !!m.echoSectionId;
+  const archive = () => {
+    up({ archived: true });
+    toast(`${m.name} is archived and out of your plan. It is at the bottom of Modules.`, { label: 'Undo', run: () => up({ archived: false }) }, 8000);
+  };
   const step = (d: number) => up({ playbackSpeed: Math.min(3, Math.max(1, Math.round((m.playbackSpeed + d) * 4) / 4)) });
   const ohPct = Math.round(m.overhead * 100);
   const example = Math.round((60 / m.playbackSpeed) * (1 + m.overhead));
@@ -125,7 +131,7 @@ export default function ModuleDetail({ module: m, onDeleted }: { module: Module;
           Changing speed, priority or note time keeps everything you have ticked and all measured watch time.
         </p>
         <div className="flex flex-wrap items-center gap-2 border-t border-line/70 pt-3">
-          <button className="btn-ghost" onClick={() => up({ archived: true })}>
+          <button className="btn-ghost" onClick={archive}>
             <Archive size={14} strokeWidth={1.75} /> Archive module
           </button>
           <button className="btn-ghost hover:!text-bad" onClick={() => setConfirmDel(true)}>
@@ -148,7 +154,11 @@ export default function ModuleDetail({ module: m, onDeleted }: { module: Module;
       <Confirm
         open={confirmDel}
         title={`Delete ${m.name}?`}
-        body="This also deletes its lectures and problem sheets. It can't be undone."
+        body={
+          linked
+            ? 'It goes out of your plan and is not filled in from your uni any more. What you have done is kept, and you can bring it back from Archived at the bottom of Modules.'
+            : "This also deletes everything in it: lectures, sheets and what you have ticked. It can't be undone. Archive it instead to keep them."
+        }
         confirmLabel="Delete module"
         onConfirm={() => {
           actions.removeModule(m.id);
