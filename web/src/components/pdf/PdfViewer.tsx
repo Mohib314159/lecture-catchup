@@ -365,7 +365,7 @@ export default function PdfViewer({ data, initialPage = 1, onPageChange, onSelec
         if (cancelled) return;
         setDocState({ status: 'ready', doc: res.doc, sizes });
       } catch (e) {
-        if (!cancelled) setDocState({ status: 'error', message: e instanceof Error ? e.message : 'This PDF could not be opened.' });
+        if (!cancelled) setDocState({ status: 'error', message: (e as Error)?.name === 'PdfPasswordError' ? 'It has a password. Open it in the browser viewer and type the password there.' : 'The file looks damaged. Try adding or downloading it again.' });
       }
     })();
     return () => {

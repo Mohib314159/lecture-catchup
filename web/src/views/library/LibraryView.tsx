@@ -93,6 +93,10 @@ function Banner({ tone, children, actions }: { tone: 'warn' | 'bad' | 'info'; ch
   );
 }
 
+const NO_ROOM = 'no room left on this computer';
+/** Why a file could not be added, in the student's words. */
+const whyNot = (e: unknown) => ((e as Error)?.name === 'QuotaExceededError' ? NO_ROOM : (e as Error).message);
+
 export default function LibraryView() {
   const all = useLibrary({ includeHidden: true });
   const status = useLibraryStatus();
@@ -239,7 +243,7 @@ export default function LibraryView() {
         (saved.has(r.id) ? here : added).push(r);
         saved.add(r.id);
       } catch (e) {
-        failed.push({ name: file.name, why: (e as Error).message });
+        failed.push({ name: file.name, why: whyNot(e) });
       }
     }
     const { text, open } = importMessage(added, here, failed, (id) => modules.find((x) => x.id === id)?.name);
@@ -253,7 +257,7 @@ export default function LibraryView() {
       const r = await importLocalPdf(file, { moduleId: want.moduleId });
       toast(r.id === want.id ? `${want.title} is back.` : `This is not the same file as before, so it was added next to ${want.title}.`, { label: 'Open', run: () => openInLibrary(r.id) }, 8000);
     } catch (e) {
-      toast((e as Error).message);
+      toast(whyNot(e) === NO_ROOM ? `${file.name} was not added: ${NO_ROOM}.` : (e as Error).message);
     }
   };
 

@@ -358,8 +358,12 @@ function readLibrary(raw: unknown): LibrarySnapshot | undefined {
 /** Parse the text of an imported file. Throws MigrationError with a readable message on any problem. */
 export function parseImport(text: string): ParsedImport {
   let raw: unknown;
+  const body = text.replace(/^\uFEFF/, '').trim();
+  if (!body) throw new MigrationError('This file is empty. Nothing has changed.');
+  // A PDF or a spreadsheet picked by mistake is not a damaged backup.
+  if (!/^[[{]/.test(body)) throw new MigrationError('This is not a Catch-up backup. Choose the .json or .zip file that Export made. Nothing has changed.');
   try {
-    raw = JSON.parse(text.replace(/^\uFEFF/, ''));
+    raw = JSON.parse(body);
   } catch {
     throw new MigrationError('This file is damaged or was cut off, so it cannot be read. Nothing has changed.');
   }

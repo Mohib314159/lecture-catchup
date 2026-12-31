@@ -221,6 +221,8 @@ interface SubCand extends Cand {
   letter?: number;
   roman?: number;
   rest: string;
+  /** Written straight after its letter on the same line: "(a)(i)". */
+  glued?: boolean;
 }
 
 const ROMANS = ['i', 'ii', 'iii', 'iv', 'v', 'vi', 'vii', 'viii', 'ix', 'x', 'xi', 'xii'];
@@ -283,12 +285,20 @@ function detect(lines: Line[]): (DetectedQuestion & { from: number })[] {
 
     // Sub-marker candidates: the rest of the marker line ("1. (a) Show...") and the following lines.
     const subs: SubCand[] = [];
-    const head = parseSub(t.rest, t.line, undefined);
-    if (head) subs.push(head);
-    for (const l of block) {
-      const s = parseSub(l.text, l, l.x);
-      if (s) subs.push(s);
-    }
+    let lastLetter: string | undefined;
+    const add = (text: string, l: Line, x: number | undefined) => {
+      const s = parseSub(text, l, x);
+      if (!s) return undefined;
+      const part = s.letter !== undefined ? parseSub(s.rest, l, x) : undefined;
+      const inner = part?.roman !== undefined ? part : undefined;
+      // "(a)(ii)" after "(a)(i)" says which letter it is under; it does not start (a) again.
+      if (!(inner && s.token === lastLetter)) subs.push(s);
+      if (inner) subs.push({ ...inner, letter: undefined, glued: true });
+      if (s.letter !== undefined) lastLetter = s.token;
+      return s;
+    };
+    const head = add(t.rest, t.line, undefined);
+    for (const l of block) add(l.text, l, l.x);
 
     const letters = longestChain(
       subs.filter((s) => s.letter !== undefined),
@@ -296,7 +306,7 @@ function detect(lines: Line[]): (DetectedQuestion & { from: number })[] {
       (p, c) => (c.letter as number) === (p.letter as number) + 1,
     );
     const letterSet = new Set(letters.map((s) => s.line.idx));
-    const romanPool = subs.filter((s) => s.roman !== undefined && !letterSet.has(s.line.idx));
+    const romanPool = subs.filter((s) => s.roman !== undefined && (s.glued || !letterSet.has(s.line.idx)));
     const romanChain = (pool: SubCand[]) =>
       longestChain(
         pool,
@@ -318,7 +328,7 @@ function detect(lines: Line[]): (DetectedQuestion & { from: number })[] {
         // Romans between this letter and the next belong to it; need (i),(ii) at least.
         const from = s.line.idx;
         const to = i + 1 < letters.length ? letters[i + 1].line.idx : Infinity;
-        const inside = romanChain(romanPool.filter((r) => r.line.idx > from && r.line.idx < to));
+        const inside = romanChain(romanPool.filter((r) => (r.line.idx > from || (r.glued && r.line.idx === from)) && r.line.idx < to));
         if (inside.length >= 2) for (const r of inside) push(r, `${lab}(${r.token})`, lab);
       });
     } else {

@@ -3,10 +3,19 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { describe, expect, it, vi } from 'vitest';
 import { emptyState, STORAGE_KEYS, type AppState, type LibraryResource, type LibrarySnapshot } from '@core';
-import { buildExport } from '@core/backup';
+import { buildExport, crc32, ZipWriter } from '@core/backup';
 import DataSection from './DataSection';
 import { getState } from '../../../state/store';
 import { getLibrary } from '../../../state/library';
+
+const disk = vi.hoisted(() => ({ full: false }));
+vi.mock('../../../state/library', async (original) => {
+  const real = await original<typeof import('../../../state/library')>();
+  return {
+    ...real,
+    storeBackupFile: (...a: Parameters<typeof real.storeBackupFile>) => (disk.full ? Promise.reject(new DOMException('full', 'QuotaExceededError')) : real.storeBackupFile(...a)),
+  };
+});
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -116,5 +125,22 @@ describe('DataSection backups', () => {
     expect(getState().modules).toEqual([]);
     spy.mockRestore();
     close();
+  });
+
+  it('does not say a PDF was never in the file when it was the disk that was full', async () => {
+    disk.full = true;
+    const zip = new ZipWriter();
+    const file = { ...buildExport(mine(), { library }), files: [{ path: 'PDFs/a.pdf', hash: 'abc', size: 4 }] };
+    const json = new TextEncoder().encode(JSON.stringify(file));
+    const bytes = new TextEncoder().encode('%PDF');
+    const parts = [zip.header('catch-up-backup.json', crc32(json), json.length), json, zip.header('PDFs/a.pdf', crc32(bytes), 4), bytes, ...zip.end()];
+    const { el, close } = await open();
+    await choose(el, new Blob(parts as BlobPart[]) as unknown as string, 'full.zip');
+    await press('Import everything');
+    expect(document.body.textContent).toContain('not back yet, because there was no room');
+    expect(document.body.textContent).not.toContain('only you have the');
+    await press('Done');
+    close();
+    disk.full = false;
   });
 });

@@ -380,7 +380,7 @@ export function Composer({ scope, thread, mode, settings, unlockMin, busy, strea
               <Square size={14} /> Stop
             </button>
           ) : (
-            <button type="button" className="btn-primary h-10" disabled={!canSend} onClick={send}>
+            <button type="button" className="btn-primary h-10 whitespace-nowrap" disabled={!canSend} onClick={send}>
               {sendLabel}
               <ArrowUp size={16} />
             </button>

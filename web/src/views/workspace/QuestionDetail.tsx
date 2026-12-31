@@ -17,18 +17,30 @@ const readOpen = () => {
   }
 };
 
-/** Textarea that saves shortly after typing stops, on blur, and when it unmounts. */
+/** Textarea that saves shortly after typing stops, on blur, when it unmounts and when the page goes away. */
 function AutosaveText({ value, onSave, placeholder, rows = 3, label }: { value: string; onSave: (v: string) => void; placeholder: string; rows?: number; label: string }) {
   const [text, setText] = useState(value);
-  const latest = useRef({ text, value, onSave });
-  latest.current = { text, value, onSave };
+  // Only what was typed here is ever saved: a box left open in one window must not undo what another one wrote.
+  const typed = useRef<string | null>(null);
+  const latest = useRef(onSave);
+  latest.current = onSave;
   const timer = useRef<ReturnType<typeof setTimeout>>();
   const flush = () => {
     clearTimeout(timer.current);
-    const { text: t, value: v, onSave: save } = latest.current;
-    if (t !== v) save(t);
+    const t = typed.current;
+    typed.current = null;
+    if (t !== null) latest.current(t);
   };
-  useEffect(() => () => flush(), []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (typed.current === null) setText(value);
+  }, [value]);
+  useEffect(() => {
+    window.addEventListener('pagehide', flush);
+    return () => {
+      window.removeEventListener('pagehide', flush);
+      flush();
+    };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <textarea
       aria-label={label}
@@ -38,6 +50,7 @@ function AutosaveText({ value, onSave, placeholder, rows = 3, label }: { value: 
       value={text}
       onChange={(e) => {
         setText(e.target.value);
+        typed.current = e.target.value;
         clearTimeout(timer.current);
         timer.current = setTimeout(flush, 600);
       }}
@@ -49,7 +62,7 @@ function AutosaveText({ value, onSave, placeholder, rows = 3, label }: { value: 
 function Scale({ label, value, onChange, hint }: { label: string; value?: number; onChange: (v: 1 | 2 | 3 | 4 | 5 | undefined) => void; hint: [string, string] }) {
   return (
     <div>
-      <div className="mb-1 flex items-baseline justify-between">
+      <div className="mb-1 flex flex-wrap items-baseline justify-between gap-x-2">
         <span className="label">{label}</span>
         <span className="text-2xs text-ink-3">
           {hint[0]} to {hint[1]}
