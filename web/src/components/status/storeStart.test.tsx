@@ -9,6 +9,7 @@ vi.mock('@core', async (orig) => ({ ...(await orig<object>()), STORE_EDITION: tr
 import { actions, getState } from '../../state/store';
 import { STOPS } from '../tour/steps';
 import DiagnosticsSection from '../../views/settings/sections/DiagnosticsSection';
+import InboxView from '../../views/inbox/InboxView';
 import SitesSection from '../../views/settings/sections/SitesSection';
 import CalendarSection from '../../views/settings/sections/CalendarSection';
 import { storeLine } from '../../views/backlog/EchoHistorySummary';
@@ -72,6 +73,14 @@ describe('words for the store copy', () => {
     const v = show(<DiagnosticsSection />);
     expect(v.text()).toContain('No site connected');
     expect(v.text()).not.toMatch(/Press Sync now|Not synced/);
+    v.close();
+  });
+  it('the Inbox says it is empty because nothing is connected', () => {
+    const v = show(<InboxView />);
+    expect(v.text()).toContain('neither is connected');
+    expect(v.text()).not.toContain('Not synced yet');
+    act(() => [...document.querySelectorAll('button')].find((b) => b.textContent === 'Connect a site')!.click());
+    expect(location.hash).toBe('#/settings');
     v.close();
   });
   it('a calendar can come from any university', () => {
