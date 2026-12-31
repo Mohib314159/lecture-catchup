@@ -69,7 +69,7 @@ describe('words for the store copy', () => {
   it('a module with nothing in it is empty, not done', () => {
     module('Reading the Past');
     const v = show(<Sidebar route="today" progress={computeProgress(getState())} />);
-    expect(v.text()).toContain('Reading the PastEmpty');
+    expect(document.querySelector('[aria-label="Reading the Past: nothing added yet"]')).not.toBeNull();
     expect(v.text()).not.toContain('Done');
     v.close();
   });
