@@ -250,3 +250,18 @@ describe('questionSpots', () => {
     expect(at([], '1')).toEqual({});
   });
 });
+
+describe('a letter and a numeral on one line', () => {
+  const page = (texts: string[]) => [{ page: 1, lines: texts.map((text, i) => ({ text, x: 72, y: 700 - i * 20 })) }];
+
+  it('lists (a)(i) and (a)(ii) under (a), and keeps (b)', () => {
+    const found = detectQuestions(page(['1. Warm up.', '2. Diagonalise the matrix.', '(a)(i) Find the eigenvalues.', '(a)(ii) Normalise the vectors.', '(b) Write down P.', '3. Done.']));
+    expect(found.map((q) => q.label)).toEqual(['1', '2', '2(a)', '2(a)(i)', '2(a)(ii)', '2(b)', '3']);
+    expect(found.find((q) => q.label === '2(a)(i)')?.text).toBe('Find the eigenvalues.');
+  });
+
+  it('works when the first pair sits on the question line', () => {
+    const found = detectQuestions(page(['1. (a) (i) State it.', '(ii) Prove it.', '(b) Use it.']));
+    expect(found.map((q) => q.label)).toEqual(['1', '1(a)', '1(a)(i)', '1(a)(ii)', '1(b)']);
+  });
+});
