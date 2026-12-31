@@ -7,6 +7,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('@core', async (orig) => ({ ...(await orig<object>()), STORE_EDITION: true }));
 
 import { actions, getState } from '../../state/store';
+import { Sidebar } from '../shell/Sidebar';
+import { computeProgress } from '../../lib/progress';
 import { STOPS } from '../tour/steps';
 import DiagnosticsSection from '../../views/settings/sections/DiagnosticsSection';
 import InboxView from '../../views/inbox/InboxView';
@@ -63,6 +65,13 @@ describe('words for the store copy', () => {
     expect(sitesText({ moodle: false, echo: false }, 0, 0)).toEqual({ text: 'No site connected. You can connect one in Settings', on: false });
     expect(sitesText({ moodle: false, echo: true }, 1, 0)).toEqual({ text: 'Connected: 1 Echo360 class', on: true });
     expect(sitesText({ moodle: true, echo: true }, 2, 5).text).toBe('Connected: Moodle and 2 Echo360 classes');
+  });
+  it('a module with nothing in it is empty, not done', () => {
+    module('Reading the Past');
+    const v = show(<Sidebar route="today" progress={computeProgress(getState())} />);
+    expect(v.text()).toContain('Reading the PastEmpty');
+    expect(v.text()).not.toContain('Done');
+    v.close();
   });
   it('Settings has a place to connect a site later', () => {
     const v = show(<SitesSection />);
