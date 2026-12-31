@@ -1,11 +1,23 @@
 # Catch-up on Windows and Edge
 
-Plain steps. You do not need to know how to code, but you do need to type a few commands.
+Plain steps. You do not need to know how to code.
 
-## Install (first time)
+## Install without any commands
+
+1. Open the [latest release](https://github.com/Mohib314159/lecture-catchup/releases/latest) and, under Assets, download the file called `catch-up-` and a version number, such as `catch-up-0.18.3.zip`. Not "Source code". You need no GitHub account.
+2. Right-click it, choose Extract All, and pick a folder you will keep, for example `C:\Catch-up`. Do not move or delete it later: Catch-up runs from there.
+3. In Edge open `edge://extensions` and turn on Developer mode (left side or bottom).
+4. Click Load unpacked and choose the folder that has `manifest.json` in it.
+5. Click the puzzle-piece icon, pin Catch-up, click it, then Open Catch-up.
+
+This copy is updated by hand (see "Update by hand" below).
+
+## Install with updates that go in by themselves
+
+This way you type a few commands once.
 
 1. Install Node 22 LTS from nodejs.org (accept the defaults) and Git for Windows from git-scm.com.
-2. Open PowerShell and pick a folder you will keep, for example `C:\catch-up`. Do not move or rename it later (see "Update" below).
+2. Open PowerShell and pick a folder you will keep, for example `C:\catch-up`. Do not move or rename it later (see "Update by hand" below).
 3. Run:
 
 ```powershell
@@ -19,9 +31,7 @@ npm run build
 4. In Edge open `edge://extensions`.
 5. Turn on Developer mode (left side or bottom).
 6. Click Load unpacked and choose `C:\catch-up\extension\dist`.
-7. Click the puzzle-piece icon, pin Catch-up, click it, then Open dashboard.
-
-No Node or Git? Download the `catch-up-extension` artifact from the latest passing run in the GitHub Actions tab (the Actions tab, then the newest green run, then Artifacts at the bottom). Extract the zip into a folder you will keep, and in step 6 choose that folder.
+7. Click the puzzle-piece icon, pin Catch-up, click it, then Open Catch-up.
 
 ## Automatic updates
 
@@ -54,7 +64,7 @@ npm run build
 3. Open `edge://extensions` and click Reload on the Catch-up card.
 4. Open the dashboard and check your data is still there.
 
-If you installed from the CI zip: extract the new zip over the same folder (replace files), then click Reload.
+If you installed from the zip: download the new one, extract it, and copy everything inside it into your Catch-up folder, replacing what is there. Then click Reload.
 
 Warning: if you load the extension from a different folder, Edge creates a new, separate extension with empty data. Nothing is deleted from the old one. To bring your data across, open the new one, go to Settings then Data and import your backup. Then remove the old copy.
 

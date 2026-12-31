@@ -82,9 +82,16 @@ describe('no sample on a normal install', () => {
     const s = emptyState(D);
     expect(s).toMatchObject({ version: SCHEMA_VERSION, modules: [], lectures: [], sheets: [], sessions: [], isSample: false });
     expect(s.settings.startDate).toBe(D);
-    expect(s.availability.weekly).toHaveLength(7);
+    expect(s.availability.weekly).toEqual([240, 240, 240, 240, 240, 240, 240]);
     expect(hasSampleEntities(s)).toBe(false);
     expect(migrateState(JSON.parse(JSON.stringify(s)))).toEqual(s);
+  });
+
+  it('a new install starts at 4 hours a day; hours already saved, or planned with all along, stay', () => {
+    const own = { ...emptyState(D), availability: { weekly: [0, 540, 540, 540, 540, 540, 60] as AppState['availability']['weekly'], overrides: {} } };
+    expect(migrateState(JSON.parse(JSON.stringify(own))).availability.weekly).toEqual([0, 540, 540, 540, 540, 540, 60]);
+    const { availability: _, ...old } = emptyState(D);
+    expect(migrateState(JSON.parse(JSON.stringify({ ...old, version: 1 }))).availability.weekly).toEqual([360, 540, 540, 540, 540, 540, 420]);
   });
 
   it('the sample (explicit only) is flagged everywhere and uses sample- ids', () => {

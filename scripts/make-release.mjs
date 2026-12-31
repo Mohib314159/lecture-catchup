@@ -3,7 +3,7 @@
 //   catch-up-X.Y.Z.zip     the extension, with its manifest at the top: what the updater installs and a store accepts
 //   latest.json            what the updater asks for first: version, file name, SHA-256
 //   catch-up-update.ps1    the updater, which keeps itself up to date from here
-//   notes.md               this version's part of CHANGELOG.md
+//   notes.md               how to install it, then this version's part of CHANGELOG.md
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
@@ -34,5 +34,7 @@ const file = `catch-up-${version}.zip`;
 execFileSync('zip', ['-qrDX', join(out, file), '.'], { cwd: build });
 cpSync(join(root, 'windows', 'updater', 'catch-up-update.ps1'), join(out, 'catch-up-update.ps1'));
 writeFileSync(join(out, 'latest.json'), JSON.stringify({ version, file, sha256: sha(join(out, file)), size: statSync(join(out, file)).size, updaterSha256: sha(join(out, 'catch-up-update.ps1')) }, null, 2) + '\n');
-writeFileSync(join(out, 'notes.md'), part.slice(part.indexOf('\n') + 1).trim() + '\n');
+const repo = 'https://github.com/Mohib314159/lecture-catchup';
+const install = `**New here?** Download [${file}](${repo}/releases/download/v${version}/${file}) (not "Source code"), extract it to a folder you will keep, open \`edge://extensions\` or \`chrome://extensions\`, turn on Developer mode, press **Load unpacked** and choose that folder. [All the steps](${repo}#install-in-edge-or-chrome)`;
+writeFileSync(join(out, 'notes.md'), `${install}\n\n${part.slice(part.indexOf('\n') + 1).trim()}\n`);
 console.log(`${file}: ${(statSync(join(out, file)).size / 1e6).toFixed(1)} MB`);

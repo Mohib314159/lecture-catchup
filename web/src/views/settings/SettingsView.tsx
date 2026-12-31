@@ -251,7 +251,7 @@ export function AvailabilitySection() {
 const STEPS: ReactNode[] = STORE_EDITION ? [] : [
   <>Download or clone the repo and run <code className="font-mono text-ink">npm run install:all && npm run build</code>. If the GitHub release has an extension zip, download and unzip that instead.</>,
   <>Open <code className="font-mono text-ink">chrome://extensions</code>, turn on Developer mode, choose Load unpacked and select the <code className="font-mono text-ink">extension/dist</code> folder.</>,
-  <>Click the extension icon, then Open dashboard.</>,
+  <>Click the extension icon, then Open Catch-up.</>,
   <>Open an Echo360 course page (through Moodle's EchoVideo block) once so it imports the lecture list. Watch lectures as normal and progress is tracked.</>,
   <>Open <code className="font-mono text-ink">moodle.warwick.ac.uk/#lc-sync</code> to import sheets and deadlines.</>,
 ];

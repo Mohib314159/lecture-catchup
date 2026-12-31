@@ -14,7 +14,7 @@ import { useOnline } from './useOnline';
 import { useSyncStatus } from './useSyncStatus';
 import { navigate } from '../../router';
 import { STORE_EDITION } from '@core';
-import { StoreStart } from './StoreStart';
+import { AddByHand, StoreStart } from './StoreStart';
 
 function Count({ n, label }: { n: number; label: string }) {
   return (
@@ -104,6 +104,11 @@ function Discovering() {
           )}
         </>
       )}
+
+      <p className="lc-find-ways mt-6 flex flex-wrap items-center justify-center gap-x-3 gap-y-2 text-sm text-ink-3">
+        Not at Warwick, or a module missing? Type it in.
+        <AddByHand className="btn shrink-0" />
+      </p>
 
       <button
         type="button"

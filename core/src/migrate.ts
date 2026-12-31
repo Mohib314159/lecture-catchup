@@ -43,7 +43,10 @@ export function withDefaultPrefs(p: Partial<Preferences> | undefined): Preferenc
 }
 
 const DEFAULT_SETTINGS = (): AppState['settings'] => ({ startDate: today(), targetWeeks: 3, lectureBand: [240, 300], sheetBand: [180, 240], minChunkMin: 30, bufferDays: 1 });
+/** For old data that has no hours in it: what it was planned with all along. */
 const DEFAULT_WEEKLY = (): AppState['availability']['weekly'] => [360, 540, 540, 540, 540, 540, 420];
+/** A new install: 4 hours a day, so that someone who skips the intro does not start with ten lectures. */
+const FIRST_WEEKLY = (): AppState['availability']['weekly'] => [240, 240, 240, 240, 240, 240, 240];
 
 /**
  * A fresh, real, EMPTY state: no modules, lectures, sheets or sessions; default availability,
@@ -56,7 +59,7 @@ export function emptyState(day: string = today()): AppState {
     modules: [],
     lectures: [],
     sheets: [],
-    availability: { weekly: DEFAULT_WEEKLY(), overrides: {} },
+    availability: { weekly: FIRST_WEEKLY(), overrides: {} },
     settings: { ...DEFAULT_SETTINGS(), startDate: day },
     sessions: [],
     prefs: { ...withDefaultPrefs(undefined), fullscreenDefaultApplied: true, outroOffApplied: true },

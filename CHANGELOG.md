@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.18.3 (a calmer first day)
+
+- A new install starts at 4 hours of study a day, not 9, so somebody new gets about five lectures on the first day and not ten. The intro and Settings change it as before. Hours you already have stay exactly as they are.
+- "Finding your modules" has an Add a module button, for a student who is not at Warwick or has nothing on Moodle.
+- Installing from the zip is explained step by step in the README, the Windows guide and on the release page, with no GitHub account needed.
+
 ## 0.18.2 (fixes from using it hard)
 
 Lectures

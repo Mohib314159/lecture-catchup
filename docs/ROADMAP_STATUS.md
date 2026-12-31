@@ -1,6 +1,6 @@
-# Roadmap status (0.18.2)
+# Roadmap status (0.18.3)
 
-Read from the code, not from older docs. Audit base: commit 8839cf7 (0.5.0), updated line by line up to 0.18.2.
+Read from the code, not from older docs. Audit base: commit 8839cf7 (0.5.0), updated line by line up to 0.18.3.
 DONE means implemented and covered by code or tests in simulated pages; it is not proof of behaviour on real Warwick or Edge.
 BLOCKED needs a real account, real devices or a decision. Tests named here were not re-run for this audit.
 

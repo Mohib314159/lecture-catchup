@@ -75,15 +75,15 @@ You can export your study data, restore backups and control which modules are im
 
 The extension includes the dashboard and opens in its own app window; a separate website is not needed.
 
-**Option A — Download the built extension (no coding required)**
+**Option A: download it (no coding, no GitHub account)**
 
-1. Open the [GitHub Actions runs](https://github.com/Mohib314159/lecture-catchup/actions) and select the latest successful CI run.
-2. Download the `catch-up-extension` artifact and extract it to a permanent folder. GitHub sign-in may be required to download artifacts.
+1. Open the [latest release](https://github.com/Mohib314159/lecture-catchup/releases/latest) and, under **Assets**, download the file called `catch-up-` and a version number, such as `catch-up-0.18.3.zip`. Not "Source code".
+2. Right-click it, choose **Extract All**, and pick a folder you will keep, such as `C:\Catch-up`. Catch-up runs from there, so do not move or delete it later.
 3. Open `edge://extensions` in Edge (or `chrome://extensions` in Chrome).
-4. Enable Developer mode, select **Load unpacked** and choose the extracted folder containing `manifest.json`.
-5. Pin Catch-up to your toolbar and select **Open dashboard**.
+4. Turn on **Developer mode**, press **Load unpacked** and choose the folder that has `manifest.json` in it.
+5. Press the puzzle piece in the toolbar, pin Catch-up, then press its icon and **Open Catch-up**.
 
-**Option B — Build from source**
+**Option B: build from source**
 
 Install [Node.js 22](https://nodejs.org/) and Git, then clone and build:
 
@@ -102,17 +102,25 @@ Follow steps 3–5 above, selecting `extension/dist` as the unpacked extension f
 
 Sign in to Moodle and Echo360 normally if prompted. Catch-up uses your existing session to discover your courses in the background. Check the modules and library, and review any suggested historical lecture completions before applying them.
 
+Only Warwick's Moodle is read. Anywhere else, press **Add a module** and type in how many lectures you have left.
+
 If a course is missing, use the sync controls in Settings or Modules. You can also open its Echo360 class list from Moodle to help the extension discover it.
 
 See the [Windows and Edge guide](docs/WINDOWS-EDGE.md) for detailed setup and troubleshooting.
 
 ### Automatic updates on Windows
 
+This is for option B. The zip in option A has no `windows` folder, so update it by hand, as below.
+
 Double-click **`windows\Set up updates.cmd`** once. From then on Catch-up checks the [releases](https://github.com/Mohib314159/lecture-catchup/releases) every hour, downloads a new version that passed every check, verifies it and puts it in. Your browser, windows and tabs stay open, and your data stays. Catch-up starts on it the next time you open it, or when you press **Restart Catch-up** at the top if it is open. To check straight away, or to untick installing by itself, open **Update Catch-up** on the desktop. If anything fails, the old version is put back and Catch-up tells you. The version you have is at the top of **Settings**, and **`windows\Turn off updates.cmd`** removes all of it.
 
 ### Updating by hand
 
-Export a backup from **Settings → Data** first. Then, from the same source folder:
+Export a backup from **Settings → Data** first.
+
+**Option A:** download the new zip, extract it, and copy everything inside it into your Catch-up folder, replacing what is there. Then press **Reload** on Catch-up's card in `edge://extensions`.
+
+**Option B:** from the same source folder:
 
 ```bash
 git pull
@@ -120,7 +128,7 @@ npm run install:all
 npm run build
 ```
 
-Reload Catch-up on the browser's extensions page. If you installed a CI artifact, replace the files in the same extracted folder instead.
+Then reload Catch-up on the browser's extensions page.
 
 **Keep the installation folder the same.** Loading it from a different folder creates a separate unpacked extension with its own local data.
 
