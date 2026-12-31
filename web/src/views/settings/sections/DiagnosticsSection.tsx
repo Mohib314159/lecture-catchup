@@ -40,7 +40,7 @@ function useSyncStatus(): SyncStatus {
   return status;
 }
 
-const mb = (n?: number) => (n === undefined ? 'unknown' : n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1048576).toFixed(1)} MB`);
+const mb = (n?: number) => (n === undefined ? 'unknown' : n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : n < 1024 ** 3 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.round(n / 1024 ** 3)} GB`);
 
 export default function DiagnosticsSection() {
   const online = useOnline();

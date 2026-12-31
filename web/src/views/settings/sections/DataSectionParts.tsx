@@ -7,7 +7,7 @@ import { withBackup } from '../../../state/backup';
 export const fmtBytes = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`);
 export const fmtWhen = (iso: string) => {
   const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? iso : d.toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  return Number.isNaN(d.getTime()) ? iso : d.toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 };
 export const errText = (e: unknown) =>
   e instanceof MigrationError ? e.message : e instanceof SyntaxError ? 'This file is damaged or was cut off, so it cannot be read. Nothing has changed.' : (e as Error)?.message || 'Something went wrong reading that file.';

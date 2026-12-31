@@ -8,6 +8,7 @@ import { ChevronDown, FileUp, Library, LoaderCircle, RefreshCw, Search, Settings
 import { prefsOf, type ProblemSheet } from '@core';
 import { isDownloadable, type LibraryItem } from '@core/library';
 import { DiscoveryStatus } from '../../components/DiscoveryStatus';
+import { signIn } from '../../components/status/signin';
 import { EmptyState, ModuleDot, Segmented } from '../../components/ui';
 import { toast } from '../../lib/toast';
 import { navigate, useRoute, useRouteParam, useRouteQuery } from '../../router';
@@ -35,6 +36,7 @@ import {
   signInMoodle,
   type LibraryStatusView,
 } from '../../state/library';
+import { useSiteAccess } from '../../state/siteAccess';
 import { useAppState } from '../../state/store';
 import { openExternal, openSheet } from '../../state/workspace';
 import { closeToPrevious, useViewState } from '../../state/viewState';
@@ -96,6 +98,7 @@ function Banner({ tone, children, actions }: { tone: 'warn' | 'bad' | 'info'; ch
 export default function LibraryView() {
   const all = useLibrary({ includeHidden: true });
   const status = useLibraryStatus();
+  const site = useSiteAccess();
   const failedCount = Object.keys(status.failures).length;
   const courses = useLibraryCourses();
   const cap = useCacheCap();
@@ -322,7 +325,8 @@ export default function LibraryView() {
 
   /* ---------------- render ---------------- */
 
-  const s = status;
+  // Without Moodle there is nothing to sync: the Library is then for your own PDFs.
+  const s = site.moodle ? status : { ...status, available: false };
   const moodleState = s.moodle.state;
   const syncing = s.syncing || moodleState === 'syncing';
   const editing = dialog && dialog.type !== 'confirm' ? all.find((r) => r.id === dialog.id) : undefined;
@@ -391,7 +395,7 @@ export default function LibraryView() {
         </div>
       </div>
 
-      {!s.available && (
+      {!status.available && (
         <Banner tone="info">
           Moodle sync and automatic downloads run in the Catch-up extension app. Open its dashboard from the toolbar icon to read your courses.
         </Banner>
@@ -562,9 +566,16 @@ export default function LibraryView() {
                   {syncing ? 'Syncing' : 'Sync now'}
                 </button>
               ) : (
-                <button type="button" className="btn" onClick={() => fileInput.current?.click()}>
-                  <FileUp size={14} strokeWidth={1.75} /> Import PDF
-                </button>
+                <span className="flex flex-wrap items-center justify-center gap-2">
+                  <button type="button" className="btn" onClick={() => fileInput.current?.click()}>
+                    <FileUp size={14} strokeWidth={1.75} /> Import PDF
+                  </button>
+                  {status.available && (
+                    <button type="button" className="btn-ghost" title="Saves the PDFs on your course pages here" onClick={() => signIn('moodle')}>
+                      Connect Moodle (Warwick)
+                    </button>
+                  )}
+                </span>
               )
             }
           />

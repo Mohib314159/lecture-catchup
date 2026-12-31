@@ -4,7 +4,7 @@
  */
 import { useEffect } from 'react';
 import { Maximize2, Minimize2, Search } from 'lucide-react';
-import { today as todayFn, type SyncState } from '@core';
+import { STORE_EDITION, today as todayFn, type SyncState } from '@core';
 import { modKey } from '../../lib/keys';
 import { ui, useFullWidth } from '../../lib/ui';
 import { navigate, type Route } from '../../router';
@@ -12,7 +12,9 @@ import { isExtension, useAppState, useExtensionData } from '../../state/store';
 import { useRevisitDue } from '../../views/today/looks/parts';
 import { AssistantButton } from '../assistant/AssistantButton';
 import { finishSignIn, LABEL, signIn, useSigningIn } from '../status/signin';
+import { sitesText } from '../status/storeSites';
 import { useSyncStatus } from '../status/useSyncStatus';
+import { useSiteAccess } from '../../state/siteAccess';
 import { NAV, TITLES } from './nav';
 import { useInboxBadge } from './optional';
 import { TimerChip } from './TimerChip';
@@ -26,6 +28,7 @@ function Sources() {
   const status = useSyncStatus();
   const signingIn = useSigningIn();
   const ext = useExtensionData();
+  const site = useSiteAccess();
   const rows = (['moodle', 'echo'] as const).filter((k) => status[k]).map((k) => ({ key: k, s: status[k]! }));
   const out = rows.find((r) => r.s.state === 'signed-out');
   if (out) {
@@ -38,16 +41,19 @@ function Sources() {
   const busy = rows.find((r) => r.s.state === 'syncing');
   const trouble = rows.find((r) => TROUBLE.includes(r.s.state));
   const courses = ext ? Object.keys(ext.echoSections ?? {}).length : 0;
+  const store = STORE_EDITION && isExtension ? sitesText(site, courses, ext?.moodle?.courses.length ?? 0) : null;
   const text = busy
     ? `${LABEL[busy.key]} is syncing${busy.s.progress?.total ? `, ${busy.s.progress.done} of ${busy.s.progress.total}` : ''}`
     : trouble
       ? `${LABEL[trouble.key]} could not be reached, trying again soon`
+      : store
+        ? store.text
       : isExtension
         ? courses > 0
           ? `Connected, ${courses} Echo360 ${courses === 1 ? 'course' : 'courses'}`
           : 'Extension on. Open an Echo360 course to connect it'
         : 'Extension not connected';
-  const dot = busy ? 'bg-accent animate-pulse' : trouble ? 'bg-warn' : isExtension ? (courses > 0 ? 'bg-good' : 'bg-warn') : 'bg-ink-4';
+  const dot = busy ? 'bg-accent animate-pulse' : trouble ? 'bg-warn' : store ? (store.on ? 'bg-good' : 'bg-ink-4') : isExtension ? (courses > 0 ? 'bg-good' : 'bg-warn') : 'bg-ink-4';
   return (
     <button type="button" className="tn-item tn-dot" onClick={() => navigate('settings')} title={text} aria-label={text}>
       <span className={`h-2 w-2 rounded-full ${dot}`} />

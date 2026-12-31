@@ -175,9 +175,11 @@ const SKIP_TEXT: Record<SkipReason, string> = {
 };
 
 /** 'Checked today 09:12 · 2 new' / "Couldn't check: not signed in to Moodle". */
-export function discoveryText(v: View, now = new Date()): string {
+export function discoveryText(v: View, now = new Date(), syncedAt?: string): string {
   if (v.checking) return 'Checking for new material…';
-  const r = v.store.lastResult;
+  let r = v.store.lastResult;
+  // Moodle may have been read since by something else: signing in, or another window.
+  if (syncedAt && r?.status !== 'ok' && Date.parse(syncedAt) > (r ? Date.parse(r.at) : 0)) r = { at: syncedAt, status: 'ok', added: 0, updated: 0 };
   if (!r) return 'Not checked for new material yet';
   if (r.status === 'skipped') return `Couldn't check: ${SKIP_TEXT[r.reason]}`;
   const d = new Date(r.at);

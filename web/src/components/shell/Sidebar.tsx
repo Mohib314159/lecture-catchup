@@ -1,8 +1,11 @@
 import { Keyboard, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { STORE_EDITION } from '@core';
 import { navigate, type Route } from '../../router';
+import { useSiteAccess } from '../../state/siteAccess';
 import { isExtension, useExtensionData } from '../../state/store';
 import { ui, useSidebarCollapsed } from '../../lib/ui';
 import type { OverallProgress } from '../../lib/progress';
+import { sitesText } from '../status/storeSites';
 import { ModuleDot } from '../ui';
 import { Mark } from './Mark';
 import { NAV } from './nav';
@@ -140,8 +143,14 @@ export function Sidebar({ route, progress }: { route: Route; progress: OverallPr
 export function ExtensionStatus({ compact = false }: { compact?: boolean }) {
   const ext = useExtensionData();
   const sections = ext ? Object.keys(ext.echoSections ?? {}).length : 0;
-  const connected = isExtension && sections > 0;
-  const text = connected
+  const site = useSiteAccess();
+  const store = STORE_EDITION && isExtension ? sitesText(site, sections, ext?.moodle?.courses.length ?? 0) : null;
+  const connected = store ? store.on : isExtension && sections > 0;
+  const text = store
+    ? store.on || site.echo || site.moodle
+      ? store.text
+      : 'No site connected'
+    : connected
     ? `Echo360 connected · ${sections} ${sections === 1 ? 'course' : 'courses'}`
     : isExtension
       ? 'Extension on · open an Echo360 course'
@@ -156,7 +165,7 @@ export function ExtensionStatus({ compact = false }: { compact?: boolean }) {
       title={connected ? 'Viewing on Echo360 is tracked automatically' : text + ' (Settings)'}
       aria-label={text}
     >
-      <span className={`h-2 w-2 shrink-0 rounded-full ${connected ? 'bg-good' : isExtension ? 'bg-warn' : 'bg-ink-4'}`} />
+      <span className={`h-2 w-2 shrink-0 rounded-full ${connected ? 'bg-good' : store ? 'bg-ink-4' : isExtension ? 'bg-warn' : 'bg-ink-4'}`} />
       {!compact && <span className="truncate">{text}</span>}
     </button>
   );

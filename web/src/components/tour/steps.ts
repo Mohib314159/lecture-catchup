@@ -1,3 +1,5 @@
+import { STORE_EDITION } from '@core';
+
 /** What the tour says, and which part of the real page each stop points at. A stop whose part is missing is skipped. */
 export interface TourStop {
   id: string;
@@ -18,8 +20,9 @@ function shown(selector: string, ok: (el: HTMLElement) => boolean = () => true):
 export const STOPS: TourStop[] = [
   {
     id: 'finding',
-    title: 'Your modules turn up here',
-    body: 'It reads Moodle first, then your recordings, and this page fills in by itself. If it needs you, the button is here.',
+    ...(STORE_EDITION
+      ? { title: 'Your plan starts here', body: 'Say what you have to watch, or connect a site that knows. Then this page turns into your list for today.' }
+      : { title: 'Your modules turn up here', body: 'It reads Moodle first, then your recordings, and this page fills in by itself. If it needs you, the button is here.' }),
     find: () => shown('.lc-find'),
   },
   {
@@ -60,7 +63,7 @@ export const STOPS: TourStop[] = [
   },
   {
     id: 'lecture',
-    title: 'When you open a lecture',
+    title: 'When you open a lecture on Echo360',
     body: 'This dot sits in the corner. Point at it to see the time left, or to save a note, a bookmark or a "lost me here" at that exact minute.',
     picture: 'lecture',
   },

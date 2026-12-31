@@ -15,6 +15,8 @@ import {
   syncLibraryNow,
   useLibraryStatus,
 } from '../../../state/library';
+import { signIn } from '../../../components/status/signin';
+import { useSiteAccess } from '../../../state/siteAccess';
 import { useAppState } from '../../../state/store';
 import { setSheetOpenMode, useSheetOpenMode } from '../../../state/libraryOpen';
 import { ConfirmModal } from '../../library/dialogs';
@@ -28,6 +30,7 @@ export default function LibrarySection() {
   const modules = useAppState((s) => s.modules);
   const lib = useMemo(() => prefsOf({ prefs: rawPrefs }).library, [rawPrefs]);
   const status = useLibraryStatus();
+  const site = useSiteAccess();
   const openMode = useSheetOpenMode();
   const [cap, setCap] = useState(String(lib.maxCacheMB));
   const [confirm, setConfirm] = useState(false);
@@ -57,7 +60,13 @@ export default function LibrarySection() {
 
   return (
     <Section title="Library" hint="Moodle files, read in the background and saved so they open offline.">
-      {status.available ? (
+      {status.available && !site.moodle ? (
+        <Row label="Moodle sync" help="Moodle is not connected. Without it, the Library holds the PDFs you import yourself.">
+          <button type="button" className="btn" onClick={() => signIn('moodle')}>
+            Connect Moodle (Warwick)
+          </button>
+        </Row>
+      ) : status.available ? (
         <Row
           label="Moodle sync"
           help={`${moodle.message}${status.lastSyncedAt ? ` Last synced ${relativeTime(status.lastSyncedAt, now)}.` : ''} Runs every 6 hours while the dashboard is open, without opening tabs.`}
@@ -92,7 +101,7 @@ export default function LibrarySection() {
         <Switch label="Save every PDF automatically" checked={allOn} onChange={(v) => setLibraryPrefs({ autoCacheAll: v })} />
       </Row>
 
-      {active.length > 0 && (
+      {active.length > 0 && site.moodle && (
         <div>
           <div className="mb-2 text-xs text-ink-3">{allOn ? 'Modules saved automatically (click to opt out)' : 'Only these modules are saved automatically (click to add)'}</div>
           <div className="flex flex-wrap gap-1.5" role="group" aria-label="Modules saved automatically">

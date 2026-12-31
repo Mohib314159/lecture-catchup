@@ -94,6 +94,10 @@ describe('runDiscovery', () => {
     await runDiscovery({}, deps());
     expect(readDiscovery().seen).toBeUndefined();
     expect(discoveryText({ checking: false, store: readDiscovery() }, day)).toBe("Couldn't check: not signed in to Moodle");
+    // Signing in reads Moodle itself, so the line must not go on saying nothing was checked.
+    const later = new Date(day.getTime() + 5 * 60_000);
+    expect(discoveryText({ checking: false, store: readDiscovery() }, later, later.toISOString())).toMatch(/^Checked today .* · nothing new$/);
+    expect(discoveryText({ checking: false, store: {} }, later, later.toISOString())).toMatch(/^Checked today/);
     await runDiscovery({}, deps());
     expect(readDiscovery().lastResult).toMatchObject({ status: 'ok' });
   });
