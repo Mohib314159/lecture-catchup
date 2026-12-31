@@ -11,7 +11,7 @@ const ago = (iso?: string) => {
   const t = iso ? Date.parse(iso) : NaN;
   if (!Number.isFinite(t)) return 'never';
   const m = Math.round((Date.now() - t) / 60000);
-  return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`;
+  return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : Math.round(m / 1440) === 1 ? 'yesterday' : `${Math.round(m / 1440)} days ago`;
 };
 
 /** The store copy reads a class only when its page is open, so the line says when that was and how to do it again. */

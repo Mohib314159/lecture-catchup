@@ -32,7 +32,7 @@ export default function ModuleDetail({ module: m, onDeleted }: { module: Module;
   const linked = m.moodleCourseId !== undefined || !!m.echoSectionId;
   const archive = () => {
     up({ archived: true });
-    toast(`${m.name} is archived and out of your plan. It is at the bottom of Modules.`, { label: 'Undo', run: () => up({ archived: false }) }, 8000);
+    toast(`${m.name} is archived and out of your plan. It is at the bottom of Modules.`, { label: 'Undo', run: () => up({ archived: false }) }, 6000);
   };
   const step = (d: number) => up({ playbackSpeed: Math.min(3, Math.max(1, Math.round((m.playbackSpeed + d) * 4) / 4)) });
   const ohPct = Math.round(m.overhead * 100);

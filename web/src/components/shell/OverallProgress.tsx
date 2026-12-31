@@ -172,7 +172,8 @@ export function ProgressBreakdown({ progress, plan }: { progress: Progress; plan
           </div>
           {progress.modules.map((m) => {
             const f = m.forecast;
-            const done = m.lecturesLeft === 0 && m.sheetsLeft === 0;
+            const empty = m.totalLectures + m.totalSheets === 0;
+            const done = !empty && m.lecturesLeft === 0 && m.sheetsLeft === 0;
             const left = f ? f.remainingLectureMin + f.remainingSheetMin : m.leftMin;
             return (
               <div key={m.id} className="border-t border-line py-3 first:border-t-0 sm:first:border-t">
@@ -183,7 +184,7 @@ export function ProgressBreakdown({ progress, plan }: { progress: Progress; plan
                     <span className="num text-xs text-ink-3">{pct(m.doneFraction)}</span>
                   </div>
                   <span className="num text-right text-sm text-ink-2 sm:hidden">
-                    {done ? 'Done' : `${m.lecturesLeft} left · ${formatHours(left)}`}
+                    {empty ? 'Empty' : done ? 'Done' : `${m.lecturesLeft} left · ${formatHours(left)}`}
                   </span>
                   <span className="num hidden text-right text-sm text-ink-2 sm:block">
                     {m.lecturesLeft}
@@ -191,12 +192,12 @@ export function ProgressBreakdown({ progress, plan }: { progress: Progress; plan
                   </span>
                   <span className="num hidden text-right text-sm text-ink-2 sm:block">{formatHours(left)}</span>
                   <span className={`num hidden text-right text-sm sm:block ${f && !f.onTrack ? 'text-warn' : 'text-ink-2'}`}>
-                    {done ? 'Done' : f?.finishDate ? formatDate(f.finishDate, 'short') : '—'}
+                    {empty ? 'Empty' : done ? 'Done' : f?.finishDate ? formatDate(f.finishDate, 'short') : '—'}
                   </span>
                 </div>
                 <ProgressBar value={m.doneFraction} color={m.color} height={4} className="mt-2" label={`${m.name} progress`} />
                 <div className="num mt-1.5 text-xs text-ink-3 sm:hidden">
-                  {done ? 'Done' : f?.finishDate ? `Finish ${formatDate(f.finishDate, 'short')}` : ''}
+                  {empty ? 'Empty' : done ? 'Done' : f?.finishDate ? `Finish ${formatDate(f.finishDate, 'short')}` : ''}
                   {m.sheetsLeft > 0 && `${f?.finishDate ? ' · ' : ''}${m.sheetsLeft} sheets left`}
                 </div>
                 {m.sheetsLeft > 0 && (

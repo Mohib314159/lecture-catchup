@@ -6,8 +6,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@core', async (orig) => ({ ...(await orig<object>()), STORE_EDITION: true }));
 
+import * as store from '../../state/store';
 import { actions, getState } from '../../state/store';
+import { Sidebar } from '../shell/Sidebar';
+import { computeProgress } from '../../lib/progress';
 import { STOPS } from '../tour/steps';
+import PlanView from '../../views/plan/PlanView';
+import { SourcesPanel } from '../../views/inbox/SourcesPanel';
+import * as siteAccess from '../../state/siteAccess';
 import DiagnosticsSection from '../../views/settings/sections/DiagnosticsSection';
 import InboxView from '../../views/inbox/InboxView';
 import SitesSection from '../../views/settings/sections/SitesSection';
@@ -64,6 +70,13 @@ describe('words for the store copy', () => {
     expect(sitesText({ moodle: false, echo: true }, 1, 0)).toEqual({ text: 'Connected: 1 Echo360 class', on: true });
     expect(sitesText({ moodle: true, echo: true }, 2, 5).text).toBe('Connected: Moodle and 2 Echo360 classes');
   });
+  it('a module with nothing in it is empty, not done', () => {
+    module('Reading the Past');
+    const v = show(<Sidebar route="today" progress={computeProgress(getState())} />);
+    expect(document.querySelector('[aria-label="Reading the Past: nothing added yet"]')).not.toBeNull();
+    expect(v.text()).not.toContain('Done');
+    v.close();
+  });
   it('Settings has a place to connect a site later', () => {
     const v = show(<SitesSection />);
     expect([...document.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Connect Echo360', 'Connect Moodle']);
@@ -82,6 +95,24 @@ describe('words for the store copy', () => {
     act(() => [...document.querySelectorAll('button')].find((b) => b.textContent === 'Connect a site')!.click());
     expect(location.hash).toBe('#/settings');
     v.close();
+  });
+  it('Plan does not say everything is done when nothing has been added', () => {
+    module('Reading the Past');
+    vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+    const v = show(<PlanView />);
+    expect(v.text()).not.toMatch(/Nothing left to plan|All caught up/);
+    v.close();
+    vi.unstubAllGlobals();
+  });
+  it('with only Echo360 connected the Inbox promises nothing from Moodle', () => {
+    const spy = vi.spyOn(siteAccess, 'useSiteAccess').mockReturnValue({ echo: true, moodle: false });
+    const ext = vi.spyOn(store, 'useExtensionData').mockReturnValue({} as never);
+    const v = show(<SourcesPanel now={Date.now()} />);
+    expect(v.text()).toContain('For new recordings, open the class on Echo360.');
+    expect(v.text()).not.toContain('New things from Moodle');
+    v.close();
+    spy.mockRestore();
+    ext.mockRestore();
   });
   it('a calendar can come from any university', () => {
     const v = show(<CalendarSection />);

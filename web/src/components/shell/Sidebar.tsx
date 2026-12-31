@@ -77,7 +77,9 @@ export function Sidebar({ route, progress }: { route: Route; progress: OverallPr
           {!rail && <div className="label mb-1 px-3">Lectures left</div>}
           <div className={`flex flex-col gap-px ${rail ? 'items-center border-t pt-3 ' + HAIRLINE : ''}`}>
             {progress.modules.map((m) => {
-              const done = m.lecturesLeft === 0 && m.sheetsLeft === 0;
+              const empty = m.totalLectures + m.totalSheets === 0;
+              const done = !empty && m.lecturesLeft === 0 && m.sheetsLeft === 0;
+              const words = empty ? `${m.name}: nothing added yet` : `${m.name}: ${m.lecturesLeft} lectures left`;
               return (
                 <button
                   key={m.id}
@@ -86,14 +88,14 @@ export function Sidebar({ route, progress }: { route: Route; progress: OverallPr
                   className={`flex items-center rounded text-left text-sm text-ink-2 transition-colors duration-150 hover:bg-ink/[0.04] hover:text-ink ${
                     rail ? 'h-9 w-10 justify-center' : 'h-9 w-full gap-3 px-3'
                   }`}
-                  title={`${m.name}: ${m.lecturesLeft} lectures left`}
-                  aria-label={`${m.name}: ${m.lecturesLeft} lectures left`}
+                  title={words}
+                  aria-label={words}
                 >
                   <ModuleDot color={m.color} />
                   {!rail && (
                     <>
                       <span className="min-w-0 flex-1 truncate">{m.name}</span>
-                      <span className="num text-xs text-ink-3">{done ? 'Done' : m.lecturesLeft}</span>
+                      <span className="num text-xs text-ink-3">{empty ? 'Empty' : done ? 'Done' : m.lecturesLeft}</span>
                     </>
                   )}
                 </button>
