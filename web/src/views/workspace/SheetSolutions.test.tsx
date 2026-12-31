@@ -16,7 +16,8 @@ vi.mock('../../state/library', async (original) => {
     [
       { id: 'sheet-pdf', title: 'Problem Sheet 1', kind: 'sheet' },
       { id: 'sol-pdf', title: 'Solutions 1', kind: 'solutions' },
-    ].map((r) => ({ ...r, moduleId: moduleId, position: 0, cached: { hash: r.id === 'sheet-pdf' ? pdf.hash : 's', size: 1 } }));
+      { id: 'new-pdf', title: 'Sheet 1 corrected', kind: 'other' },
+    ].map((r) => ({ ...r, moduleId: moduleId, position: 0, cached: { hash: r.id === 'sheet-pdf' ? pdf.hash : r.id[0], size: 1 } }));
   return {
     ...(await original<typeof import('../../state/library')>()),
     useLibrary: items,
@@ -127,6 +128,23 @@ describe('a replaced sheet PDF', () => {
     await open();
     expect(sheet().questions).toHaveLength(4);
     expect(sheet().questionsDetectedFrom!.hash).toBe('h2');
+    expect(update()).toBeNull();
+  });
+
+  it('says so when another PDF is put on a sheet with work, and adds its new questions', async () => {
+    const first = await open();
+    await act(async () => void (await vi.advanceTimersByTimeAsync(30_000)));
+    fireEvent.keyDown(window, { key: 's' });
+    first.unmount();
+    pdf.files['new-pdf'] = [q('1', 1), q('2', 1), q('3', 2), q('4', 2)];
+    actions.updateSheet(sheetId, { resourceId: 'new-pdf' });
+    await open();
+    expect(screen.getByText('These questions came from a different PDF.')).toBeTruthy();
+    const worked = sheet().questions![0];
+    fireEvent.click(update()!);
+    await settle();
+    expect(sheet().questions!.map((x) => x.label)).toEqual(['1', '2', '3', '4']);
+    expect(sheet().questions![0].activeSec).toBe(worked.activeSec);
     expect(update()).toBeNull();
   });
 

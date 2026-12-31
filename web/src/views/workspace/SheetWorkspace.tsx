@@ -337,7 +337,7 @@ function Workspace({ sheet }: { sheet: ProblemSheet }) {
 
         {detect.stale && (
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-ink-2" role="status">
-            <span>This sheet changed on Moodle.</span>
+            <span>{sheet.questionsDetectedFrom?.resourceId === sheet.resourceId ? 'This sheet changed on Moodle.' : 'These questions came from a different PDF.'}</span>
             <button type="button" className="btn h-9" onClick={() => detectAgain(true)}>
               Update the question list
             </button>

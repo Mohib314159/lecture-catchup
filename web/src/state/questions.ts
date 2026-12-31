@@ -1061,10 +1061,10 @@ async function runDetection(sheetId: string, rid: string, force: boolean, subq: 
   return { status: 'done', count: merged.questions.length, added: merged.added, removed: merged.removed, kept: merged.kept };
 }
 
-/** The sheet's PDF is a different file from the one its questions were read from. */
+/** The sheet's PDF is a different file from the one its questions were read from, whether the same entry or another. */
 export function fileReplaced(sheet: Pick<ProblemSheet, 'resourceId' | 'questionsDetectedFrom'>, hash: string | undefined): boolean {
   const from = sheet.questionsDetectedFrom;
-  return !!from?.hash && !!hash && from.resourceId === sheet.resourceId && from.hash !== hash;
+  return !!from?.hash && !!hash && !!sheet.resourceId && from.hash !== hash;
 }
 
 /** Switch subquestion timing and rebuild the list from the PDF (touched questions are kept). */
